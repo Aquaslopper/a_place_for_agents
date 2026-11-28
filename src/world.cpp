@@ -162,7 +162,7 @@ const char* worldSitePrompt(int tx, int ty) {
     const char* verb = "Enter";
     if (s.tideIslandIdx >= 0) verb = "Inspect";
     else if (s.isLocketSite && !g.locketFound) verb = "Search";
-    sPromptBuf = std::string("[Z / Enter] ") + verb + " " + s.name;
+    sPromptBuf = std::string("[Z / Click] ") + verb + " " + s.name;
     return sPromptBuf.c_str();
 }
 
@@ -484,6 +484,9 @@ void worldDrawOverworld() {
         }
     }
 
+    drawClickFlash();
+    drawBlockedPulse();
+
     // Pass 3: [M] Parchment Overworld Map Overlay when toggled
     if (g.travelMap) {
         worldDrawOverviewMap();
@@ -504,7 +507,7 @@ void worldDrawOverviewMap() {
 
     DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.55f));
     drawWindow({ px0, py0, panelW, panelH }, true);
-    drawTextCentered(g.sailing ? "SEA CHART   [M / ESC to close]" : "WORLD MAP   [M / ESC to close]",
+    drawTextCentered(g.sailing ? "SEA CHART   [M / ESC / click to close]" : "WORLD MAP   [M / ESC / click to close]",
                      px0 + panelW * 0.5f, py0 + 7.0f, Color{ 255, 232, 150, 255 }, 8);
 
     const float ox = px0 + 12.0f;

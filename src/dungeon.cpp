@@ -71,6 +71,7 @@ struct Dungeon {
     std::vector<std::pair<int, int>> path;
     bool pendingInteract = false;
     uint64_t pendingChestId = 0;
+    int pendingKind = 0;            // 0 = any, 2 = rune stone only, 3 = stairs only
     float clickFlashT = 0, clickFlashX = 0, clickFlashY = 0;
 };
 Dungeon D;
@@ -1011,7 +1012,7 @@ void generateAndEnterFloor(bool fromBelow = false) {
     revealDungeon();
     D.facing = 0; D.sideFlip = false;
     D.path.clear();
-    D.pendingInteract = false;
+    D.pendingInteract = false; D.pendingKind = 0;
     D.clickFlashT = 0;
     D.stepDist = 0;
     // Each page shares the same connected BSP passages.
@@ -1053,6 +1054,7 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     }
     D.floors = baseFloors;
     D.floor = 0;
+    clearWalkTargets();   // arriving by auto-walk must not resume inside the cave
     if (customName && customName[0]) D.name = customName;
     else D.name = startCavern ? "Hollow Hill" : cavernNameFor(D.seed);
     D.zoneBase = std::max(1, tier * 2 - 1);
@@ -1117,10 +1119,10 @@ static void giveChestLoot(const DunChest& c) {
     }
 }
 
-static void dungeonInteract(bool silent, uint64_t chestId = 0) {
+static void dungeonInteract(bool silent, uint64_t chestId = 0, int pendingKind = 0) {
     // Rune stones are non-solid, reachable switches. Their positions are made
     // from this dungeon's seed, and both are shown on the discovered map.
-    if (!chestId && !guardianCleared()) {
+    if ((pendingKind == 0 || pendingKind == 2) && !chestId && !guardianCleared()) {
         for (size_t i = 0; i < D.F.runes.size(); ++i) {
             float dx = D.F.runes[i].first + 0.5f - D.px;
             float dy = D.F.runes[i].second + 0.5f - D.py;
@@ -1136,8 +1138,10 @@ static void dungeonInteract(bool silent, uint64_t chestId = 0) {
             return;
         }
     }
-    // 1. chests
+    // 1. chests (skipped entirely for rune/stair arrivals)
+    const bool scanChests = (pendingKind == 0);
     for (const auto& c : D.F.chests) {
+        if (!scanChests) continue;
         if (chestId && c.id != chestId) continue;
         float dx = (c.tx + 0.5f) - D.px, dy = (c.ty + 0.5f) - D.py;
         if (dx * dx + dy * dy > 1.7f * 1.7f) continue;
@@ -1150,7 +1154,7 @@ static void dungeonInteract(bool silent, uint64_t chestId = 0) {
             }
             GuardianReward reward = D.startCavern ? GUARDIAN_WAYSTONE
                                   : (D.frontierCavern ? GUARDIAN_FRONTIER : GUARDIAN_NONE);
-            D.path.clear(); D.pendingInteract = false;
+            D.path.clear(); D.pendingInteract = false; D.pendingKind = 0;
             battleStart({D.guardian}, D.zoneBase + D.floor, D.F.guardianId, true, reward);
             g.encounterGrace = 3.5f;
             return;
@@ -1161,8 +1165,9 @@ static void dungeonInteract(bool silent, uint64_t chestId = 0) {
         return;
     }
     if (chestId) return; // a targeted click must never activate nearby stairs
+    const bool scanStairs = (pendingKind == 0 || pendingKind == 3);
     // 2. stairs down
-    if (D.F.downTx >= 0) {
+    if (scanStairs && D.F.downTx >= 0) {
         float dx = (D.F.downTx + 0.5f) - D.px, dy = (D.F.downTy + 0.5f) - D.py;
         if (dx * dx + dy * dy < 1.3f * 1.3f) {
             D.floor++;
@@ -1178,7 +1183,7 @@ static void dungeonInteract(bool silent, uint64_t chestId = 0) {
     // 3. stairs up / the way out
     {
         float dx = (D.F.entryTx + 0.5f) - D.px, dy = (D.F.entryTy + 0.5f) - D.py;
-        if (dx * dx + dy * dy < 1.3f * 1.3f) {
+        if (scanStairs && dx * dx + dy * dy < 1.3f * 1.3f) {
             if (D.floor == 0) {
                 exitDungeon();
             } else {
@@ -1194,7 +1199,7 @@ static void dungeonInteract(bool silent, uint64_t chestId = 0) {
             return;
         }
     }
-    if (!silent) pushToast("The dark listens.");
+    if (!silent && pendingKind == 0) pushToast("The dark listens.");
 }
 
 const char* dungeonPrompt() {
@@ -1204,25 +1209,25 @@ const char* dungeonPrompt() {
         for (size_t i = 0; i < D.F.runes.size(); ++i) {
             float dx = D.F.runes[i].first + 0.5f - D.px, dy = D.F.runes[i].second + 0.5f - D.py;
             if (dx * dx + dy * dy < 1.4f * 1.4f)
-                return (D.runeMask & (1 << (int)i)) ? "SPACE: inspect the lit rune" : "SPACE: awaken the rune";
+                return (D.runeMask & (1 << (int)i)) ? "SPACE/Click: inspect the lit rune" : "SPACE/Click: awaken the rune";
         }
     }
     for (const auto& c : D.F.chests) {
         float dx = (c.tx + 0.5f) - D.px, dy = (c.ty + 0.5f) - D.py;
         if (dx * dx + dy * dy < 1.7f * 1.7f && !g.openedChests.count(c.id)) {
             if (c.id == D.F.vaultId && !guardianCleared())
-                return runesLit() ? "SPACE: challenge the guardian" : "SPACE: inspect the sealed vault";
-            return "SPACE: open chest";
+                return runesLit() ? "SPACE/Click: challenge the guardian" : "SPACE/Click: inspect the sealed vault";
+            return "SPACE/Click: open chest";
         }
     }
     if (D.F.downTx >= 0) {
         float dx = (D.F.downTx + 0.5f) - D.px, dy = (D.F.downTy + 0.5f) - D.py;
-        if (dx * dx + dy * dy < 1.3f * 1.3f) return "SPACE: descend deeper";
+        if (dx * dx + dy * dy < 1.3f * 1.3f) return "SPACE/Click: descend deeper";
     }
     {
         float dx = (D.F.entryTx + 0.5f) - D.px, dy = (D.F.entryTy + 0.5f) - D.py;
         if (dx * dx + dy * dy < 1.3f * 1.3f)
-            return D.floor == 0 ? "SPACE: climb back to daylight" : "SPACE: climb up";
+            return D.floor == 0 ? "SPACE/Click: climb back to daylight" : "SPACE/Click: climb up";
     }
     snprintf(buf, sizeof(buf), "B%d  |  WASD move  |  SPACE inspect  |  ESC menu", D.floor + 1);
     return buf;
@@ -1245,7 +1250,7 @@ static void dungeonStartBattle(EnemyKind primary, uint64_t monsterId = 0) {
     D.encounterGrace = 3.0f;
     g.encounterGrace = 3.0f;
     D.path.clear();
-    D.pendingInteract = false;
+    D.pendingInteract = false; D.pendingKind = 0;
 }
 
 static void dungeonStepPath(float dt) {
@@ -1296,7 +1301,7 @@ static void dungeonClickMove() {
         const DunChest& c = D.F.chests[i];
         if (c.tx == tx && c.ty == ty) {
             D.path.clear();
-            D.pendingInteract = false;
+            D.pendingInteract = false; D.pendingKind = 0;
             float dx = c.tx + 0.5f - D.px, dy = c.ty + 0.5f - D.py;
             if (dx * dx + dy * dy <= 1.7f * 1.7f) {
                 dungeonInteract(true, c.id);
@@ -1320,11 +1325,54 @@ static void dungeonClickMove() {
             return;
         }
     }
+    // Clicking a rune stone walks over and wakes it (the SPACE action).
+    for (size_t i = 0; i < D.F.runes.size(); i++) {
+        int rx = D.F.runes[i].first, ry = D.F.runes[i].second;
+        if (rx != tx || ry != ty) continue;
+        int sx = (int)floorf(D.px), sy = (int)floorf(D.py);
+        float dx = rx + 0.5f - D.px, dy = ry + 0.5f - D.py;
+        if (dx * dx + dy * dy <= 1.4f * 1.4f) { dungeonInteract(false, 0, 2); return; }
+        std::vector<std::pair<int, int>> p;
+        bool ok = dunFindPath(sx, sy, rx, ry, p);
+        if (!ok) {
+            const int dirs[4][2] = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
+            std::vector<std::pair<int, int>> best;
+            for (const auto& dir : dirs) {
+                std::vector<std::pair<int, int>> cand;
+                if (dunFindPath(sx, sy, rx + dir[0], ry + dir[1], cand) &&
+                    (best.empty() || cand.size() < best.size())) best = std::move(cand);
+            }
+            p = std::move(best);
+            ok = !p.empty();
+        }
+        if (ok) {
+            D.path = std::move(p);
+            D.pendingInteract = false; D.pendingChestId = 0; D.pendingKind = 2;
+            D.clickFlashT = 0.35f;
+            D.clickFlashX = rx + 0.5f; D.clickFlashY = ry + 0.5f;
+        } else pulseBlocked();
+        return;
+    }
+    // Clicking a staircase walks onto it and takes it.
+    bool stairTile = (D.F.downTx >= 0 && tx == D.F.downTx && ty == D.F.downTy) ||
+                     (tx == D.F.entryTx && ty == D.F.entryTy);
+    if (stairTile) {
+        int sx = (int)floorf(D.px), sy = (int)floorf(D.py);
+        if (sx == tx && sy == ty) { dungeonInteract(false, 0, 3); return; }   // already on it
+        std::vector<std::pair<int, int>> p;
+        if (dunFindPath(sx, sy, tx, ty, p) && !p.empty()) {
+            D.path = std::move(p);
+            D.pendingInteract = false; D.pendingChestId = 0; D.pendingKind = 3;
+            D.clickFlashT = 0.4f;
+            D.clickFlashX = tx + 0.5f; D.clickFlashY = ty + 0.5f;
+        } else pulseBlocked();
+        return;
+    }
     std::vector<std::pair<int, int>> p;
     if (tx == (int)floorf(D.px) && ty == (int)floorf(D.py)) return;   // clicked own cell
     if (dunFindPath((int)floorf(D.px), (int)floorf(D.py), tx, ty, p)) {
         D.path = p;
-        D.pendingInteract = false;
+        D.pendingInteract = false; D.pendingKind = 0;
         D.clickFlashT = 0.4f;
         D.clickFlashX = tx + 0.5f; D.clickFlashY = ty + 0.5f;
     } else {
@@ -1355,7 +1403,7 @@ void dungeonUpdate(float dt) {
     D.moving = false;
     if (kx != 0 || ky != 0) {
         D.path.clear();
-        D.pendingInteract = false;
+        D.pendingInteract = false; D.pendingKind = 0;
         if (kx != 0 && ky != 0) kx = 0;              // cardinal only, like the SNES
         if (kx < 0) { D.facing = 2; D.sideFlip = true; }
         else if (kx > 0) { D.facing = 2; D.sideFlip = false; }
@@ -1379,9 +1427,15 @@ void dungeonUpdate(float dt) {
     } else if (!D.path.empty()) {
         dungeonStepPath(dt);
         if (D.path.empty() && D.pendingInteract) {
-            D.pendingInteract = false;
+            D.pendingInteract = false; D.pendingKind = 0;
             dungeonInteract(true, D.pendingChestId);
             return; // interaction can replace the floor or enter a dialogue
+        }
+        if (D.path.empty() && D.pendingKind != 0) {
+            int kind = D.pendingKind;
+            D.pendingKind = 0;
+            dungeonInteract(false, 0, kind);
+            return;   // descending stairs loads the next floor
         }
     }
 
@@ -1428,15 +1482,19 @@ void dungeonUpdate(float dt) {
     updateDungeonCamera(dt);
 
     if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB)) {
-        g.menuReturn = MODE_DUNGEON;
-        g.mode = MODE_MENU;
-        g.menuPage = 0; g.menuIndex = 0; g.journalTab = 0; g.commonsJournalSel = 0;
-        playSoundIf(g.assets.confirm);
+        openPauseMenu(MODE_DUNGEON);
         return;
     }
-    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER)) {
+
+    // HUD MENU chip: the pause menu's mouse-only front door
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        int act = hudActionAt(getVirtualMouse());
+        if (act == 2) { openPauseMenu(MODE_DUNGEON); return; }
+    }
+    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER) ||
+        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         D.path.clear();
-        D.pendingInteract = false;
+        D.pendingInteract = false; D.pendingKind = 0;
         dungeonInteract(false);
         return;
     }
@@ -1786,6 +1844,7 @@ void dungeonDraw() {
         drawTextCentered(hint, g.vw * 0.5f, (float)g.vh - 17.0f, Color{ 235, 242, 255, 245 }, 8);
         drawToast();
     }
+    hudChipsDraw();
 }
 
 // -- theme accessors for HUD and music

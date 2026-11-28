@@ -368,6 +368,63 @@ static void talkToTownNpc(LiveTownNpc& n) {
     startDialog(lines, act);
 }
 
+static bool openTownChest(const apfa::TownChest& c) {
+    if (g.openedChests.count(c.id)) return false;
+    g.openedChests.insert(c.id);
+    playSoundIf(g.assets.treasure);
+    std::string msg;
+    if (c.item >= 0 && c.item < IT_COUNT) {
+        addItem(c.item, c.amount, true);
+        msg = std::string("Found ") + itemDef(c.item).name + "!";
+    } else {
+        g.gil += c.gil;
+        msg = "Found " + formatGil(c.gil) + "!";
+    }
+    pushToast(msg);
+    g.dialogReturn = MODE_TOWN;
+    startDialog({ { -1, "Treasure Chest", msg } }, DLG_NONE);
+    return true;
+}
+
+static bool townInteractiveProp(const apfa::TownProp& p) {
+    return p.kind == apfa::TP_WELL || p.kind == apfa::TP_NOTICEBOARD ||
+           p.kind == apfa::TP_COMMONS_STONE || p.kind == apfa::TP_COMMONS_BRAZIER;
+}
+
+static bool useTownProp(const apfa::TownProp& p) {
+    if (p.kind == apfa::TP_WELL) {
+        playSoundIf(g.assets.heal);
+        for (int i = 0; i < 3; ++i) {
+            if (!g.party[i].ko) {
+                g.party[i].hp = std::min(g.party[i].maxHp, g.party[i].hp + g.party[i].maxHp / 4 + 5);
+                g.party[i].mp = std::min(g.party[i].maxMp, g.party[i].mp + g.party[i].maxMp / 4 + 2);
+            }
+        }
+        g.dialogReturn = MODE_TOWN;
+        startDialog({ { -1, "Town Well", "You drink cool, clear spring water from the stone well. Party refreshed!" } }, DLG_NONE);
+        return true;
+    }
+    if (p.kind == apfa::TP_NOTICEBOARD) {
+        apfa::OwSiteInfo nearDun;
+        std::string body = "Noticeboard of " + sTown.def.name + ": ";
+        if (apfa::owNearestSite(g.worldSeed, sTown.def.owTx, sTown.def.owTy, 26, nearDun, false, true)) {
+            body += "Travellers beware " + nearDun.name + " to the " +
+                    compassDir(nearDun.tx - sTown.def.owTx, nearDun.ty - sTown.def.owTy) + ". ";
+        }
+        body += "Walk through any open gate to return to the World Map. Press [ESC] for Party/Save, [F5] to Quicksave.";
+        g.dialogReturn = MODE_TOWN;
+        startDialog({ { -1, "Town Noticeboard", body } }, DLG_NONE);
+        return true;
+    }
+    if (p.kind == apfa::TP_COMMONS_STONE || p.kind == apfa::TP_COMMONS_BRAZIER) {
+        g.dialogReturn = MODE_TOWN;
+        startDialog({ { FACE_KEEPER, "Agents' Commons",
+            "Carved stones mark the quiet gathering circle of Elmswick. Their runes hum softly in the breeze." } }, DLG_NONE);
+        return true;
+    }
+    return false;
+}
+
 static bool tryTownInteract() {
     if (!sTown.active) return false;
     const auto& t = sTown.def;
@@ -393,20 +450,8 @@ static bool tryTownInteract() {
         if (g.openedChests.count(c.id)) continue;
         float dx = g.px - (c.tx + 0.5f), dy = g.py - (c.ty + 0.5f);
         if (dx * dx + dy * dy < 1.55f * 1.55f) {
-            g.openedChests.insert(c.id);
-            playSoundIf(g.assets.treasure);
-            std::string msg;
-            if (c.item >= 0 && c.item < IT_COUNT) {
-                addItem(c.item, c.amount, true);
-                msg = std::string("Found ") + itemDef(c.item).name + "!";
-            } else {
-                g.gil += c.gil;
-                msg = "Found " + formatGil(c.gil) + "!";
-            }
-            pushToast(msg);
-            g.dialogReturn = MODE_TOWN;
-            startDialog({ { -1, "Treasure Chest", msg } }, DLG_NONE);
-            return true;
+            g.interactT = 0.22f;
+            return openTownChest(c);
         }
     }
 
@@ -428,38 +473,155 @@ static bool tryTownInteract() {
     for (const auto& p : t.props) {
         float dx = g.px - (p.tx + 0.5f), dy = g.py - (p.ty + 0.5f);
         if (dx * dx + dy * dy > 1.75f * 1.75f) continue;
-        if (p.kind == apfa::TP_WELL) {
-            playSoundIf(g.assets.heal);
-            for (int i = 0; i < 3; ++i) {
-                if (!g.party[i].ko) {
-                    g.party[i].hp = std::min(g.party[i].maxHp, g.party[i].hp + g.party[i].maxHp / 4 + 5);
-                    g.party[i].mp = std::min(g.party[i].maxMp, g.party[i].mp + g.party[i].maxMp / 4 + 2);
-                }
-            }
-            g.dialogReturn = MODE_TOWN;
-            startDialog({ { -1, "Town Well", "You drink cool, clear spring water from the stone well. Party refreshed!" } }, DLG_NONE);
-            return true;
-        }
-        if (p.kind == apfa::TP_NOTICEBOARD) {
-            apfa::OwSiteInfo nearDun;
-            std::string body = "Noticeboard of " + t.name + ": ";
-            if (apfa::owNearestSite(g.worldSeed, t.owTx, t.owTy, 26, nearDun, false, true)) {
-                body += "Travellers beware " + nearDun.name + " to the " +
-                        compassDir(nearDun.tx - t.owTx, nearDun.ty - t.owTy) + ". ";
-            }
-            body += "Walk through any open gate to return to the World Map. Press [ESC] for Party/Save, [F5] to Quicksave.";
-            g.dialogReturn = MODE_TOWN;
-            startDialog({ { -1, "Town Noticeboard", body } }, DLG_NONE);
-            return true;
-        }
-        if (p.kind == apfa::TP_COMMONS_STONE || p.kind == apfa::TP_COMMONS_BRAZIER) {
-            g.dialogReturn = MODE_TOWN;
-            startDialog({ { FACE_KEEPER, "Agents' Commons",
-                "Carved stones mark the quiet gathering circle of Elmswick. Their runes hum softly in the breeze." } }, DLG_NONE);
-            return true;
+        if (townInteractiveProp(p)) {
+            g.interactT = 0.20f;
+            return useTownProp(p);
         }
     }
 
+    return false;
+}
+
+// Left-click anything useful: walk there and use it on arrival. Clicking a
+// building's body walks to its door; clicking a door, an NPC, an unopened
+// chest or an interactive prop sets a pending target that fires within reach.
+static void townClickMove() {
+    if (g.hotButtons > 0) return;
+    Vector2 m = getVirtualMouse();
+    if (m.x < 0 || m.y < 0 || m.x >= (float)g.vw || m.y >= (float)g.vh) return;
+    if (hudActionAt(m) != 0) return;
+    if (!IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) return;
+    if (m.y < 27 || m.y >= g.vh - 40) return;      // HUD bars consume clicks
+    const auto& t = sTown.def;
+    float wx = (m.x + g.camX) / TILE, wy = (m.y + g.camY) / TILE;
+    int tx = (int)floorf(wx), ty = (int)floorf(wy);
+    if (!apfa::townInBounds(t, tx, ty)) { pulseBlocked(); return; }
+
+    int goalTx = tx, goalTy = ty;
+    int talkN = -1, doorB = -1, propIdx = -1;
+    uint64_t chestId = 0;
+
+    // NPC under the cursor (a generous half-tile radius)
+    float bestNpc = 0.85f * 0.85f;
+    for (int i = 0; i < (int)sTown.npcs.size(); ++i) {
+        float dx = wx - sTown.npcs[i].x, dy = wy - sTown.npcs[i].y;
+        float d2 = dx * dx + dy * dy;
+        if (d2 < bestNpc) { bestNpc = d2; talkN = i; }
+    }
+    if (talkN >= 0) {
+        goalTx = (int)floorf(sTown.npcs[talkN].x);
+        goalTy = (int)floorf(sTown.npcs[talkN].y);
+    } else {
+        doorB = apfa::townDoorAt(t, tx, ty);
+        if (doorB < 0) {   // clicking the building body walks to its door
+            for (int i = 0; i < (int)t.buildings.size(); ++i) {
+                const auto& b = t.buildings[i];
+                int leftX = b.tx - b.w / 2, rightX = leftX + b.w - 1;
+                if (tx >= leftX && tx <= rightX && ty >= b.ty - b.h + 1 && ty <= b.ty) { doorB = i; break; }
+            }
+        }
+        if (doorB >= 0) {
+            goalTx = t.buildings[doorB].doorTx;
+            goalTy = t.buildings[doorB].doorTy;
+        } else {
+            for (const auto& c : t.chests) {
+                if (g.openedChests.count(c.id)) continue;
+                if (c.tx == tx && c.ty == ty) { chestId = c.id; goalTx = c.tx; goalTy = c.ty; break; }
+            }
+            if (chestId == 0) {
+                for (int i = 0; i < (int)t.props.size(); ++i) {
+                    const auto& p = t.props[i];
+                    if (p.tx == tx && p.ty == ty && townInteractiveProp(p)) { propIdx = i; break; }
+                }
+            }
+        }
+    }
+
+    std::vector<std::pair<int, int>> path;
+    int sx = (int)floorf(g.px), sy = (int)floorf(g.py);
+    bool ok = gridFindPath(sx, sy, goalTx, goalTy, 6000,
+                           [](int x, int y) { return apfa::townCellWalkable(sTown.def, x, y); },
+                           path);
+    if (!ok) { pulseBlocked(); return; }
+    clearInteractionTargets();
+    g.walkQueue = std::move(path);
+    g.hasMoveTarget = true;
+    g.walkTargetNpc = talkN;
+    g.walkDoorBuilding = doorB;
+    g.walkTargetChest = chestId;
+    g.walkTargetProp = propIdx;
+    g.clickFlashT = 0.4f;
+    g.clickFlashX = goalTx + 0.5f;
+    g.clickFlashY = goalTy + 0.5f;
+}
+
+// Fire the pending action once the hero is close enough (no matter whether
+// the path queue still has tiles left or the target wandered off).
+static bool townResolveArrivals() {
+    if (!g.hasMoveTarget) return false;
+    const auto& t = sTown.def;
+
+    if (g.walkTargetNpc >= 0) {
+        if (g.walkTargetNpc < (int)sTown.npcs.size()) {
+            LiveTownNpc& n = sTown.npcs[g.walkTargetNpc];
+            float dx = g.px - n.x, dy = g.py - n.y;
+            if (dx * dx + dy * dy < 1.65f * 1.65f) {
+                clearWalkTargets();
+                g.interactT = 0.20f;
+                talkToTownNpc(n);
+                return true;
+            }
+        } else {
+            clearInteractionTargets();
+        }
+    }
+    if (g.walkDoorBuilding >= 0) {
+        if (g.walkDoorBuilding < (int)t.buildings.size()) {
+            const auto& b = t.buildings[g.walkDoorBuilding];
+            float dx = g.px - ((float)b.doorTx + 0.5f);
+            float dy = g.py - ((float)b.doorTy + 0.5f);
+            if (fabsf(dx) < 0.7f && fabsf(dy) < 0.85f) {
+                clearWalkTargets();
+                g.interactT = 0.22f;
+                playSoundIf(g.assets.door);
+                enterBuilding(g.walkDoorBuilding);
+                return true;
+            }
+        } else {
+            clearInteractionTargets();
+        }
+    }
+    if (g.walkTargetChest != 0) {
+        for (const auto& c : t.chests) {
+            if (c.id != g.walkTargetChest) continue;
+            float dx = g.px - (c.tx + 0.5f), dy = g.py - (c.ty + 0.5f);
+            if (dx * dx + dy * dy < 1.5f * 1.5f) {
+                clearWalkTargets();
+                g.interactT = 0.22f;
+                openTownChest(c);
+                return true;
+            }
+            break;
+        }
+    }
+    if (g.walkTargetProp >= 0) {
+        if (g.walkTargetProp < (int)t.props.size()) {
+            const auto& p = t.props[g.walkTargetProp];
+            float dx = g.px - (p.tx + 0.5f), dy = g.py - (p.ty + 0.5f);
+            if (dx * dx + dy * dy < 1.75f * 1.75f) {
+                clearWalkTargets();
+                g.interactT = 0.20f;
+                useTownProp(p);
+                return true;
+            }
+        } else {
+            clearInteractionTargets();
+        }
+    }
+    if (g.walkQueue.empty()) {   // step list done; stop cleanly
+        g.hasMoveTarget = false;
+        clearInteractionTargets();
+    }
     return false;
 }
 
@@ -528,8 +690,7 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
     g.py = (float)sy + 0.5f;
     g.facing = face;
     g.moving = false;
-    g.walkQueue.clear();
-    g.hasMoveTarget = false;
+    clearWalkTargets();
     g.mode = MODE_TOWN;
     g.regionName = sTown.def.name;
     g.regionBannerT = 2.6f;
@@ -601,28 +762,28 @@ const char* townPrompt() {
     int bIdx = apfa::townDoorAt(t, ptx, pty);
     if (bIdx < 0) bIdx = apfa::townDoorAt(t, ftx, fty);
     if (bIdx >= 0 && bIdx < (int)t.buildings.size()) {
-        sTown.promptBuf = "[Z / Enter] Enter " + t.buildings[bIdx].label;
+        sTown.promptBuf = "[Z / Click] Enter " + t.buildings[bIdx].label;
         return sTown.promptBuf.c_str();
     }
     for (const auto& c : t.chests) {
         if (g.openedChests.count(c.id)) continue;
         float dx = g.px - (c.tx + 0.5f), dy = g.py - (c.ty + 0.5f);
-        if (dx * dx + dy * dy < 1.55f * 1.55f) return "[Z / Enter] Open Chest";
+        if (dx * dx + dy * dy < 1.55f * 1.55f) return "[Z / Click] Open Chest";
     }
     for (const auto& n : sTown.npcs) {
         float dx = g.px - n.x, dy = g.py - n.y;
         if (dx * dx + dy * dy < 1.65f * 1.65f) {
-            sTown.promptBuf = "[Z / Enter] Talk to " + n.spec.name;
+            sTown.promptBuf = "[Z / Click] Talk to " + n.spec.name;
             return sTown.promptBuf.c_str();
         }
     }
     for (const auto& p : t.props) {
         float dx = g.px - (p.tx + 0.5f), dy = g.py - (p.ty + 0.5f);
         if (dx * dx + dy * dy > 1.75f * 1.75f) continue;
-        if (p.kind == apfa::TP_WELL) return "[Z / Enter] Drink from Well";
-        if (p.kind == apfa::TP_NOTICEBOARD) return "[Z / Enter] Read Noticeboard";
+        if (p.kind == apfa::TP_WELL) return "[Z / Click] Drink from Well";
+        if (p.kind == apfa::TP_NOTICEBOARD) return "[Z / Click] Read Noticeboard";
         if (p.kind == apfa::TP_COMMONS_STONE || p.kind == apfa::TP_COMMONS_BRAZIER)
-            return "[Z / Enter] Inspect Commons";
+            return "[Z / Click] Inspect Commons";
     }
     return nullptr;
 }
@@ -637,15 +798,11 @@ void townUpdate(float dt) {
     if (sTown.gateDebounce > 0.0f) sTown.gateDebounce -= dt;
     if (sTown.doorDebounce > 0.0f) sTown.doorDebounce -= dt;
     if (g.interactT > 0.0f) g.interactT -= dt;
+    if (g.clickFlashT > 0.0f) g.clickFlashT = std::max(0.0f, g.clickFlashT - dt);
 
     // Pause menu & Quicksave
     if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_X)) {
-        playSoundIf(g.assets.confirm);
-        g.menuReturn = MODE_TOWN;
-        g.menuPage = 0;
-        g.menuIndex = 0;
-        g.menuItem = -1;
-        g.mode = MODE_MENU;
+        openPauseMenu(MODE_TOWN);
         return;
     }
     if (IsKeyPressed(KEY_F5)) {
@@ -653,20 +810,50 @@ void townUpdate(float dt) {
         else pushToast("Save failed.");
     }
 
-    // Interact button
-    if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
+    // Interact button (Z / Enter / Space, or right-click)
+    if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
+        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         if (tryTownInteract()) return;
     }
 
-    // Player movement
-    float dx = 0.0f, dy = 0.0f;
-    if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) dx += 1.0f;
-    if (IsKeyDown(KEY_LEFT)  || IsKeyDown(KEY_A)) dx -= 1.0f;
-    if (IsKeyDown(KEY_DOWN)  || IsKeyDown(KEY_S)) dy += 1.0f;
-    if (IsKeyDown(KEY_UP)    || IsKeyDown(KEY_W)) dy -= 1.0f;
+    // HUD chips: MENU opens the pause menu
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        int act = hudActionAt(getVirtualMouse());
+        if (act == 2) { openPauseMenu(MODE_TOWN); return; }
+    }
 
+    // Left-click to walk / click-to-use: path there, then resolve on arrival
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) townClickMove();
+    if (townResolveArrivals()) return;
+
+    // Player movement — keyboard, or the queued click-to-move path
+    float dx = 0.0f, dy = 0.0f;
     bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
     float speed = shift ? 6.4f : 4.6f;
+
+    bool kbInput = IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D) || IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A) ||
+                   IsKeyDown(KEY_UP) || IsKeyDown(KEY_W) || IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
+    if (kbInput && !g.walkQueue.empty()) clearWalkTargets();   // keyboard takes back control
+
+    if (!g.walkQueue.empty()) {
+        const auto& wp = g.walkQueue.front();
+        float cx = wp.first + 0.5f, cy = wp.second + 0.5f;
+        float ddx = cx - g.px, ddy = cy - g.py;
+        float dist = hypotf(ddx, ddy);
+        float step = speed * dt;
+        if (dist <= step + 0.03f) {
+            g.px = cx; g.py = cy;
+            g.walkQueue.erase(g.walkQueue.begin());
+            if (g.walkQueue.empty()) g.hasMoveTarget = false;
+        } else {
+            dx = ddx / dist; dy = ddy / dist;
+        }
+    } else {
+        if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) dx += 1.0f;
+        if (IsKeyDown(KEY_LEFT)  || IsKeyDown(KEY_A)) dx -= 1.0f;
+        if (IsKeyDown(KEY_DOWN)  || IsKeyDown(KEY_S)) dy += 1.0f;
+        if (IsKeyDown(KEY_UP)    || IsKeyDown(KEY_W)) dy -= 1.0f;
+    }
 
     if (dx != 0.0f || dy != 0.0f) {
         if (dx != 0.0f && dy != 0.0f) { dx *= 0.7071f; dy *= 0.7071f; }
@@ -707,6 +894,22 @@ void townUpdate(float dt) {
         }
     } else {
         g.moving = false;
+    }
+
+    // Following a path but nothing moved (blocked tile): give up gracefully
+    static float pathStuckT = 0.0f;
+    if (!g.walkQueue.empty()) {
+        if (g.moving) pathStuckT = 0.0f;
+        else {
+            pathStuckT += dt;
+            if (pathStuckT > 0.7f) {
+                pathStuckT = 0.0f;
+                clearWalkTargets();
+                pulseBlocked();
+            }
+        }
+    } else {
+        pathStuckT = 0.0f;
     }
 
     // Check stepping onto any open Town Gate -> exit cleanly to World Map!
@@ -968,4 +1171,7 @@ void townDraw() {
             drawCharT(sheet, g.facing, frame, cx, fy, g.facing == 2 && g.sideFlip);
         }
     }
+
+    drawClickFlash();
+    drawBlockedPulse();
 }

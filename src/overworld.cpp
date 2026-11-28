@@ -21,6 +21,39 @@ void pulseBlocked() {
     g.blockedFx = 0.25f;
 }
 
+static bool owClickWalkable(bool onShip, int tx, int ty) {
+    auto cell = apfa::owSampleTile(g.worldSeed ? g.worldSeed : 1337u, tx, ty);
+    if (onShip) return apfa::owIsSailable(cell.kind) || apfa::owIsWalkableOnFoot(cell.kind);
+    return apfa::owIsWalkableOnFoot(cell.kind);
+}
+
+// Left-click anywhere on the open map: pathfind there with BFS over the
+// infinite world's walkability and queue the steps. Clicking a site icon
+// walks the hero onto it and the existing site auto-enter takes it from there.
+static void overworldClickMove() {
+    if (g.hotButtons > 0) return;
+    Vector2 m = getVirtualMouse();
+    if (m.x < 0 || m.y < 0 || m.x >= (float)g.vw || m.y >= (float)g.vh) return;
+    if (hudActionAt(m) != 0) return;                 // the HUD chips consume their own clicks
+    if (m.y < 27 || m.y >= g.vh - 40) return;        // HUD bars consume clicks
+    int tx = (int)floorf((m.x + g.camX) / TILE);
+    int ty = (int)floorf((m.y + g.camY) / TILE);
+    int sx = (int)floorf(g.px), sy = (int)floorf(g.py);
+    if (tx == sx && ty == sy) return;
+    bool onShip = g.onShip;
+    std::vector<std::pair<int, int>> path;
+    bool ok = gridFindPath(sx, sy, tx, ty, 12000,
+                           [onShip](int x, int y) { return owClickWalkable(onShip, x, y); },
+                           path);
+    if (!ok) { pulseBlocked(); return; }
+    g.walkQueue = std::move(path);
+    g.hasMoveTarget = true;
+    clearInteractionTargets();
+    g.clickFlashT = 0.4f;
+    g.clickFlashX = tx + 0.5f;
+    g.clickFlashY = ty + 0.5f;
+}
+
 const char* interactionPrompt() {
     int tx = (int)floorf(g.px);
     int ty = (int)floorf(g.py);
@@ -70,6 +103,7 @@ void overworldUpdate(float dt) {
     if (g.owSiteDebounce > 0.0f) g.owSiteDebounce -= dt;
     if (g.encounterGrace > 0.0f) g.encounterGrace -= dt;
     if (g.blockedFx > 0.0f) g.blockedFx -= dt;
+    if (g.clickFlashT > 0.0f) g.clickFlashT = std::max(0.0f, g.clickFlashT - dt);
 
     // Toggle [M] parchment World Map
     if (IsKeyPressed(KEY_M)) {
@@ -79,21 +113,24 @@ void overworldUpdate(float dt) {
     }
     if (g.travelMap) {
         if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_X) || IsKeyPressed(KEY_TAB) ||
-            IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
+            IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
+            IsMouseButtonPressed(MOUSE_LEFT_BUTTON) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
             g.travelMap = false;
             playSoundIf(g.assets.cancel);
         }
         return;
     }
 
+    // HUD chips: MAP toggles the parchment, MENU opens the pause menu
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        int act = hudActionAt(getVirtualMouse());
+        if (act == 1) { g.travelMap = true; clearWalkTargets(); playSoundIf(g.assets.cursor); return; }
+        if (act == 2) { openPauseMenu(MODE_OVERWORLD); return; }
+    }
+
     // Pause menu
     if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_X)) {
-        playSoundIf(g.assets.confirm);
-        g.menuReturn = MODE_OVERWORLD;
-        g.menuPage = 0;
-        g.menuIndex = 0;
-        g.menuItem = -1;
-        g.mode = MODE_MENU;
+        openPauseMenu(MODE_OVERWORLD);
         return;
     }
 
@@ -103,8 +140,9 @@ void overworldUpdate(float dt) {
         else pushToast("Save failed.");
     }
 
-    // Explicit site entry button
-    if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
+    // Explicit site entry button (Z / Enter / Space, or right-click)
+    if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
+        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         int tx = (int)floorf(g.px);
         int ty = (int)floorf(g.py);
         if (worldEnterSiteAt(tx, ty)) return;
@@ -113,15 +151,37 @@ void overworldUpdate(float dt) {
         if (worldEnterSiteAt(fx, fy)) return;
     }
 
-    // Directional input
-    float dx = 0.0f, dy = 0.0f;
-    if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) dx += 1.0f;
-    if (IsKeyDown(KEY_LEFT)  || IsKeyDown(KEY_A)) dx -= 1.0f;
-    if (IsKeyDown(KEY_DOWN)  || IsKeyDown(KEY_S)) dy += 1.0f;
-    if (IsKeyDown(KEY_UP)    || IsKeyDown(KEY_W)) dy -= 1.0f;
+    // Left-click anywhere walkable: path there
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) overworldClickMove();
 
+    // Directional input — keyboard, or the queued click-to-move path
+    float dx = 0.0f, dy = 0.0f;
     bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
     float speed = g.onShip ? (shift ? 7.8f : 6.0f) : (shift ? 6.2f : 4.4f);
+
+    bool kbInput = IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D) || IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A) ||
+                   IsKeyDown(KEY_UP) || IsKeyDown(KEY_W) || IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
+    if (kbInput && !g.walkQueue.empty()) clearWalkTargets();   // keyboard takes back control
+
+    if (!g.walkQueue.empty()) {
+        const auto& wp = g.walkQueue.front();
+        float cx = wp.first + 0.5f, cy = wp.second + 0.5f;
+        float ddx = cx - g.px, ddy = cy - g.py;
+        float dist = hypotf(ddx, ddy);
+        float step = speed * dt;
+        if (dist <= step + 0.03f) {
+            g.px = cx; g.py = cy;
+            g.walkQueue.erase(g.walkQueue.begin());
+            if (g.walkQueue.empty()) g.hasMoveTarget = false;
+        } else {
+            dx = ddx / dist; dy = ddy / dist;
+        }
+    } else {
+        if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) dx += 1.0f;
+        if (IsKeyDown(KEY_LEFT)  || IsKeyDown(KEY_A)) dx -= 1.0f;
+        if (IsKeyDown(KEY_DOWN)  || IsKeyDown(KEY_S)) dy += 1.0f;
+        if (IsKeyDown(KEY_UP)    || IsKeyDown(KEY_W)) dy -= 1.0f;
+    }
 
     if (dx != 0.0f || dy != 0.0f) {
         if (dx != 0.0f && dy != 0.0f) { dx *= 0.7071f; dy *= 0.7071f; }
@@ -211,6 +271,22 @@ void overworldUpdate(float dt) {
         }
     } else {
         g.moving = false;
+    }
+
+    // Following a path but nothing moved (collision on the next tile): bail out
+    static float pathStuckT = 0.0f;
+    if (!g.walkQueue.empty()) {
+        if (g.moving) pathStuckT = 0.0f;
+        else {
+            pathStuckT += dt;
+            if (pathStuckT > 0.7f) {
+                pathStuckT = 0.0f;
+                clearWalkTargets();
+                pulseBlocked();
+            }
+        }
+    } else {
+        pathStuckT = 0.0f;
     }
 
     // Smooth camera follow

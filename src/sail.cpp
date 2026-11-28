@@ -34,6 +34,9 @@ static float sailAnimT = 0;
 static float sailGrace = 0;          // seconds of no encounters after landing
 static float sailStepDist = 0;
 static int sailSteps = 0;
+static float sailTargetX = 0.0f, sailTargetY = 0.0f;
+static bool sailHasTarget = false;   // set by a click on the water; cleared by any key
+static float sailStuckT = 0.0f;
 static float sailCamX = 0, sailCamY = 0;
 static float sailBob = 0;
 static float wake[10][2];            // recent stern positions, newest last
@@ -121,13 +124,13 @@ void sailEnter() {
     g.sailing = true;
     g.mode = MODE_SAIL;
     g.moving = false;
-    g.walkQueue.clear();
-    g.hasMoveTarget = false;
+    clearWalkTargets();
     sailCamX = gSailX * TILE - g.vw * 0.5f;
     sailCamY = gSailY * TILE - g.vh * 0.5f;
     sailGrace = 2.5f;
     wakeN = 0;
     sailMoving = false;
+    sailHasTarget = false;
     g.surfT = 0;
     g.fade = 1.0f;
     g.fadeDir = -1;
@@ -154,6 +157,7 @@ void sailExit() {
     g.travelContext = 0;
     g.encounterGrace = 3.0f;
     g.stepDist = 0;
+    sailHasTarget = false;
     overworldSnapCamera();
     g.fade = 1.0f;
     g.fadeDir = -1;
@@ -215,27 +219,45 @@ bool tidePrompt(const char** text) {
     for (int i = 0; i < tideIslandCount(); i++) {
         float dx = tideIslandWellX(i) - g.px, dy = tideIslandWellY(i) - g.py;
         if (dx * dx + dy * dy > 2.6f * 2.6f) continue;
-        *text = (g.tideMask & (1 << i)) ? "SPACE: the running Tidewell" : "SPACE: wake the Tidewell";
+        *text = (g.tideMask & (1 << i)) ? "SPACE/Click: the running Tidewell" : "SPACE/Click: wake the Tidewell";
         return true;
     }
     return false;
 }
 
 // ================================================================ movement
+// Click-to-sail: the clicked point becomes a helm order; the hull steers
+// toward it in straight lines, one wave at a time. Any key takes the wheel back.
+
 static void sailStep(float dt) {
     int kx = 0, ky = 0;
     if (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)) kx -= 1;
     if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) kx += 1;
     if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) ky -= 1;
     if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) ky += 1;
-    if (kx != 0 && ky != 0) kx = 0;                     // cardinal only, like the SNES
-    if (kx == 0 && ky == 0) {
-        sailMoving = false;
-        return;
+    if (kx != 0 || ky != 0) sailHasTarget = false;   // keyboard takes the wheel
+    bool steering = (kx == 0 && ky == 0 && sailHasTarget);
+    float stx = 0.0f, sty = 0.0f;
+    if (steering) {
+        float dx = sailTargetX - gSailX, dy = sailTargetY - gSailY;
+        float dist = sqrtf(dx * dx + dy * dy);
+        if (dist < 1.15f) { sailHasTarget = false; sailMoving = false; return; }
+        float inv = 1.0f / dist;
+        stx = dx * inv; sty = dy * inv;
+        // facing + wake read from the dominant axis, like the keyboard course
+        if (fabsf(dx) >= fabsf(dy)) { kx = (dx > 0) ? 1 : -1; } else { ky = (dy > 0) ? 1 : -1; }
+    }
+    if (!steering) {
+        if (kx != 0 && ky != 0) kx = 0;                 // cardinal only, like the SNES
+        if (kx == 0 && ky == 0) {
+            sailMoving = false;
+            return;
+        }
     }
     float speed = (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) ? SAIL_RUN : SAIL_SPEED;
-    float nx = gSailX + kx * speed * dt;
-    float ny = gSailY + ky * speed * dt;
+    float nx, ny;
+    if (steering) { nx = gSailX + stx * speed * dt; ny = gSailY + sty * speed * dt; }
+    else          { nx = gSailX + kx * speed * dt;  ny = gSailY + ky * speed * dt;  }
     // The hull has a bow and a stern: test both corners so a boat cannot clip
     // its nose through a bank and stick there.
     float half = 0.42f;
@@ -249,6 +271,7 @@ static void sailStep(float dt) {
         gSailX = nx;
         gSailY = ny;
         sailMoving = true;
+        sailStuckT = 0.0f;
         sailAnimT += dt * (speed / SAIL_SPEED);
         g.facing = (kx < 0) ? 2 : (kx > 0 ? 2 : (ky < 0 ? 1 : 0));
         if (kx != 0) g.sideFlip = kx < 0;
@@ -270,6 +293,10 @@ static void sailStep(float dt) {
     } else {
         sailMoving = false;
         g.blockedFx = std::min(1.0f, g.blockedFx + 0.35f);
+        if (sailHasTarget) {   // ran the bow onto a shore: stop holding a course into it
+            sailStuckT += dt;
+            if (sailStuckT > 0.8f) { sailStuckT = 0.0f; sailHasTarget = false; }
+        }
     }
     // encounters at sea: only on open water, and only things that live there
     if (sailMoving && sailGrace <= 0) {
@@ -294,6 +321,42 @@ static void sailStep(float dt) {
     }
 }
 
+void sailWhistleForDock() {
+    Dock d;
+    if (dockFind(true, d)) {
+        gSailX = d.wx + 0.5f;
+        gSailY = d.wy + 0.5f;
+        sailHasTarget = false;
+        g.fade = 1.0f;
+        g.fadeDir = -1;
+        pushToast("The ferryman poles you back to the dock.");
+        playSoundIf(g.assets.door);
+    }
+}
+
+// Left-click on the water: set a course. Left-click with a landing in reach:
+// step ashore (the prompt says the same thing).
+static void sailClickMove() {
+    if (g.hotButtons > 0) return;
+    Vector2 m = getVirtualMouse();
+    if (m.x < 0 || m.y < 0 || m.x >= (float)g.vw || m.y >= (float)g.vh) return;
+    if (hudActionAt(m) != 0) return;
+    if (!IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) return;
+    if (m.y < 27 || m.y >= g.vh - 40) return;      // HUD bars consume clicks
+    int tx = (int)floorf(gSailX), ty = (int)floorf(gSailY);
+    int lx = 0, ly = 0;
+    if (landingNear(tx, ty, 2, lx, ly)) { sailInteract(); return; }
+    sailTargetX = (float)m.x / TILE + g.camX / TILE;
+    sailTargetY = (float)m.y / TILE + g.camY / TILE;
+    // aim at the clicked tile's centre rather than its raw pixel corner
+    sailTargetX = floorf(sailTargetX) + 0.5f;
+    sailTargetY = floorf(sailTargetY) + 0.5f;
+    sailHasTarget = true;
+    g.clickFlashT = 0.4f;
+    g.clickFlashX = sailTargetX;
+    g.clickFlashY = sailTargetY;
+}
+
 // ================================================================ update
 void sailUpdate(float dt) {
     gAnimTime += dt;
@@ -304,6 +367,7 @@ void sailUpdate(float dt) {
     if (g.blockedFx > 0) g.blockedFx = std::max(0.0f, g.blockedFx - dt * 2.0f);
     if (g.interactT > 0) g.interactT = std::max(0.0f, g.interactT - dt);
     if (g.shakeT > 0) g.shakeT = std::max(0.0f, g.shakeT - dt);
+    if (g.clickFlashT > 0) g.clickFlashT = std::max(0.0f, g.clickFlashT - dt);
     if (sailGrace > 0) sailGrace = std::max(0.0f, sailGrace - dt);
 
     sailBob = sinf(g.surfT * 1.7f) * 1.2f;
@@ -317,12 +381,24 @@ void sailUpdate(float dt) {
     }
     if (g.travelMap) {
         if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_X) || IsKeyPressed(KEY_TAB) ||
-            IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
+            IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
+            IsMouseButtonPressed(MOUSE_LEFT_BUTTON) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
             g.travelMap = false;
             playSoundIf(g.assets.cancel);
         }
         return;
     }
+
+    // HUD chips: MAP opens the sea chart, FERRY hails the dock, MENU the pause menu
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        int act = hudActionAt(getVirtualMouse());
+        if (act == 1) { g.travelMap = true; playSoundIf(g.assets.cursor); return; }
+        if (act == 4) { sailWhistleForDock(); return; }
+        if (act == 2) { openPauseMenu(MODE_SAIL); return; }
+    }
+
+    // Left-click on the water: set a course / step ashore
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) sailClickMove();
 
     sailStep(dt);
 
@@ -342,29 +418,18 @@ void sailUpdate(float dt) {
     for (int i = 0; i < wakeN; i++) wakeAge[i] += dt;
 
     if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB)) {
-        g.menuReturn = MODE_SAIL;
-        g.mode = MODE_MENU;
-        g.menuPage = 0; g.menuIndex = 0;
-        g.journalTab = 0; g.commonsJournalSel = 0;
-        playSoundIf(g.assets.confirm);
+        openPauseMenu(MODE_SAIL);
         return;
     }
-    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER)) {
+    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER) ||
+        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         sailInteract();
         return;
     }
     // Shift+Space or the F key: whistle for the dock you left, so a player can
     // never be stranded on the water with a spent boat.
     if (IsKeyPressed(KEY_F)) {
-        Dock d;
-        if (dockFind(true, d)) {
-            gSailX = d.wx + 0.5f;
-            gSailY = d.wy + 0.5f;
-            g.fade = 1.0f;
-            g.fadeDir = -1;
-            pushToast("The ferryman poles you back to the dock.");
-            playSoundIf(g.assets.door);
-        }
+        sailWhistleForDock();
     }
 }
 
@@ -384,12 +449,12 @@ bool sailPrompt(const char** text) {
     if (landingNear(tx, ty, 2, lx, ly)) {
         static char buf[96];
         int isle = isleAtWell(lx, ly);
-        if (isle >= 0) snprintf(buf, sizeof(buf), "SPACE: land on %s", tideIslandName(isle));
+        if (isle >= 0) snprintf(buf, sizeof(buf), "SPACE/Click: land on %s", tideIslandName(isle));
         else {
             Dock d;
             if (dockFind(true, d) && abs(d.tx - lx) < 3 && abs(d.ty - ly) < 3)
-                snprintf(buf, sizeof(buf), "SPACE: tie up at the dock");
-            else snprintf(buf, sizeof(buf), "SPACE: step ashore");
+                snprintf(buf, sizeof(buf), "SPACE/Click: tie up at the dock");
+            else snprintf(buf, sizeof(buf), "SPACE/Click: step ashore");
         }
         *text = buf;
         return true;
@@ -465,28 +530,22 @@ void sailDraw() {
         DrawCircleLines((int)cx, (int)cy, 7, Fade(Color{ 255, 226, 150, 255 }, 0.30f));
     }
 
+    drawClickFlash();
+    drawBlockedPulse(gSailX, gSailY);
     if (g.travelMap) worldDrawOverviewMap();
 }
 
 void sailHud() {
-    // A bow placard: the water's name and the number of wells still asleep.
-    const char* name = sailZoneName();
-    float w = measureText(name, 8).x;
-    drawPixelPanel({ 8, 8, w + 20, 22 }, Color{ 16, 30, 44, 235 }, Color{ 98, 140, 164, 255 });
-    drawText(name, 18, 14, Color{ 210, 232, 240, 255 }, 8);
-    char wells[64];
-    snprintf(wells, sizeof(wells), "Tidewells %d/%d", g.tideFound, TIDE_ISLANDS);
-    float ww = measureText(wells, 8).x;
-    drawPixelPanel({ g.vw - ww - 28.0f, 8, ww + 20, 22 },
-                   Color{ 16, 30, 44, 235 }, Color{ 98, 140, 164, 255 });
-    drawText(wells, g.vw - ww - 18.0f, 14,
-             g.tideFound >= TIDE_ISLANDS ? Color{ 255, 226, 150, 255 } : Color{ 210, 232, 240, 255 }, 8);
-    // the landing prompt along the bottom
+    // The landing prompt, bottom-right like the town's interaction prompt —
+    // the one piece drawHUD does not draw for MODE_SAIL.
     const char* prompt = nullptr;
     if (sailPrompt(&prompt) && prompt) {
-        float pw = measureText(prompt, 8).x;
-        drawPixelPanel({ (g.vw - pw) * 0.5f - 10, (float)g.vh - 30, pw + 20, 20 },
-                       Color{ 16, 30, 44, 235 }, Color{ 98, 140, 164, 255 });
-        drawText(prompt, (g.vw - pw) * 0.5f, (float)g.vh - 24, Color{ 214, 236, 244, 255 }, 8);
+        Vector2 sz = measureText(prompt, 8);
+        float pw = sz.x + 16.0f;
+        float px = (float)g.vw - pw - 5.0f;
+        float by = (float)g.vh - 36.0f;
+        float py = (px > 354.0f) ? (float)g.vh - 31.0f : by - 25.0f;
+        drawWindowBlue({ px, py, pw, 21.0f });
+        drawTextCentered(prompt, px + pw * 0.5f, py + 7.0f, Color{ 214, 236, 244, 255 }, 8);
     }
 }

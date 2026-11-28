@@ -803,6 +803,86 @@ Vector2 getVirtualMouse() {
              (m.y - dst.y) * (float)g.vh / dst.height };
 }
 
+// ================================================================ mouse-assisted traversal
+void clearInteractionTargets() {
+    g.walkDoorBuilding = -1;
+    g.walkTargetNpc = -1;
+    g.walkTargetChest = 0;
+    g.walkTargetInteract = false;
+    g.walkTargetProp = -1;
+}
+
+void clearWalkTargets() {
+    g.walkQueue.clear();
+    g.hasMoveTarget = false;
+    clearInteractionTargets();
+}
+
+bool gridFindPath(int sx, int sy, int tx, int ty, int maxExpand,
+                  const std::function<bool(int, int)>& walkable,
+                  std::vector<std::pair<int, int>>& outPath) {
+    outPath.clear();
+    if (sx == tx && sy == ty) return true;
+    auto key = [](int x, int y) {
+        return ((int64_t)(int32_t)x << 32) ^ (uint64_t)(uint32_t)y;
+    };
+    const uint64_t goal = key(tx, ty);
+    std::unordered_set<uint64_t> visited;
+    std::unordered_map<uint64_t, uint64_t> parent;
+    std::vector<int64_t> qx, qy;   // BFS frontier as parallel coordinate arrays
+    visited.reserve(4096);
+    qx.push_back(sx); qy.push_back(sy);
+    visited.insert(key(sx, sy));
+    static const int dx4[4] = { 0, -1, 1, 0 };
+    static const int dy4[4] = { -1, 0, 0, 1 };
+    size_t head = 0;
+    int expanded = 0;
+    bool found = false;
+    // Hard bound on sanity checks so a misbehaving walkable() cannot hang us.
+    const int expandCap = std::max(1, maxExpand);
+    while (head < qx.size() && expanded < expandCap) {
+        int x = (int)qx[head], y = (int)qy[head];
+        head++;
+        expanded++;
+        for (int d = 0; d < 4; ++d) {
+            int nx = x + dx4[d], ny = y + dy4[d];
+            uint64_t k = key(nx, ny);
+            if (visited.find(k) != visited.end()) continue;
+            if (k != goal && !walkable(nx, ny)) continue;
+            visited.insert(k);
+            parent.emplace(k, key(x, y));
+            if (k == goal) { found = true; head = qx.size(); break; }
+            qx.push_back(nx); qy.push_back(ny);
+        }
+    }
+    if (!found) { outPath.clear(); return false; }
+    std::vector<std::pair<int, int>> rev;
+    uint64_t cur = goal;
+    const uint64_t startKey = key(sx, sy);
+    while (cur != startKey) {
+        int cx = (int)(int32_t)(cur >> 32);
+        int cy = (int)(int32_t)(uint32_t)(cur & 0xffffffffu);
+        rev.emplace_back(cx, cy);
+        auto it = parent.find(cur);
+        if (it == parent.end()) { outPath.clear(); return false; }
+        cur = it->second;
+    }
+    outPath.assign(rev.rbegin(), rev.rend());
+    return true;
+}
+
+void openPauseMenu(Mode returnTo) {
+    g.menuReturn = returnTo;
+    g.menuPage = 0;
+    g.menuIndex = 0;
+    g.menuItem = -1;
+    g.equipIndex = -1;
+    g.journalTab = 0;
+    g.commonsJournalSel = 0;
+    g.mode = MODE_MENU;
+    playSoundIf(g.assets.confirm);
+}
+
 Vector2 measureText(const char* text, int size) {
     if (!text || !text[0]) return { 0.0f, (float)size };
     Font f = (size >= 32) ? g.assets.font32 : (size >= 24 ? g.assets.font24 : (size >= 16 ? g.assets.font16 : g.assets.font8));
@@ -1413,12 +1493,7 @@ bool loadGame() {
     g.villageKey = ~0ull;
     g.npcKey = ~0ull;
     g.npcs.clear();
-    g.walkQueue.clear();
-    g.hasMoveTarget = false;
-    g.walkDoorBuilding = -1;
-    g.walkTargetNpc = -1;
-    g.walkTargetChest = 0;
-    g.walkTargetInteract = false;
+    clearWalkTargets();
     g.encounterGrace = 3.0f;
     g.stepDist = 0.0f;
     g.sailing = false;
@@ -1509,12 +1584,7 @@ void newGameState(uint32_t seed) {
     g.villageKey = ~0ull;
     g.npcKey = ~0ull;
     g.npcs.clear();
-    g.hasMoveTarget = false;
-    g.walkQueue.clear();
-    g.walkDoorBuilding = -1;
-    g.walkTargetNpc = -1;
-    g.walkTargetChest = 0;
-    g.walkTargetInteract = false;
+    clearWalkTargets();
     g.encounterGrace = 4.0f;
     g.stepCounter = 0;
     g.stepDist = 0.0f;

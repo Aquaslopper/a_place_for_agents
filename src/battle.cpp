@@ -653,6 +653,7 @@ void battleUpdate(float dt) {
         };
 
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) triggerCmd(B.cmdCursor);
+        for (int i = 0; i < 5; i++) if (CheckCollisionPointRec(m, cmdRect(i))) { B.cmdCursor = i; g.hotButtons++; }   // hover-follows mouse
         if (clicked) {
             for (int i = 0; i < 5; i++) {
                 if (CheckCollisionPointRec(m, cmdRect(i))) { B.cmdCursor = i; triggerCmd(i); return; }
@@ -671,7 +672,7 @@ void battleUpdate(float dt) {
     // ---- Magic / Skills
     if (B.phase == BP_MAGIC) {
         SpellList sl = spellsFor(g.party[B.activeHero].klass, g.party[B.activeHero].level);
-        if (sl.count == 0 || IsKeyPressed(KEY_ESCAPE)) { B.phase = BP_COMMAND; playSoundIf(g.assets.cancel); return; }
+        if (sl.count == 0 || IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) { B.phase = BP_COMMAND; playSoundIf(g.assets.cancel); return; }
         if (B.subCursor >= sl.count) B.subCursor = 0;
         if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { B.subCursor = (B.subCursor + sl.count - 1) % sl.count; playSoundIf(g.assets.cursor); }
         if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { B.subCursor = (B.subCursor + 1) % sl.count; playSoundIf(g.assets.cursor); }
@@ -706,6 +707,7 @@ void battleUpdate(float dt) {
         };
 
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) chooseSpell(B.subCursor);
+        for (int i = 0; i < sl.count && i < 5; i++) if (CheckCollisionPointRec(m, subListRect(i))) { B.subCursor = i; g.hotButtons++; }
         if (clicked) {
             for (int i = 0; i < sl.count && i < 5; i++) {
                 if (CheckCollisionPointRec(m, subListRect(i))) { B.subCursor = i; chooseSpell(i); return; }
@@ -718,7 +720,7 @@ void battleUpdate(float dt) {
     if (B.phase == BP_ITEM) {
         auto items = usableBattleItems();
         int n = (int)items.size();
-        if (n == 0 || IsKeyPressed(KEY_ESCAPE)) { B.phase = BP_COMMAND; playSoundIf(g.assets.cancel); return; }
+        if (n == 0 || IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) { B.phase = BP_COMMAND; playSoundIf(g.assets.cancel); return; }
         if (B.subCursor >= n) B.subCursor = 0;
         if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { B.subCursor = (B.subCursor + n - 1) % n; playSoundIf(g.assets.cursor); }
         if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { B.subCursor = (B.subCursor + 1) % n; playSoundIf(g.assets.cursor); }
@@ -749,6 +751,8 @@ void battleUpdate(float dt) {
         };
 
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) chooseItem(B.subCursor);
+        for (int row = 0; row < 5 && scroll + row < n; row++)
+            if (CheckCollisionPointRec(m, subListRect(row))) { B.subCursor = scroll + row; g.hotButtons++; }
         if (clicked) {
             for (int row = 0; row < 5 && scroll + row < n; row++) {
                 if (CheckCollisionPointRec(m, subListRect(row))) { B.subCursor = scroll + row; chooseItem(scroll + row); return; }
@@ -759,7 +763,7 @@ void battleUpdate(float dt) {
 
     // ---- Target enemy
     if (B.phase == BP_TARGET_FOE) {
-        if (IsKeyPressed(KEY_ESCAPE)) {
+        if (IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
             gPendingSpellIdx = -1;
             B.phase = BP_COMMAND;
             playSoundIf(g.assets.cancel);
@@ -790,6 +794,11 @@ void battleUpdate(float dt) {
             executeHeroAttack(B.activeHero, fi);
         };
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) { commitFoe(B.targetCursor); return; }
+        for (int i = 0; i < (int)B.foes.size(); i++) {
+            if (!B.foes[i].alive) continue;
+            if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 28, foeScreenY(B.foes[i]) - 48, 56, 54 }))
+                { B.targetCursor = i; g.hotButtons++; }
+        }
         if (clicked) {
             for (int i = 0; i < (int)B.foes.size(); i++) {
                 if (!B.foes[i].alive) continue;
@@ -804,7 +813,7 @@ void battleUpdate(float dt) {
 
     // ---- Target ally
     if (B.phase == BP_TARGET_ALLY) {
-        if (IsKeyPressed(KEY_ESCAPE)) {
+        if (IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
             gPendingSpellIdx = -1;
             gPendingItem = -1;
             B.phase = BP_COMMAND;
@@ -825,6 +834,11 @@ void battleUpdate(float dt) {
             if (gPendingItem >= 0) executeHeroItem(B.activeHero, gPendingItem, ti);
         };
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) { commitAlly(B.targetCursor); return; }
+        for (int i = 0; i < 3; i++) {
+            Rectangle spriteBox{ heroX(i) - 18, heroY(i) - 26, 36, 34 };
+            Rectangle cardBox{ btOx() + 266.0f, btTrayY() + 8.0f + i * 28.0f, 236.0f, 26.0f };
+            if (CheckCollisionPointRec(m, spriteBox) || CheckCollisionPointRec(m, cardBox)) { B.targetCursor = i; g.hotButtons++; }
+        }
         if (clicked) {
             for (int i = 0; i < 3; i++) {
                 Rectangle spriteBox{ heroX(i) - 18, heroY(i) - 26, 36, 34 };
