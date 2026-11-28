@@ -139,6 +139,31 @@ def key_grass_bg(tile: Image.Image, ref_grass: Image.Image) -> Image.Image:
     return out
 
 
+def retro_grass_recolor(tile: Image.Image, grass_ref: Image.Image) -> Image.Image:
+    """Replace dull MrBeast grass fill pixels with the vivid retro_World grass
+    texture, preserving coastline shape, water/foam, outlines and alpha.
+
+    The MrBeast source grass is a smooth modern fill (luminance spread ~9);
+    the retro_World grass cell(1,10) is a woven SNES surface (spread ~109)
+    with a bright tip, mid base and dark shadow — the Lufia II look. Only
+    green-dominant fill pixels are swapped; blue/white water and dark outline
+    pixels are left untouched so the rounded coastline silhouette survives.
+    """
+    out = tile.copy().convert("RGBA")
+    px = out.load()
+    gp = grass_ref.convert("RGBA").load()
+    for y in range(16):
+        for x in range(16):
+            r, g, b, a = px[x, y]
+            if a < 128:
+                continue
+            # grass fill: green dominant, not water/foam (blue-heavy), not the
+            # dark coastline outline (which is brown/olive and low-luma)
+            if g > r and g > b and g > 80 and b < 150:
+                px[x, y] = gp[x, y]
+    return out
+
+
 def make_road_tiles() -> list[Image.Image]:
     """Build 16 cardinal-bitmask SNES overworld road tiles (warm cobble/dirt path)."""
     # 4-color warm road palette matching MrBeast & retro_World earth tones
@@ -321,17 +346,18 @@ def build_overworld_art() -> None:
 
     put(8, 0, make_bridge_tile(horizontal=True))
     put(9, 0, make_bridge_tile(horizontal=False))
-    # Mountain pass arch road tile
-    pass_tile = cell(ts, 1, 1)  # lush grass base
+    # Mountain pass arch road tile — retro grass base so it matches the field
+    retro_grass_base = retro_cell(rw, 1, 10)
+    pass_tile = retro_grass_base.copy()
     road_v = make_road_tiles()[1 | 4]  # N-S road
     pass_tile.alpha_composite(road_v)
     put(10, 0, pass_tile)
-    pass_tile_h = cell(ts, 1, 1)
+    pass_tile_h = retro_grass_base.copy()
     pass_tile_h.alpha_composite(make_road_tiles()[2 | 8])  # E-W road
     put(11, 0, pass_tile_h)
 
     # Biome accents on land (grass meadow speck, cactus, dune, snow drift)
-    grass_v = cell(ts, 1, 1)
+    grass_v = retro_grass_base.copy()
     d = ImageDraw.Draw(grass_v)
     d.point((4, 5), fill=(154, 198, 86, 255))
     d.point((5, 5), fill=(154, 198, 86, 255))
@@ -343,11 +369,15 @@ def build_overworld_art() -> None:
     put(15, 0, cell(ts, 7, 1))    # clean snow interior
 
     # ---- Rows 1..3: Grass, Sand, Snow Coastline 16-masks (over animated water!)
+    # The vivid retro_World grass cell(1,10) is the SNES ground truth (spread
+    # ~109 vs MrBeast's flat ~9). Recolour every grass-fill pixel in the
+    # coastline tiles so the interior reads as woven 16-bit grass, not felt.
+    retro_grass = retro_cell(rw, 1, 10)
     grass_coast_isl = extract_island_3x3(ts, 0, 0)
     sand_coast_isl  = extract_island_3x3(ts, 3, 0)
     snow_coast_isl  = extract_island_3x3(ts, 6, 0)
     for m, t in enumerate(assemble_16mask(grass_coast_isl)):
-        put(m, 1, t)
+        put(m, 1, retro_grass_recolor(t, retro_grass))
     for m, t in enumerate(assemble_16mask(sand_coast_isl)):
         put(m, 2, t)
     for m, t in enumerate(assemble_16mask(snow_coast_isl)):
@@ -363,7 +393,19 @@ def build_overworld_art() -> None:
         put(m, 5, t)
 
     # ---- Rows 6..8: Forest canopies (Leafy, Pine, Snowy Pine — transparent outside!)
-    leaf_isl = extract_island_3x3(ts, 0, 10)
+    # The MrBeast leafy-forest interior is a single flat colour (spread 0).
+    # retro_World island(6,4) — cells (6..8, 5..7) — is a woven SNES canopy
+    # (spread ~79, 5 colours) with dark outlines and bright tips. Key its grass
+    # background out so it overlays the grass base as a transparent canopy.
+    # Key grass only on the 8 edge/corner cells; the centre cell is pure canopy
+    # and its bright tips share a colour with the grass shadow — keying it
+    # would punch holes in the interior and flatten the weave.
+    leaf_isl = [
+        [retro_cell(rw, 6 + dc, 5 + dr) if (dr == 1 and dc == 1)
+         else key_grass_bg(retro_cell(rw, 6 + dc, 5 + dr), retro_grass)
+         for dc in range(3)]
+        for dr in range(3)
+    ]
     pine_isl = extract_island_3x3(ts, 3, 10)
     snow_for_isl = extract_island_3x3(ts, 6, 10)
     for m, t in enumerate(assemble_16mask(leaf_isl)):
@@ -411,10 +453,10 @@ def build_overworld_art() -> None:
 
     # ---- Row 14: Inner-corner coastline tiles (from MrBeast rows 3-4)
     # Grass inner corners (0,3)-(1,4), Sand (3,3)-(4,4), Snow (6,3)-(7,4)
-    put(0, 14, cell(ts, 0, 3))
-    put(1, 14, cell(ts, 1, 3))
-    put(2, 14, cell(ts, 0, 4))
-    put(3, 14, cell(ts, 1, 4))
+    put(0, 14, retro_grass_recolor(cell(ts, 0, 3), retro_grass))
+    put(1, 14, retro_grass_recolor(cell(ts, 1, 3), retro_grass))
+    put(2, 14, retro_grass_recolor(cell(ts, 0, 4), retro_grass))
+    put(3, 14, retro_grass_recolor(cell(ts, 1, 4), retro_grass))
     put(4, 14, cell(ts, 3, 3))
     put(5, 14, cell(ts, 4, 3))
     put(6, 14, cell(ts, 3, 4))

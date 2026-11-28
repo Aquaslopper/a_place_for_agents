@@ -38,13 +38,19 @@ from battle_scenery import build_backdrops
 def build_tiles():
     """Ground textures, used as seamless 16x16 fills by the world renderer."""
     make_landscape()
-    # Keep masonry on walls, boards underfoot and woven fabric on the rug.
-    save(mute(tile(INT, 15, 0)), 'tiles', 'brick.png')
-    save(mute(tile(INT, 16, 5)), 'tiles', 'brick_dark.png')
+    # Interior walls come from the RETRO dungeon chipset, not the modern
+    # Interior sheet. The modern INT(15,0) is a lavender brick and INT(16,5)
+    # is a red/green confetti mosaic — both read as wrong-era tiles forced
+    # into every shop/inn wall. retro_Dungeon carries proper warm SNES brick.
+    save(rtile(RDUN, 13, 3), 'tiles', 'brick.png')
+    save(rtile(RDUN, 12, 4), 'tiles', 'brick_dark.png')
     save(tile(RDUN, 13, 6), 'tiles', 'dungeon_floor.png')
     save(mute(tile(INT, 13, 3)), 'tiles', 'plank_floor.png')
-    save(ramp(tile(REXT,7,10),'99988c a8a69a b6b4a6 c5c0aa'), 'tiles', 'tile_floor.png')
-    save(ramp(tile(REXT,12,11),'8b8d89 a1a49c b0b0a2 c1beac d0cab3'), 'tiles', 'stone_floor.png')
+    # Floors: keep the retro exterior stone cells but stop ramping them into a
+    # washed-out pale grey; use the woven retro surface directly so the shop
+    # floor reads as 16-bit stone, not felt.
+    save(rtile(REXT, 7, 10), 'tiles', 'tile_floor.png')
+    save(rtile(REXT, 12, 11), 'tiles', 'stone_floor.png')
     save(mute(tile(INT, 16, 13)), 'tiles', 'carpet.png')
 
     # Small, transparent ground cover, not full shrubs or indoor furniture.

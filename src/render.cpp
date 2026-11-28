@@ -955,9 +955,9 @@ void drawToast() {
     float w = std::min((float)(g.vw - 20), sz.x + 22.0f);
     float h = 21.0f;
     float x = floorf(g.vw * 0.5f - w * 0.5f);
-    bool hasTopRightQuest = (g.mode == MODE_OVERWORLD) &&
-                            (g.quests[0].state == QS_ACTIVE || g.quests[1].state == QS_ACTIVE || g.quests[2].state == QS_ACTIVE);
-    float y = g.mode == MODE_DUNGEON ? 128.0f : (hasTopRightQuest ? 52.0f : 30.0f);
+    // Sit below the top HUD furniture (zone window y5-25, MAP/MENU chips and the
+    // centred region banner around y26-44) so a toast never overlaps them.
+    float y = g.mode == MODE_DUNGEON ? 128.0f : 52.0f;
     DrawRectangle((int)x + 2, (int)y + 2, (int)w, (int)h, Fade(BLACK, 0.4f * a));
     DrawRectangle((int)x, (int)y, (int)w, (int)h, Fade(Color{ 16, 22, 54, 255 }, 0.96f * a));
     DrawRectangleLinesEx({ x, y, w, h }, 1.0f, Fade(Color{ 255, 220, 140, 255 }, a));
@@ -1048,7 +1048,9 @@ void drawTitleScreen() {
 
     // Attract row: walking party & slime above clean dark footer strip
     {
-        float walk = fmodf(g.titleT * 26.0f, (float)(g.vw + 120)) - 60.0f;
+        // Phase the stroll so the party is already on-screen at t=0 (a title
+        // should read well on the first frame, not show half-clipped sprites).
+        float walk = fmodf(g.titleT * 26.0f + (g.vw * 0.30f + 60.0f), (float)(g.vw + 120)) - 60.0f;
         float gy = (float)g.vh - 34.0f;
         for (int i = 0; i < 3; i++) {
             Texture2D& sheet = g.assets.heroWalk[i];
