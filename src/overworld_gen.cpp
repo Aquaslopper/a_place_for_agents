@@ -248,9 +248,8 @@ float landField(std::uint32_t seed, float wx, float wy) {
     return c;
 }
 
-void carveBay(Region& R, float cx, float cy, float rx, float ry);
-
-void buildLand(Region& R, Rng& rng, bool start, std::uint32_t seed) {
+// Land does not take a cell, a start flag or a dice: it is the field.
+void buildLand(Region& R, std::uint32_t seed) {
     const int baseX = R.rx * REGION;
     const int baseY = R.ry * REGION;
 
@@ -306,82 +305,11 @@ void buildLand(Region& R, Rng& rng, bool start, std::uint32_t seed) {
         R.kind.swap(next);
     }
 
-    // Outlying islets: little green specks offshore, not places. They belong
-    // near a coast (a screen of sailing away), never alone in the deep ocean
-    // where they read as map noise.
-    const int islets = start ? 7 : 6 + rng.range(6);
-    for (int i = 0; i < islets; ++i) {
-        float cx = 0.0f, cy = 0.0f;
-        bool placed = false;
-        for (int attempt = 0; attempt < 24 && !placed; ++attempt) {
-            cx = rng.frange(-HALF + 14, HALF - 14);
-            cy = rng.frange(-HALF + 14, HALF - 14);
-            bool tooClose = false, nearCoast = false;
-            for (int dy = -24; dy <= 24 && !tooClose; ++dy)
-                for (int dx = -24; dx <= 24; ++dx) {
-                    int x = static_cast<int>(cx) + dx, y = static_cast<int>(cy) + dy;
-                    if (!inRegion(x, y) || !isLandKind(static_cast<OwTileKind>(R.kind[ridx(x, y)]))) continue;
-                    int d = std::max(std::abs(dx), std::abs(dy));
-                    if (d <= 8) tooClose = true;
-                    else nearCoast = true;
-                    if (tooClose) break;
-                }
-            placed = !tooClose && nearCoast;
-        }
-        if (!placed) continue;
-        float rad = rng.frange(1.6f, 3.4f);
-        for (int dy = -4; dy <= 4; ++dy)
-            for (int dx = -4; dx <= 4; ++dx) {
-                int x = static_cast<int>(cx) + dx, y = static_cast<int>(cy) + dy;
-                if (!inRegion(x, y)) continue;
-                float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
-                if (d <= rad) R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_GRASS);
-            }
-    }
-
-    // One to three seeded bays: inlets, capes and a coast worth sailing. A bay
-    // is cut only when the whole bite is inside this cell, because a bite that
-    // ran over a border would only exist on one side of it.
-    {
-        int bays = 1 + rng.range(3);
-        for (int i = 0; i < bays; ++i) {
-            float ang = rng.frange(0.0f, 6.2831853f);
-            float dist = rng.frange(start ? 88.0f : 60.0f, start ? 118.0f : 96.0f);
-            float brx = rng.frange(9.0f, 17.0f), bry = rng.frange(7.0f, 13.0f);
-            float bx = std::cos(ang) * dist, by = std::sin(ang) * dist;
-            if (std::abs(bx) + brx + 3.0f > HALF || std::abs(by) + bry + 3.0f > HALF) continue;
-            carveBay(R, bx, by, brx, bry);
-        }
-    }
-}
-
-// A bay is a bite taken out of the coast: it only counts if it reaches the
-// water, and it keeps coastlines from reading as one smooth ellipse.
-void carveBay(Region& R, float cx, float cy, float rx, float ry) {
-    int ix0 = static_cast<int>(cx), iy0 = static_cast<int>(cy);
-    int r = static_cast<int>(std::ceil(std::max(rx, ry))) + 2;
-    bool touchesWater = false;
-    for (int dy = -r; dy <= r && !touchesWater; ++dy)
-        for (int dx = -r; dx <= r; ++dx) {
-            int x = ix0 + dx, y = iy0 + dy;
-            if (!inRegion(x, y)) continue;
-            float nx = static_cast<float>(dx) / rx, ny = static_cast<float>(dy) / ry;
-            if (nx * nx + ny * ny > 1.0f) continue;
-            if (isWaterKind(static_cast<OwTileKind>(R.kind[ridx(x, y)]))) { touchesWater = true; break; }
-        }
-    if (!touchesWater) return;
-    for (int dy = -r; dy <= r; ++dy)
-        for (int dx = -r; dx <= r; ++dx) {
-            int x = ix0 + dx, y = iy0 + dy;
-            if (!inRegion(x, y)) continue;
-            float nx = static_cast<float>(dx) / rx, ny = static_cast<float>(dy) / ry;
-            float wobble = (fbm((x + R.rx * REGION) * 0.19f + 13.0f,
-                               (y + R.ry * REGION) * 0.19f - 5.0f, 0xB4A17u, 2) - 0.5f) * 0.30f;
-            if (nx * nx + ny * ny + wobble > 1.0f) continue;
-            int id = ridx(x, y);
-            if (!isLandKind(static_cast<OwTileKind>(R.kind[id]))) continue;
-            R.kind[id] = static_cast<std::uint8_t>(OWT_SEA);
-        }
+    // No islets and no bays planted here. Both used to be rolled per cell, in
+    // cell coordinates, which is why every cell carried the same sprinkling of
+    // specks and the same bite out of its coast - and why neither could ever
+    // straddle a border. The land field already grows real islands and real
+    // inlets where it wants them; adding more by hand only added cells.
 }
 
 // The largest connected landmass (4-neighbour, ignoring mountains/rivers since
@@ -598,25 +526,23 @@ void buildMountains(Region& R, Rng& rng, bool start, bool snowy) {
 
     for (const auto& range : ranges) stampMountainRange(R, range, 2.15f, snowy);
 
-    // A few isolated massifs / tors to break up the plains.
-    const int massifs = start ? 4 : 3 + rng.range(4);
-    for (int i = 0; i < massifs; ++i) {
-        float cx = rng.frange(-HALF + 20, HALF - 20);
-        float cy = rng.frange(-HALF + 20, HALF - 20);
-        int tx = static_cast<int>(cx), ty = static_cast<int>(cy);
-        if (!inRegion(tx, ty)) continue;
-        if (!isLandKind(static_cast<OwTileKind>(R.kind[ridx(tx, ty)]))) continue;
-        float rad = rng.frange(1.4f, 2.8f);
-        for (int dy = -4; dy <= 4; ++dy)
-            for (int dx = -4; dx <= 4; ++dx) {
-                int x = tx + dx, y = ty + dy;
+    // The wall must be crossable. Rather than hoping a road happens to cut a
+    // pass somewhere along a 300-tile range, the range is given one: a notch
+    // three tiles wide at a seeded spot, which roads then find and use.
+    if (start) {
+        int passX = static_cast<int>(rng.frange(-84.0f, 84.0f));
+        for (int y = -140; y < -10; ++y)
+            for (int x = passX - 1; x <= passX + 1; ++x) {
                 if (!inRegion(x, y)) continue;
-                if (std::sqrt(static_cast<float>(dx * dx + dy * dy)) > rad) continue;
                 int id = ridx(x, y);
-                if (!isLandKind(static_cast<OwTileKind>(R.kind[id]))) continue;
-                R.kind[id] = static_cast<std::uint8_t>(snowy ? OWT_MOUNTAIN_SNOW : OWT_MOUNTAIN);
+                if (!isMountainKind(static_cast<OwTileKind>(R.kind[id]))) continue;
+                R.kind[id] = static_cast<std::uint8_t>(OWT_PASS_H);
             }
     }
+
+    // No per-cell tors: they were rolled in cell coordinates, so every cell got
+    // its own private mountain and none of them crossed a border. Ranges come
+    // from the ridge lattice and the land field, which are world-wide.
 }
 
 // ---------------------------------------------------------------- rivers
@@ -759,9 +685,6 @@ void buildRivers(Region& R, Rng& rng, bool start, OwClimate climate) {
             }
         }
     } else {
-        if (rng.chance(0.55f))
-            carveLake(R, rng.frange(-60.0f, 60.0f), rng.frange(-60.0f, 60.0f),
-                      rng.frange(5.0f, 11.0f), rng.frange(4.0f, 8.0f));
         int count = 2 + rng.range(2);
         for (int i = 0; i < count; ++i) {
             // Pick a land source and a coast, then let the mouth snap to water.
@@ -776,8 +699,7 @@ void buildRivers(Region& R, Rng& rng, bool start, OwClimate climate) {
 }
 
 // ---------------------------------------------------------------- biomes
-void paintBiomes(Region& R, Rng& rng, bool start) {
-    (void)rng;
+void paintBiomes(Region& R) {
     // A single world-wide field: two neighbouring cells agree about where the
     // woods are, and no cell repeats another's forest pattern.
     const std::uint32_t seed = R.seed ^ 0x5EEDu;
@@ -879,23 +801,9 @@ void paintBiomes(Region& R, Rng& rng, bool start) {
         }
     }
 
-    // The vale around Elmswick gets a few hand-set stands so the opening view
-    // is a place and not a lawn.
-    if (start) {
-        struct Copse { int x, y; };
-        static const Copse kCopses[] = {
-            {-9, -5}, {-7, 2}, {11, -7}, {17, 4}, {-14, 6}, {8, 13}, {-2, -12}, {20, -2},
-        };
-        for (const Copse& c : kCopses)
-            for (int dy = 0; dy < 2; ++dy)
-                for (int dx = 0; dx < 2; ++dx) {
-                    int x = c.x + dx, y = c.y + dy;
-                    if (!inRegion(x, y)) continue;
-                    if (R.kind[ridx(x, y)] == static_cast<std::uint8_t>(OWT_GRASS))
-                        R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_FOREST_LEAF);
-                }
-    }
-
+    // No hand-placed stands either. The vale's woods come from the same field
+    // as every other wood; a fixed list of 2x2 copses only made the opening
+    // view repeat on every seed.
     // Beaches: a one-tile sand (or snow) rim where land meets the open sea.
     std::vector<std::uint8_t> next = R.kind;
     for (int ly = -HALF; ly < HALF; ++ly) {
@@ -1191,6 +1099,8 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
     }
 
     // North: the castle among the crags, the tower on the north-west shoulder.
+    // Beyond the northern range, not on it: the road from the vale to the
+    // castle is what cuts the pass, so the range has to lie between them.
     place(OWS_CASTLE, "Castle of Elm", 34, 74, -2.55f, -0.60f, 12, true, false,
           -76, -76, 76, -20);
     place(OWS_TOWER, "Old Watchtower", 22, 58, -2.60f, -1.20f, 10, false, false,
@@ -1844,7 +1754,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
             static_cast<std::uint32_t>(packRegion(rx, ry)) ^ 0xD15EA5EDull);
 
     auto t0 = std::chrono::steady_clock::now();
-    buildLand(R, rng, start, seed);
+    buildLand(R, seed);
     auto t1 = std::chrono::steady_clock::now();
     // The land as the continents were built, before rivers are carved through
     // it: a river is a feature of the land, not a border between two islands.
@@ -1868,7 +1778,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
     buildMountains(R, rng, start, climate == OWC_SNOW);
     buildRivers(R, rng, start, climate);
     auto t3 = std::chrono::steady_clock::now();
-    paintBiomes(R, rng, start);
+    paintBiomes(R);
     auto t4 = std::chrono::steady_clock::now();
     if (std::getenv("APFA_TIME"))
         std::fprintf(stderr, "[world] %dx%d land %lld comp %lld crag/river %lld biome %lld ms\n", rx, ry,
