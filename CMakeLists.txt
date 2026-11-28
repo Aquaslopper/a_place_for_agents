@@ -16,10 +16,7 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(raylib)
 
-# ---------------------------------------------------------------- game
-# WIN32 builds a GUI-subsystem executable on Windows: no console window pops
-# up next to the game. On Linux the keyword is ignored. raylib logs simply
-# have nowhere to print on Windows, which is what a shipped game wants.
+
 add_executable(aplaceforagents WIN32
     src/main.cpp
     src/music.cpp
