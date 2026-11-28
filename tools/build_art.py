@@ -114,7 +114,12 @@ def main():
     # cells (flat 3-colour families) never reach assets/. See tools/field_art.py.
     import field_art
     field_art.main()
-    print(f"wrote {len(written)} files, then applied OpenRTP art, then painted the field")
+    # Overworld atlas + site icons from the vendored retro_World / MrBeast
+    # sources. Runs last so the vivid retro grass/forest recolor is not
+    # overwritten by any earlier generated-art pass.
+    import overworld_art
+    overworld_art.build_overworld_art()
+    print(f"wrote {len(written)} files, then applied OpenRTP art, then painted the field, then built the overworld")
 
 if __name__ == "__main__":
     main()
