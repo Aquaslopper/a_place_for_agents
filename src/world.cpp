@@ -279,15 +279,11 @@ void worldReturnToOverworld() {
 }
 
 // ================================================================ Lufia II Overworld Renderer
-void worldDrawOverworld() {
+// The ground pass is shared with sailing: the sea must be the same atlas from
+// the deck of a boat as it is from the shore, not the interior landscape tiles
+// the old sail renderer used.
+void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
     uint32_t seed = activeSeed();
-    ClearBackground(Color{ 30, 74, 114, 255 });
-
-    int x0 = (int)floorf(g.camX / TILE) - 2;
-    int y0 = (int)floorf(g.camY / TILE) - 2;
-    int x1 = (int)ceilf((g.camX + (float)g.vw) / TILE) + 2;
-    int y1 = (int)ceilf((g.camY + (float)g.vh) / TILE) + 2;
-
     int waterFrame = ((int)(g.totalTime * 2.4f)) & 3;
 
     // Pass 1: Autotiled SNES Ocean, Rounded Coastlines, Biome Overlays, Forests, Mountains, Roads
@@ -402,10 +398,20 @@ void worldDrawOverworld() {
             }
         }
     }
+}
+
+void worldDrawOverworld() {
+    ClearBackground(Color{ 30, 74, 114, 255 });
+
+    int x0 = (int)floorf(g.camX / TILE) - 2;
+    int y0 = (int)floorf(g.camY / TILE) - 2;
+    int x1 = (int)ceilf((g.camX + (float)g.vw) / TILE) + 2;
+    int y1 = (int)ceilf((g.camY + (float)g.vh) / TILE) + 2;
+    worldDrawGroundTiles(x0, y0, x1, y1);
 
     // Pass 2: Y-Sorted Miniature Lufia II Site Icons + Hero / Ship!
     std::vector<apfa::OwSiteInfo> sites;
-    apfa::owSitesInRect(seed, x0 - 2, y0 - 2, x1 + 2, y1 + 2, sites);
+    apfa::owSitesInRect(activeSeed(), x0 - 2, y0 - 2, x1 + 2, y1 + 2, sites);
 
     struct OwDraw { float sortY; int kind; int idx; };
     std::vector<OwDraw> list;
@@ -498,13 +504,15 @@ void worldDrawOverviewMap() {
 
     DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.55f));
     drawWindow({ px0, py0, panelW, panelH }, true);
-    drawTextCentered("WORLD MAP   [M / ESC to close]", px0 + panelW * 0.5f, py0 + 7.0f,
-                     Color{ 255, 232, 150, 255 }, 8);
+    drawTextCentered(g.sailing ? "SEA CHART   [M / ESC to close]" : "WORLD MAP   [M / ESC to close]",
+                     px0 + panelW * 0.5f, py0 + 7.0f, Color{ 255, 232, 150, 255 }, 8);
 
     const float ox = px0 + 12.0f;
     const float oy = py0 + 21.0f;
-    const int centerTx = (int)floorf(g.px);
-    const int centerTy = (int)floorf(g.py);
+    const float wxPos = g.sailing ? gSailX : g.px;
+    const float wyPos = g.sailing ? gSailY : g.py;
+    const int centerTx = (int)floorf(wxPos);
+    const int centerTy = (int)floorf(wyPos);
     const int startTx = centerTx - mapCols / 2;
     const int startTy = centerTy - mapRows / 2;
 

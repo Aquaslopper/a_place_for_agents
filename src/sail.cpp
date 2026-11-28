@@ -1,35 +1,23 @@
-// sail.cpp — the Open Water: docking, sailing, landings, and the Tidemill Isles.
+// sail.cpp — the Open Water: the sea chart, docking, sailing, landings.
 //
-// This is the growth that turns the millpond from wallpaper into a road.
+// The overworld is an atlas of 320-tile cells and it has no outer edge: sail
+// east past the coast and the next cell generates its own continent, roads
+// and sites. The sea is therefore a road, not a wall. This file is that road:
 //
-// Before it, water was a wall everywhere: cellWalkable() refused G_WATER, so
-// the 5,000-tile lake west of Elmswick could be looked at and never entered,
-// and every island in it was decoration. Past the coast the same was true of
-// the whole sea — the world simply ran on forever in every direction, which
-// is how a player ends up walking thirty minutes north without arriving
-// anywhere.
-//
-// The Open Water fixes both halves:
-//
-//   * The world has a COAST (world.cpp, shoreT()). Land stops at a seed's
-//     own shoreline and the sea past it is deep and unenterable. One
-//     continent, about a minute and a half across at running speed — the size
-//     of an SNES world map, not the size of an ocean.
-//   * The water inside the coast is SAILABLE (cellSailable()). The pond, the
-//     rivers and the highland tarns are all fair water; deep water is not a
-//     different rule, it is simply water.
-//   * The ferryman sells you the boat (DLG_BUY_BOAT) and every dock on the
-//     map boards it. Docks are found from the shore, never authored, so they
-//     move with the seed and always sit on ground you can stand on.
-//   * Three Tidemill Isles are stamped into the pond (world.cpp). Each has a
+//   * The world has real coasts (world.cpp draws the same atlas from the deck
+//     as from the shore). Land stops at the beach; the water past it is sea.
+//   * Water is SAILABLE (cellSailable()). Shallow and deep water are both fair
+//     water, because the next country is on the other side of it.
+//   * Three Tidewell isles sit offshore in the southern sea. Each has a
 //     Tidewell: dry until found, running afterwards. Finding all three
-//     finishes "The Tidemill Islands" and the isles' stones light for good.
-//
-// The sail is its own Mode (MODE_SAIL), not a flag on the overworld. It has
-// its own camera, its own encounter roll (water things only), its own music
-// (the field cue, because the score has one and silence over a lake is worse),
-// and it draws its own water. Battles return here; the menu returns here; the
-// map is still the same world underneath, so the Journal works unchanged.
+//     finishes "The Tidewell Islands" and the isles' stones light for good.
+//   * [M] opens the same travelling map as the shore, centred on the hull and
+//     titled "SEA CHART" — on open water it is how you see where the next
+//     country is. ESC closes it; ESC again opens the menu.
+//   * The sail is its own Mode (MODE_SAIL), not a flag on the overworld. It has
+//     its own camera, its own encounter roll (water things only), its own music
+//     (the field cue), and it draws the world's own ground pass. Battles return
+//     here; the menu returns here; the Journal works unchanged.
 #include "game.hpp"
 #include "world.hpp"
 #include "regions.hpp"
@@ -52,10 +40,6 @@ static float wake[10][2];            // recent stern positions, newest last
 static int wakeN = 0;
 static float wakeAge[10];
 
-static void stampTile(Texture2D atlas, int mask, int row, int x, int y) {
-    DrawTextureRec(atlas, { (float)(mask * TILE), (float)(row * TILE), TILE, TILE },
-                   { (float)x, (float)y }, WHITE);
-}
 static const float SAIL_SPEED = 5.6f;     // tiles / second: a little faster than a walk
 static const float SAIL_RUN = 8.6f;       // and a proper clip under full sail
 
@@ -71,10 +55,8 @@ static int isleAtWell(int tx, int ty) {
 
 const char* sailZoneName() {
     static char buf[64];
-    // The pond has one name; the rest of the water borrows the country's.
-    if (gSailX * gSailX + gSailY * gSailY < 130.0f * 130.0f && gSailX < 40.0f && gSailY > -60.0f) {
-        return "Elmswick Millpond";
-    }
+    // Near the homeland the chart names the coast; further out it is open sea.
+    if (gSailX * gSailX + gSailY * gSailY < 150.0f * 150.0f) return "The Elmlands Coast";
     snprintf(buf, sizeof(buf), "The Open Water");
     return buf;
 }
@@ -326,6 +308,22 @@ void sailUpdate(float dt) {
 
     sailBob = sinf(g.surfT * 1.7f) * 1.2f;
 
+    // The sea chart: the same [M] map as the shore, centred on the hull. On
+    // open water it is the only way to see where the next country is.
+    if (IsKeyPressed(KEY_M)) {
+        g.travelMap = !g.travelMap;
+        playSoundIf(g.assets.cursor);
+        return;
+    }
+    if (g.travelMap) {
+        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_X) || IsKeyPressed(KEY_TAB) ||
+            IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
+            g.travelMap = false;
+            playSoundIf(g.assets.cancel);
+        }
+        return;
+    }
+
     sailStep(dt);
 
     // camera: same smoothing as the walk, but a touch looser so the horizon
@@ -401,64 +399,16 @@ bool sailPrompt(const char** text) {
 }
 
 // ================================================================ drawing
-// The water is drawn as four animated bands of the same water tiles the
-// overworld uses, plus a surf line on every shore — no new tile art, no new
-// renderer pass, and it matches the pond the party just stepped off.
+// The sea is the overworld's own ground pass, so the deck and the shore see
+// the same atlas: one world, not a separate sailing tileset.
 static void drawSailWater(int x0, int y0, int x1, int y1) {
-    const int anim = (int)(g.surfT * 2.5f) % 3;
-    for (int y = y0; y <= y1; y++) {
-        for (int x = x0; x <= x1; x++) {
-            GroundTile t = sampleGround(x, y);
-            int sx = x * TILE - (int)g.camX;
-            int sy = y * TILE - (int)g.camY;
-            bool wet = (t.kind == G_WATER || t.kind == G_DEEP);
-            if (wet) {
-                // Row order shared with Surface in render.cpp: deep, water,
-                // beach, meadow... Three animation phases per surface, and the
-                // shallow row's phases are the same autotile the pond uses on
-                // foot, so stepping into the boat changes nothing about colour.
-                stampTile(g.assets.landscape, 15, (t.kind == G_DEEP ? 0 : 1) * 3 + anim, sx, sy);
-            } else {
-                stampTile(g.assets.landscape, 15, (t.kind == G_BEACH ? 2 : 3) * 3 + (t.variant % 3), sx, sy);
-            }
-        }
-    }
-    // the far sea: a darker band past the coast so a sailor can read "wall"
-    // from a boat without a line of text. It is drawn, not a tile.
-    {
-        float sr = shoreRadius();
-        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) {
-            float d = sqrtf((float)x * x + (float)y * y);
-            if (d < sr + 2.0f) continue;
-            if (sampleGround(x, y).kind != G_DEEP) continue;
-            int sx = x * TILE - (int)g.camX, sy = y * TILE - (int)g.camY;
-            DrawRectangle(sx, sy, TILE, TILE, Fade(Color{ 10, 24, 52, 255 }, 0.30f));
-        }
-    }
-    // the surf: foam on every wet/land seam, animated so a shore breathes
-    static const int DX4[4] = { 1, -1, 0, 0 }, DY4[4] = { 0, 0, 1, -1 };
-    for (int y = y0; y <= y1; y++) {
-        for (int x = x0; x <= x1; x++) {
-            GroundTile t = sampleGround(x, y);
-            if (t.kind != G_WATER && t.kind != G_DEEP) continue;
-            int sx = x * TILE - (int)g.camX;
-            int sy = y * TILE - (int)g.camY;
-            for (int k = 0; k < 4; k++) {
-                GroundKind nb = sampleGround(x + DX4[k], y + DY4[k]).kind;
-                if (nb == G_WATER || nb == G_DEEP) continue;
-                float ph = g.surfT * 1.9f + (float)(x * 3 + y * 5) * 0.7f;
-                float pulse = 0.40f + 0.30f * sinf(ph);
-                Color foam = Fade(Color{ 236, 250, 252, 255 }, pulse);
-                int fx = sx + 8 + DX4[k] * 7;
-                int fy = sy + 8 + DY4[k] * 7;
-                DrawRectangle(fx - 7, fy - 2, 14, 4, foam);
-                if (k < 2) DrawRectangle(fx - 4, fy + 2, 8, 2, Fade(foam, 0.5f));
-            }
-        }
-    }
+    // One world, one atlas: the deck uses the same ground/sea pass as the
+    // overworld, so a coastline does not change tileset when you board.
+    worldDrawGroundTiles(x0, y0, x1, y1);
 }
 
 void sailDraw() {
+    ClearBackground(Color{ 30, 74, 114, 255 });
     int x0 = (int)floorf(g.camX / TILE) - 1;
     int y0 = (int)floorf(g.camY / TILE) - 1;
     int x1 = x0 + g.vw / TILE + 3;
@@ -514,6 +464,8 @@ void sailDraw() {
         DrawCircle((int)cx, (int)cy, 4, Fade(Color{ 255, 226, 150, 255 }, 0.55f));
         DrawCircleLines((int)cx, (int)cy, 7, Fade(Color{ 255, 226, 150, 255 }, 0.30f));
     }
+
+    if (g.travelMap) worldDrawOverviewMap();
 }
 
 void sailHud() {
