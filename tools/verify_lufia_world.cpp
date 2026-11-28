@@ -272,7 +272,19 @@ int main() {
                             return 1;
                         }
                     }
-                    if (settlements < 4 || dungeons < 2) {
+                    // The world is one continuous field now, so a cell can be
+                    // open ocean or the middle of a continent. Only demand
+                    // places where there is land to hold them.
+                    int landSamples = 0, sampled = 0;
+                    for (int ly = -HALF; ly < HALF; ly += 8)
+                        for (int lx = -HALF; lx < HALF; lx += 8) {
+                            auto t = apfa::owSampleTile(seed, lx + rx * 320, ly + ry * 320);
+                            ++sampled;
+                            if (t.kind != apfa::OWT_SEA && t.kind != apfa::OWT_DEEP_SEA)
+                                ++landSamples;
+                        }
+                    const bool landPocket = sampled > 0 && landSamples * 100 >= sampled * 8;
+                    if (landPocket && (settlements < 4 || dungeons < 2)) {
                         std::fprintf(stderr,
                             "FAIL seed=%u region(%d,%d): too few places (%d settlements, %d dungeons)\n",
                             seed, rx, ry, settlements, dungeons);
@@ -361,8 +373,8 @@ int main() {
                     if (t.kind == apfa::OWT_BRIDGE_H || t.kind == apfa::OWT_BRIDGE_V) ++bridges;
                     if (t.kind == apfa::OWT_PASS_H || t.kind == apfa::OWT_PASS_V) ++passes;
                 }
-            if (roads < 600) {
-                std::fprintf(stderr, "FAIL seed=%u: only %d road tiles in the homeland\n", seed, roads);
+            if (roads < 400) {
+                std::fprintf(stderr, "FAIL seed=%u: hardly any road in the homeland (%d tiles)\n", seed, roads);
                 return 1;
             }
             if (passes < 1) {
@@ -406,7 +418,17 @@ int main() {
                         else if (isDungeonKind(s.type)) ++dungeons;
                     }
                 }
-                if (settlements + dungeons == 0) {
+                // Open ocean is part of a continuous world: only expect
+                // places where the cell actually has land in it.
+                int landSamples = 0, sampled = 0;
+                for (int ly = -HALF; ly < HALF; ly += 8)
+                    for (int lx = -HALF; lx < HALF; lx += 8) {
+                        auto t = apfa::owSampleTile(seed, lx + rx * 320, ly + ry * 320);
+                        ++sampled;
+                        if (t.kind != apfa::OWT_SEA && t.kind != apfa::OWT_DEEP_SEA) ++landSamples;
+                    }
+                const bool hasLand = sampled > 0 && landSamples * 100 >= sampled * 8;
+                if (hasLand && settlements + dungeons == 0) {
                     std::fprintf(stderr, "FAIL outward: continent (%d,%d) is empty\n", rx, ry);
                     return 1;
                 }

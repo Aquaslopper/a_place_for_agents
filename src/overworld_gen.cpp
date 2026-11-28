@@ -51,7 +51,6 @@ constexpr int HALF = REGION / 2;
 constexpr int N = REGION * REGION;
 
 // A continent is ~200 tiles across: a dozen screens of coast and country.
-constexpr float SEA_LEVEL = 0.115f;     // blob field threshold (higher = less land)
 
 inline int floorDiv(int a, int b) {
     int q = a / b;
@@ -169,7 +168,13 @@ OwClimate climateAtWorld(std::uint32_t seed, float wx, float wy) {
     // draws a ruled line, and a ruled line between grass and sand in the middle
     // of a continent looks as tiled as the water did.
     float jitter = (fbm(wx * 0.085f + 3.0f, wy * 0.085f - 8.0f, seed ^ 0x5EEDu, 2) - 0.5f) * 0.075f;
-    float t = 0.5f + (wy + climateWarp(seed, wx, wy)) / CLIMATE_SPAN + jitter;
+    // The field is anchored at the world origin, which is temperate by
+    // definition: the vale the story opens in is green seed after seed, and the
+    // land around it still follows the ordinary field, so it fades into its
+    // neighbours instead of changing weather at a cell border.
+    float jitter0 = (fbm(3.0f, -8.0f, seed ^ 0x5EEDu, 2) - 0.5f) * 0.075f;
+    float warp = climateWarp(seed, wx, wy) - climateWarp(seed, 0.0f, 0.0f);
+    float t = 0.5f + (wy + warp) / CLIMATE_SPAN + (jitter - jitter0);
     if (t < 0.5f - 0.19f) return OWC_SNOW;
     if (t > 0.5f + 0.19f) return OWC_SAND;
     return OWC_TEMPERATE;
@@ -200,125 +205,54 @@ inline bool isLandKind(OwTileKind k) {
 }
 
 // ---------------------------------------------------------------- land shape
-struct Blob {
-    float cx, cy, rx, ry;
-};
-void carveBay(Region& R, float cx, float cy, float rx, float ry);
+// One land field for the whole world. Continents, seas, shelves and straits all
+// come out of the same noise, evaluated at WORLD coordinates, so a cell is only
+// a window onto the world and nothing in it can be "pasted" beside a neighbour.
+//
+// Three layers:
+//   * a domain-warped continental mask - where the big landmasses are;
+//   * a ridge term that lifts the interior of a landmass, so continents have a
+//     spine and their coasts step down to shelves instead of being flat pancakes;
+//   * a broad bump at the world origin, so the vale the story opens in is always
+//     land and always well inland, whichever seed is rolled.
+constexpr float SEA_LEVEL = 0.40f;      // land above, water below
+constexpr float LAND_GAIN = 3.10f;      // how strongly the mask decides land/sea
 
+float landField(std::uint32_t seed, float wx, float wy) {
+    // Domain warp: the continent mask is read through a slow noise offset, which
+    // bends coastlines into bights and headlands instead of smooth fbm blobs.
+    float qx = wx + (fbm(wx * 0.0019f + 53.0f, wy * 0.0019f + 7.0f, seed ^ 0x3F17u, 3) - 0.5f) * 440.0f;
+    float qy = wy + (fbm(wx * 0.0019f - 19.0f, wy * 0.0019f - 41.0f, seed ^ 0x9A2Bu, 3) - 0.5f) * 440.0f;
 
+    float c = (fbm(qx * 0.0026f + 3.0f, qy * 0.0026f - 9.0f, seed ^ 0x77B1u, 5) - 0.5f) * LAND_GAIN;
 
-// Continents are laid out on a WORLD lattice, not inside a cell. Each lattice
-// point seeds one landmass, and every cell evaluates the same landmasses, so a
-// continent that runs over a cell border is the same land on both sides. Two
-// neighbouring cells therefore share one bigger island instead of each being a
-// lone blob in a private square of sea.
-constexpr float LATTICE = 300.0f;       // tiles between landmass seeds
-constexpr float BLOB_MARGIN = 190.0f;   // how far a blob may reach past its seed
+    // Ridged term: the same noise folded about its mean gives long, connected
+    // highlands inside a continent rather than round hills.
+    float r = fbm(qx * 0.0041f - 12.0f, qy * 0.0041f + 29.0f, seed ^ 0xB17Bu, 3);
+    float ridge = 1.0f - std::abs(2.0f * r - 1.0f);
+    c += (ridge - 0.62f) * 0.20f;
 
-void latticeBlobs(std::uint32_t seed, float wx0, float wy0, float wx1, float wy1,
-                  std::vector<Blob>& out) {
-    int i0 = static_cast<int>(std::floor((wx0 - BLOB_MARGIN) / LATTICE));
-    int i1 = static_cast<int>(std::floor((wx1 + BLOB_MARGIN) / LATTICE));
-    int j0 = static_cast<int>(std::floor((wy0 - BLOB_MARGIN) / LATTICE));
-    int j1 = static_cast<int>(std::floor((wy1 + BLOB_MARGIN) / LATTICE));
-    for (int j = j0; j <= j1; ++j) {
-        for (int i = i0; i <= i1; ++i) {
-            Rng rng(static_cast<std::uint64_t>(seed) * 0x9E3779B97F4A7C15ull ^
-                    (static_cast<std::uint64_t>(static_cast<std::uint32_t>(i)) << 32) ^
-                    (static_cast<std::uint64_t>(static_cast<std::uint32_t>(j)) * 0x85EBCA6Bull) ^
-                    0x5EA1A7EDull);
-            if (rng.chance(0.16f)) continue;   // open water: a strait, not a cell edge
-            float cx = (static_cast<float>(i) + rng.frange(0.26f, 0.74f)) * LATTICE;
-            float cy = (static_cast<float>(j) + rng.frange(0.26f, 0.74f)) * LATTICE;
-            Blob b{cx, cy, rng.frange(138.0f, 188.0f), 0.0f};
-            b.ry = b.rx * rng.frange(0.62f, 1.08f);
-            out.push_back(b);
-            // A shoulder mass: the second lobe that keeps a landmass from
-            // reading as one smooth ellipse. It crosses borders too.
-            if (rng.chance(0.80f)) {
-                float ang = rng.frange(0.0f, 6.2831853f);
-                float d = b.rx * rng.frange(0.45f, 0.85f);
-                Blob s{cx + std::cos(ang) * d, cy + std::sin(ang) * d,
-                       rng.frange(58.0f, 96.0f), 0.0f};
-                s.ry = s.rx * rng.frange(0.68f, 1.14f);
-                out.push_back(s);
-            }
-            if (rng.chance(0.35f)) {
-                float ang = rng.frange(0.0f, 6.2831853f);
-                float d = b.rx * rng.frange(1.05f, 1.45f);
-                Blob s{cx + std::cos(ang) * d, cy + std::sin(ang) * d,
-                       rng.frange(40.0f, 68.0f), 0.0f};
-                s.ry = s.rx * rng.frange(0.70f, 1.20f);
-                out.push_back(s);
-            }
-        }
-    }
+    // The heartland. Not a cell, not a blob: a bump on the field, so the coast
+    // around Elmswick is drawn by the same noise as every other coast.
+    float d2 = wx * wx + wy * wy;
+    c += 1.20f * std::exp(-d2 / (2.0f * 150.0f * 150.0f));
+
+    // ...and the vale opens south. A broad channel south of the heartland puts
+    // the coast where the story has it - the vale ends at the water, and boats
+    // leave from there for the Tidewell isles - instead of leaving the party in
+    // the middle of a continent with no sea in reach.
+    float sy = (wy - 190.0f) / 78.0f;
+    float sx = wx / 300.0f;
+    c -= 0.95f * std::exp(-(sx * sx + sy * sy));
+
+    return c;
 }
+
+void carveBay(Region& R, float cx, float cy, float rx, float ry);
 
 void buildLand(Region& R, Rng& rng, bool start, std::uint32_t seed) {
     const int baseX = R.rx * REGION;
     const int baseY = R.ry * REGION;
-    std::vector<Blob> blobs;
-
-    if (start) {
-        // The homeland is generated like every other continent: a seeded ring
-        // of lobes around one central mass. Only the *shape grammar* is
-        // authored (a broad temperate heartland), never the map.
-        int lobes = 5 + rng.range(3);
-        float phase = rng.frange(0.0f, 6.2831853f);
-        // A big heartland. Its coast sits far out, so the cell does not read as
-        // a small island in a frame of water.
-        Blob heart{0.0f, -6.0f, rng.frange(116.0f, 130.0f), rng.frange(82.0f, 96.0f)};
-        blobs.push_back(heart);
-        for (int i = 0; i < lobes; ++i) {
-            float ang = phase + 6.2831853f * static_cast<float>(i) / static_cast<float>(lobes)
-                      + rng.frange(-0.28f, 0.28f);
-            float dist = rng.frange(48.0f, 84.0f);
-            Blob b;
-            b.cx = std::cos(ang) * dist;
-            b.cy = std::sin(ang) * dist;
-            b.rx = rng.frange(54.0f, 84.0f);
-            b.ry = b.rx * rng.frange(0.72f, 1.12f);
-            // Keep the southern sea clear for the Tidewell isles: the south
-            // lobes are shorter, so the coast stays a voyage away.
-            if (std::sin(ang) > 0.55f) {
-                b.cy *= 0.62f;
-                b.rx *= 0.82f;
-                b.ry *= 0.82f;
-            }
-            blobs.push_back(b);
-        }
-
-        // ...and the homeland sits on the world lattice too. The authored heart
-        // only *adds* land here; the lattice is what continues into the
-        // neighbours, so their continents meet this island instead of stopping
-        // dead at the border of a private sea.
-        std::vector<Blob> around;
-        latticeBlobs(seed, static_cast<float>(baseX - HALF), static_cast<float>(baseY - HALF),
-                     static_cast<float>(baseX + HALF), static_cast<float>(baseY + HALF), around);
-        for (const Blob& b : around) blobs.push_back(b);
-    } else {
-        latticeBlobs(seed, static_cast<float>(baseX - HALF), static_cast<float>(baseY - HALF),
-                     static_cast<float>(baseX + HALF), static_cast<float>(baseY + HALF), blobs);
-    }
-
-    // The authored heart is kept a little inside the cell: a shape of its own
-    // that touched the border would draw a straight edge against the
-    // neighbour's field, which is the one thing this world must not do.
-    if (start) {
-        const float lim = 132.0f;
-        for (Blob& b : blobs) {
-            float k = 1.0f;
-            float reachX = std::abs(b.cx) + b.rx * 0.90f;
-            float reachY = std::abs(b.cy) + b.ry * 0.90f;
-            if (reachX > lim) k = std::min(k, (lim - std::abs(b.cx)) / (b.rx * 0.90f));
-            if (reachY > lim) k = std::min(k, (lim - std::abs(b.cy)) / (b.ry * 0.90f));
-            if (k < 1.0f && k > 0.2f) {
-                b.rx *= k;
-                b.ry *= k;
-            }
-        }
-    }
 
     R.kind.assign(N, static_cast<std::uint8_t>(OWT_DEEP_SEA));
 
@@ -335,12 +269,8 @@ void buildLand(Region& R, Rng& rng, bool start, std::uint32_t seed) {
             float wy = wyWorld +
                        (fbm(wxWorld * 0.018f - 7.0f, wyWorld * 0.018f + 23.0f, 0x77C3u, 2) - 0.5f) * 52.0f;
 
-            float shape = -9.0f;
-            for (const Blob& b : blobs) {
-                float dx = (wx - b.cx) / b.rx;
-                float dy = (wy - b.cy) / b.ry;
-                shape = std::max(shape, 1.0f - std::sqrt(dx * dx + dy * dy));
-            }
+            // The continent field, read at the warped world position.
+            float shape = landField(seed, wx, wy);
 
             // Coast detail, and extra detail only close to the waterline so
             // the interior stays solid.
@@ -632,11 +562,19 @@ void buildMountains(Region& R, Rng& rng, bool start, bool snowy) {
         // young party cannot cross — but its latitude, tilt, length and wave
         // come from the seed, as do the one or two interior ranges. No two
         // homelands have the same mountains.
-        float ny = rng.frange(-48.0f, -24.0f);
-        float tilt = rng.frange(-16.0f, 16.0f);
-        float x0 = -140.0f + rng.frange(-6.0f, 6.0f);
-        float x1 =  140.0f + rng.frange(-6.0f, 6.0f);
-        ranges.push_back(wavy(x0, x1, ny, ny + tilt, 8.5f, 9 + rng.range(3)));
+        // Not one bar across the north but a braid of three strands of
+        // different length, tilt and wavelength: a single smooth polyline of
+        // even thickness reads as a brown stripe drawn on the map, which is the
+        // one thing a range must not do.
+        float ny = rng.frange(-72.0f, -44.0f);
+        float tilt = rng.frange(-18.0f, 18.0f);
+        for (int strand = 0; strand < 3; ++strand) {
+            float off = (static_cast<float>(strand) - 1.0f) * rng.frange(4.0f, 8.0f);
+            float x0 = -150.0f + rng.frange(-24.0f, 24.0f);
+            float x1 =  150.0f + rng.frange(-24.0f, 24.0f);
+            float amp = rng.frange(7.0f, 13.0f);
+            ranges.push_back(wavy(x0, x1, ny + off, ny + tilt + off, amp, 14 + rng.range(8)));
+        }
 
         int extra = 1 + rng.range(2);
         for (int r = 0; r < extra; ++r) {
@@ -689,7 +627,7 @@ void carveRiver(Region& R, Rng& rng, float sx, float sy, float mx, float my) {
     // the sea instead of stopping in a meadow.
     int mouthX = static_cast<int>(mx), mouthY = static_cast<int>(my);
     bool foundMouth = false;
-    for (int r = 0; r <= 26 && !foundMouth; ++r) {
+    for (int r = 0; r <= 110 && !foundMouth; ++r) {
         for (int dy = -r; dy <= r && !foundMouth; ++dy)
             for (int dx = -r; dx <= r; ++dx) {
                 if (std::max(std::abs(dx), std::abs(dy)) != r) continue;
@@ -792,7 +730,7 @@ void carveLake(Region& R, float cx, float cy, float rx, float ry) {
         }
 }
 
-void buildRivers(Region& R, Rng& rng, bool start, const std::vector<Blob>& blobs, OwClimate climate) {
+void buildRivers(Region& R, Rng& rng, bool start, OwClimate climate) {
     if (start) {
         // Rivers are seeded too: two or three run from the vale to the sea,
         // and one or two lakes sit in the hollows between the ranges. Only the
@@ -835,7 +773,6 @@ void buildRivers(Region& R, Rng& rng, bool start, const std::vector<Blob>& blobs
             carveRiver(R, rng, sx, sy, mx, my);
         }
     }
-    (void)blobs;
 }
 
 // ---------------------------------------------------------------- biomes
@@ -843,7 +780,7 @@ void paintBiomes(Region& R, Rng& rng, bool start) {
     (void)rng;
     // A single world-wide field: two neighbouring cells agree about where the
     // woods are, and no cell repeats another's forest pattern.
-    const std::uint32_t seed = 0x5EEDu;
+    const std::uint32_t seed = R.seed ^ 0x5EEDu;
     const int baseX = R.rx * REGION, baseY = R.ry * REGION;
 
     for (int ly = -HALF; ly < HALF; ++ly) {
@@ -856,7 +793,7 @@ void paintBiomes(Region& R, Rng& rng, bool start) {
             float y = static_cast<float>(ly + baseY);
             // The tile's own climate, from the world field: a shore on the
             // border of two cells is painted the same on both sides.
-            OwClimate climate = start ? OWC_TEMPERATE : climateAtWorld(R.seed, x, y);
+            OwClimate climate = climateAtWorld(R.seed, x, y);
             // Rotated, higher-frequency fields: value noise on an axis-aligned
             // lattice reads as rectangles at low frequency, and rectangles are
             // exactly what a forest must not look like.
@@ -894,16 +831,10 @@ void paintBiomes(Region& R, Rng& rng, bool start) {
                 }
             }
 
-            // The homeland's deliberate set-dressing: a broad western wood, a
-            // darker pine belt under the north wall, and open heath east of the
-            // river so the vale reads as three different places.
-            if (start && out == OWT_GRASS) {
-                if (x < -26.0f && x > -78.0f && y > -22.0f && y < 34.0f &&
-                    fbm(x * 0.11f, y * 0.11f, seed ^ 0xEA57u, 2) > 0.42f)
-                    out = OWT_FOREST_LEAF;
-                if (y < -20.0f && x > -30.0f && x < 52.0f)
-                    out = OWT_FOREST_PINE;
-            }
+            // No set-dressing for the homeland: a rectangle of pines declared
+            // in tile coordinates shows up in the atlas as a dark box pasted on
+            // the map, which is what the vale used to look like. The vale gets
+            // its woods from the same field as everywhere else.
 
             R.kind[id] = static_cast<std::uint8_t>(out);
         }
@@ -913,17 +844,24 @@ void paintBiomes(Region& R, Rng& rng, bool start) {
     // a stand that straddles a cell border is stamped by both cells. Single
     // forest tiles render as bare corners of the canopy mask, so always plant
     // a block.
+    // The grid must line up in WORLD space: C++ `%` truncates toward zero, so a
+    // negative offset used to shift the lattice by six tiles between one cell
+    // and the next, and each cell planted its copses in the gaps of the other's
+    // - a visible change of forest density at a straight border.
+    auto alignDown = [](int v, int step) {
+        int q = (v >= 0) ? v / step : -(((-v) + step - 1) / step);
+        return q * step;
+    };
     int wgx0 = baseX - HALF - 7, wgx1 = baseX + HALF + 7;
     int wgy0 = baseY - HALF - 7, wgy1 = baseY + HALF + 7;
-    for (int gy = wgy0 - (wgy0 % 7); gy < wgy1; gy += 7) {
-        for (int gx = wgx0 - (wgx0 % 7); gx < wgx1; gx += 7) {
+    for (int gy = alignDown(wgy0, 7); gy < wgy1; gy += 7) {
+        for (int gx = alignDown(wgx0, 7); gx < wgx1; gx += 7) {
             std::uint32_t h = owHash2(gx, gy, seed ^ 0xB055u);
             if ((h % 100u) >= 46u) continue;
             int cx = gx + static_cast<int>((h >> 8) % 5u) - baseX;
             int cy = gy + static_cast<int>((h >> 12) % 5u) - baseY;
-            OwClimate cc = start ? OWC_TEMPERATE
-                                 : climateAtWorld(R.seed, static_cast<float>(gx),
-                                                  static_cast<float>(gy));
+            OwClimate cc = climateAtWorld(R.seed, static_cast<float>(gx),
+                                          static_cast<float>(gy));
             OwTileKind base = plainForClimate(cc);
             OwTileKind forest = (cc == OWC_SNOW) ? OWT_FOREST_SNOW
                               : (cc == OWC_SAND ? OWT_GRASS : OWT_FOREST_LEAF);
@@ -978,9 +916,8 @@ void paintBiomes(Region& R, Rng& rng, bool start) {
                 if ((nk == OWT_SEA || nk == OWT_DEEP_SEA) && !R.river[nid]) seaSide = true;
             }
             if (!seaSide) continue;
-            OwClimate bc = start ? OWC_TEMPERATE
-                                 : climateAtWorld(R.seed, static_cast<float>(lx + baseX),
-                                                  static_cast<float>(ly + baseY));
+            OwClimate bc = climateAtWorld(R.seed, static_cast<float>(lx + baseX),
+                                          static_cast<float>(ly + baseY));
             next[id] = static_cast<std::uint8_t>(bc == OWC_SNOW ? OWT_SNOW : OWT_SAND);
         }
     }
@@ -1323,10 +1260,42 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
             }
     }
 
+    // Open sea only: water that reaches the edge of the cell. A lake in the
+    // middle of a continent is far from land too, but a boat cannot be moored in
+    // it, and an isle stamped there looks like a pond wearing a hat.
+    std::vector<std::uint8_t> openSea(N, 0);
+    {
+        std::vector<int> sea;
+        for (int i = 0; i < N; ++i) {
+            int y = i / REGION - HALF;
+            int x = i % REGION - HALF;
+            bool edge = (x <= -HALF + 1 || x >= HALF - 2 || y <= -HALF + 1 || y >= HALF - 2);
+            if (edge && !isLandKind(static_cast<OwTileKind>(R.kind[i]))) {
+                openSea[i] = 1;
+                sea.push_back(i);
+            }
+        }
+        for (std::size_t head = 0; head < sea.size(); ++head) {
+            int cur = sea[head];
+            int cy = cur / REGION - HALF;
+            int cx = cur % REGION - HALF;
+            for (int dy = -1; dy <= 1; ++dy)
+                for (int dx = -1; dx <= 1; ++dx) {
+                    int nx = cx + dx, ny = cy + dy;
+                    if (!inRegion(nx, ny)) continue;
+                    int ni = ridx(nx, ny);
+                    if (openSea[ni]) continue;
+                    if (isLandKind(static_cast<OwTileKind>(R.kind[ni]))) continue;
+                    openSea[ni] = 1;
+                    sea.push_back(ni);
+                }
+        }
+    }
+
     int made = 0;
     // Relax the clearance only if the sea is tight: an isle needs water all
     // round it, but three of them matter more than a perfect mooring.
-    for (int need : {15, 12, 9}) {
+    for (int need : {15, 12, 9, 7, 5}) {
         // The southern sea is where the story puts them, but the sea is not
         // always there any more: the search covers the cell and simply prefers
         // the south.
@@ -1339,6 +1308,7 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
             for (int x = -HALF + 6; x < HALF - 6; ++x) {
                 if (!inRegion(x, y)) continue;
                 if (distToLand[ridx(x, y)] < need) continue;
+                if (!openSea[ridx(x, y)]) continue;
                 std::uint32_t h = owHash2(x, y, seed ^ 0x71DEu);
                 (y >= 60 ? south : north)[h % kBuckets].push_back({x, y});
             }
@@ -1348,11 +1318,14 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
             for (int b = 0; b < kBuckets; ++b)
                 for (const Spot& sp : src[b]) order.push_back(sp);
         }
+        // A tight sea still has to fit three cays: open the spacing up as the
+        // clearance is relaxed, instead of giving up on the third.
+        const int gap = need >= 12 ? 34 : (need >= 9 ? 26 : (need >= 7 ? 20 : 14));
         for (const Spot& sp : order) {
             if (made >= 3) break;
             bool tooNear = false;
             for (const SitePlan& p : out)
-                if (p.island && std::max(std::abs(p.x - sp.x), std::abs(p.y - sp.y)) < 34) {
+                if (p.island && std::max(std::abs(p.x - sp.x), std::abs(p.y - sp.y)) < gap) {
                     tooNear = true;
                     break;
                 }
@@ -1404,6 +1377,7 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
         for (int y = -HALF + 16; y < HALF - 16; ++y)
             for (int x = -HALF + 16; x < HALF - 16; ++x) {
                 int id = ridx(x, y);
+                if (!openSea[id]) continue;
                 if (distToLand[id] <= bestD) continue;
                 bool tooNear = false;
                 for (const SitePlan& p : out)
@@ -1864,7 +1838,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
     R.provinces.clear();
 
     const bool start = (rx == 0 && ry == 0);
-    const OwClimate climate = start ? OWC_TEMPERATE : continentClimate(seed, rx, ry);
+    const OwClimate climate = continentClimate(seed, rx, ry);
 
     Rng rng(static_cast<std::uint64_t>(seed) * 0x9E3779B97F4A7C15ull ^
             static_cast<std::uint32_t>(packRegion(rx, ry)) ^ 0xD15EA5EDull);
@@ -1892,7 +1866,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
     std::vector<std::uint8_t> mainLand = mainLandMask();
     auto t2 = std::chrono::steady_clock::now();
     buildMountains(R, rng, start, climate == OWC_SNOW);
-    buildRivers(R, rng, start, {}, climate);
+    buildRivers(R, rng, start, climate);
     auto t3 = std::chrono::steady_clock::now();
     paintBiomes(R, rng, start);
     auto t4 = std::chrono::steady_clock::now();
@@ -1928,11 +1902,6 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         kept.push_back(p);
     }
     plans.swap(kept);
-    if (seed == 2026u && start)
-        for (const SitePlan& q : plans)
-            if (q.story || q.island)
-                std::fprintf(stderr, "[dbg] 2026 kept %s at %d,%d\n",
-                             q.fixedName ? q.fixedName : "-", q.x, q.y);
 
     // ---- pack into OwSiteInfo, clear pads
     int salt = 0;

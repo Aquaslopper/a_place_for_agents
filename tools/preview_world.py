@@ -388,12 +388,13 @@ def draw_atlas(seed: int, out: pathlib.Path, ring: int = 2) -> None:
         for cx, cy, dx, dy in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
             d.line([(cx, cy), (cx + dx * arm, cy)], fill=(255, 244, 210), width=3)
             d.line([(cx, cy), (cx, cy + dy * arm)], fill=(255, 244, 210), width=3)
-        d.rectangle([start_x + 6, start_y + 6, start_x + 214, start_y + 24], fill=(16, 20, 28))
-        d.text((start_x + 10, start_y + 10), "START CELL  -  Elmswick is here",
-               fill=(255, 238, 190))
-    d.rectangle([8, 8, 560, 28], fill=(16, 20, 28))
+
+    # The caption lives in the header, never on the map: a label plate laid over
+    # the terrain is the one thing here that really is pasted on top.
+    d.rectangle([8, 8, 700, 28], fill=(16, 20, 28))
     d.text((12, 12),
-           f"THE ATLAS  seed {seed}  -  {cells}x{cells} cells = {size}x{size} tiles, no edge",
+           f"THE ATLAS  seed {seed}  -  {cells}x{cells} cells = {size}x{size} tiles, "
+           f"no edge  -  start cell marked at the corners",
            fill=(255, 232, 150))
     img.save(out)
     print("wrote", out.relative_to(ROOT), f"({size}x{size})")
