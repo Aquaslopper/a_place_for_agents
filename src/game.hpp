@@ -5,6 +5,7 @@
 #pragma once
 
 #include "raylib.h"
+#include <functional>
 #include <string>
 #include <vector>
 #include <cmath>
@@ -447,6 +448,7 @@ struct Game {
     int walkTargetNpc = -1;
     uint64_t walkTargetChest = 0;
     bool walkTargetInteract = false;
+    int walkTargetProp = -1;        // town prop index to use on arrival (well/board/stones)
     bool hasMoveTarget = false;
     float clickFlashT = 0, clickFlashX = 0, clickFlashY = 0;
     float blockedFx = 0;
@@ -587,6 +589,30 @@ void toggleFullscreenClean();
 void pushToast(const std::string& msg);
 void shakeScreen(float mag, float t);
 void returnToTitle();
+
+// ---- mouse-assisted traversal (shared by overworld / town / sail) ----------
+// BFS on the tile grid. `walkable(x, y)` covers intermediate tiles; the goal
+// tile is always allowed as the final step (doors/chests/gates can sit on
+// tiles that are otherwise solid). Returns the step tiles in order, start excluded.
+bool gridFindPath(int sx, int sy, int tx, int ty, int maxExpand,
+                  const std::function<bool(int, int)>& walkable,
+                  std::vector<std::pair<int, int>>& outPath);
+void clearInteractionTargets();   // walkDoorBuilding/walkTargetNpc/etc. back to -1
+void clearWalkTargets();          // walkQueue + hasMoveTarget + interaction targets
+// Click-to-move click flash + blocked pulse, drawn in the live world renders.
+// The flash rings at the clicked world point (g.clickFlashX/Y); the pulse rings
+// at (wx, wy) in world-tile coordinates, defaulting to g.px/g.py on foot.
+// Uses g.camX/g.camY, which the sea view keeps synced to its own camera.
+void drawClickFlash();
+void drawBlockedPulse(float wx = -1.0f, float wy = -1.0f);
+// Clickable HUD chips (top-left, under the zone window): bit 1 = MAP toggle,
+// bit 2 = open pause menu, bit 4 = summon the dock ferry. Returns 0 when the
+// click lands elsewhere. MAP/FERRY only where they apply; ROOM/DUNGEON/TOWN get
+// a MENU chip alone. Draws nothing while the travel map is open.
+int  hudActionAt(Vector2 m);
+void hudChipsDraw();
+void openPauseMenu(Mode returnTo);
+void sailWhistleForDock();        // F key and the FERRY chip: pole back to the last dock
 void loadScore(const std::string& dir);
 void updateScore(float dt);
 MusicCue playingCue();

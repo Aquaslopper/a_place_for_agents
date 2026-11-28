@@ -117,7 +117,8 @@ void cinemaUpdate(float dt) {
         g.camX = targetX + gShot.panX * (1.0f - u);
         g.camY = targetY + gShot.panY * (1.0f - u);
         bool skip = gShot.t > SKIP_AFTER &&
-                    (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_ESCAPE));
+                    (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_ESCAPE) ||
+                     IsMouseButtonPressed(MOUSE_LEFT_BUTTON) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON));
         if (skip) gShot.t = ESTABLISH_TIME;
         if (gShot.t >= ESTABLISH_TIME) {
             g.camX = targetX;

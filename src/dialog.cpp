@@ -188,7 +188,7 @@ void dialogUpdate(float dt) {
 
     bool advance = IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_E)
                 || IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
-    bool skip = IsKeyPressed(KEY_ESCAPE);
+    bool skip = IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON);
 
     if (skip) {
         g.mode = g.dialogReturn;
@@ -363,7 +363,7 @@ static void shopUpdateInternal() {
     int count = (g.shopTab == 0) ? (int)stock.size() : (int)owned.size();
     clampShopScroll(count);
 
-    if (IsKeyPressed(KEY_ESCAPE)) {
+    if (IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         g.mode = g.menuReturn; g.menuPage = 0;
         playSoundIf(g.assets.cancel);
         return;
@@ -430,7 +430,7 @@ static void innUpdateInternal() {
         g.innChoice = 1 - g.innChoice;
         playSoundIf(g.assets.cursor);
     }
-    if (IsKeyPressed(KEY_ESCAPE)) {
+    if (IsKeyPressed(KEY_ESCAPE) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         g.mode = g.menuReturn; g.menuPage = 0;
         playSoundIf(g.assets.cancel);
         return;
@@ -458,7 +458,8 @@ static inline Rectangle soundBackRect() { return { uiOx() + 382.f, uiOy() + 238.
 static void soundRoomUpdate() {
     Vector2 m = getVirtualMouse();
     bool click = IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) || (click && CheckCollisionPointRec(m, soundBackRect()))) {
+    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)
+        || (click && CheckCollisionPointRec(m, soundBackRect()))) {
         g.menuPage = 4; playSoundIf(g.assets.cancel); return;
     }
     int sel = g.audition;
@@ -507,14 +508,16 @@ void menuUpdate(float dt) {
 
     if (gShowControlsModal) {
         if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)
-            || IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+            || IsMouseButtonPressed(MOUSE_LEFT_BUTTON) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
             gShowControlsModal = false;
             playSoundIf(g.assets.cancel);
         }
         return;
     }
 
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB)) {
+    bool backPressed = IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) ||
+                       IsMouseButtonPressed(MOUSE_RIGHT_BUTTON);
+    if (backPressed) {
         if (g.menuPage == 1 && g.menuItem >= 0) {
             g.menuItem = -1;
             playSoundIf(g.assets.cancel);
@@ -548,6 +551,13 @@ void menuUpdate(float dt) {
     bool clicked = IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
 
     if (clicked) {
+        // The sidebar's Return button leaves the menu with the mouse.
+        if (CheckCollisionPointRec(m, { ox + 14, oy + BASE_VH - 30.0f, 88, 18 })) {
+            if (g.menuPage == 1 && g.menuItem >= 0) { g.menuItem = -1; playSoundIf(g.assets.cancel); }
+            else if (g.menuPage == 2 && g.equipIndex >= 0) { g.equipIndex = -1; playSoundIf(g.assets.cancel); }
+            else { g.mode = g.menuReturn; playSoundIf(g.assets.cancel); }
+            return;
+        }
         for (int i = 0; i < 5; i++) {
             if (CheckCollisionPointRec(m, { ox + 16, oy + 42.0f + i * 26.0f, 84, 22 })) {
                 g.menuPage = i;
@@ -728,6 +738,11 @@ void menuUpdate(float dt) {
         } else {
             // The Commons page scrolls the real chronicle table (src/commons.cpp).
             int maxSel = std::max(0, commonsBuiltStones() - 3);
+            float wheel = GetMouseWheelMove();
+            if (wheel != 0.0f) {
+                int next = std::max(0, std::min(maxSel, g.commonsJournalSel - (int)wheel));
+                if (next != g.commonsJournalSel) { g.commonsJournalSel = next; g.menuIndex = next; playSoundIf(g.assets.cursor); }
+            }
             if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.commonsJournalSel = std::max(0, g.commonsJournalSel - 1); g.menuIndex = g.commonsJournalSel; playSoundIf(g.assets.cursor); }
             if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.commonsJournalSel = std::min(maxSel, g.commonsJournalSel + 1); g.menuIndex = g.commonsJournalSel; playSoundIf(g.assets.cursor); }
         }
@@ -868,7 +883,7 @@ static void drawShopPage() {
         int id = (g.shopTab == 0) ? stock[g.shopIndex] : owned[g.shopIndex];
         drawTextWrapped(itemDef(id).desc, ox + 28, oy + 232, BASE_VW - 56.0f, 11, Color{ 225, 235, 255, 255 }, 8);
     }
-    drawText("Arrows: select  L/R: tab  SPACE: trade  ESC: exit",
+    drawText("Click: trade  L/R: tab  ESC/R-Click: exit",
              ox + 28, oy + BASE_VH - 22.0f, Color{ 170, 185, 225, 230 }, 8);
     drawToast();
 }
@@ -954,8 +969,9 @@ void drawMenuScreen() {
         drawText(tabs[i], ox + 24, r.y + 7, sel ? Color{ 255, 236, 176, 255 } : Color{ 215, 225, 248, 255 }, 8);
     }
     char gbuf[32]; snprintf(gbuf, sizeof(gbuf), "%d g", g.gil);
-    drawText("Gil", ox + 20, oy + BASE_VH - 46.0f, Color{ 170, 185, 225, 255 }, 8);
-    drawText(gbuf, ox + 20, oy + BASE_VH - 34.0f, Color{ 255, 232, 150, 255 }, 8);
+    drawText("Gil", ox + 20, oy + BASE_VH - 56.0f, Color{ 170, 185, 225, 255 }, 8);
+    drawText(gbuf, ox + 20, oy + BASE_VH - 44.0f, Color{ 255, 232, 150, 255 }, 8);
+    drawButton("Return", { ox + 14, oy + BASE_VH - 30.0f, 88, 18 }, 8);
 
     drawWindow({ ox + 110, oy + 10, BASE_VW - 120.0f, BASE_VH - 20.0f });
 
@@ -1206,15 +1222,15 @@ void drawMenuScreen() {
             drawWindow({ ox + 22, oy + 34, 468, 218 });
             drawTextCentered("CONTROLS & FIELD TIPS", g.vw * 0.5f, oy + 46, Color{ 255, 232, 150, 255 }, 8);
             const char* help[] = {
-                "WASD / Arrows / Click : Walk (hold Shift to run)",
-                "SPACE / E / Enter     : Talk, chests, doors",
-                "ESC / TAB             : Open / close Pause Menu",
-                "M                     : Travel map / close view",
-                "In Battle             : Arrows or Click commands",
-                "F11 / Alt+Enter       : Toggle Fullscreen",
+                "Left-click  : Walk / sail there (door, NPC, chest, rune, stair)",
+                "Right-click : Interact / back / skip text",
+                "WASD/Arrows : Walk (hold Shift to run)",
+                "M / MAP chip: Travel map (click to close)",
+                "MENU chip   : Pause menu (or ESC / TAB)",
+                "In Battle   : Click commands, spells, items & targets",
+                "F11/Alt+Enter: Fullscreen",
                 "Adventure Tips:",
                 "- Meet Hedrick, Tamsin, Old Maren & Odo in town.",
-                "- Back-row heroes take half melee damage.",
                 "- Follow the North Road to the Castle of Elm.",
             };
             for (int i = 0; i < 10; i++)

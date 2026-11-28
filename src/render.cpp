@@ -319,6 +319,60 @@ static void drawLandmarkPart(const LandmarkPart& p, float nightAmt) {
     }
 }
 
+// =============================================================== click HUD chips
+// Small always-available buttons in exploration modes so the mouse can reach
+// the [M] map, the pause menu and (at sea) the dock ferry without the keyboard.
+// Layout lives in one place so drawing and hit-testing can never drift apart.
+static Rectangle hudChipRect(int slot) {
+    return { 5.0f + (float)slot * 57.0f, 29.0f, 52.0f, 16.0f };
+}
+// Bit 1 = MAP, bit 2 = menu, bit 4 = FERRY. 0 when the click is not on a chip.
+int hudActionAt(Vector2 m) {
+    if (g.travelMap) return 0;   // the parchment closes on any click instead
+    if (g.mode == MODE_OVERWORLD) {
+        if (CheckCollisionPointRec(m, hudChipRect(0))) return 1;
+        if (CheckCollisionPointRec(m, hudChipRect(1))) return 2;
+        return 0;
+    }
+    if (g.mode == MODE_SAIL) {
+        if (CheckCollisionPointRec(m, hudChipRect(0))) return 1;
+        if (CheckCollisionPointRec(m, hudChipRect(1))) return 4;
+        if (CheckCollisionPointRec(m, hudChipRect(2))) return 2;
+        return 0;
+    }
+    if (g.mode == MODE_TOWN || g.mode == MODE_ROOM || g.mode == MODE_DUNGEON) {
+        if (CheckCollisionPointRec(m, hudChipRect(0))) return 2;
+        return 0;
+    }
+    return 0;
+}
+void hudChipsDraw() {
+    if (g.travelMap) return;
+    if (g.mode != MODE_OVERWORLD && g.mode != MODE_TOWN && g.mode != MODE_SAIL
+        && g.mode != MODE_ROOM && g.mode != MODE_DUNGEON) return;
+    int slot = 0;
+    if (g.mode == MODE_OVERWORLD || g.mode == MODE_SAIL) drawButton("MAP", hudChipRect(slot++), 8);
+    if (g.mode == MODE_SAIL) drawButton("FERRY", hudChipRect(slot++), 8);
+    drawButton("MENU", hudChipRect(slot), 8);
+}
+
+void drawClickFlash() {
+    if (g.clickFlashT <= 0.0f) return;
+    float a = g.clickFlashT / 0.4f;
+    float cx = g.clickFlashX * TILE - g.camX;
+    float cy = g.clickFlashY * TILE - g.camY;
+    DrawRing({ cx, cy }, 4 + (1 - a) * 6, 6 + (1 - a) * 6, 0, 360, 20,
+               Fade(Color{ 255, 240, 180, 255 }, a));
+}
+void drawBlockedPulse(float wx, float wy) {
+    if (g.blockedFx <= 0.0f) return;
+    if (wx < 0.0f) { wx = g.px; wy = g.py; }
+    float cx = wx * TILE - g.camX;
+    float cy = wy * TILE - g.camY;
+    DrawRing({ cx, cy }, 10, 12, 0, 360, 16,
+              Fade(Color{ 255, 120, 120, 255 }, g.blockedFx * 0.5f));
+}
+
 void drawWorld() {
     float shakeX = 0, shakeY = 0;
     if (g.shakeT > 0) {
@@ -792,6 +846,7 @@ void drawHUD() {
     DrawTriangle({ 12, 16 }, { 16, 14 }, { 16, 7 }, Color{ 250, 218, 149, 255 });
     DrawTriangle({ 20, 12 }, { 16, 14 }, { 16, 21 }, Color{ 134, 173, 169, 255 });
     drawText(zoneBuf, 27, 11, Color{ 246, 238, 212, 255 }, 8);
+    hudChipsDraw();
 
     // Subtle town arrival banner in MODE_TOWN
     if (inTownMode && !g.regionName.empty() && g.regionBannerT > 0.0f) {

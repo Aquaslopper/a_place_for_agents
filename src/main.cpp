@@ -196,6 +196,10 @@ int main() {
 
         updateScore(dt);
 
+        // Pointing-hand cursor whenever a drawButton is hovered (layout runs a
+        // frame ahead of this read, which is fine for a cursor hint).
+        if (g.hotButtons > 0) SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
+        else SetMouseCursor(MOUSE_CURSOR_DEFAULT);
         g.hotButtons = 0; // fresh hover set for the draw below
         // ---- render to crisp virtual framebuffer
         BeginTextureMode(g.rt);
@@ -228,6 +232,7 @@ int main() {
             case MODE_SAIL:
                 sailDraw();
                 drawHUD();
+                sailHud();
                 drawCinemaOverlay();
                 break;
             case MODE_DIALOG:

@@ -214,12 +214,7 @@ void enterBuilding(int buildingIndex) {
 
     g.travelMap = false;
     g.travelContext = 0;
-    g.walkQueue.clear();
-    g.hasMoveTarget = false;
-    g.walkDoorBuilding = -1;
-    g.walkTargetNpc = -1;
-    g.walkTargetChest = 0;
-    g.walkTargetInteract = false;
+    clearWalkTargets();
 
     roomBuild(g.room, b, g.village);
     g.room.buildingIndex = buildingIndex;
@@ -252,6 +247,7 @@ void exitRoom() {
     g.roomHasTarget = false;
     g.roomClickTalk = false;
     g.roomClickExit = false;
+    clearWalkTargets();
     if (g.villageLoaded && g.room.buildingIndex >= 0 &&
         g.room.buildingIndex < (int)g.village.buildings.size()) {
         const Building& b = g.village.buildings[g.room.buildingIndex];
@@ -399,14 +395,18 @@ void roomUpdate(float dt) {
     }
 
     if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB)) {
-        g.menuReturn = MODE_ROOM;
-        g.mode = MODE_MENU;
-        g.menuPage = 0; g.menuIndex = 0; g.journalTab = 0; g.commonsJournalSel = 0;
-        playSoundIf(g.assets.confirm);
+        openPauseMenu(MODE_ROOM);
         return;
     }
 
-    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER)) {
+    // HUD MENU chip: the pause menu's mouse-only front door
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        int act = hudActionAt(getVirtualMouse());
+        if (act == 2) { openPauseMenu(MODE_ROOM); return; }
+    }
+
+    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER) ||
+        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         float dx = g.roomPx - r.npcX, dy = g.roomPy - r.npcY;
         if (dx * dx + dy * dy < 3.0f * 3.0f) {
             talkToKeeper();
@@ -605,4 +605,5 @@ void roomDraw() {
         drawTextCentered(hint, g.vw * 0.5f, (float)g.vh - 17.0f, Color{ 235, 242, 255, 245 }, 8);
         drawToast();
     }
+    hudChipsDraw();
 }
