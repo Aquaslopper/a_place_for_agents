@@ -336,17 +336,13 @@ void playSoundIf(Sound& s) {
     if (s.frameCount > 0) PlaySound(s);
 }
 
-// A save made afloat resumes on the bank: the hull is not saved (the sea is
-// the same on every load) and a party that woke up mid-pond with no boat line
-// under it would be a save that cannot be loaded sanely.
+
 static void parkSavedParty() {
     if (!g.sailing) return;
     g.sailing = false;
     g.mode = MODE_OVERWORLD;
     int lx = 0, ly = 0;
     if (tideIslandCount() > 0) {
-        // land at the nearest isle's beach so a save taken over open water
-        // resumes somewhere the party can actually stand
         float best = 1e9f;
         for (int i = 0; i < tideIslandCount(); i++) {
             float dx = tideIslandWellX(i) - gSailX, dy = tideIslandWellY(i) - gSailY;
@@ -439,7 +435,6 @@ bool loadAllAssets() {
     a.arcaneFloor = loadTex(d, "tiles/arcane.png", false);
     a.dirtFloor = loadTex(d, "tiles/dirt.png", false);
     a.iceCrack = loadTex(d, "tiles/ice_crack.png", false);
-    // Additive native OpenRTP cave materials; old tiles remain available for crypts.
     const char* caveFloors[] = {"tiles/cave_floor_0.png", "tiles/cave_floor_1.png",
                                 "tiles/cave_floor_2.png", "tiles/cave_floor_3.png"};
     const char* caveRocks[] = {"tiles/cave_rock_0.png", "tiles/cave_rock_1.png",
@@ -729,10 +724,6 @@ static Color lerpCol(Color a, Color b, float t) {
 }
 
 void drawWindow(Rectangle r, bool dimInside) {
-    // A 16-bit menu window is a flat plate of colour inside two hard rules:
-    // 1px black, 1px light, 1px black, then the fill. No drop shadow, no
-    // gradient — a soft shadow offset is the single clearest "modern" tell in
-    // a screenshot, and the SNES could not draw one.
     int rx = (int)floorf(r.x), ry = (int)floorf(r.y);
     int rw = (int)roundf(r.width), rh = (int)roundf(r.height);
     if (rw <= 0 || rh <= 0) return;
@@ -753,7 +744,6 @@ void drawWindow(Rectangle r, bool dimInside) {
 }
 
 void drawWindowBlue(Rectangle r) {
-    // The gold-framed variant: same construction, warm rule instead of white.
     int rx = (int)floorf(r.x), ry = (int)floorf(r.y);
     int rw = (int)roundf(r.width), rh = (int)roundf(r.height);
     if (rw <= 0 || rh <= 0) return;
@@ -785,17 +775,12 @@ void drawPixelPanel(Rectangle r, Color fill, Color border) {
 }
 
 void drawPixelPanel(Rectangle r, bool selected) {
-    // Shared navy-and-gold selection language: bright navy + gold border
-    // when selected, deep navy + steel-blue border otherwise.
     drawPixelPanel(r,
                    selected ? Color{ 56, 86, 164, 255 } : Color{ 26, 36, 78, 255 },
                    selected ? Color{ 255, 232, 150, 255 } : Color{ 90, 110, 160, 255 });
 }
 
 Vector2 getVirtualMouse() {
-    // The presentation pass blits the virtual canvas into a letterboxed rect
-    // (getPresentationRect), so window pixels have to be mapped back before a
-    // click can land on a menu entry or a tile.
     Rectangle dst = getPresentationRect();
     Vector2 m = GetMousePosition();
     if (dst.width <= 0.0f || dst.height <= 0.0f) return { 0.0f, 0.0f };
@@ -855,7 +840,6 @@ void drawTextWrapped(const char* text, float x, float y, float maxW, float lineH
             p++;
             continue;
         }
-        // grab next word (including leading spaces if mid-line)
         std::string word;
         while (*p == ' ') { word += *p++; }
         while (*p && *p != ' ' && *p != '\n') { word += *p++; }
@@ -1045,14 +1029,12 @@ struct SaveBlob {
     uint64_t openedChests[SAVE_MAX_IDS];
     int32_t defeatedMonsterCount;
     uint64_t defeatedMonsters[SAVE_MAX_IDS];
-    // v6 map-session fields (overworld <-> bounded town persistence)
     int32_t savedMode;             // MODE_OVERWORLD or MODE_TOWN
     int32_t townOwTx, townOwTy;
     float owReturnX, owReturnY;
     int32_t onShip;
     uint32_t checksum;
 };
-// Version 5b layout (6 quests, pre-bounded-town) — migrates cleanly into v6.
 struct SaveBlobV5Full {
     uint32_t magic;
     uint32_t version;
@@ -1070,7 +1052,6 @@ struct SaveBlobV5Full {
     uint64_t defeatedMonsters[SAVE_MAX_IDS];
     uint32_t checksum;
 };
-// Version 4 layout (22 items, 3 quests) — kept so pre-dungeon saves migrate.
 struct SaveBlobV4 {
     uint32_t magic;
     uint32_t version;
@@ -1091,7 +1072,6 @@ struct SaveBlobV4 {
     uint64_t defeatedMonsters[SAVE_MAX_IDS];
     uint32_t checksum;
 };
-// Version 5a layout: the four-quest save written before the Agents' Commons.
 struct SaveBlobV5 {
     uint32_t magic;
     uint32_t version;
@@ -1118,11 +1098,7 @@ static_assert(sizeof(SaveBlobV5::HS) == sizeof(SaveBlob::HS), "hero rows must no
 static_assert(sizeof(SaveBlobV5) != sizeof(SaveBlob), "old and new saves must not collide");
 static_assert(sizeof(SaveBlobV5Full) != sizeof(SaveBlob), "v5 and v6 saves must not collide");
 
-static const uint32_t SAVE_MAGIC = 0x41504641;   // 'APFA'
-// v7: the world was redrawn as designed continents (src/overworld_gen.cpp).
-// The save layout did not change, but world coordinates did, so a v6 save is
-// accepted and its party is returned to Elmswick rather than dropped into the
-// sea where its old coordinates now fall.
+static const uint32_t SAVE_MAGIC = 0x41504641; 
 static const uint32_t SAVE_VERSION = 7;
 
 template <typename T>
@@ -1203,7 +1179,7 @@ bool saveGame() {
     }
     b.defeatedMonsterCount = dm;
 
-    // v6 map session fields: remember whether the party is inside a Town or on the World Map!
+
     Mode curScene = (g.mode == MODE_MENU) ? g.menuReturn
                   : (g.mode == MODE_DIALOG ? g.dialogReturn : g.mode);
     bool savingInTown = (curScene == MODE_TOWN) || (curScene == MODE_ROOM && townActive());
@@ -1250,8 +1226,6 @@ bool loadGame() {
         b.owReturnX = 0.5f; b.owReturnY = 0.5f;
         b.onShip = 0;
     } else if (size == (int)sizeof(SaveBlobV5)) {
-        // Saves written before the Agents' Commons: same fields, one fewer
-        // quest row. Copy the covered bytes and open the new errand fresh.
         SaveBlobV5 o;
         memcpy(&o, data, sizeof(o));
         UnloadFileData(data);
@@ -1279,7 +1253,7 @@ bool loadGame() {
         b.owReturnX = 0.5f; b.owReturnY = 0.5f;
         b.onShip = 0;
     } else if (size == (int)sizeof(SaveBlobV4)) {
-        // Pre-dungeon save: migrate inventory & quests to the v6 layout.
+
         SaveBlobV4 o;
         memcpy(&o, data, sizeof(o));
         UnloadFileData(data);
@@ -1392,8 +1366,6 @@ bool loadGame() {
     g.frontierGuardian = (b.flags & (1u << 11)) != 0;
     g.legacyFarPass    = (b.flags & (1u << 13)) != 0;
     if (!(b.flags & (1u << 12))) {
-        // Old games had no ranges. Never strand a returning party or take away
-        // the route it already earned; this does not complete the Crown quest.
         int oldCountry = regionAt(g.px, g.py);
         if (oldCountry >= 1 || g.bossDefeated || itemCount(IT_STAR_METAL) > 0 ||
             g.quests[QUEST_DEEP].progress > 0 || g.quests[QUEST_DEEP].state == QS_DONE)
@@ -1432,8 +1404,6 @@ bool loadGame() {
     g.owSiteDebounce = 0.85f;
 
     if (worldRedrawn) {
-        // The old coordinates belonged to a world that no longer exists. Wake
-        // at Elmswick's south doorstep, on the new world map.
         b.savedMode = (int32_t)MODE_OVERWORLD;
         g.px = 0.5f;
         g.py = 1.5f;
@@ -1488,7 +1458,6 @@ void newGameState(uint32_t seed) {
     g.inventory[IT_ETHER] = 1;
     g.inventory[IT_ANTIDOTE] = 1;
     g.inventory[IT_PHOENIX] = 1;
-    // "You are three, and you have one sword." — Aldric starts with the Bronze Sword.
     Hero base[3] = {
         { KLASS_KNIGHT, 1, 0, 42, 8,  42, 8,   7, 8,  8, 2, IT_SWORD_BRONZE, -1, -1, false, 0, false },
         { KLASS_MAGE,   1, 0, 26, 18, 26, 18,  6, 4,  7, 9, -1,              -1, -1, false, 1, false },
