@@ -476,6 +476,28 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         };
     }
 
+    // 6b. Break the rigid column grid: jitter each lot's column per seed so no
+    //     two towns line up identically. Horizontal only — doorsteps still drop
+    //     straight to their lane, so navigation is untouched. Keep a 1-tile gap
+    //     between lots and never cross the central N-S boulevard.
+    if (!t.isStartTown) {
+        auto jitterRow = [&](std::vector<LotSlot>& lots) {
+            int prevRight = 1;
+            for (auto& lot : lots) {
+                int lo = std::max(2, prevRight + 1);
+                int hi = t.w - 2 - lot.width;
+                int want = lot.x0 + rng.range(-1, 1);
+                if (lot.x0 + lot.width - 1 < mainX) hi = std::min(hi, mainX - 1 - lot.width);
+                else if (lot.x0 > mainX + 1) lo = std::max(lo, mainX + 2);
+                if (hi < lo) hi = lo;
+                lot.x0 = std::max(lo, std::min(hi, want));
+                prevRight = lot.x0 + lot.width - 1;
+            }
+        };
+        jitterRow(northLots);
+        jitterRow(southLots);
+    }
+
     // 7. Assign Required Civic Buildings + Houses deterministically with seed variation
     int houseCounter = 0;
     auto pickHouseKind = [&]() -> TownBuildingKind {

@@ -1,16 +1,21 @@
-# Deep-scenario evidence: interior tile fix
+# Deep-scenario evidence
 
-These frames are from the headless deep scenario (`tools/headless/run.py
---scenario deep`), captured after the interior walls/floors were re-sourced
-from the retro chipsets.
+Headless deep scenario (`tools/headless/run.py --scenario deep`), captured after
+the interior tile fix AND the building-facade rebuild.
 
-- `20_shop_room.png` — Mira's Sundries. Walls are now warm brown SNES brick
-  (`retro_Dungeon` 13,3) and the floor is woven grey-blue stone
-  (`retro_Exterior` 7,10). Previously the walls were a modern lavender brick
-  and a red/green confetti mosaic, and the floor a washed-out pale grey.
-- `21_shop_dialog.png`, `22_shop_menu.png` — shop dialog and buy menu.
-- `01..03` — boot / intro / town for context.
+- `03_town.png` — Elmswick exterior. Buildings are now multi-story SNES facades
+  composed from the retro_Exterior chipset (shingled roofs, two stories of framed
+  windows, recessed doorways, stone foundations) instead of flat cottage icons.
+- `20_shop_room.png` — Mira's Sundries interior: warm brown brick walls
+  (retro_Dungeon 13,3) and grey-blue stone floor (retro_Exterior 7,10).
+- `21_shop_dialog.png`, `22_shop_menu.png` — shop dialog and buy menu; the full
+  enter-building -> room -> shop -> exit flow passes.
+- `01..02` — boot / intro for context.
 
-The scenario's later cavern-travel leg is a known test-driver navigation
-timeout (the follower heads north instead of west toward Hollow Hill); it is
-not a rendering or world-generation defect and is out of scope for this change.
+Building variety across the world is shown in `docs/visual_audit/town_variety.png`
+(six generated towns) and the facade-vs-Lufia comparison in
+`docs/visual_audit/facade_vs_lufia.png`.
+
+The scenario's later cavern-travel leg is a known test-driver navigation timeout
+(the follower heads north instead of west toward Hollow Hill); it is not a
+rendering or world-generation defect and is out of scope for this change.

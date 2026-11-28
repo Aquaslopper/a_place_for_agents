@@ -119,7 +119,12 @@ def main():
     # overwritten by any earlier generated-art pass.
     import overworld_art
     overworld_art.build_overworld_art()
-    print(f"wrote {len(written)} files, then applied OpenRTP art, then painted the field, then built the overworld")
+    # Building facades last: village_art/import_openrtp emit flat cottage icons,
+    # so compose the real multi-story retro_Exterior facades over them here.
+    import building_facades
+    for name, img in building_facades.build_all().items():
+        save(img, "sprites", name + ".png")
+    print(f"wrote {len(written)} files, then applied OpenRTP art, then painted the field, then built the overworld, then composed building facades")
 
 if __name__ == "__main__":
     main()
