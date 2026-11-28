@@ -380,8 +380,14 @@ def draw_atlas(seed: int, out: pathlib.Path, ring: int = 2) -> None:
                 start_x, start_y = px, py
     d = ImageDraw.Draw(img)
     if start_x is not None:
-        d.rectangle([start_x, start_y, start_x + REGION - 1, start_y + REGION - 1],
-                    outline=(255, 244, 210), width=2)
+        # Corner brackets, not a border: the cell has no edge in the world, and a
+        # full rectangle reads as one.
+        arm = 46
+        x0, y0 = start_x, start_y
+        x1, y1 = start_x + REGION - 1, start_y + REGION - 1
+        for cx, cy, dx, dy in ((x0, y0, 1, 1), (x1, y0, -1, 1), (x0, y1, 1, -1), (x1, y1, -1, -1)):
+            d.line([(cx, cy), (cx + dx * arm, cy)], fill=(255, 244, 210), width=3)
+            d.line([(cx, cy), (cx, cy + dy * arm)], fill=(255, 244, 210), width=3)
         d.rectangle([start_x + 6, start_y + 6, start_x + 214, start_y + 24], fill=(16, 20, 28))
         d.text((start_x + 10, start_y + 10), "START CELL  -  Elmswick is here",
                fill=(255, 238, 190))

@@ -289,9 +289,35 @@ void buildLand(Region& R, Rng& rng, bool start, std::uint32_t seed) {
             blobs.push_back(b);
         }
 
+        // ...and the homeland sits on the world lattice too. The authored heart
+        // only *adds* land here; the lattice is what continues into the
+        // neighbours, so their continents meet this island instead of stopping
+        // dead at the border of a private sea.
+        std::vector<Blob> around;
+        latticeBlobs(seed, static_cast<float>(baseX - HALF), static_cast<float>(baseY - HALF),
+                     static_cast<float>(baseX + HALF), static_cast<float>(baseY + HALF), around);
+        for (const Blob& b : around) blobs.push_back(b);
     } else {
         latticeBlobs(seed, static_cast<float>(baseX - HALF), static_cast<float>(baseY - HALF),
                      static_cast<float>(baseX + HALF), static_cast<float>(baseY + HALF), blobs);
+    }
+
+    // The authored heart is kept a little inside the cell: a shape of its own
+    // that touched the border would draw a straight edge against the
+    // neighbour's field, which is the one thing this world must not do.
+    if (start) {
+        const float lim = 132.0f;
+        for (Blob& b : blobs) {
+            float k = 1.0f;
+            float reachX = std::abs(b.cx) + b.rx * 0.90f;
+            float reachY = std::abs(b.cy) + b.ry * 0.90f;
+            if (reachX > lim) k = std::min(k, (lim - std::abs(b.cx)) / (b.rx * 0.90f));
+            if (reachY > lim) k = std::min(k, (lim - std::abs(b.cy)) / (b.ry * 0.90f));
+            if (k < 1.0f && k > 0.2f) {
+                b.rx *= k;
+                b.ry *= k;
+            }
+        }
     }
 
     R.kind.assign(N, static_cast<std::uint8_t>(OWT_DEEP_SEA));
@@ -430,7 +456,7 @@ void carveBay(Region& R, float cx, float cy, float rx, float ry) {
 
 // The largest connected landmass (4-neighbour, ignoring mountains/rivers since
 // those are carved later). Only this component is allowed to hold settlements.
-std::vector<std::uint8_t> largestLandComponent(const Region& R) {
+std::vector<std::uint8_t> largestLandComponent(const std::vector<std::uint8_t>& land) {
     std::vector<std::uint8_t> seen(N, 0);
     std::vector<std::uint8_t> best(N, 0);
     std::vector<int> nodes;
@@ -439,7 +465,7 @@ std::vector<std::uint8_t> largestLandComponent(const Region& R) {
     for (int ly = -HALF; ly < HALF; ++ly) {
         for (int lx = -HALF; lx < HALF; ++lx) {
             int start = ridx(lx, ly);
-            if (seen[start] || !isLandKind(static_cast<OwTileKind>(R.kind[start]))) continue;
+            if (seen[start] || !land[start]) continue;
             nodes.clear();
             nodes.push_back(start);
             seen[start] = 1;
@@ -453,7 +479,7 @@ std::vector<std::uint8_t> largestLandComponent(const Region& R) {
                     int nx = cx + dx4[d], ny = cy + dy4[d];
                     if (!inRegion(nx, ny)) continue;
                     int ni = ridx(nx, ny);
-                    if (seen[ni] || !isLandKind(static_cast<OwTileKind>(R.kind[ni]))) continue;
+                    if (seen[ni] || !land[ni]) continue;
                     seen[ni] = 1;
                     nodes.push_back(ni);
                 }
@@ -465,6 +491,39 @@ std::vector<std::uint8_t> largestLandComponent(const Region& R) {
             }
         }
     }
+    return best;
+}
+
+// The landmass that holds one particular tile (the vale, for the start cell).
+// A cell can contain more than one big island now that continents run across
+// borders, so "the largest" is not always "the one the party lives on".
+std::vector<std::uint8_t> landComponentAt(const std::vector<std::uint8_t>& land, int sx, int sy) {
+    std::vector<std::uint8_t> best(N, 0);
+    if (!inRegion(sx, sy)) return best;
+    int first = ridx(sx, sy);
+    if (!land[first]) return best;
+    std::vector<std::uint8_t> seen(N, 0);
+    std::vector<int> nodes;
+    nodes.reserve(8192);
+    nodes.push_back(first);
+    seen[first] = 1;
+    static const int dx4[4] = {1, -1, 0, 0};
+    static const int dy4[4] = {0, 0, 1, -1};
+    for (std::size_t head = 0; head < nodes.size(); ++head) {
+        int cur = nodes[head];
+        int cy = cur / REGION - HALF;
+        int cx = cur % REGION - HALF;
+        for (int d = 0; d < 4; ++d) {
+            int nx = cx + dx4[d], ny = cy + dy4[d];
+            if (!inRegion(nx, ny)) continue;
+            int ni = ridx(nx, ny);
+            if (seen[ni] || !land[ni]) continue;
+            seen[ni] = 1;
+            nodes.push_back(ni);
+            best[ni] = 1;
+        }
+    }
+    best[first] = 1;
     return best;
 }
 
@@ -575,8 +634,8 @@ void buildMountains(Region& R, Rng& rng, bool start, bool snowy) {
         // homelands have the same mountains.
         float ny = rng.frange(-48.0f, -24.0f);
         float tilt = rng.frange(-16.0f, 16.0f);
-        float x0 = -126.0f + rng.frange(-8.0f, 8.0f);
-        float x1 =  126.0f + rng.frange(-8.0f, 8.0f);
+        float x0 = -140.0f + rng.frange(-6.0f, 6.0f);
+        float x1 =  140.0f + rng.frange(-6.0f, 6.0f);
         ranges.push_back(wavy(x0, x1, ny, ny + tilt, 8.5f, 9 + rng.range(3)));
 
         int extra = 1 + rng.range(2);
@@ -1092,7 +1151,8 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
     }
 }
 
-void planStartSites(Region& R, std::uint32_t seed, Rng& rng, std::vector<SitePlan>& out) {
+void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
+                    const std::vector<std::uint8_t>& mainLand, std::vector<SitePlan>& out) {
     // The story places are anchors, not coordinates. Each pin is a rule about
     // where it belongs (the castle in the northern crags, the watchtower on the
     // north-west shoulder, the stones in the west), and the seed chooses the
@@ -1139,6 +1199,7 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng, std::vector<SitePla
                 if (!inRegion(x, y) || !inRegion(x + 2, y + 2)) continue;
                 if (x < boxX0 || x > boxX1 || y < boxY0 || y > boxY1) continue;
                 if (!isLandKind(static_cast<OwTileKind>(R.kind[ridx(x, y)]))) continue;
+                if (!mainLand[ridx(x, y)]) continue;   // a story site is on the mainland
                 if (strict == 0 && wantCrag && !sitePredicateOk(R, x, y, type)) continue;
                 if (strict <= 1 && wantSea && !nearSea(x, y, 6)) continue;
                 if (!fits(x, y, spacing)) continue;
@@ -1162,6 +1223,7 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng, std::vector<SitePla
                     int x = townX + dx, y = townY + dy;
                     if (x < boxX0 || x > boxX1 || y < boxY0 || y > boxY1) continue;
                     if (!isLandKind(static_cast<OwTileKind>(R.kind[ridx(x, y)]))) continue;
+                    if (!mainLand[ridx(x, y)]) continue;
                     if (!fits(x, y, spacing)) continue;
                     SitePlan p;
                     p.type = type;
@@ -1232,42 +1294,85 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng, std::vector<SitePla
 // each with a camp and a landing beach. They are the reason to buy a boat.
 void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SitePlan>& out) {
     static const char* kNames[3] = {"Tidewell Cay", "Lantern Shoal", "Saltspire Isle"};
-    int made = 0;
-    for (int i = 0; i < 3; ++i) {
-        bool found = false;
-        for (int attempt = 0; attempt < 400 && !found; ++attempt) {
-            // The isles live in the southern sea the runtime searches for them
-            // (x -100..100, y 60..130), well clear of any coast.
-            int cx = -94 + rng.range(189);
-            int cy = 104 + rng.range(46);
-            bool allWater = true;
-            for (int dy = -12; dy <= 12 && allWater; ++dy)
-                for (int dx = -12; dx <= 12; ++dx) {
-                    int x = cx + dx, y = cy + dy;
-                    if (!inRegion(x, y)) { allWater = false; break; }
-                    if (isLandKind(static_cast<OwTileKind>(R.kind[ridx(x, y)]))) { allWater = false; break; }
+    (void)rng;
+
+    // How far every tile is from the nearest land, so "offshore" is measured
+    // instead of hoping a random roll lands in blue. Land can run across cell
+    // borders now, and the southern sea is not always where it used to be.
+    std::vector<int> distToLand(N, 1 << 20);
+    std::vector<int> queue;
+    queue.reserve(N / 4);
+    for (int i = 0; i < N; ++i)
+        if (isLandKind(static_cast<OwTileKind>(R.kind[i]))) {
+            distToLand[i] = 0;
+            queue.push_back(i);
+        }
+    for (std::size_t head = 0; head < queue.size(); ++head) {
+        int cur = queue[head];
+        int cy = cur / REGION - HALF;
+        int cx = cur % REGION - HALF;
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx) {
+                int nx = cx + dx, ny = cy + dy;
+                if (!inRegion(nx, ny)) continue;
+                int ni = ridx(nx, ny);
+                if (distToLand[ni] > distToLand[cur] + 1) {
+                    distToLand[ni] = distToLand[cur] + 1;
+                    queue.push_back(ni);
                 }
-            if (!allWater) continue;
+            }
+    }
+
+    int made = 0;
+    // Relax the clearance only if the sea is tight: an isle needs water all
+    // round it, but three of them matter more than a perfect mooring.
+    for (int need : {15, 12, 9}) {
+        // The southern sea is where the story puts them, but the sea is not
+        // always there any more: the search covers the cell and simply prefers
+        // the south.
+        struct Spot { int x, y; };
+        // Buckets by hash: walking them visits the candidates in a seeded,
+        // spatially scrambled order without sorting a hundred thousand of them.
+        static const int kBuckets = 97;
+        std::vector<std::vector<Spot>> south(kBuckets), north(kBuckets);
+        for (int y = -HALF + 6; y < HALF - 6; ++y)
+            for (int x = -HALF + 6; x < HALF - 6; ++x) {
+                if (!inRegion(x, y)) continue;
+                if (distToLand[ridx(x, y)] < need) continue;
+                std::uint32_t h = owHash2(x, y, seed ^ 0x71DEu);
+                (y >= 60 ? south : north)[h % kBuckets].push_back({x, y});
+            }
+        std::vector<Spot> order;
+        for (int pass = 0; pass < 2; ++pass) {
+            std::vector<std::vector<Spot>>& src = pass == 0 ? south : north;
+            for (int b = 0; b < kBuckets; ++b)
+                for (const Spot& sp : src[b]) order.push_back(sp);
+        }
+        for (const Spot& sp : order) {
+            if (made >= 3) break;
             bool tooNear = false;
             for (const SitePlan& p : out)
-                if (p.island && std::max(std::abs(p.x - cx), std::abs(p.y - cy)) < 30) { tooNear = true; break; }
+                if (p.island && std::max(std::abs(p.x - sp.x), std::abs(p.y - sp.y)) < 34) {
+                    tooNear = true;
+                    break;
+                }
             if (tooNear) continue;
 
-            // Own the surrounding water so the isle really is offshore: clear
-            // any random islet the continent's islet pass dropped nearby.
+            // Own the surrounding water: clear any random islet nearby so the
+            // isle really is alone out there.
             for (int dy = -10; dy <= 10; ++dy)
                 for (int dx = -10; dx <= 10; ++dx) {
-                    int x = cx + dx, y = cy + dy;
+                    int x = sp.x + dx, y = sp.y + dy;
                     if (!inRegion(x, y)) continue;
                     int id = ridx(x, y);
                     if (isLandKind(static_cast<OwTileKind>(R.kind[id])))
                         R.kind[id] = static_cast<std::uint8_t>(OWT_DEEP_SEA);
                     R.river[id] = 0;
                 }
-            float rad = 3.1f + static_cast<float>(owHash2(cx, cy, seed ^ 0x71DEu) % 5u) * 0.22f;
+            float rad = 3.1f + static_cast<float>(owHash2(sp.x, sp.y, seed ^ 0x71DEu) % 5u) * 0.22f;
             for (int dy = -5; dy <= 5; ++dy)
                 for (int dx = -5; dx <= 5; ++dx) {
-                    int x = cx + dx, y = cy + dy;
+                    int x = sp.x + dx, y = sp.y + dy;
                     if (!inRegion(x, y)) continue;
                     float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
                     if (d <= rad)
@@ -1278,18 +1383,71 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
             SitePlan p;
             p.type = OWS_CAMP;
             p.climate = OWC_TEMPERATE;
-            p.x = cx;
-            p.y = cy;
-            p.seed = owHash2(cx, cy, seed ^ 0x71DEu);
+            p.x = sp.x;
+            p.y = sp.y;
+            p.seed = owHash2(sp.x, sp.y, seed ^ 0x71DEu);
             p.island = true;
-            p.islandIdx = i;
-            p.fixedName = kNames[i];
+            p.islandIdx = made;
+            p.fixedName = kNames[made];
             out.push_back(p);
             ++made;
-            found = true;
         }
+        if (made >= 3) break;
     }
-    (void)made;
+
+    // Last resort: no sea deep enough anywhere in the cell. Take the water
+    // furthest from land and open it into a lagoon so the isles still exist and
+    // are still reached by boat.
+    for (int idx = made; idx < 3; ++idx) {
+        int best = -1, bestD = -1;
+        int bestX = 0, bestY = 0;
+        for (int y = -HALF + 16; y < HALF - 16; ++y)
+            for (int x = -HALF + 16; x < HALF - 16; ++x) {
+                int id = ridx(x, y);
+                if (distToLand[id] <= bestD) continue;
+                bool tooNear = false;
+                for (const SitePlan& p : out)
+                    if (p.island && std::max(std::abs(p.x - x), std::abs(p.y - y)) < 34) {
+                        tooNear = true;
+                        break;
+                    }
+                if (tooNear) continue;
+                bestD = distToLand[id];
+                best = id;
+                bestX = x;
+                bestY = y;
+            }
+        if (best < 0) break;
+        for (int dy = -13; dy <= 13; ++dy)
+            for (int dx = -13; dx <= 13; ++dx) {
+                int x = bestX + dx, y = bestY + dy;
+                if (!inRegion(x, y)) continue;
+                if (dx * dx + dy * dy > 169) continue;
+                R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_DEEP_SEA);
+                R.river[ridx(x, y)] = 0;
+            }
+        float rad = 3.1f + static_cast<float>(owHash2(bestX, bestY, seed ^ 0x71DEu) % 5u) * 0.22f;
+        for (int dy = -5; dy <= 5; ++dy)
+            for (int dx = -5; dx <= 5; ++dx) {
+                int x = bestX + dx, y = bestY + dy;
+                if (!inRegion(x, y)) continue;
+                float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
+                if (d <= rad)
+                    R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SAND);
+                else if (d <= rad + 1.0f)
+                    R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SEA);
+            }
+        SitePlan p;
+        p.type = OWS_CAMP;
+        p.climate = OWC_TEMPERATE;
+        p.x = bestX;
+        p.y = bestY;
+        p.seed = owHash2(bestX, bestY, seed ^ 0x71DEu);
+        p.island = true;
+        p.islandIdx = idx;
+        p.fixedName = kNames[idx];
+        out.push_back(p);
+    }
 }
 
 // ---------------------------------------------------------------- pads
@@ -1714,7 +1872,24 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
     auto t0 = std::chrono::steady_clock::now();
     buildLand(R, rng, start, seed);
     auto t1 = std::chrono::steady_clock::now();
-    std::vector<std::uint8_t> mainLand = largestLandComponent(R);
+    // The land as the continents were built, before rivers are carved through
+    // it: a river is a feature of the land, not a border between two islands.
+    std::vector<std::uint8_t> landMask(N, 0);
+    for (int i = 0; i < N; ++i)
+        landMask[i] = isLandKind(static_cast<OwTileKind>(R.kind[i])) ? 1 : 0;
+
+    // Which land counts as "this cell's mainland": the biggest island, except
+    // in the homeland, where it is the island Elmswick stands on.
+    auto mainLandMask = [&]() {
+        if (start) {
+            std::vector<std::uint8_t> m = landComponentAt(landMask, 0, 0);
+            int n = 0;
+            for (std::uint8_t v : m) n += v;
+            if (n > 2000) return m;
+        }
+        return largestLandComponent(landMask);
+    };
+    std::vector<std::uint8_t> mainLand = mainLandMask();
     auto t2 = std::chrono::steady_clock::now();
     buildMountains(R, rng, start, climate == OWC_SNOW);
     buildRivers(R, rng, start, {}, climate);
@@ -1731,11 +1906,11 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
     // ---- sites
     std::vector<SitePlan> plans;
     if (start) {
-        planStartSites(R, seed, rng, plans);
+        planStartSites(R, seed, rng, mainLand, plans);
         carveTideIslands(R, seed, rng, plans);
-        // The isles just cleared a hole in the sea; re-read the land so a
-        // generic site cannot be planned onto what is now open water.
-        mainLand = largestLandComponent(R);
+        // The isles cleared a hole in the sea behind them. The mask still
+        // describes the continents, and planGenericSites also asks the tile
+        // kind, so nothing can be planned onto what is now open water.
         planGenericSites(R, rng, OWC_TEMPERATE, mainLand, plans, 0.45f);
     } else {
         planGenericSites(R, rng, climate, mainLand, plans);
@@ -1753,6 +1928,11 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         kept.push_back(p);
     }
     plans.swap(kept);
+    if (seed == 2026u && start)
+        for (const SitePlan& q : plans)
+            if (q.story || q.island)
+                std::fprintf(stderr, "[dbg] 2026 kept %s at %d,%d\n",
+                             q.fixedName ? q.fixedName : "-", q.x, q.y);
 
     // ---- pack into OwSiteInfo, clear pads
     int salt = 0;
@@ -2174,7 +2354,7 @@ OwSiteInfo owTowerSite(std::uint32_t seed) {
 OwSiteInfo owTideIsland(std::uint32_t seed, int idx) {
     int i = std::max(0, std::min(2, idx));
     std::vector<OwSiteInfo> list;
-    owSitesInRect(seed, -100, 60, 100, 156, list);
+    owSitesInRect(seed, -160, -160, 159, 159, list);
     for (const auto& s : list)
         if (s.tideIslandIdx == i) return s;
 
