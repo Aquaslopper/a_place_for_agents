@@ -5,6 +5,7 @@
 #include "town.hpp"
 #include "atlas.hpp"
 #include "regions.hpp"
+#include "map.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -1271,7 +1272,29 @@ bool saveGame() {
     b.onShip    = g.onShip ? 1 : 0;
 
     b.checksum = blobChecksum(b);
-    bool ok = SaveFileData(saveFilePath().c_str(), &b, sizeof(b));
+
+    apfa::MapSessionSave ms;
+    ms.currentMap.seed = g.worldSeed ? g.worldSeed : 1337u;
+    if (savingInTown) {
+        ms.currentMap.kind = apfa::MapKind::Town;
+        ms.currentMap.wcellX = g.currentTownOwTx;
+        ms.currentMap.wcellY = g.currentTownOwTy;
+    } else {
+        ms.currentMap.kind = apfa::MapKind::AtlasCell;
+        ms.currentMap.wcellX = (int32_t)floorf(g.px);
+        ms.currentMap.wcellY = (int32_t)floorf(g.py);
+    }
+    ms.tileX = (int16_t)std::max(-32768, std::min(32767, (int)floorf(g.px)));
+    ms.tileY = (int16_t)std::max(-32768, std::min(32767, (int)floorf(g.py)));
+
+    std::vector<uint8_t> mapBytes;
+    apfa::mapSessionSaveSerialize(ms, mapBytes);
+
+    std::vector<uint8_t> out(sizeof(b) + mapBytes.size());
+    memcpy(out.data(), &b, sizeof(b));
+    if (!mapBytes.empty()) memcpy(out.data() + sizeof(b), mapBytes.data(), mapBytes.size());
+
+    bool ok = SaveFileData(saveFilePath().c_str(), out.data(), (int)out.size());
     if (ok) g.saveExists = true;
     return ok;
 }
@@ -1282,10 +1305,16 @@ bool loadGame() {
     if (!data) return false;
 
     SaveBlob b{};
+    apfa::MapSessionSave ms{};
+    bool hasMapSession = false;
     bool fromLegacy = false;
     bool worldRedrawn = false;
-    if (size == (int)sizeof(SaveBlob)) {
+    if (size >= (int)sizeof(SaveBlob)) {
         memcpy(&b, data, sizeof(b));
+        if (size > (int)sizeof(SaveBlob)) {
+            std::vector<uint8_t> mapBytes(data + sizeof(SaveBlob), data + size);
+            hasMapSession = apfa::mapSessionSaveDeserialize(mapBytes, ms);
+        }
         UnloadFileData(data);
         if (b.magic != SAVE_MAGIC || (b.version != SAVE_VERSION && b.version != 6) ||
             blobChecksum(b) != b.checksum)
@@ -1491,6 +1520,16 @@ bool loadGame() {
         g.owLastSiteTy = INT_MIN;
         g.owSiteDebounce = 0.85f;
         pushToast("The world has been redrawn. You wake by Elmswick.");
+    }
+
+    if (!worldRedrawn && hasMapSession) {
+        if (ms.currentMap.kind == apfa::MapKind::Town) {
+            b.savedMode = (int32_t)MODE_TOWN;
+            g.currentTownOwTx = ms.currentMap.wcellX;
+            g.currentTownOwTy = ms.currentMap.wcellY;
+        } else if (ms.currentMap.kind == apfa::MapKind::AtlasCell) {
+            b.savedMode = (int32_t)MODE_OVERWORLD;
+        }
     }
 
     if (!worldRedrawn && (fromLegacy || b.savedMode == (int32_t)MODE_TOWN)) {
