@@ -205,17 +205,7 @@ inline bool isLandKind(OwTileKind k) {
 }
 
 // ---------------------------------------------------------------- land shape
-// One land field for the whole world. Continents, seas, shelves and straits all
-// come out of the same noise, evaluated at WORLD coordinates, so a cell is only
-// a window onto the world and nothing in it can be "pasted" beside a neighbour.
-//
-// Three layers:
-//   * a domain-warped continental mask - where the big landmasses are;
-//   * a ridge term that lifts the interior of a landmass, so continents have a
-//     spine and their coasts step down to shelves instead of being flat pancakes;
-//   * a broad bump at the world origin, so the vale the story opens in is always
-//     land and always well inland, whichever seed is rolled.
-constexpr float SEA_LEVEL = 0.40f;      // land above, water below
+constexpr float SEA_LEVEL = 0.01f;      // land above, water below
 constexpr float LAND_GAIN = 3.10f;      // how strongly the mask decides land/sea
 
 float landField(std::uint32_t seed, float wx, float wy) {
@@ -237,10 +227,7 @@ float landField(std::uint32_t seed, float wx, float wy) {
     float d2 = wx * wx + wy * wy;
     c += 1.20f * std::exp(-d2 / (2.0f * 150.0f * 150.0f));
 
-    // ...and the vale opens south. A broad channel south of the heartland puts
-    // the coast where the story has it - the vale ends at the water, and boats
-    // leave from there for the Tidewell isles - instead of leaving the party in
-    // the middle of a continent with no sea in reach.
+
     float sy = (wy - 190.0f) / 78.0f;
     float sx = wx / 300.0f;
     c -= 0.95f * std::exp(-(sx * sx + sy * sy));
@@ -257,10 +244,6 @@ void buildLand(Region& R, std::uint32_t seed) {
 
     for (int ly = -HALF; ly < HALF; ++ly) {
         for (int lx = -HALF; lx < HALF; ++lx) {
-            // The blob field, the warp and the coast detail are all functions
-            // of WORLD coordinates: the same fields every cell sees, so two
-            // cells never clone a coastline and they agree about the land they
-            // share across a border.
             float wxWorld = static_cast<float>(lx + baseX);
             float wyWorld = static_cast<float>(ly + baseY);
             float wx = wxWorld +
@@ -285,8 +268,7 @@ void buildLand(Region& R, std::uint32_t seed) {
         }
     }
 
-    // Clean up one-tile speckle: two majority passes make a coast read as a
-    // coast instead of a spilled bag of pixels.
+
     for (int pass = 0; pass < 2; ++pass) {
         std::vector<std::uint8_t> next = R.kind;
         for (int ly = -HALF + 1; ly < HALF - 1; ++ly) {
@@ -305,11 +287,7 @@ void buildLand(Region& R, std::uint32_t seed) {
         R.kind.swap(next);
     }
 
-    // No islets and no bays planted here. Both used to be rolled per cell, in
-    // cell coordinates, which is why every cell carried the same sprinkling of
-    // specks and the same bite out of its coast - and why neither could ever
-    // straddle a border. The land field already grows real islands and real
-    // inlets where it wants them; adding more by hand only added cells.
+
 }
 
 // The largest connected landmass (4-neighbour, ignoring mountains/rivers since
@@ -352,9 +330,7 @@ std::vector<std::uint8_t> largestLandComponent(const std::vector<std::uint8_t>& 
     return best;
 }
 
-// The landmass that holds one particular tile (the vale, for the start cell).
-// A cell can contain more than one big island now that continents run across
-// borders, so "the largest" is not always "the one the party lives on".
+
 std::vector<std::uint8_t> landComponentAt(const std::vector<std::uint8_t>& land, int sx, int sy) {
     std::vector<std::uint8_t> best(N, 0);
     if (!inRegion(sx, sy)) return best;
@@ -486,14 +462,6 @@ void buildMountains(Region& R, Rng& rng, bool start, bool snowy) {
     };
 
     if (start) {
-        // One northern range is guaranteed — the Lufia silhouette, the wall a
-        // young party cannot cross — but its latitude, tilt, length and wave
-        // come from the seed, as do the one or two interior ranges. No two
-        // homelands have the same mountains.
-        // Not one bar across the north but a braid of three strands of
-        // different length, tilt and wavelength: a single smooth polyline of
-        // even thickness reads as a brown stripe drawn on the map, which is the
-        // one thing a range must not do.
         float ny = rng.frange(-72.0f, -44.0f);
         float tilt = rng.frange(-18.0f, 18.0f);
         for (int strand = 0; strand < 3; ++strand) {
@@ -540,9 +508,7 @@ void buildMountains(Region& R, Rng& rng, bool start, bool snowy) {
             }
     }
 
-    // No per-cell tors: they were rolled in cell coordinates, so every cell got
-    // its own private mountain and none of them crossed a border. Ranges come
-    // from the ridge lattice and the land field, which are world-wide.
+
 }
 
 // ---------------------------------------------------------------- rivers
@@ -753,23 +719,13 @@ void paintBiomes(Region& R) {
                 }
             }
 
-            // No set-dressing for the homeland: a rectangle of pines declared
-            // in tile coordinates shows up in the atlas as a dark box pasted on
-            // the map, which is what the vale used to look like. The vale gets
-            // its woods from the same field as everywhere else.
+
 
             R.kind[id] = static_cast<std::uint8_t>(out);
         }
     }
 
-    // Copses: seeded 2x2 stands of canopy on open ground, on a WORLD grid so
-    // a stand that straddles a cell border is stamped by both cells. Single
-    // forest tiles render as bare corners of the canopy mask, so always plant
-    // a block.
-    // The grid must line up in WORLD space: C++ `%` truncates toward zero, so a
-    // negative offset used to shift the lattice by six tiles between one cell
-    // and the next, and each cell planted its copses in the gaps of the other's
-    // - a visible change of forest density at a straight border.
+
     auto alignDown = [](int v, int step) {
         int q = (v >= 0) ? v / step : -(((-v) + step - 1) / step);
         return q * step;
@@ -801,10 +757,7 @@ void paintBiomes(Region& R) {
         }
     }
 
-    // No hand-placed stands either. The vale's woods come from the same field
-    // as every other wood; a fixed list of 2x2 copses only made the opening
-    // view repeat on every seed.
-    // Beaches: a one-tile sand (or snow) rim where land meets the open sea.
+
     std::vector<std::uint8_t> next = R.kind;
     for (int ly = -HALF; ly < HALF; ++ly) {
         for (int lx = -HALF; lx < HALF; ++lx) {
@@ -998,10 +951,7 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
 
 void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
                     const std::vector<std::uint8_t>& mainLand, std::vector<SitePlan>& out) {
-    // The story places are anchors, not coordinates. Each pin is a rule about
-    // where it belongs (the castle in the northern crags, the watchtower on the
-    // north-west shoulder, the stones in the west), and the seed chooses the
-    // actual site. Two seeds with the same story still have different maps.
+
     auto nearSea = [&](int x, int y, int r) {
         for (int dy = -r; dy <= r; ++dy)
             for (int dx = -r; dx <= r; ++dx) {
@@ -1032,9 +982,7 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
     auto place = [&](OwSiteType type, const char* name, int minR, int maxR,
                      float a0, float a1, int spacing, bool wantCrag, bool wantSea,
                      int boxX0, int boxY0, int boxX1, int boxY1) -> bool {
-        // Try the authored conditions first (angle/radius band, a crag for a
-        // castle, a shore for a cave). Then relax them one at a time so a
-        // story site is never silently missing from a continent.
+
         for (int strict = 0; strict < 3; ++strict) {
             for (int attempt = 0; attempt < 420; ++attempt) {
                 float ang = rng.frange(a0, a1);
@@ -1098,9 +1046,7 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
         out.push_back(p);
     }
 
-    // North: the castle among the crags, the tower on the north-west shoulder.
-    // Beyond the northern range, not on it: the road from the vale to the
-    // castle is what cuts the pass, so the range has to lie between them.
+
     place(OWS_CASTLE, "Castle of Elm", 34, 74, -2.55f, -0.60f, 12, true, false,
           -76, -76, 76, -20);
     place(OWS_TOWER, "Old Watchtower", 22, 58, -2.60f, -1.20f, 10, false, false,
@@ -1170,9 +1116,7 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
             }
     }
 
-    // Open sea only: water that reaches the edge of the cell. A lake in the
-    // middle of a continent is far from land too, but a boat cannot be moored in
-    // it, and an isle stamped there looks like a pond wearing a hat.
+
     std::vector<std::uint8_t> openSea(N, 0);
     {
         std::vector<int> sea;
@@ -1203,15 +1147,11 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
     }
 
     int made = 0;
-    // Relax the clearance only if the sea is tight: an isle needs water all
-    // round it, but three of them matter more than a perfect mooring.
+
     for (int need : {15, 12, 9, 7, 5}) {
-        // The southern sea is where the story puts them, but the sea is not
-        // always there any more: the search covers the cell and simply prefers
-        // the south.
+
         struct Spot { int x, y; };
-        // Buckets by hash: walking them visits the candidates in a seeded,
-        // spatially scrambled order without sorting a hundred thousand of them.
+
         static const int kBuckets = 97;
         std::vector<std::vector<Spot>> south(kBuckets), north(kBuckets);
         for (int y = -HALF + 6; y < HALF - 6; ++y)
@@ -1228,8 +1168,7 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
             for (int b = 0; b < kBuckets; ++b)
                 for (const Spot& sp : src[b]) order.push_back(sp);
         }
-        // A tight sea still has to fit three cays: open the spacing up as the
-        // clearance is relaxed, instead of giving up on the third.
+
         const int gap = need >= 12 ? 34 : (need >= 9 ? 26 : (need >= 7 ? 20 : 14));
         for (const Spot& sp : order) {
             if (made >= 3) break;
@@ -1241,8 +1180,7 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
                 }
             if (tooNear) continue;
 
-            // Own the surrounding water: clear any random islet nearby so the
-            // isle really is alone out there.
+
             for (int dy = -10; dy <= 10; ++dy)
                 for (int dx = -10; dx <= 10; ++dx) {
                     int x = sp.x + dx, y = sp.y + dy;
@@ -1278,9 +1216,7 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
         if (made >= 3) break;
     }
 
-    // Last resort: no sea deep enough anywhere in the cell. Take the water
-    // furthest from land and open it into a lagoon so the isles still exist and
-    // are still reached by boat.
+
     for (int idx = made; idx < 3; ++idx) {
         int best = -1, bestD = -1;
         int bestX = 0, bestY = 0;
@@ -1408,8 +1344,7 @@ int roadCost(const Region& R, int lx, int ly, bool allowSea) {
     }
 }
 
-// A* on the 320×320 continent. 4-neighbour, because roads are drawn from
-// cardinal tiles; the result zig-zags like a hand-drawn SNES road.
+
 RoadPath routeRoad(const Region& R, int ax, int ay, int bx, int by, bool allowSea) {
     RoadPath path;
     if (!inRegion(ax, ay) || !inRegion(bx, by)) return path;
@@ -1419,10 +1354,7 @@ RoadPath routeRoad(const Region& R, int ax, int ay, int bx, int by, bool allowSe
         return path;
     }
 
-    // Direction-aware A*: a small penalty per turn turns the old one-tile
-    // staircase into long country runs with occasional bends. Tiles themselves
-    // are still 4-connected, so the road stamp never has to interpolate.
-    // State = (tile, incoming direction), direction 4 meaning "no direction yet".
+
     static const int TURN_PENALTY = 2;
     std::vector<int> dist(static_cast<std::size_t>(N) * 5, INT_MAX);
     std::vector<int> prev(static_cast<std::size_t>(N) * 5, -1);
@@ -1484,9 +1416,7 @@ RoadPath routeRoad(const Region& R, int ax, int ay, int bx, int by, bool allowSe
     return path;
 }
 
-// Route through two seeded, off-axis waypoints so a country road bends around
-// the land instead of ruling a straight line between two towns. The A* legs are
-// short; the road that comes out of it looks walked, not drawn with a ruler.
+
 RoadPath routeMeander(const Region& R, int ax, int ay, int bx, int by, std::uint32_t salt) {
     RoadPath direct = routeRoad(R, ax, ay, bx, by, false);
     if (!direct.ok) return direct;
@@ -1762,8 +1692,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
     for (int i = 0; i < N; ++i)
         landMask[i] = isLandKind(static_cast<OwTileKind>(R.kind[i])) ? 1 : 0;
 
-    // Which land counts as "this cell's mainland": the biggest island, except
-    // in the homeland, where it is the island Elmswick stands on.
+
     auto mainLandMask = [&]() {
         if (start) {
             std::vector<std::uint8_t> m = landComponentAt(landMask, 0, 0);
