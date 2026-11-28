@@ -24,7 +24,7 @@ sizes, crop coordinates), `GROWTH.md` (what previous passes did and claimed).
 
 ## 1. The mission
 
-Make this game have **a real world**, the way Lufia II did:
+Make this game have **a real world**, 1:1 Lufia II.
 
 > **A procedurally generated 16-bit JRPG world:** a miniature overworld you walk
 > at compressed scale, dotted with town, castle, cave, tower and ruin icons.
