@@ -34,9 +34,6 @@ compatibility read against the same world. `src/map.cpp`'s `MapDef` layer is
 still the bounded-map layer used by `tools/verify_world.py` for towns/routes/
 dungeons; it is not a second terrain model.
 
-`Saved position` semantics changed: `SaveBlob` is v7 and v4–v6 saves migrate,
-waking at Elmswick instead of at coordinates that now fall in the sea.
-
 Verified on this branch: `tools/link_check.py` (21 objects, links),
 `tools/verify_world.py` (determinism, reciprocity, reachability, traversal,
 201-cell atlas, map-session round-trip), `tools/verify_lufia_world.cpp`
@@ -59,13 +56,6 @@ links, scripted traversal and 201 eastward atlas cells. Its extended run passed
 payload also round-trips a generated-town identity, player tile and per-map
 object flags.
 
-This is **not yet runtime integration**. The legacy game modules still do not
-call `MapStore`; the new map-session payload is not embedded in `core.cpp`'s
-`SaveBlob`; no generated MapDef is rendered or playable in the game. The scoped
-headless verifier passes, and `g++ -fsyntax-only src/*.cpp` passes, but the full
-raylib target has not linked: CMake configuration is blocked by missing X11
-development files, and the legacy world helpers still have unresolved
-implementations. Do not describe the new world as playable.
 
 Right now this game has (1) legacy, unbounded-world call sites, (2) no generated
 town maps in the runtime, (3) good existing dungeons, and (4) the new bounded
@@ -79,7 +69,7 @@ MapDef generators, still isolated from gameplay.
 |---|---|---|
 | The field the legacy player code expects | The modules still ask for arbitrary world-coordinate `sampleGround(tx,ty)` reads, but this checkout has no definition for that API and no active `MapId`; the game target therefore does not link. | `game.hpp`, call sites in `render.cpp`, `battle.cpp`, `music.cpp`, `sail.cpp`, `pieces.cpp` |
 | Bounded map data | **Implemented as a standalone layer, not used by gameplay.** `MapId`, `MapDef`, `MapStore`, atlas cells, two-ended routes, towns/interiors, fields, dungeon floors, portals and reachability live in the new C++ module. | `src/map.hpp`, `src/map.cpp` |
-| Map verifier / session payload | Determinism, boundary-port reciprocity, scripted traversal, 201-cell outward generation and a checksummed map-session save payload pass headlessly. The payload is not connected to `SaveBlob`. | `tools/verify_world.py`, `tools/verify_world.cpp`, `mapSessionSave*` |
+| Map verifier / session payload | Determinism, boundary-port reciprocity, scripted traversal, 201-cell outward generation and a checksummed map-session save payload pass headlessly. The payload is not connected to  `tools/verify_world.py`, `tools/verify_world.cpp`, `mapSessionSave*` |
 | "Map pieces" | `PIECE_W×PIECE_H` = 44×26 tiles of **camera framing + seam dressing** (treeline/hedge/rock/gate) computed from a hash. They are not maps: no identity, no ports, no state, no generation of contents. | `pieces.cpp/.hpp` |
 | Carcassonne overworld | A **100-plate** 3×3-tile generator and a Python AC-3 layout tool exist. Some query/entry functions are called, but `worldInit()` / `worldReset()` are never called and the plate data is not the renderer's terrain source; this is not a coherent active world. | `world.cpp`, `tools/build_overworld_layout.py`, `docs/overworld_assets/` |
 | Towns | **There are none.** Entering a `OW_SITE_TOWN` icon calls `enterBuilding(0)`, which opens a single **15×11 shop interior** (`MODE_ROOM`). That is a stub, not a town. | `world.cpp:307-319`, `room.cpp` |
@@ -95,8 +85,7 @@ There are **three separate pieces, none of which is the complete active world**:
   world with countries and sites, but no active runtime call path.
 - Legacy field call sites: they request unbounded `sampleGround(tx,ty)` reads;
   the definition is missing in this checkout, so those modules do not link.
-- `src/map.cpp`: the new pure, bounded `MapDef` generator and map graph. It is
-  the target model, but still isolated from rendering, movement and `SaveBlob`.
+
 
 The next step is to reconcile the runtime around `MapDef`, not add another
 terrain generator or revive noise as the source of truth. Every previous pass
@@ -191,7 +180,7 @@ The API/type drift in `world.hpp` has been reconciled enough for
 `g++ -fsyntax-only src/*.cpp` to pass, but the game has not linked. Treat this
 as "reconcile the runtime around the map model", not as "chase compiler errors".
 
-### Phase 1 — MapId, MapDef, MapStore; retire the blob (data layer implemented)
+### Phase 1 — MapId, MapDef, MapStore;
 - `src/map.hpp/.cpp` now provide pure bounded map generation, `MapStore`,
   canonical fingerprints, structural/reachability validation, reciprocal port
   and portal records, and versioned `MapSessionSave` payload primitives.
@@ -199,7 +188,7 @@ as "reconcile the runtime around the map model", not as "chase compiler errors".
   scripted town/route/interior journey, 201 outward atlas cells, and a
   generated-town session save round-trip. Those checks exercise map data only;
   `sampleGround(tx,ty)` still has no runtime adapter and the payload is not in
-  `core.cpp`'s `SaveBlob`.
+  `core.cpp`.
 - The remaining migration is to make `sampleGround`/movement/rendering read the
   active `MapDef`, then add the save migration required by the game.
 - `pieces.cpp` is still a legacy global-field dressing pass; decide whether to
