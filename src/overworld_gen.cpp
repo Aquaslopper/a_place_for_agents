@@ -895,13 +895,16 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
         return true;
     };
 
-    // Largest landmass colonies: 6-9 settlements, one of them a city.
-    const int settlements = std::max(1, static_cast<int>((6 + rng.range(4)) * scale));
+    // Largest landmass colonies: 12-18 settlements, one of them a city.
+    // A Lufia II overworld is dense with places — a town or dungeon every
+    // couple of screens, not one every 85 tiles. Tighter spacing + more
+    // trials lets the scorer find room for them on the same landmass.
+    const int settlements = std::max(1, static_cast<int>((12 + rng.range(7)) * scale));
     for (int s = 0; s < settlements; ++s) {
         Candidate best{-9999, -9999, -1e9f};
-        for (int trial = 0; trial < 700; ++trial) {
+        for (int trial = 0; trial < 1200; ++trial) {
             const Candidate& c = land[rng.range(static_cast<int>(land.size()))];
-            if (!farFromSites(c.x, c.y, 22 * 22)) continue;
+            if (!farFromSites(c.x, c.y, 18 * 18)) continue;
             float score = rng.f() * 3.0f;
             if (nearWater(c.x, c.y, 3)) score += 4.0f;
             if (nearWater(c.x, c.y, 1)) score += 2.0f;
@@ -923,13 +926,13 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
         addSite(R, out, p);
     }
 
-    // Dungeons: 5-8, at crags, in woods, or in remote corners.
-    const int dungeons = std::max(1, static_cast<int>((5 + rng.range(4)) * scale));
+    // Dungeons: 10-16, at crags, in woods, or in remote corners.
+    const int dungeons = std::max(1, static_cast<int>((10 + rng.range(7)) * scale));
     for (int d = 0; d < dungeons; ++d) {
         Candidate best{-9999, -9999, -1e9f};
-        for (int trial = 0; trial < 700; ++trial) {
+        for (int trial = 0; trial < 1200; ++trial) {
             const Candidate& c = land[rng.range(static_cast<int>(land.size()))];
-            if (!farFromSites(c.x, c.y, 16 * 16)) continue;
+            if (!farFromSites(c.x, c.y, 14 * 14)) continue;
             float score = rng.f() * 4.0f;
             if (nearCrag(c.x, c.y, 2)) score += 4.0f;
             if (nearWater(c.x, c.y, 1)) score += 0.5f;
@@ -1724,7 +1727,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         // The isles cleared a hole in the sea behind them. The mask still
         // describes the continents, and planGenericSites also asks the tile
         // kind, so nothing can be planned onto what is now open water.
-        planGenericSites(R, rng, OWC_TEMPERATE, mainLand, plans, 0.45f);
+        planGenericSites(R, rng, OWC_TEMPERATE, mainLand, plans, 0.70f);
     } else {
         planGenericSites(R, rng, climate, mainLand, plans);
     }
