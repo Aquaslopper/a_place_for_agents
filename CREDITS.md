@@ -39,19 +39,6 @@ preserved. The sea tiles (`water_0/1`, `deep_water`) are a repository
 composition in the same dialect (ordered dither + crest dashes on the
 ART_BIBLE 2.4 water ramps, `tools/landscape_art.sea_frame`) — CC0.
 
-## Procedural town and interior source crops
-
-`tools/town_art.py` crops Jason Perry's CC0 `ChipSet/Exterior.png` and
-`ChipSet/Interior.png` at native resolution and removes the colour key.
-Since the 10.3 retro pass the town material atlases (`town_facade_atlas`,
-`town_masonry_atlas`, `town_battlement_atlas`, `town_shingles_*`,
-`town_wall_ivy`, `town_market_flowers_*`) crop the SNES-retro
-`ChipSet/retro_Exterior.png` at the same cells instead, and the
-`interior_wall_face_atlas` faces are palette-ramped into the muted 10.3
-families. The
-three `interior_door_*` pose strips are keyed crops of **[Tom Lemmens](https://github.com/lemtom)**'s
-`CharSet/Object1.png` doors (CC BY 4.0 under the vendored `COPYING`; the
-CC0 chest attribution on that sheet does not apply to the doors).
 
 ## Overworld source sheets (gathered for the Lufia 2-style world map)
 
