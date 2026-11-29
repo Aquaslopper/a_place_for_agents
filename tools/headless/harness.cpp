@@ -429,6 +429,75 @@ static void scenarioDeep() {
     capture("30_dungeon_end");
 }
 
+static float gCarReturnX = 0.0f, gCarReturnY = 0.0f;
+
+static void scenarioCars() {
+    scriptBootToTown();
+    fn([] {
+        // Remember the entrance tile before we wander off; navTo needs a
+        // reachable start, and the pit lane sits off the main street.
+        gCarReturnX = g.px; gCarReturnY = g.py;
+        check(g.assets.car[0].id != 0 && g.assets.car[3].id != 0, "car textures loaded");
+        check(g.assets.cone.id != 0 && g.assets.barrier.id != 0, "highway props loaded");
+        const apfa::TownDef* t = townCurrent();
+        check(t != nullptr, "town generated");
+        if (t) {
+            int cars = 0;
+            float carX = g.px, carY = g.py;
+            for (const auto& p : t->props) {
+                if (p.kind != apfa::TP_CAR) continue;
+                if (cars == 0) { carX = p.tx + 0.5f; carY = p.ty + 1.6f; }
+                ++cars;
+            }
+            logf("Elmswick pit lane: %d parked cars", cars);
+            check(cars >= 2, "town has parked pit-lane cars");
+            std::string reason;
+            check(apfa::townVerify(*t, &reason), "town verifies with pit lane");
+            if (cars > 0) { g.px = carX; g.py = carY; g.facing = 0; }
+        }
+    });
+    capture("40_pitlane");
+    // Frame the machines: stand just south of the first parked car.
+    hold(KEY_UP, 20);
+    capture("41_pitlane_walk");
+    fn([] { g.px = gCarReturnX; g.py = gCarReturnY; });
+    scriptExitToOverworld();
+    fn([] {
+        // Teleport onto the nearest road tile and show the machine avatar.
+        uint32_t seed = g.worldSeed ? g.worldSeed : 1337u;
+        int sx = (int)floorf(g.px), sy = (int)floorf(g.py);
+        bool found = false;
+        for (int r = 0; r <= 40 && !found; ++r) {
+            for (int dy = -r; dy <= r && !found; ++dy) {
+                for (int dx = -r; dx <= r && !found; ++dx) {
+                    if (std::max(abs(dx), abs(dy)) != r) continue;
+                    auto cell = apfa::owSampleTile(seed, sx + dx, sy + dy);
+                    // Keep clear of site icons/labels so the machine is the subject.
+                    std::vector<apfa::OwSiteInfo> near;
+                    apfa::owSitesInRect(seed, sx + dx - 3, sy + dy - 3,
+                                        sx + dx + 3, sy + dy + 3, near);
+                    if (!near.empty()) continue;
+                    if (cell.hasRoad && apfa::owIsWalkableOnFoot(cell.kind)) {
+                        g.px = sx + dx + 0.5f;
+                        g.py = sy + dy + 0.5f;
+                        g.facing = 2;   // drive east
+                        found = true;
+                    }
+                }
+            }
+        }
+        check(found, "found a road tile for the highway avatar");
+        if (found) {
+            auto cell = apfa::owSampleTile(seed, (int)floorf(g.px), (int)floorf(g.py));
+            logf("highway avatar at (%.1f,%.1f) hasRoad=%d", g.px, g.py, (int)cell.hasRoad);
+            check(cell.hasRoad, "avatar stands on a road tile");
+        }
+        overworldSnapCamera();
+    });
+    wait(20);
+    capture("42_highway_avatar");
+}
+
 int main(int argc, char** argv) {
     const char* scenario = "smoke";
     for (int i = 1; i < argc; i++) {
@@ -445,6 +514,7 @@ int main(int argc, char** argv) {
     if (!strcmp(scenario, "smoke")) scenarioSmoke();
     else if (!strcmp(scenario, "deep")) scenarioDeep();
     else if (!strcmp(scenario, "house")) scenarioHouse();
+    else if (!strcmp(scenario, "cars")) scenarioCars();
     else { fprintf(stderr, "unknown scenario %s\n", scenario); return 2; }
 
     shim_on_frame_end = onFrameEnd;

@@ -396,8 +396,7 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 else if ((h % 29u) == 0u) drawAtlasCell(14, 0, dx, dy);
             }
 
-            // Stone Bridges and Mountain Passes (roads stay on the world map;
-            // the Lufia walking overworld is terrain, not dotted tracks)
+            // Stone Bridges and Mountain Passes
             if (cell.kind == apfa::OWT_BRIDGE_H) {
                 drawAtlasCell(8, 0, dx, dy);
             } else if (cell.kind == apfa::OWT_BRIDGE_V) {
@@ -406,6 +405,31 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 drawAtlasCell(10, 0, dx, dy);
             } else if (cell.kind == apfa::OWT_PASS_H) {
                 drawAtlasCell(11, 0, dx, dy);
+            }
+
+            // Country roads read as roads: dirt autotile on road tiles so the
+            // highway (and the machine on it) has a ribbon to sit on.
+            if (cell.hasRoad && !apfa::owIsWater(cell.kind) &&
+                cell.kind != apfa::OWT_BRIDGE_H && cell.kind != apfa::OWT_BRIDGE_V &&
+                cell.kind != apfa::OWT_PASS_H && cell.kind != apfa::OWT_PASS_V) {
+                int rmask = 0;
+                if (apfa::owSampleTile(seed, tx, ty - 1).hasRoad) rmask |= 1;
+                if (apfa::owSampleTile(seed, tx + 1, ty).hasRoad) rmask |= 2;
+                if (apfa::owSampleTile(seed, tx, ty + 1).hasRoad) rmask |= 4;
+                if (apfa::owSampleTile(seed, tx - 1, ty).hasRoad) rmask |= 8;
+                drawAtlasCell(rmask, 15, dx, dy);
+                // Highway near-field props: cone, guardrail, tires (Kenney CC0).
+                uint32_t hh = apfa::owHash2(tx, ty, seed ^ 0xC0FFEEu);
+                if ((hh % 23u) == 0u && g.assets.cone.id) {
+                    DrawTexturePro(g.assets.cone, { 0, 0, 16, 16 },
+                                   { dx, dy, 16, 16 }, { 0, 0 }, 0.0f, WHITE);
+                } else if ((hh % 31u) == 0u && g.assets.tires.id) {
+                    DrawTexturePro(g.assets.tires, { 0, 0, 16, 16 },
+                                   { dx, dy, 16, 16 }, { 0, 0 }, 0.0f, WHITE);
+                } else if ((hh % 41u) == 0u && g.assets.barrier.id) {
+                    DrawTexturePro(g.assets.barrier, { 0, 0, 48, 14 },
+                                   { dx - 16, dy + 1, 48, 14 }, { 0, 0 }, 0.0f, WHITE);
+                }
             }
         }
     }
@@ -479,17 +503,33 @@ void worldDrawOverworld() {
                 Rectangle dst{ floorf(cx - 11.0f), floorf(fy - 25.0f + bob), 22.0f, 28.0f };
                 DrawTexturePro(g.assets.boat, src, dst, { 0, 0 }, 0.0f, WHITE);
             } else {
+                // On the highway the machine is the avatar (Ridge Racer frame,
+                // pillar 2). Livery follows the party leader's class.
+                auto here = apfa::owSampleTile(activeSeed(), (int)floorf(g.px), (int)floorf(g.py));
                 int klass = std::max(0, std::min(2, g.party[0].klass));
-                Texture2D& sheet = g.assets.heroWalk[klass];
-                int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
-                DrawEllipse((int)cx, (int)fy - 1, 5.2f, 2.4f, Fade(BLACK, 0.30f));
-                if (sheet.id != 0) {
-                    Rectangle src{ (float)(frame * 24), (float)(g.facing * 32), 24.0f, 32.0f };
-                    if (g.facing == 2 && g.sideFlip) src.width = -24.0f;
-                    // Classic SNES miniature overworld hero scale (~0.78x)
-                    float dw = 19.0f, dh = 25.0f;
-                    DrawTexturePro(sheet, src, { floorf(cx - dw * 0.5f), floorf(fy - dh), dw, dh },
-                                   { 0, 0 }, 0.0f, WHITE);
+                int carIdx = (klass == 0) ? 3 : (klass == 1 ? 1 : 2); // red / blue / green
+                Texture2D& carTex = g.assets.car[carIdx];
+                if (here.hasRoad && carTex.id != 0) {
+                    float angle = (g.facing == 1) ? 0.0f
+                                : (g.facing == 0) ? 180.0f
+                                : (g.sideFlip ? 270.0f : 90.0f);
+                    float dw = 24.0f, dh = 44.0f;
+                    DrawEllipse((int)cx, (int)fy - 1, 9.0f, 3.0f, Fade(BLACK, 0.30f));
+                    DrawTexturePro(carTex, { 0, 0, (float)carTex.width, (float)carTex.height },
+                                   { cx, fy - 10.0f, dw, dh },
+                                   { dw * 0.5f, dh * 0.5f }, angle, WHITE);
+                } else {
+                    Texture2D& sheet = g.assets.heroWalk[klass];
+                    int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
+                    DrawEllipse((int)cx, (int)fy - 1, 5.2f, 2.4f, Fade(BLACK, 0.30f));
+                    if (sheet.id != 0) {
+                        Rectangle src{ (float)(frame * 24), (float)(g.facing * 32), 24.0f, 32.0f };
+                        if (g.facing == 2 && g.sideFlip) src.width = -24.0f;
+                        // Classic SNES miniature overworld hero scale (~0.78x)
+                        float dw = 19.0f, dh = 25.0f;
+                        DrawTexturePro(sheet, src, { floorf(cx - dw * 0.5f), floorf(fy - dh), dw, dh },
+                                       { 0, 0 }, 0.0f, WHITE);
+                    }
                 }
             }
         }

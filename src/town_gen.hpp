@@ -76,7 +76,13 @@ enum TownPropKind : std::uint8_t {
     TP_WALL_IVY,
     TP_STATUE,
     TP_COMMONS_STONE,
-    TP_COMMONS_BRAZIER
+    TP_COMMONS_BRAZIER,
+    // Pit lane (Kenney Racing Pack, CC0): parked machines and highway props.
+    TP_CAR,
+    TP_CONE,
+    TP_BARRIER,
+    TP_TIRES,
+    TP_PITBARREL
 };
 
 struct TownBuilding {

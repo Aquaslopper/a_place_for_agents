@@ -27,6 +27,21 @@ Source: [OpenRTP, revision `993d88c`](https://github.com/EasyRPG/RTP/tree/993d88
 | `GameOver/Game Over.png` | **jetrotal**, CC0; **kou**, CC BY (koubit_001 font). Resized game-over plate. |
 | `Panorama/{Dawn2,Night Sky1}.png`, `Picture/Cloud.png` | **Tom Lemmens**, CC BY / OGA-BY (panoramas); **DonMiguel**, CC0 (cloud). Resized backgrounds and trimmed cloud sprite. |
 
+### Racing pack — the machines and the pit lane
+
+Source: [Kenney Racing Pack](https://kenney.nl/assets/racing-pack) by **Kenney**
+([kenney.nl](https://kenney.nl)), released [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The vendored subset, its licence text, the mirror it was taken from and the
+revision hashes are recorded in
+[`assets/source/kenney_racing/`](assets/source/kenney_racing/README.md).
+
+| Source | Credit and use in this game |
+|---|---|
+| `racing/cars/*.png` | **Kenney**, CC0. Six liveried machines, resized only (no redraw) by `tools/build_kenney_cars.py` to `car_0..5` (32 px wide, nose up). `car_0..5` are the parked pit-lane machines in every town and the overworld highway avatar (livery picked from the party leader's class, facing picked from the walking direction). |
+| `racing/objects/*.png` | **Kenney**, CC0. `cone`, `tires`, `pitbarrel_red`/`pitbarrel_blue` (16 px) and `barrier` (48 px). Kerbside furniture around the parked machines in town and beside the highway on the overworld. |
+
+No other pixels in the racing set are shipped.
+
 Additional original artwork and synthesized UI/combat sound effects in `tools/` are CC0 by the repository's authors. That dedication does **not** replace the licenses of any upstream material used in a composite.
 
 The additional `cave_floor_*`, `cave_rock_*` tiles and `cave_stalagmite*`,

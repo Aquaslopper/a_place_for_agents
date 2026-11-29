@@ -1130,7 +1130,36 @@ void townDraw() {
                 case apfa::TP_STATUE:                tex = &g.assets.statue; break;
                 case apfa::TP_COMMONS_STONE:         tex = &g.assets.statusStone[p.variant % 3]; break;
                 case apfa::TP_COMMONS_BRAZIER:       tex = &g.assets.campfire; break;
+                case apfa::TP_CONE:                  tex = &g.assets.cone; break;
+                case apfa::TP_BARRIER:             tex = &g.assets.barrier; break;
+                case apfa::TP_TIRES:                 tex = &g.assets.tires; break;
+                case apfa::TP_PITBARREL:
+                    tex = (p.variant & 1) ? &g.assets.pitbarrelBlue : &g.assets.pitbarrelRed;
+                    break;
                 default: break;
+            }
+            if (p.kind == apfa::TP_CAR) {
+                int carIdx = std::max(0, std::min(5, (int)(p.variant / 2)));
+                int rot = (int)(p.variant % 2); // 0 north-south, 1 east-west
+                Texture2D& carTex = g.assets.car[carIdx];
+                if (carTex.id == 0) continue;
+                float cx = ((float)p.tx + 0.5f) * TILE - g.camX;
+                float fy = ((float)p.ty + 0.5f) * TILE - g.camY;
+                // Screen-space footprint. A parked machine is about two
+                // shoulder-widths wide and two tiles long; DrawTexturePro
+                // rotates the dest rect, so the pre-rotation rect swaps
+                // width and height for an east-west car.
+                float sw = rot ? 36.0f : 19.0f;
+                float sh = rot ? 19.0f : 36.0f;
+                float rw = rot ? sh : sw;
+                float rh = rot ? sw : sh;
+                DrawEllipse((int)cx, (int)(fy + sh * 0.42f), sw * 0.46f, 3.2f,
+                            Fade(BLACK, 0.28f));
+                DrawTexturePro(carTex, { 0, 0, (float)carTex.width, (float)carTex.height },
+                               { cx, fy - sh * 0.12f, rw, rh },
+                               { rw * 0.5f, rh * 0.5f },
+                               rot ? 90.0f : 0.0f, WHITE);
+                continue;
             }
             if (!tex || tex->id == 0) continue;
             float cx = ((float)p.tx + 0.5f) * TILE - g.camX;
