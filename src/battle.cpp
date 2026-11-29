@@ -63,6 +63,7 @@ struct BattleState {
     bool kingKilled = false;
     GuardianReward guardianReward = GUARDIAN_NONE;
     int zoneLevel = 1;
+    Biome backdropBiome = BI_MEADOW;
 };
 
 static BattleState B;
@@ -168,6 +169,9 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
 
     g.battleReturn = (g.mode == MODE_DUNGEON) ? MODE_DUNGEON
                    : (g.mode == MODE_SAIL ? MODE_SAIL : MODE_OVERWORLD);
+    B.backdropBiome = (g.battleReturn == MODE_DUNGEON || B.isBoss)
+                    ? BI_MEADOW
+                    : worldSurveyTerrain((int)floorf(g.px), (int)floorf(g.py)).biome;
     g.mode = MODE_BATTLE;
     g.fade = 1.0f; g.fadeDir = -1;
     playSoundIf(g.assets.encounter);
@@ -904,15 +908,7 @@ static void drawBattleBackdrop(float sx, float sy) {
     }
     Texture2D tex;
     if (B.isBoss) tex = g.assets.castleBattlefield;
-    else {
-        auto cell = apfa::owSampleTile(g.worldSeed ? g.worldSeed : 1337u, (int)floorf(g.px), (int)floorf(g.py));
-        Biome bi = BI_MEADOW;
-        if (cell.kind == apfa::OWT_SAND) bi = BI_DUNES;
-        else if (cell.kind == apfa::OWT_SNOW || cell.kind == apfa::OWT_FOREST_SNOW || cell.kind == apfa::OWT_MOUNTAIN_SNOW) bi = BI_FROST;
-        else if (cell.kind == apfa::OWT_SWAMP) bi = BI_FEN;
-        else if (cell.kind == apfa::OWT_FOREST_LEAF || cell.kind == apfa::OWT_FOREST_PINE) bi = BI_FOREST;
-        tex = g.assets.battlefield[bi];
-    }
+    else tex = g.assets.battlefield[B.backdropBiome];
     if (!tex.id) { ClearBackground(Color{ 30, 40, 70, 255 }); return; }
     float stageH = btTrayY() + 6.0f;
     // Scale proportionally to cover width and stage height while keeping sky/castle towers framed

@@ -256,11 +256,12 @@ void overworldUpdate(float dt) {
                 g.stepDist += dist * rateMul;
                 if (g.stepDist >= 11.5f) {
                     g.stepDist = 0.0f;
+                    g.stepCounter++;
                     g.encounterGrace = 4.0f;
                     int tier = apfa::owDangerTier(curTx, curTy);
                     int zoneLv = std::max(1, tier * 2 - 1);
-                    EnemyKind lead = rollBiomeEnemy(curTx * 4, curTy * 4, zoneLv);
-                    auto group = buildEncounterGroup(lead, curTx * 4, curTy * 4, zoneLv);
+                    EnemyKind lead = rollBiomeEnemy(curTx, curTy, zoneLv);
+                    auto group = buildEncounterGroup(lead, curTx, curTy, zoneLv);
                     g.battleReturn = MODE_OVERWORLD;
                     g.owReturnX = g.px;
                     g.owReturnY = g.py;

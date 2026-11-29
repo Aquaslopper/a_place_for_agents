@@ -1427,6 +1427,30 @@ int roadCost(const Region& R, int lx, int ly, bool allowSea) {
 }
 
 
+struct RouteScratch {
+    std::vector<int> dist;
+    std::vector<int> prev;
+    std::vector<std::uint32_t> stamp;
+    std::uint32_t gen = 0;
+    std::vector<std::pair<int, int>> heap;
+
+    void reset(std::size_t states) {
+        if (dist.size() != states) {
+            dist.assign(states, INT_MAX);
+            prev.assign(states, -1);
+            stamp.assign(states, 0);
+            gen = 1;
+        } else {
+            ++gen;
+            if (gen == 0) {
+                std::fill(stamp.begin(), stamp.end(), 0);
+                gen = 1;
+            }
+        }
+        heap.clear();
+    }
+};
+
 RoadPath routeRoad(const Region& R, int ax, int ay, int bx, int by, bool allowSea) {
     RoadPath path;
     if (!inRegion(ax, ay) || !inRegion(bx, by)) return path;
@@ -1435,35 +1459,44 @@ RoadPath routeRoad(const Region& R, int ax, int ay, int bx, int by, bool allowSe
         path.pts.push_back({ax, ay});
         return path;
     }
-
+    if (roadCost(R, bx, by, allowSea) >= 1200) return path;
 
     static const int TURN_PENALTY = 2;
-    std::vector<int> dist(static_cast<std::size_t>(N) * 5, INT_MAX);
-    std::vector<int> prev(static_cast<std::size_t>(N) * 5, -1);
+    static RouteScratch scratch;
+    const std::size_t states = static_cast<std::size_t>(N) * 5;
+    scratch.reset(states);
+    const std::uint32_t gen = scratch.gen;
+    auto& dist = scratch.dist;
+    auto& prev = scratch.prev;
+    auto& stamp = scratch.stamp;
+    auto& heap = scratch.heap;
     using Item = std::pair<int, int>;
-    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
+    auto cmp = std::greater<Item>{};
     auto heuristic = [&](int x, int y) { return (std::abs(x - bx) + std::abs(y - by)) * 2; };
 
     int startId = ridx(ax, ay);
     int goalId = ridx(bx, by);
     int startState = startId * 5 + 4;
+    stamp[startState] = gen;
     dist[startState] = 0;
-    open.push({heuristic(ax, ay), startState});
+    prev[startState] = -1;
+    heap.push_back({heuristic(ax, ay), startState});
 
     static const int dx4[4] = {1, -1, 0, 0};
     static const int dy4[4] = {0, 0, 1, -1};
     int expanded = 0;
-    while (!open.empty() && expanded < 300000) {
-        auto [f, sid] = open.top();
-        open.pop();
-        (void)f;
+    while (!heap.empty() && expanded < 300000) {
+        std::pop_heap(heap.begin(), heap.end(), cmp);
+        auto [f, sid] = heap.back();
+        heap.pop_back();
         int id = sid / 5;
         int dir0 = sid % 5;
-        if (id == goalId) break;
+        int d0 = (stamp[sid] == gen) ? dist[sid] : INT_MAX;
+        if (d0 == INT_MAX) continue;
         int y = id / REGION - HALF;
         int x = id % REGION - HALF;
-        int d0 = dist[sid];
-        if (d0 == INT_MAX) continue;
+        if (f > d0 + heuristic(x, y)) continue;
+        if (id == goalId) break;
         ++expanded;
         for (int dir = 0; dir < 4; ++dir) {
             int nx = x + dx4[dir], ny = y + dy4[dir];
@@ -1474,16 +1507,21 @@ RoadPath routeRoad(const Region& R, int ax, int ay, int bx, int by, bool allowSe
             int nd = d0 + step;
             if (dir0 != 4 && dir0 != dir) nd += TURN_PENALTY;
             int nsi = ni * 5 + dir;
-            if (nd >= dist[nsi]) continue;
+            int cur = (stamp[nsi] == gen) ? dist[nsi] : INT_MAX;
+            if (nd >= cur) continue;
+            stamp[nsi] = gen;
             dist[nsi] = nd;
             prev[nsi] = sid;
-            open.push({nd + heuristic(nx, ny), nsi});
+            heap.push_back({nd + heuristic(nx, ny), nsi});
+            std::push_heap(heap.begin(), heap.end(), cmp);
         }
     }
 
     int goalState = -1, best = INT_MAX;
-    for (int dir = 0; dir < 5; ++dir)
-        if (dist[goalId * 5 + dir] < best) { best = dist[goalId * 5 + dir]; goalState = goalId * 5 + dir; }
+    for (int dir = 0; dir < 5; ++dir) {
+        int gid = goalId * 5 + dir;
+        if (stamp[gid] == gen && dist[gid] < best) { best = dist[gid]; goalState = gid; }
+    }
     if (goalState < 0) return path;
 
     for (int sid = goalState; sid != -1; sid = prev[sid]) {
@@ -1731,14 +1769,24 @@ Region& getRegion(std::uint32_t seed, int rx, int ry) {
     RegionCache& c = cacheFor(seed);
     std::uint64_t key = packRegion(rx, ry);
     auto it = c.regions.find(key);
-    if (it != c.regions.end()) return *it->second;
+    if (it != c.regions.end()) {
+        if (!c.order.empty() && c.order.back() != key) {
+            auto oit = std::find(c.order.begin(), c.order.end(), key);
+            if (oit != c.order.end()) {
+                c.order.erase(oit);
+                c.order.push_back(key);
+            }
+        }
+        return *it->second;
+    }
 
     auto region = std::make_unique<Region>();
     buildRegion(*region, seed, rx, ry);
 
-    // Keep the six most recently used continents. Rebuilding is cheap and
+    // Keep the 16 most recently used continents (enough for a full 3x3
+    // neighborhood plus headroom without thrashing). Rebuilding is
     // deterministic, so eviction never changes the world.
-    if (c.order.size() >= 6) {
+    if (c.order.size() >= 16) {
         std::uint64_t old = c.order.front();
         c.order.erase(c.order.begin());
         c.regions.erase(old);
