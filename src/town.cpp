@@ -8,7 +8,6 @@
 #include "game.hpp"
 #include "overworld_gen.hpp"
 #include "town_gen.hpp"
-#include "commons.hpp"
 
 #include <algorithm>
 #include <cmath>
