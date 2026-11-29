@@ -72,9 +72,9 @@ static const ItemDef ITEMS[IT_COUNT] = {
     { "Swift Boots",  "The road blurs. SPD +5",              1100,  IK_ACCESSORY, 5, ICON_BOOTS,  true, KM_ANY },
 
     // key items
-    { "Rusty Key",    "Opens the old western watchtower chest.",0,  IK_KEY, 0, ICON_KEY,  false, KM_ANY },
-    { "Lost Locket",  "A silver locket from the standing stones.",0,IK_KEY, 0, ICON_RING, false, KM_ANY },
-    { "Crown of Elm", "The old crown of the first village.",    0,  IK_KEY, 0, ICON_CROWN,false, KM_ANY },
+    { "Rusty Key",    "Opens the locked Ridge Overlook supply chest.",0,  IK_KEY, 0, ICON_KEY,  false, KM_ANY },
+    { "Lost Locket",  "A silver paddock locket found at the Last Corner.",0,IK_KEY, 0, ICON_RING, false, KM_ANY },
+    { "Crown of Elm", "The works trophy from Elm Works Garage.",    0,  IK_KEY, 0, ICON_CROWN,false, KM_ANY },
     { "Star Metal",   "Ore from the deep vault. The forge wants it.",0, IK_KEY, 0, ICON_STAR, false, KM_ANY },
     { "Commonplace",  "The keeper's blank codex: where the next agent's work is written.",0, IK_KEY, 0, ICON_BOOK, false, KM_ANY },
 };
@@ -266,20 +266,20 @@ const EnemyDef& enemyDef(int kind) {
 
 // ================================================================ quests
 static const char* QUEST_TITLES[QUEST_COUNT] = {
-    "Turnip Trouble",
-    "The Lost Locket",
-    "The Crown of Elm",
-    "Ember of the Deep",
-    "The Kept Light",
-    "The Tidemill Islands",
+    "Track Sweep",
+    "The Last Corner Token",
+    "Crown of the Works",
+    "Boost Alloy",
+    "The Pit Beacon",
+    "Harbor Sprint",
 };
 static const char* QUEST_GOALS[QUEST_COUNT] = {
-    "Thin out 6 slimes in the meadow for Farmer Hedrick.",
-    "Find Tamsin's locket at the Standing Stones SE of Elmswick.",
-    "Find Hollow Hill's Waystone; defeat the Slime King and return the Crown.",
-    "Recover Star Metal from a cavern's deepest vault.",
-    "Tend the Agents' Commons for its keeper: still the Wisp in the hedge, then light the brazier.",
-    "Hire Bel's boat at the millpond, find the three island Tidewells, and sail home.",
+    "Clear 6 street hazards off the paddock shoulder for Chief Hedrick.",
+    "Recover Tamsin's split-time token at the Last Corner SW of Elmswick Paddock.",
+    "Find the pass transponder in Hollow Tunnel; beat the Works Phantom and reclaim the Crown.",
+    "Recover cold Star Alloy from a mountain tunnel's deepest vault.",
+    "Tend the Paddock Ring for Keeper Oren: calm the stray beacon, then ignite the pit brazier.",
+    "Hire Bel's harbor launch, tag the three island checkpoints, and return to pit lane.",
 };
 const char* questTitle(int id) {
     if (id < 0 || id >= QUEST_COUNT) return "";
@@ -608,9 +608,11 @@ bool loadAllAssets() {
     }
     a.cone = loadTex(d, "sprites/cone.png", false);
     a.barrier = loadTex(d, "sprites/barrier.png", false);
+    a.barrierWhite = loadTex(d, "sprites/barrier_white.png", false);
     a.tires = loadTex(d, "sprites/tires.png", false);
     a.pitbarrelRed = loadTex(d, "sprites/pitbarrel_red.png", false);
     a.pitbarrelBlue = loadTex(d, "sprites/pitbarrel_blue.png", false);
+    a.arrowSign = loadTex(d, "sprites/arrow_sign.png", false);
     const char* npcs[NS_KIND_COUNT] = {
         "sprites/npc_villager0.png", "sprites/npc_villager1.png", "sprites/npc_villager2.png",
         "sprites/npc_villager3.png", "sprites/npc_elder.png", "sprites/npc_mayor.png",
@@ -680,6 +682,7 @@ bool loadAllAssets() {
     a.gameoverPlate = loadTex(d, "ui/gameover_plate.png", false);
     a.dawn = loadTex(d, "ui/dawn.png", false);
     a.night = loadTex(d, "ui/night.png", false);
+    a.ridgeSky = loadTex(d, "ui/ridge_sky.png", false);
 
     // --- fx
     a.fxSlash = loadTex(d, "fx/slash.png");

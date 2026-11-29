@@ -40,9 +40,11 @@ MusicCue sceneCue(Mode scene) {
 
 MusicCue playingCue() { return current; }
 const char* cueTitle(MusicCue cue) {
-    static const char* const titles[] = {"Overture", "Elmswick", "The Open Road", "Amberwood",
-        "The Mirefen", "The Northern Pass", "Sunscorch Flats", "By the Hearth", "Meadow Chapel",
-        "Crossed Blades", "The Slime King", "Victory", "Elegy"};
+    static const char* const titles[] = {
+        "Midnight Route 765", "Pit Lane Groove", "Apex Overdrive", "Pine Switchback",
+        "Wet Tarmac", "Tunnel Echo", "Guardrail Heat", "Works Garage", "The Last Corner",
+        "Touge Duel", "Phantom of the Last Corner", "Checkered Flag", "Lap Terminated"
+    };
     static_assert(sizeof(titles)/sizeof(*titles) == MUS_COUNT);
     return cue==MUS_NONE ? "Silence" : titles[cue];
 }
@@ -51,7 +53,9 @@ void loadScore(const std::string& dir) {
     if (!IsAudioDeviceReady()) return;
     for (int i=0; i<MUS_COUNT; ++i) {
         Music& m = g.assets.score[i];
-        m = LoadMusicStream((dir + "audio/" + files[i] + ".ogg").c_str());
+        std::string wavPath = dir + "audio/drift_" + files[i] + ".wav";
+        std::string oggPath = dir + "audio/" + files[i] + ".ogg";
+        m = LoadMusicStream((FileExists(wavPath.c_str()) ? wavPath : oggPath).c_str());
         m.looping = i != MUS_VICTORY && i != MUS_GAMEOVER;
     }
 }

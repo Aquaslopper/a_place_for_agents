@@ -780,7 +780,7 @@ const char* atlasSiteKindName(int kind) {
         case AS_RUINS:   return "Ruins";
         case AS_TOWER:   return "Tower";
         case AS_CASTLE:  return "Castle";
-        case AS_STONES:  return "Stone Circle";   // the story ring has its own name
+        case AS_STONES:  return "Last Corner";    // the end-of-lap loop closure
         case AS_CAMP:    return "Camp";
         default:         return "Uncharted";
     }

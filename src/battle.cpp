@@ -926,7 +926,8 @@ static void drawBattleBackdrop(float sx, float sy) {
     if (dy > -2.0f) dy = -2.0f;
     if (dy + dh < stageH + 4.0f) dy = stageH + 4.0f - dh;
     DrawTexturePro(tex, { 0, 0, (float)tex.width, (float)tex.height },
-                   { dx, dy, dw, dh }, { 0, 0 }, 0.0f, WHITE);
+                   { dx, dy, dw, dh }, { 0, 0 }, 0.0f, Color{ 168, 178, 208, 255 });
+    DrawRectangleGradientV(0, 0, g.vw, (int)(stageH * 0.48f), Color{ 4, 6, 16, 210 }, BLANK);
 }
 
 void battleDraw() {

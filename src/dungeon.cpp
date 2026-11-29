@@ -207,7 +207,7 @@ bool dunBlocked(float x, float y, float r) {
 const char* cavernNameFor(uint32_t seed) {
     // theme-tinted naming: each theme has its own 8-name table, seeded deterministically
     static const char* kMossy[] = {"Whispering Warren","Mould Hollow","Rootbreak Delve","Green Gloam","Bramble Maw","Mossvault","Thorn Warren","Fern Hollow"};
-    static const char* kRooted[] = {"Hollow Hill","Rooted Hollow","Briar Delve","Hollowed Copse","Burrowed Hollow","Deepwood Cut","Wormroot","The Undergrove"};
+    static const char* kRooted[] = {"Hollow Tunnel","Rooted Bore","Briar Tunnel","Timber Underpass","Granite Bore","Deepwood Cut","Eastbound Gallery","The Undergrove"};
     static const char* kAmber[] = {"Amber Vault","Emberdeep Hollow","Sunleaf Delve","Golden Warren","Amber Grotto","The Gilded Cut","Leafvault","Hollow of Amber"};
     static const char* kMire[] = {"Murkfall Shaft","The Sunken Vault","Bilge Hollow","Fen Grotto","Mire Warren","Drowned Vault","Silt Hollow","The Reed Cut"};
     static const char* kHeath[] = {"Stonevault","The Stone Cut","Heath Barrow","Windcut Hollow","Grit Warren","Stone Maw","Heathvault","Rook's Hollow"};
@@ -815,7 +815,7 @@ void generateFloor() {
             if (D.startCavern && !g.hasWaystone && g.openedChests.count(F.vaultId)) {
                 // A pre-range save may already have opened this very vault.
                 g.hasWaystone = true;
-                pushToast("Your old Hollow Hill discovery opens the passes.");
+                pushToast("Your old Hollow Tunnel clearance opens the passes.");
             }
         }
         for (int k = 0; k < 2; k++) {          // two guards for the hoard
@@ -1056,7 +1056,7 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     D.floor = 0;
     clearWalkTargets();   // arriving by auto-walk must not resume inside the cave
     if (customName && customName[0]) D.name = customName;
-    else D.name = startCavern ? "Hollow Hill" : cavernNameFor(D.seed);
+    else D.name = startCavern ? "Hollow Tunnel" : cavernNameFor(D.seed);
     D.zoneBase = std::max(1, tier * 2 - 1);
     generateAndEnterFloor();
     g.owReturnX = (float)siteTx + 0.5f;

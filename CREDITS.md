@@ -1,10 +1,12 @@
 Credits & licenses
 
-## Soundtrack
+## Soundtrack (Midnight Drift Score & Legacy Fallbacks)
 
-The 13 in-game cues are recordings of compositions from [EasyRPG/OpenRTP](https://github.com/EasyRPG/RTP/tree/993d88cbc78c658d348bbfa74a3b424d393d27e5/Music). **Juan Manuel Nigretti** ([Good Game Audio](https://soundcloud.com/goodgameaudio)) wrote the twelve CC BY pieces in 2010; **[Someoneman](https://github.com/Someoneman)** wrote *Boss 3* (2022, CC0). See [the cue sheet](assets/audio/SCORE.txt) for every original title, its use, duration and license. The original MIDIs are included.
+The primary soundtrack plays 13 custom-synthesized Ridge Racer–inspired midnight drift-techno cues generated directly in `tools/synth_drift_score.py` (CC0 1.0, `assets/audio/drift_*.wav`). Every cue includes a dedicated synthesized drum bus (four-on-the-floor kick, snare/clap, crispy hi-hat), sub-octave acid/saw bassline, and retro arcade FM/chime/brass lead tuned to `112`–`154` BPM.
 
-`tools/render_score.py` renders these pieces offline with the **GeneralUser GS** instrument bank by **[S. Christian Collins](https://www.schristiancollins.com/generaluser.php)**, adds stereo echo, prepares loop/release tails and balances levels. The bank has its own license; it is not redistributed. The score is not covered by the original SFX's CC0 dedication.
+The 13 `.ogg` fallback cues are recordings of compositions from [EasyRPG/OpenRTP](https://github.com/EasyRPG/RTP/tree/993d88cbc78c658d348bbfa74a3b424d393d27e5/Music). **Juan Manuel Nigretti** ([Good Game Audio](https://soundcloud.com/goodgameaudio)) wrote the twelve CC BY pieces in 2010; **[Someoneman](https://github.com/Someoneman)** wrote *Boss 3* (2022, CC0). See [the cue sheet](assets/audio/SCORE.txt) for every cue, its use, duration, BPM, and license. The original MIDIs are included.
+
+`tools/render_score.py` renders these `.ogg` fallbacks offline with the **GeneralUser GS** instrument bank by **[S. Christian Collins](https://www.schristiancollins.com/generaluser.php)**, adds stereo echo, prepares loop/release tails and balances levels. The bank has its own license; it is not redistributed. The score is not covered by the original SFX's CC0 dedication.
 
 ## Pixel art
 
@@ -38,9 +40,20 @@ revision hashes are recorded in
 | Source | Credit and use in this game |
 |---|---|
 | `racing/cars/*.png` | **Kenney**, CC0. Six liveried machines, resized only (no redraw) by `tools/build_kenney_cars.py` to `car_0..5` (32 px wide, nose up). `car_0..5` are the parked pit-lane machines in every town and the overworld highway avatar (livery picked from the party leader's class, facing picked from the walking direction). |
-| `racing/objects/*.png` | **Kenney**, CC0. `cone`, `tires`, `pitbarrel_red`/`pitbarrel_blue` (16 px) and `barrier` (48 px). Kerbside furniture around the parked machines in town and beside the highway on the overworld. |
+| `racing/objects/*.png` | **Kenney**, CC0. `cone`, `tires`, `pitbarrel_red`/`pitbarrel_blue`, `arrow_sign` (16 px) and `barrier`/`barrier_white` (48 px). Resampled from Kenney Racing Pack (`cone_straight`, `tires_white`, `barrel_red`, `barrel_blue`, `arrow_white`, `barrier_red`, `barrier_white`) by `tools/build_ridge_assets.py` for paddock pit-lane and highway shoulder furniture. |
 
 No other pixels in the racing set are shipped.
+
+### Midnight Ridge Highway overworld & horizon (`tools/build_ridge_assets.py`)
+
+`assets/tiles/ow_atlas.png` is updated by `tools/build_ridge_assets.py` using
+dark midnight mountain rock (`retro_Exterior.png`), midnight coastal ocean/wet
+puddle water (`World.png`), nocturnal snow/frost (`retro_Exterior.png` /
+`assets/backdrops/frost.png`), dark dune ground (`assets/backdrops/dunes.png`),
+and wet charcoal asphalt highway & roadbed ramps over MrBeast / OpenRTP crops.
+`assets/ui/ridge_sky.png` is composited from `assets/ui/night.png`, OpenRTP
+`retro_Exterior.png` mountain/pine silhouettes, and `assets/backdrops/frost.png`
+snow peaks for the distant midnight mountain horizon strip.
 
 Additional original artwork and synthesized UI/combat sound effects in `tools/` are CC0 by the repository's authors. That dedication does **not** replace the licenses of any upstream material used in a composite.
 

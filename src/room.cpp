@@ -297,26 +297,26 @@ static void talkToKeeper() {
             else
                 lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The far cavern's guardian has fallen, and our maps have grown.\"" });
         } else if (itemCount(IT_CROWN) > 0 || g.bossDefeated) {
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"You brought back the Crown of Elm! Take this Dragon Scale armour and 500 gil, heroes!\"" });
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Beyond the castle, follow the road through the far pass to another guardian's cavern.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"You reclaimed the Crown of Elm from the Works Garage! Take this Dragon Scale chassis plate and 500 gil!\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Beyond the garage, run the mountain highway through the far pass to the guardian tunnel.\"" });
             act = DLG_CROWN_REWARD;
         } else if (g.quests[QUEST_CROWN].state == QS_ACTIVE) {
             auto bc = apfa::owBossCastle(g.worldSeed ? g.worldSeed : 1337u);
             std::string hint = compassHint((float)g.currentTownOwTx, (float)g.currentTownOwTy,
                                            (float)bc.tx, (float)bc.ty);
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Step out any gate onto the World Map and travel " + hint + " to Castle of Elm.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Exit any pit gate onto the Mountain Highway and run " + hint + " to Elm Works Garage.\"" });
         } else {
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The Slime King seized the old Castle of Elm up the North Road — along with our village's ancient Crown.\"" });
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"First find the Waystone in Hollow Hill, west of town; its guardian opens the mountain passes.\"" });
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Reclaim the Crown and the road beyond the castle will open too.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The rival Works Phantom locked down Elm Works Garage up the North Highway — with our Crown trophy inside.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"First clear Hollow Tunnel west of the paddock to trip the mountain pass transponders.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Beat the garage boss and the highway past the Last Corner opens too.\"" });
             act = DLG_START_QUEST_CROWN;
         }
     } else {
         static const char* kHomeLines[4] = {
-            "\"Make yourselves at home! Mind the third floorboard — it squeaks.\"",
-            "\"If you're heading past Millbrook, pack an Antidote or two. Hornets nest in the reeds.\"",
-            "\"Pip's herbs kept half the village standing through last winter's frost.\"",
-            "\"Old Maren keeps every survey chart in the Elder's Hall up by the north bluff.\""
+            "\"Welcome to the paddock bay! Watch the torque wrench on the oil pan.\"",
+            "\"If you're running past Millbrook Hairpin, pack coolant and Antidotes.\"",
+            "\"Pip's pit telemetry kept every chassis on the road through midnight freeze.\"",
+            "\"Old Maren keeps every sector split up in the Paddock HQ overlooking the north straight.\""
         };
         int idx = (g.room.buildingIndex >= 0) ? (g.room.buildingIndex & 3) : 0;
         lines.push_back({ g.roomNpcFace, g.roomNpcName, kHomeLines[idx] });

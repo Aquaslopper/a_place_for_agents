@@ -1,6 +1,7 @@
 aplaceforagents_save.sav
 *.sav
 assets/audio/*.wav
+!assets/audio/drift_*.wav
 .scratch/
 __pycache__/
 *.pyc

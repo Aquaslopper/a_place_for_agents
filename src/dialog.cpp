@@ -33,14 +33,14 @@ void resolveDialogAction(DialogAction a) {
             g.shopTab = 0;
             g.shopIndex = 0;
             g.shopScroll = 0;
-            if (g.shopTitle.empty()) g.shopTitle = "Mira's Sundries";
+            if (g.shopTitle.empty()) g.shopTitle = "Paddock Pit Supply";
             break;
         case DLG_INN:
             g.menuReturn = g.dialogReturn;
             g.mode = MODE_MENU;
             g.menuPage = 6;
             g.innChoice = 0;
-            if (g.innTitle.empty()) g.innTitle = "The Sleeping Stag";
+            if (g.innTitle.empty()) g.innTitle = "Apex Rest Lounge";
             break;
         case DLG_TEMPLE:
         case DLG_HEAL:
@@ -1164,26 +1164,26 @@ void drawMenuScreen() {
             float owX = townActive() ? (float)g.currentTownOwTx : g.px;
             float owY = townActive() ? (float)g.currentTownOwTy : g.py;
             if (q == QUEST_SLIMES && st == QS_ACTIVE)
-                prog = "Progress: " + std::to_string(std::min(6, g.slimesSlain)) + " / 6 slimes defeated";
+                prog = "Progress: " + std::to_string(std::min(6, g.slimesSlain)) + " / 6 hazards cleared";
             else if (q == QUEST_LOCKET && st == QS_ACTIVE) {
                 auto lk = apfa::owLocketSite(seed);
-                prog = g.locketFound ? "Locket found! Return to Maren in Elmswick."
-                                     : "Standing Stones: " + compassHint(owX, owY, (float)lk.tx, (float)lk.ty);
+                prog = g.locketFound ? "Token recovered! Return to Maren in Elmswick."
+                                     : "Last Corner: " + compassHint(owX, owY, (float)lk.tx, (float)lk.ty);
             } else if (q == QUEST_CROWN && st == QS_ACTIVE) {
                 auto bc = apfa::owBossCastle(seed);
                 if (itemCount(IT_CROWN) > 0 || g.bossDefeated)
-                    prog = "Crown reclaimed! Return to Elder Rowan in Elmswick.";
+                    prog = "Crown reclaimed! Return to Chief Rowan in Elmswick.";
                 else
-                    prog = "Castle of Elm: " + compassHint(owX, owY, (float)bc.tx, (float)bc.ty);
+                    prog = "Elm Works Garage: " + compassHint(owX, owY, (float)bc.tx, (float)bc.ty);
             }
             else if (q == QUEST_TIDE && st == QS_ACTIVE)
-                prog = std::string(g.hasBoat ? "Boat hired — step onto any sea coast to sail" : "Boat: see Ferryman Bel in Elmswick") +
-                       "  |  Tidewells " + std::to_string(g.tideFound) + " / " + std::to_string(TIDE_ISLANDS) +
-                       (g.tideFound >= TIDE_ISLANDS ? "  (all found!)" : "");
+                prog = std::string(g.hasBoat ? "Launch chartered — roll off any coast to cross" : "Harbor launch: see Skipper Bel in Elmswick") +
+                       "  |  Checkpoints " + std::to_string(g.tideFound) + " / " + std::to_string(TIDE_ISLANDS) +
+                       (g.tideFound >= TIDE_ISLANDS ? "  (all tagged!)" : "");
             else if (q == QUEST_COMMONS && st == QS_ACTIVE)
                 prog = (g.quests[q].progress >= 2)
-                     ? "Ready! Return to Keeper Oren at the Commons in Elmswick."
-                     : "Progress: " + std::to_string(std::min(2, g.quests[q].progress)) + " / 2  |  Commons Grove in Elmswick";
+                     ? "Ready! Return to Marshal Oren at the Paddock Ring."
+                     : "Progress: " + std::to_string(std::min(2, g.quests[q].progress)) + " / 2  |  Paddock Ring in Elmswick";
             if (!prog.empty()) drawText(prog.c_str(), ox + 130, y + 31, Color{ 155, 235, 185, 255 }, 8);
         }
         char stat[96];
@@ -1229,9 +1229,9 @@ void drawMenuScreen() {
                 "MENU chip   : Pause menu (or ESC / TAB)",
                 "In Battle   : Click commands, spells, items & targets",
                 "F11/Alt+Enter: Fullscreen",
-                "Adventure Tips:",
-                "- Meet Hedrick, Tamsin, Old Maren & Odo in town.",
-                "- Follow the North Road to the Castle of Elm.",
+                "Run Tips:",
+                "- Meet Chief Rowan, Tech Hale, Maren & Marshal Oren in pit lane.",
+                "- Follow the North Highway to Elm Works Garage & Last Corner.",
             };
             for (int i = 0; i < 10; i++)
                 drawText(help[i], ox + 38.0f, oy + 68.0f + i * 14.5f, Color{ 225, 235, 255, 255 }, 8);
