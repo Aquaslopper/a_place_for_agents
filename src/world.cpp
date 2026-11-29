@@ -501,7 +501,7 @@ void worldDrawOverviewMap() {
     const int mapW = mapCols * cellPx; // 336
     const int mapH = mapRows * cellPx; // 192
     const float panelW = (float)mapW + 24.0f;
-    const float panelH = (float)mapH + 46.0f;
+    const float panelH = (float)mapH + 54.0f;
     const float px0 = floorf(((float)g.vw - panelW) * 0.5f);
     const float py0 = floorf(((float)g.vh - panelH) * 0.5f);
 
@@ -572,17 +572,22 @@ void worldDrawOverviewMap() {
     DrawRectangle(hx - 2, hy - 2, 5, 5, BLACK);
     DrawRectangle(hx - 1, hy - 1, 3, 3, blink ? WHITE : Color{ 120, 230, 255, 255 });
 
-    // Legend bar
+    // Legend bar — swatches laid out from measured text widths so labels never
+    // collide; the region name gets its own row beneath (it can be long).
     float ly = oy + (float)mapH + 6.0f;
-    DrawRectangle((int)ox + 4, (int)ly + 2, 5, 5, Color{ 255, 224, 96, 255 });
-    drawText("Town / City", ox + 13, ly, Color{ 235, 232, 215, 255 }, 8);
-    DrawRectangle((int)ox + 95, (int)ly + 2, 5, 5, Color{ 235, 92, 92, 255 });
-    drawText("Dungeon / Ruin", ox + 104, ly, Color{ 235, 232, 215, 255 }, 8);
-    DrawRectangle((int)ox + 206, (int)ly + 2, 5, 5, WHITE);
-    drawText("You", ox + 215, ly, Color{ 235, 232, 215, 255 }, 8);
+    float lx = ox + 4.0f;
+    auto legendItem = [&](Color swatch, const char* label) {
+        DrawRectangle((int)lx, (int)ly + 2, 5, 5, swatch);
+        drawText(label, lx + 9.0f, ly, Color{ 235, 232, 215, 255 }, 8);
+        lx += 9.0f + measureText(label, 8).x + 16.0f;
+    };
+    legendItem(Color{ 255, 224, 96, 255 }, "Town / City");
+    legendItem(Color{ 235, 92, 92, 255 }, "Dungeon / Ruin");
+    legendItem(WHITE, "You");
 
     std::string reg = apfa::owRegionTitle(seed, centerTx, centerTy);
-    drawText(reg.c_str(), ox + (float)mapW - measureText(reg.c_str(), 8).x - 2, ly,
+    float ly2 = ly + 13.0f;
+    drawText(reg.c_str(), ox + (float)mapW - measureText(reg.c_str(), 8).x - 2, ly2,
              Color{ 180, 220, 255, 255 }, 8);
 }
 
