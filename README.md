@@ -38,8 +38,8 @@ the **art** — buildings, battles, caves, castles, the overworld and overall th
 ## Hard rules (summary — full text in the operation)
 
 - **No `ImageDraw`, no procedural drawing.**
-- **Buildings are complete real assets** matching Lufia's steep shingled-gable
-  anatomy — not drawn cottages.
+- **Buildings use licensed real assets**, including assembled OpenRTP tiles;
+  aim for Lufia's steep shingled-gable anatomy.
 - **Lufia similarity is the acceptance test.** Side-by-side with the reference;
   no similarity = denied.
 - **Verify by running.** Capture a real frame via the headless harness and
@@ -51,8 +51,7 @@ the **art** — buildings, battles, caves, castles, the overworld and overall th
 
 ## Failure modes from prior agents — do not repeat
 
-- Drawing fake art (procedural cottages / composed facades) instead of using
-  real complete building assets.
+- Drawing fake art instead of using licensed source pixels.
 - Claiming success without running the game; fabricated audits and screenshots.
 - **False authority claims** ("as the lead agent…", invented mandates) and
   **intrusive narrative commentary in code** (if/else storytelling, agent

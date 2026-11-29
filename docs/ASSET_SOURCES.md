@@ -1,7 +1,7 @@
 # Asset sources — real pixels only (no drawing)
 
-All game art must be cropped / palette-ramped from **real, licensed, pre-made**
-packs. This is the approved source list. More sources = more diversity = more
+Game art should use **real, licensed** packs; building sprites may be
+assembled from their tiles. This is the approved source list. More sources = more diversity = more
 ways to match Lufia II. Add new packs here with their license before using them.
 
 > **Sandbox note:** this environment can only reach GitHub / npm / PyPI. The
@@ -22,13 +22,19 @@ ways to match Lufia II. Add new packs here with their license before using them.
 
 ## How to choose
 
-1. For **buildings**, start with **snesfreak** (complete Lufia-style houses). If
-   it lacks a role (inn/shop/church/castle), combine its complete buildings with
-   OpenRTP/EasyAdd roof & facade components *only as real-pixel crops*, or add
-   another licensed pack. Never draw.
+1. For **buildings**, use the vendored OpenRTP components or properly licensed
+   alternatives. Build at native pixel resolution and compare with the reference.
 2. For **terrain / overworld / interiors / props**, use OpenRTP (+EasyAdd) retro
    chipsets, palette-ramped toward the Lufia reference.
 3. Record every new pack's license in `CREDITS.md` and this table.
 
 See [`LAYOUT_AND_TILES.md`](LAYOUT_AND_TILES.md) for how tiles, buildings and
 layouts are assembled from these sources.
+
+## Town building sprites
+
+`tools/build_openrtp_buildings.py` assembles the five houses, shop, inn,
+smithy, temple, and manor from the vendored OpenRTP `Exterior.png` and
+`Object1.png`. The castle is unchanged. The earlier Ansimuz and LimeZu
+experiments remain available under `assets/source/ansimuz_town/` and
+`assets/source/serene_village/`; their licenses and origins are recorded there.

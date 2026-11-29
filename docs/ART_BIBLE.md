@@ -4,7 +4,8 @@
 > The visual acceptance standard is [`reference/lufia2/`](../reference/lufia2/README.md).
 > This file holds only the *technical* placement / collision contract and the
 > real-source crop register. The old procedural art system was removed; do not
-> resurrect it. **No `ImageDraw`, no drawn art — real pre-made pixels only.**
+> resurrect it. **No `ImageDraw`, no drawn art — use licensed source pixels.**
+Building facades may be assembled from tiles.
 
 ---
 

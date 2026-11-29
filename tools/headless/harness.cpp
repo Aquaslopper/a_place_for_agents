@@ -344,6 +344,35 @@ static void scenarioSmoke() {
     capture("15_loaded");
 }
 
+static void scenarioHouse() {
+    scriptBootToTown();
+    navTo([]() -> std::pair<float, float> {
+        const apfa::TownDef* t = townCurrent();
+        if (t) for (const auto& b : t->buildings) if (b.kind == apfa::TB_SHOP)
+            return { b.doorTx + 0.5f, b.doorTy + 1.5f };
+        return { g.px, g.py };
+    }, 1500, townWalk);
+    wait(30);
+    capture("town_west");
+    navTo([]() -> std::pair<float, float> {
+        const apfa::TownDef* t = townCurrent();
+        if (t) for (const auto& b : t->buildings) if (b.kind == apfa::TB_HOUSE0)
+            return { b.doorTx + 0.5f, b.doorTy + 1.5f };
+        return { g.px, g.py };
+    }, 1500, townWalk);
+    wait(30);
+    capture("house");
+    navTo([]() -> std::pair<float, float> {
+        const apfa::TownDef* t = townCurrent();
+        if (t) for (const auto& b : t->buildings) if (b.kind == apfa::TB_HOUSE0)
+            return { b.doorTx + 0.5f, b.doorTy + 0.5f };
+        return { g.px, g.py };
+    }, 1500, townWalk);
+    hold(KEY_UP, 20);
+    waitMode(MODE_ROOM, 60, "house doorway opens its interior");
+    fn([] { check(g.mode == MODE_ROOM, "entered the house"); });
+}
+
 static void scenarioDeep() {
     scriptBootToTown();
     // ---- visit the shop interior (runtime coverage of MODE_ROOM + economy)
@@ -415,6 +444,7 @@ int main(int argc, char** argv) {
 
     if (!strcmp(scenario, "smoke")) scenarioSmoke();
     else if (!strcmp(scenario, "deep")) scenarioDeep();
+    else if (!strcmp(scenario, "house")) scenarioHouse();
     else { fprintf(stderr, "unknown scenario %s\n", scenario); return 2; }
 
     shim_on_frame_end = onFrameEnd;
