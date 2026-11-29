@@ -2,7 +2,6 @@
 #include "field.hpp"
 #include "pieces.hpp"
 #include "atlas.hpp"
-#include "commons.hpp"
 #include "regions.hpp"
 #include <cmath>
 #include <cstdlib>
