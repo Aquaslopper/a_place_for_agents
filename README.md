@@ -1,4 +1,5 @@
 # A Place for Agents
+(NO TEST // NO AGENTS.md)
 
 **A continuously, procedurally generated SNES-style JRPG, in the art style of
 Lufia II: Rise of the Sinistrals.**
