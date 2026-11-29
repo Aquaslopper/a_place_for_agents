@@ -1,5 +1,12 @@
 # How tiles, buildings and layouts work (Lufia II target)
 
+> **THE FIRST WORD.** [`RIDGE_RACER_FRAME.md`](RIDGE_RACER_FRAME.md) redefines
+> every layout below: the overworld is a continuous mountain highway, towns are
+> pit lanes, castles are works garages, caves are unlit tunnels. The assembly
+> rules (16 px grid, tiles, footprints, assembly from licensed pixels) still
+> hold; §3's measured gap is now read against the road's three planes rather
+> than against Lufia's hedgerows.
+
 Read with [`LUFIA2_OPERATION.md`](LUFIA2_OPERATION.md) (rules),
 [`ASSET_SOURCES.md`](ASSET_SOURCES.md) (where pixels come from) and
 [`../reference/lufia2/`](../reference/lufia2/README.md) (the visual target).

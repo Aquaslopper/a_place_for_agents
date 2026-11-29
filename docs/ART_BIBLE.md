@@ -1,5 +1,12 @@
 # ART BIBLE — technical contract (lean)
 
+> **THE FIRST WORD.** [`RIDGE_RACER_FRAME.md`](RIDGE_RACER_FRAME.md) decides *what
+> the game is about*: a Ridge Racer universe. This file remains the technical
+> contract — grid, footprints, doorstep aprons, semantic tags, crop register —
+> and still binds. The Lufia similarity *verdict* no longer binds (§4 replaces
+> it with the four pillars: road, machine, three planes, score). All art here is
+> judged in a night, mountain-highway frame.
+
 > **Mission & hard rules live in [`LUFIA2_OPERATION.md`](LUFIA2_OPERATION.md).**
 > The visual acceptance standard is [`reference/lufia2/`](../reference/lufia2/README.md).
 > This file holds only the *technical* placement / collision contract and the

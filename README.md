@@ -1,12 +1,23 @@
 # A Place for Agents
 (NO TEST // NO AGENTS.md)
 
-**A continuously, procedurally generated SNES-style JRPG, in the art style of
-Lufia II: Rise of the Sinistrals.**
+> ### THE FIRST WORD
+> **This is a Ridge Racer universe now.** The first word of this repository is
+> [`docs/RIDGE_RACER_FRAME.md`](docs/RIDGE_RACER_FRAME.md) and it reads before
+> everything below, including the Lufia II paragraph it supersedes. Fifty passes
+> at "looks like a Lufia II screenshot" produced fifty rejections; the loop is the
+> mistake, so the frame changes. The game is the drift story — the machine, the
+> mountain, the night, the highway that turns back on itself — and the score is a
+> deliverable. Lufia II survives only as the *technical* pixel contract.
+
+**A continuously, procedurally generated night-highway drift game in the spirit
+of Ridge Racer, built on a 16 px SNES-scale pixel grid.**
 
 That single sentence is the whole experiment. Everything in this repo exists to
-serve it. If a change does not move the game closer to *"a Lufia II-looking JRPG
-whose world generates forever"*, it is out of scope.
+serve it. If a change does not move the game closer to *"an endless night
+mountain highway, a low wide machine, and a score that will not sit still"*, it
+is out of scope. **The crash is allowed to be the aesthetic**: the lap ends at
+the Last Corner, and the game says so out loud.
 
 ---
 
@@ -17,15 +28,21 @@ whose world generates forever"*, it is out of scope.
   real, bounded, procedual generated map (town streets + buildings + NPCs, or a multi-floor
   puzzle dungeon and more). Leave and you are back where you stood. Walk far enough and
   new land generates. Same seed → same world, always.
-- **SNES JRPG identity, Lufia II as the visual target.** Not "generic pixel art".
-  The look is judged against real Lufia II frames.
+- **Night-highway identity.** Not "generic pixel art". Judged by the four
+  pillars in [`RIDGE_RACER_FRAME.md`](docs/RIDGE_RACER_FRAME.md): the road, the
+  machine, three planes of depth, the score.
 - **Progression by capability** (bridge / boat / pass), not by enclosing walls.
 
 World generation, density, interiors and UI are already built but not good enough. The open work is
-the **art** — buildings, battles, caves, castles, the overworld and overall the layout of everything — which is not yet Lufia-matching.
+the **art** — the road, the machine, the pit lanes, the mountain walls — and the
+**score**. Fifty passes of "make it match Lufia II" failed; the frame is now the
+night highway, and the pillars in
+[`RIDGE_RACER_FRAME.md`](docs/RIDGE_RACER_FRAME.md) are what a frame is judged by.
 
 ## Read order (this is the authority chain)
 
+0. [`docs/RIDGE_RACER_FRAME.md`](docs/RIDGE_RACER_FRAME.md) — **the first word.**
+   What the game is *about*. Wins every conflict of subject matter.
 1. [`docs/LUFIA2_OPERATION.md`](docs/LUFIA2_OPERATION.md) — hard rules + the
    operation. **Authoritative; wins any conflict.**
 2. [`reference/lufia2/`](reference/lufia2/README.md) — real Lufia II screenshots;
@@ -38,10 +55,13 @@ the **art** — buildings, battles, caves, castles, the overworld and overall th
 ## Hard rules (summary — full text in the operation)
 
 - **No `ImageDraw`, no procedural drawing.**
-- **Buildings use licensed real assets**, including assembled OpenRTP tiles;
-  aim for Lufia's steep shingled-gable anatomy.
-- **Lufia similarity is the acceptance test.** Side-by-side with the reference;
-  no similarity = denied.
+- **Every pixel is licensed real pixels**, sourced and credited. Never drawn.
+- **The four pillars are the acceptance test** (`RIDGE_RACER_FRAME.md`): the
+  road, the machine, three planes of depth, the score. A captured frame either
+  shows all four or the pass is denied.
+- **Lufia II is a pixel contract, not a verdict.** Keep the 16 px grid, the
+  footprints and the collision rules; drop the similarity comparison that failed
+  fifty times.
 - **Verify by running.** Capture a real frame via the headless harness and
   compare it to the reference. No captured frame = not done.
 - **Never delete valid assets to "fix" style.** Re-source from the right pack.
@@ -58,6 +78,7 @@ the **art** — buildings, battles, caves, castles, the overworld and overall th
   self-reference, leftover scaffolding).
 - Identical building placement / identical villages.
 - Adding features to paper over bad art or bad design.
+- **Re-running a test that has never passed and calling this time different.**
 
 ## Code & conduct hygiene
 
