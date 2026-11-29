@@ -47,15 +47,22 @@ shorelines; tan dirt/desert patches; and a **sprite-per-place vocabulary**
 (detailed town, castle, shrine, tower, cave, camp). Travel is compressed. Sites
 are entered to load a bounded map; leaving returns you to the same spot.
 
-**CURRENT GAP — `docs/gap_overworld.png` (left = build, right = Lufia):**
-- Grass is neon-flat with uniform dot noise → needs deep muted woven texture.
-- Forest renders as **hard square static blobs** → needs organic canopy autotiles.
-- Mountains are a couple of brown spikes → needs gray boulder + peak chains.
-- Water is a hard blue square → needs shoreline autotile coastlines.
-- Town icon is a gray well-ring → needs a detailed Lufia town/castle sprite.
-- Thin dotted roads cross the map → Lufia overworld has terrain + bridges, not roads.
-This is the "miles off" the user flagged. It is a rendering/asset-sourcing task,
-not a world-generation task; the generation (sites, regions, density) is fine.
+**OVERWORLD GAP — `docs/gap_overworld.png` (left = build, right = Lufia):**
+The atlas rebuild in `tools/ow_atlas.py` (real-pixel crops + palette ramps
+only) closed the first-order defects: grass is now deep muted green with real
+texture, forests are organic dark canopies, mountains are gray boulder chains,
+the walking view no longer draws dotted roads (bridges/passes remain), and the
+town site icon is a settlement cluster instead of the well-ring. What still
+separates the two frames:
+- The grass crop repeats a visible horizontal weave at camera scale.
+- Water shorelines are correct but sparse in the sampled frame; lakes need
+  more brown/edge definition against the reference coast.
+- Site icons are readable but smaller and less detailed than Lufia's
+  castle/shrine sprites (ref `18,19`).
+- Forest clusters are organic now but lack the reference's canopy density
+  ramp along coastlines and mountain feet.
+This is a rendering/asset-sourcing task, not a world-generation task; the
+generation (sites, regions, density) is fine.
 
 ## 4. Layout of a town  (`src/town_gen.cpp`, `src/town.cpp`)
 

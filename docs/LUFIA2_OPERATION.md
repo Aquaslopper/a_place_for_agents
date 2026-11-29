@@ -77,13 +77,13 @@ These were all tried and **rejected by the user**. They are why this file exists
 - **Whole-sprite tint / Bayer dither / salted-hash field churn**: palette hacks
   that don't change the underlying wrong art.
 - **Tall cathedral arched windows** spanning two stories on houses.
-- **Overworld square forest blobs / neon-flat grass / well-ring town icon**: the
-  current overworld is "miles off" (user). Forest must be organic canopy
-  autotiles, grass textured deep green, water shorelined, sites detailed sprites
-  (ref `17,18,19`; gap in `docs/gap_overworld.png`).
-
-The lesson: a real asset that is the *wrong style* still fails. Match the
-reference, not just "is it an asset".
+- **Overworld square forest blobs / neon-flat grass / well-ring town icon /
+  dotted roads:** fixed by the `tools/ow_atlas.py` atlas rebuild (grass,
+  forest, mountain, water from real pack crops, palette-ramped to ref
+  `17,18,19`; roads dropped from the walking view; settlement-cluster town
+  icon). The remaining overworld gap is listed in `LAYOUT_AND_TILES.md` §3.
+  The lesson stands: a real asset that is the *wrong style* still fails. Match
+  the reference, not just "is it an asset".
 
 ---
 

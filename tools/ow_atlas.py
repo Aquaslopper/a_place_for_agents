@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Rebuild assets/tiles/ow_atlas.png from vendored real-pixel sources.
+
+Every cell is derived from real, pre-made pixels in licensed packs by crop,
+alpha-key and palette/HSV ramp only (LUFIA2_OPERATION rules 1/4):
+
+  grass fill   assets/source/openrtp/ChipSet/retro_World.png  (0,11)-(2,15)  CC0
+  canopy fill  assets/source/openrtp/ChipSet/retro_World.png  dark foliage  CC0
+  snow fill    assets/source/openrtp/ChipSet/retro_World.png  white foliage CC0
+  rock fill    assets/source/overworld/mrbeast_worldmap/mountains.png       CC-BY
+  water frames assets/source/openrtp/ChipSet/World.png        (0,0)-(5,5)   CC0
+
+Mask geometry (which pixels are opaque / rim-dark / keyed out) is taken from
+the existing shipped ow_atlas.png; only the pixel values are replaced with
+ramped real-source texture. Target palette sampled from reference/lufia2
+frames 17/19 (grass (37,100,30), water (23,49,146)).
+
+    python3 tools/ow_atlas.py            # writes assets/tiles/ow_atlas.png
+"""
+from __future__ import annotations
+
+import pathlib
+from PIL import Image
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+OUT = ROOT / "assets" / "tiles" / "ow_atlas.png"
+RW = ROOT / "assets" / "source" / "openrtp" / "ChipSet" / "retro_World.png"
+WLD = ROOT / "assets" / "source" / "openrtp" / "ChipSet" / "World.png"
+MBM = ROOT / "assets" / "source" / "overworld" / "mrbeast_worldmap" / "mountains.png"
+
+REF_GRASS = (37, 100, 30)
+REF_WATER = (23, 49, 146)
+REF_DEEP = (13, 27, 104)
+REF_ROCK = (148, 140, 126)      # warm gray boulder (ref 17/19 clusters)
+
+
+def ramp_to(img: Image.Image, target: tuple[int, int, int]) -> Image.Image:
+    """Linear per-channel palette ramp: map the crop's mean colour onto target."""
+    px = img.load()
+    n = 0
+    sr = sg = sb = 0
+    for y in range(img.height):
+        for x in range(img.width):
+            r, g, b, a = px[x, y]
+            if a:
+                sr += r
+                sg += g
+                sb += b
+                n += 1
+    if not n:
+        return img
+    mr, mg, mb = sr / n, sg / n, sb / n
+    kr = target[0] / max(mr, 1.0)
+    kg = target[1] / max(mg, 1.0)
+    kb = target[2] / max(mb, 1.0)
+    out = Image.new("RGBA", img.size)
+    po = out.load()
+    for y in range(img.height):
+        for x in range(img.width):
+            r, g, b, a = px[x, y]
+            po[x, y] = (min(255, int(r * kr)), min(255, int(g * kg)),
+                        min(255, int(b * kb)), a)
+    return out
+
+
+def crop(path: pathlib.Path, cx: int, cy: int) -> Image.Image:
+    im = Image.open(path).convert("RGBA")
+    return im.crop((cx * 16, cy * 16, cx * 16 + 16, cy * 16 + 16))
+
+
+def find_block(path: pathlib.Path, pred, min_px: int = 600) -> tuple[int, int]:
+    """Locate the top-left cell of the densest 3x3-cell region matching pred."""
+    im = Image.open(path).convert("RGBA")
+    px = im.load()
+    W, H = im.width // 16, im.height // 16
+    best, bx, by = 0, 0, 0
+    for cy in range(H - 2):
+        for cx in range(W - 2):
+            n = 0
+            for y in range(cy * 16, (cy + 3) * 16):
+                for x in range(cx * 16, (cx + 3) * 16):
+                    if pred(px[x, y]):
+                        n += 1
+            if n > best:
+                best, bx, by = n, cx, cy
+    if best < min_px:
+        raise SystemExit(f"block not found in {path} (best {best})")
+    return bx, by
+
+
+def lum(c) -> float:
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+def rebuild() -> None:
+    atlas = Image.open(OUT).convert("RGBA")
+    ap = atlas.load()
+
+    # ---- fill textures (ramped to the reference palette) ----------------
+    grass = ramp_to(crop(RW, 1, 13), REF_GRASS)                 # textured grass
+    water = ramp_to(crop(WLD, 1, 1), REF_WATER)
+    deep = ramp_to(crop(WLD, 2, 2), REF_DEEP)
+    rock = ramp_to(crop(MBM, 2, 2), REF_ROCK)                   # mountain interior
+    snowrock = ramp_to(crop(MBM, 8, 2), REF_ROCK)
+
+    fb = find_block(RW, lambda c: c[3] > 0 and c[1] < 90 and c[1] > c[0] and c[1] > c[2])
+    canopy = crop(RW, fb[0] + 1, fb[1] + 1)                     # dark foliage
+    snowfill = crop(RW, fb[0] + 2, fb[1] + 1)                   # white foliage (right of canopy)
+
+    gp, cp, sp, rp, srp = grass.load(), canopy.load(), snowfill.load(), rock.load(), snowrock.load()
+    wp, dp = water.load(), deep.load()
+
+    def fill_tile(fp, x, y):
+        return fp[x % 16, y % 16][:3]
+
+    for row in range(16):
+        for col in range(16):
+            for y in range(16):
+                for x in range(16):
+                    ox, oy = col * 16 + x, row * 16 + y
+                    old = ap[ox, oy]
+                    if old[3] == 0:
+                        continue
+                    if row == 0:
+                        if col < 4:
+                            ap[ox, oy] = (*fill_tile(wp, x, y)[:3], 255)
+                        elif col < 8:
+                            ap[ox, oy] = (*fill_tile(dp, x, y)[:3], 255)
+                        continue
+                    if row == 1:                               # grass coasts
+                        f = fill_tile(gp, x, y)
+                        if lum(old) < 90:                      # shore rim
+                            f = tuple(int(v * 0.45) for v in f)
+                        ap[ox, oy] = (*f, 255)
+                    elif row in (6, 7):                        # canopy forests
+                        ap[ox, oy] = (*fill_tile(cp, x, y), 255)
+                    elif row == 8:                             # snow forest
+                        ap[ox, oy] = (*fill_tile(sp, x, y), 255)
+                    elif row == 9:                             # mountains
+                        f = fill_tile(rp, x, y)
+                        if lum(old) < 60:
+                            f = tuple(int(v * 0.55) for v in f)
+                        ap[ox, oy] = (*f, 255)
+                    elif row == 10:                            # snow mountains
+                        f = fill_tile(srp, x, y)
+                        if lum(old) < 60:
+                            f = tuple(int(v * 0.6) for v in f)
+                        ap[ox, oy] = (*f, 255)
+
+    atlas.save(OUT)
+    print(f"wrote {OUT}  canopy block @ {fb}")
+
+
+if __name__ == "__main__":
+    rebuild()
