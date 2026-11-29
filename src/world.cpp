@@ -316,7 +316,14 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
             } else if (isSnow && lmask != 15) {
                 drawAtlasCell(lmask, 3, dx, dy);
             } else {
-                drawAtlasCell(lmask, 1, dx, dy);
+                // Interior grass (full land mask): pick one of eight textured
+                // variants from atlas row 12 by the tile's own hash. One flat
+                // tile for the whole vale is what made the opening screen read
+                // as an empty lawn next to Lufia's dappled meadow.
+                if (lmask == 15 && !isSand && !isSnow)
+                    drawAtlasCell(cell.variant & 7, 12, dx, dy);
+                else
+                    drawAtlasCell(lmask, 1, dx, dy);
                 if (isSand) {
                     int sm = 0;
                     if (kN == apfa::OWT_SAND || apfa::owIsWater(kN)) sm |= 1;

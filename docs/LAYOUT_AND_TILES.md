@@ -48,21 +48,24 @@ shorelines; tan dirt/desert patches; and a **sprite-per-place vocabulary**
 are entered to load a bounded map; leaving returns you to the same spot.
 
 **OVERWORLD GAP — `docs/gap_overworld.png` (left = build, right = Lufia):**
-The atlas rebuild in `tools/ow_atlas.py` (real-pixel crops + palette ramps
-only) closed the first-order defects: grass is now deep muted green with real
-texture, forests are organic dark canopies, mountains are gray boulder chains,
-the walking view no longer draws dotted roads (bridges/passes remain), and the
-town site icon is a settlement cluster instead of the well-ring. What still
-separates the two frames:
-- Canopy fill measures (49,107,20) against the reference forest (57,111,33):
-  slightly darker and less warm; clusters also lack the reference's density
-  ramp along coastlines and mountain feet.
-- Water shorelines are correct but sparse in the sampled frame; lakes need
-  more brown/edge definition against the reference coast.
+Three passes now: (1) atlas rebuilt from real pack pixels + palette ramps;
+(2) banding/canopy/icon fixes; (3) the opening screen was rebuilt as a
+*landscape* — the old generator composed at continent scale while the player
+sees a 32×18-tile viewport, so the first frame was an empty lawn (79% one
+flat 5-colour grass tile, lakes explicitly excluded from the |14| ring,
+mountains 44+ tiles north). Pass 3: eight textured grass variants in atlas
+row 12 picked per-tile by hash, an authored vale pond inside the view, and a
+backdrop hill chain + east knoll with walking notches (town approach kept
+clear). Measured on the captured frame: distinct colours 265 → 520, greens in
+a grass window ~5 → 51, water 5%, rock/tan present. Harness: 6 checks, 0
+failures. What still separates the two frames:
+- Mountain/tan share is still below the reference (~3% vs ~13%); the backdrop
+  reads as a horizon wall rather than a boulder chain with depth.
+- Canopy fill is slightly darker/less warm than ref forest (57,111,33);
+  clusters lack the reference's coastline density ramp.
 - Site icons are readable but smaller and less detailed than Lufia's
   castle/shrine sprites (ref `18,19`).
-This is a rendering/asset-sourcing task, not a world-generation task; the
-generation (sites, regions, density) is fine.
+- Walking-scale town buildings are untouched (snesfreak unreachable).
 
 ## 4. Layout of a town  (`src/town_gen.cpp`, `src/town.cpp`)
 

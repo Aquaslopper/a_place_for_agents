@@ -650,6 +650,22 @@ void buildRivers(Region& R, Rng& rng, bool start, OwClimate climate) {
                 break;
             }
         }
+        // The vale pond: one authored piece of water inside the opening
+        // 32x18 view, south-east of the gate. Without it the generic lakes
+        // (kept outside the |14| ring to protect the town) leave the first
+        // screen with no shoreline at all.
+        {
+            float ang = rng.frange(0.55f, 1.35f);
+            float dist = rng.frange(7.5f, 10.5f);
+            int cx = static_cast<int>(std::round(std::cos(ang) * dist));
+            int cy = static_cast<int>(std::round(std::sin(ang) * dist));
+            if (std::abs(cx) < 5 && std::abs(cy) < 5) { cx = 8; cy = 6; }
+            if (inRegion(cx, cy) &&
+                isLandKind(static_cast<OwTileKind>(R.kind[ridx(cx, cy)]))) {
+                carveLake(R, static_cast<float>(cx), static_cast<float>(cy),
+                          rng.frange(3.5f, 5.5f), rng.frange(2.5f, 4.5f));
+            }
+        }
     } else {
         int count = 2 + rng.range(2);
         for (int i = 0; i < count; ++i) {
@@ -1711,6 +1727,72 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
     buildRivers(R, rng, start, climate);
     auto t3 = std::chrono::steady_clock::now();
     paintBiomes(R);
+    // Backdrop hills after paintBiomes so the notch we carve through them
+    // is not repainted to grass. Authored for the opening 32x18 viewport:
+    // without a ridge on the horizon the player wakes to an empty lawn —
+    // the north wall starts forty tiles out and lakes are kept off the ring.
+    if (start) {
+        // North horizon: sits at the top edge of the 32x18 opening view
+        // (camera on the south gate puts the view at roughly y=-7..+10).
+        float cx = rng.frange(-8.0f, 12.0f);
+        float cy = rng.frange(-9.0f, -6.0f);
+        float ang = rng.frange(-0.18f, 0.18f);
+        float len = rng.frange(46.0f, 68.0f);
+        int segs = 6 + rng.range(3);
+        std::vector<Pt> spine;
+        for (int i = 0; i <= segs; ++i) {
+            float t = static_cast<float>(i) / segs;
+            float x = cx + std::cos(ang) * len * (t - 0.5f);
+            float y = cy + std::sin(ang) * len * (t - 0.5f);
+            if (i > 0 && i < segs) {
+                y += rng.frange(-3.0f, 3.0f);
+                x += rng.frange(-2.0f, 2.0f);
+            }
+            spine.push_back({x, y});
+        }
+        stampMountainRange(R, spine, 2.2f, false);
+
+        // Town approach: no peak within five tiles of the gate. The spine
+        // jitter can otherwise drop a summit on Elmswick's doorstep.
+        for (int y = -5; y <= 5; ++y)
+            for (int x = -5; x <= 5; ++x) {
+                if (x * x + y * y > 25) continue;
+                if (!inRegion(x, y)) continue;
+                int id = ridx(x, y);
+                if (isMountainKind(static_cast<OwTileKind>(R.kind[id])))
+                    R.kind[id] = static_cast<std::uint8_t>(OWT_GRASS);
+            }
+
+        // East knoll: fills the right edge of the same view so the horizon
+        // is not only a northern wall.
+        float kx = rng.frange(11.0f, 14.0f);
+        float ky = rng.frange(-3.0f, 3.0f);
+        {
+            std::vector<Pt> knoll = {{kx, ky - 9.0f},
+                                     {kx + rng.frange(-1.0f, 1.0f), ky},
+                                     {kx, ky + 9.0f}};
+            stampMountainRange(R, knoll, 1.8f, false);
+        }
+
+        // A three-wide walking notch so roads (and the player) cross the
+        // backdrop instead of being blocked by a decorative ridge.
+        auto carveNotch = [&](int notchX, int y0, int y1) {
+            for (int y = y0; y <= y1; ++y)
+                for (int x = notchX - 1; x <= notchX + 1; ++x) {
+                    if (!inRegion(x, y)) continue;
+                    int id = ridx(x, y);
+                    if (isMountainKind(static_cast<OwTileKind>(R.kind[id])))
+                        R.kind[id] = static_cast<std::uint8_t>(OWT_PASS_H);
+                }
+        };
+        int notchX = static_cast<int>(std::round(cx + rng.frange(-10.0f, 10.0f)));
+        carveNotch(notchX,
+                   static_cast<int>(std::floor(cy)) - 7,
+                   static_cast<int>(std::ceil(cy)) + 7);
+        carveNotch(static_cast<int>(std::round(kx)),
+                   static_cast<int>(std::floor(ky)) - 4,
+                   static_cast<int>(std::ceil(ky)) + 4);
+    }
     auto t4 = std::chrono::steady_clock::now();
     if (std::getenv("APFA_TIME"))
         std::fprintf(stderr, "[world] %dx%d land %lld comp %lld crag/river %lld biome %lld ms\n", rx, ry,

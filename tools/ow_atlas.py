@@ -4,7 +4,8 @@
 Every cell is derived from real, pre-made pixels in licensed packs by crop,
 alpha-key and palette/HSV ramp only (LUFIA2_OPERATION rules 1/4):
 
-  grass fill   assets/source/openrtp/ChipSet/retro_World.png  (1,11)         CC0
+  grass fill   assets/source/openrtp/ChipSet/World.png        (2,14)         CC0
+  grass vars   assets/source/openrtp/ChipSet/World.png        (0,12)-(2,15)  CC0  (row 12)
   canopy fill  assets/source/openrtp/ChipSet/retro_World.png  dark foliage  CC0
   snow fill    assets/source/openrtp/ChipSet/retro_World.png  white foliage CC0
   rock fill    assets/source/overworld/mrbeast_worldmap/mountains.png       CC-BY
@@ -127,9 +128,12 @@ def rebuild() -> None:
     ap = atlas.load()
 
     # ---- fill textures (ramped to the reference palette) ----------------
-    # (1,11) is fine isotropic speckle; (1,13) tiles into visible horizontal
-    # bands and must not be used.
-    grass = ramp_to(crop(RW, 1, 11), REF_GRASS)                 # textured grass
+    # World.png (2,14) is dappled RPG grass: twelve colours with light and
+    # dark speckle. retro_World (1,11) is a three-colour flat field — at
+    # screen scale it reads as an empty lawn no matter what hue it is ramped
+    # to, which is how the first overworld pass shipped a "correctly coloured"
+    # meadow with no texture at all.
+    grass = ramp_to(crop(WLD, 2, 14), REF_GRASS)                # textured grass
     water = ramp_to(crop(WLD, 1, 1), REF_WATER)
     deep = ramp_to(crop(WLD, 2, 2), REF_DEEP)
     rock = ramp_to(crop(MBM, 2, 2), REF_ROCK)                   # mountain interior
@@ -184,8 +188,23 @@ def rebuild() -> None:
                             f = tuple(int(v * rim_rows[row]) for v in f)
                         ap[ox, oy] = (*f, 255)
 
+    # Row 12: eight interior-grass variants. The renderer picks one per tile
+    # by hash (world.cpp, lmask==15), so the vale is dappled meadow instead
+    # of a single 16x16 colour field repeated five hundred times.
+    # Row 12 was never read by the runtime (drawAtlasCell uses rows 0-11,13).
+    grass_vars = [
+        (2, 12), (2, 13), (2, 14), (2, 15),
+        (0, 12), (0, 13), (0, 14), (0, 15),
+    ]
+    for i, (cx, cy) in enumerate(grass_vars):
+        tile = ramp_to(crop(WLD, cx, cy), REF_GRASS)
+        tp = tile.load()
+        for y in range(16):
+            for x in range(16):
+                ap[i * 16 + x, 12 * 16 + y] = (*tp[x, y][:3], 255)
+
     atlas.save(OUT)
-    print(f"wrote {OUT}  canopy block @ {fb}")
+    print(f"wrote {OUT}  canopy block @ {fb}  grass vars @ row 12")
 
 
 if __name__ == "__main__":
