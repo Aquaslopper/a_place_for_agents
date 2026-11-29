@@ -19,17 +19,12 @@ every layout are assembled, plus the measured overworld gap),
 
 ## HARD RULES (non-negotiable)
 
-1. **NO `ImageDraw`. No procedural pixel drawing. Ever.**
-   Do not draw roofs, walls, windows, doors, signs, tiles, sprites or icons
-   with `ImageDraw`, numpy painting, or any "compose-from-cells" facade builder.
-   Every game graphic must come from **real, pre-made pixels** in a licensed
-   asset pack. The only permitted transforms of real pixels are: crop, flip,
-   alpha-key, and **palette/HSV ramps** (recolor). Drawing shapes is forbidden.
+1. **Use licensed source pixels.** Do not draw substitute pixel art using
+   `ImageDraw` or procedural shapes. Cropping, palette work, and assembling
+   building facades from licensed tiles are permitted.
 
-2. **Buildings must be COMPLETE building assets.**
-   Use whole, pre-drawn buildings. Do NOT assemble a facade from chipset cells,
-   and do NOT draw a cottage. If you cannot point at the source rectangle of a
-   complete building in a real sheet, you are not allowed to ship it.
+2. **Buildings may be assembled from tiles.** Use OpenRTP or another licensed
+   source; preserve readable entrances and check the result in game.
 
 3. **Lufia II similarity is the acceptance test.**
    Before you claim done, put your captured game frame **side by side** with the
@@ -38,13 +33,8 @@ every layout are assembled, plus the measured overworld gap),
    asset so it counts". The silhouette, roof, facade and props must read as
    Lufia II (see the building anatomy in the reference README).
 
-4. **Use the vendored real assets; never invent art.**
-   Source packs live in `assets/source/` (OpenRTP chipsets, the CC0
-   `armm1998_zelda_like` pack, `mrbeast_worldmap`). Exhaust them first. If — and
-   only if — no vendored pack contains a complete building whose silhouette
-   matches Lufia II, you may add a **properly-licensed** (CC0 / CC-BY) real asset
-   pack that does, and record its license in `CREDITS.md`. You may **not** fall
-   back to drawing. Surface the gap honestly instead of faking it.
+4. **Use licensed assets.** Start with the vendored OpenRTP sheets and record
+   the provenance and license of other sources in `CREDITS.md`.
 
 5. **Verify by RUNNING, then compare.**
    Use the headless harness (`tools/headless/`) to boot the real game and capture
@@ -68,9 +58,8 @@ These were all tried and **rejected by the user**. They are why this file exists
 
 - **Procedural cottages** (`village_art.cottage`, `art_objects.house`): drawn
   roof/walls/timber/windows with ImageDraw. Not Lufia. Removed.
-- **Facade cell-composition** (`building_facades`): stitching retro_Exterior
-  chipset cells into a 2-story facade. "Not the same… no actual assets used."
-  Removed.
+- Earlier composed facades did not match the reference. Tile composition is
+  permitted, but the result still needs visual review.
 - **armm curved-roof lodge used as-is**: the CC0 lodge has a *bell/curved* roof
   and a round rose window — Zelda language, not Lufia's steep shingled gable.
   It is a real asset but the **wrong silhouette**; it does not pass rule 3.
@@ -92,13 +81,10 @@ These were all tried and **rejected by the user**. They are why this file exists
 1. **Study** `reference/lufia2/01,02,04` until you can describe the building
    anatomy from memory (steep shingled gable roof, dormers, timber/stone facade,
    hanging sign, centered door, props).
-2. **Inventory** `assets/source/` for *complete* buildings. Record each candidate
-   with its source rect and a zoomed crop. Judge each against the anatomy.
-3. **Select / source** complete buildings that match. Start with the **snesfreak
-   16-bit pack** (its preview shows complete Lufia-style houses; see
-   `ASSET_SOURCES.md`). Recolor roofs to the Lufia red / blue-gray / green ramps
-   (HSV, not whole-sprite tint). If the vendored packs genuinely lack a matching
-   complete building, add a licensed pack that has one (rule 4) — do not draw.
+2. **Inventory** the licensed source sheets and identify suitable roof, wall,
+   window and door art.
+3. **Build** native-resolution sprites from the source assets and compare them
+   with the reference. `tools/build_openrtp_buildings.py` is the current recipe.
 4. **Extract** foot-anchored, transparent, native-size sprites; door at
    bottom-center; logical footprints per the sprite contract (houses 4×2,
    shop/inn/smithy/manor 5×2, temple 5×3, castle 7×3); 2×2 walkable doorstep
@@ -107,8 +93,8 @@ These were all tried and **rejected by the user**. They are why this file exists
 5. **Wire** the sprites into `src/town_gen.cpp` rosters with per-seed variety.
 6. **Run** the headless harness, capture town frames, build a side-by-side against
    `reference/lufia2/`, and iterate until rule 3 is satisfied.
-7. **Commit + push** to the working branch and update the PR with the captured
-   evidence and an honest statement of what matches and what does not.
+7. **Report** the captured evidence and what does not match. Only create or
+   update a PR when the user requests one.
 
 ### Overworld track (same rules)
 

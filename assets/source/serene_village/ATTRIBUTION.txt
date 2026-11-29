@@ -1,0 +1,7 @@
+Serene Village - revamped - RPG Tileset [16x16]
+Copyright LimeZu, licensed under Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+Original: https://limezu.itch.io/serenevillagerevamped
+Source sheet retrieved from https://github.com/Jefferson-Messias-da-Silva/RPG
+(path RPG/assets/SERENE_VILLAGE_REVAMPED/Serene_Village_16x16.png).
+Changes: cropped five house sprites from the source sheet; no recoloring.

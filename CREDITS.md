@@ -88,3 +88,13 @@ copied). No drawing: crop, alpha-key and colour ramp only.
 
 Lufia II reference screenshots in reference/lufia2/ are © Taito/Alfa System/Nintendo,
 collected for internal art-direction reference only; not shipped as game assets.
+
+### OpenRTP town building rebuild
+
+The five houses, shop, inn, smithy, temple and manor are assembled from
+OpenRTP `ChipSet/Exterior.png` (Jason Perry / finalbossblues, CC0) and
+`CharSet/Object1.png` (Tom Lemmens and Blarumyrran, CC0). The recipe is
+`tools/build_openrtp_buildings.py`; the original sheets and full attribution are
+under `assets/source/openrtp/`. Previous building sprites are preserved in
+`assets/source/legacy_buildings/`. Unused earlier Ansimuz and LimeZu source
+packs remain under `assets/source/` with their respective license information.

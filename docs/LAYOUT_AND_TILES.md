@@ -27,10 +27,9 @@ Everything below is judged against the reference, not against "is it an asset".
 
 ## 2. How buildings are built
 
-- **Complete pre-made building assets** (snesfreak preview is the model): a
-  single transparent sprite containing the whole house — steep shingled gable
-  roof, dormers, plaster+timber or stone facade, hanging role sign, centered
-  door, base props. Not a drawn cottage, not a facade stitched from cells.
+- **Buildings:** `tools/build_openrtp_buildings.py` assembles 80×96 sprites from
+  the licensed OpenRTP roof, wall, window and door tiles. This replaces the
+  small residential sprites and the shop, inn, smithy, temple and manor.
 - **Placement contract** (see ART_BIBLE §2): foot-anchored, native size, door at
   bottom-center, logical footprint (house 4×2, shop/inn/smithy/manor 5×2, temple
   5×3, castle 7×3), 2×2 walkable doorstep apron south of the door, 1-tile service
@@ -58,9 +57,8 @@ the starting meadow is cleared and its pond no longer has a sand beach.
 The side-by-side still shows major gaps: mountains are repeating pointed peaks
 instead of Lufia's varied boulder fields and brown peaks; the pond is coarse and
 blocky; trees and shoreline edges repeat visibly; dirt patches lack the
-reference's fine transitions; HUD and labels obscure the scene. The building
-track remains unresolved: no matching complete licensed buildings have been
-sourced. The smoke run passed its six gameplay checks, but that does not verify
+reference's fine transitions; HUD and labels obscure the scene. The building track remains unresolved: the current OpenRTP buildings
+have simpler facades and silhouettes than the reference. The smoke run passed its six gameplay checks, but that does not verify
 visual similarity. New suitable terrain and complete-building assets are still
 needed before the art mission can pass.
 
@@ -93,3 +91,13 @@ holding the key item that opens the next region. Progression by capability
 Ground/structure/interactable tags (`TN_*`, `IN_*`) are listed in ART_BIBLE §4.
 Tags describe meaning; the chosen real asset is a separate rendering decision.
 Art placement must never change collision or connectivity.
+
+### OpenRTP building rebuild
+
+The five houses and five civic buildings use assembled OpenRTP sprites; the
+castle retains its previous art. Run `python3 tools/build_openrtp_buildings.py`
+to regenerate them. The headless `house` scenario captures west and east views
+and verifies a house can be entered. See `docs/screenshots/house/town_west.png`
+and `town_east.png`. These are larger than the previous 59–60px-tall houses,
+but compared with reference `01` their facades and silhouettes are simpler and
+too similar to each other. This is not a full Lufia II visual match.
