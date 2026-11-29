@@ -2986,7 +2986,7 @@ bool inBossArena(float x, float y) {
 }
 
 // ================================================================ field monsters
-EnemyKind rollBiomeEnemy(int tx, int ty, int zoneLevel) {
+static EnemyKind rollEnemyForBiome(Biome biome, int saltX, int saltY, int zoneLevel) {
     // The six-entry local pools now mix the original cast with OpenRTP's
     // previously unused wildlife and lower-tier creatures.
     static const EnemyKind common[BI_COUNT][6] = {
@@ -3016,24 +3016,33 @@ EnemyKind rollBiomeEnemy(int tx, int ty, int zoneLevel) {
         { EN_GOLEM, EN_ARCHFIEND, EN_DRAKE },
         { EN_SERPENT, EN_DRAKE, EN_ARCHFIEND }
     };
-    auto biome = sampleGround(tx, ty).biome;
-    auto h = hash2i(tx, ty, g.worldSeed ^ 0xbad1ceu);
-    if (zoneLevel >= 12 && h % 3 != 0) return far[biome][(h >> 8) % 3];
+    int bi = std::max(0, std::min((int)BI_COUNT - 1, (int)biome));
+    auto h = hash2i(saltX, saltY, g.worldSeed ^ 0xbad1ceu);
+    if (zoneLevel >= 12 && h % 3 != 0) return far[bi][(h >> 8) % 3];
     if (zoneLevel >= 3 && (h % 3 == 0 || zoneLevel >= 7))
-        return frontier[biome][(h >> 8) % 4];
-    return common[biome][(h >> 8) % 6];
+        return frontier[bi][(h >> 8) % 4];
+    return common[bi][(h >> 8) % 6];
+}
+
+EnemyKind rollBiomeEnemy(int tx, int ty, int zoneLevel) {
+    // Query the active overworld directly instead of legacy sampleGround(),
+    // which otherwise builds legacy road chunks and surveys a 3x3 grid of
+    // continent regions on the first encounter.
+    Biome biome = worldSurveyTerrain(tx, ty).biome;
+    return rollEnemyForBiome(biome, tx, ty, zoneLevel);
 }
 
 std::vector<EnemyKind> buildEncounterGroup(EnemyKind primary, int tx, int ty, int zoneLevel) {
     std::vector<EnemyKind> group;
     group.push_back(primary);
+    Biome biome = worldSurveyTerrain(tx, ty).biome;
     uint32_t h = hash2i(tx + g.stepCounter, ty + g.defeatedCount, g.worldSeed ^ 0x51a9u);
     int extraChance = (zoneLevel <= 1) ? 35 : (zoneLevel <= 3 ? 55 : 70);
     if ((int)(h % 100) < extraChance) {
-        EnemyKind second = ((h >> 8) % 2 == 0) ? primary : rollBiomeEnemy(tx + 3, ty - 2, zoneLevel);
+        EnemyKind second = ((h >> 8) % 2 == 0) ? primary : rollEnemyForBiome(biome, tx + 3, ty - 2, zoneLevel);
         group.push_back(second);
         if (zoneLevel >= 4 && (int)((h >> 16) % 100) < 35) {
-            group.push_back(rollBiomeEnemy(tx - 2, ty + 5, zoneLevel));
+            group.push_back(rollEnemyForBiome(biome, tx - 2, ty + 5, zoneLevel));
         }
     }
     return group;

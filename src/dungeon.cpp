@@ -170,7 +170,7 @@ ThemeVis themeVisual(int th) {
     }
 }
 int themeForSite(int siteTx, int siteTy, uint32_t seed) {
-    Biome b = sampleGround(siteTx, siteTy).biome;
+    Biome b = worldSurveyTerrain(siteTx, siteTy).biome;
     int th = TH_CRYPT;
     switch (b) {
         case BI_MEADOW: th = TH_MOSSY; break;
