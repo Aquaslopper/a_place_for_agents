@@ -2168,12 +2168,6 @@ void buildStartVillage(Village& v, uint32_t seed) {
     dedupCells(v.soil);
     dedupCells(v.flowers);
     dedupCells(v.rocks);
-
-    // The Seed: the Agents' Commons on the meadow east of the village. It is
-    // stamped last so it owns its ground and nothing overwrites its floor; its
-    // content (which stones stand, which plots wait) comes from the chronicle
-    // table in commons.cpp, never from here.
-    commonsBuild(v);
     dedupCells(v.paths);
     dedupCells(v.plaza);
     dedupCells(v.court);
