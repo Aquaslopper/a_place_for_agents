@@ -1296,6 +1296,60 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
         p.fixedName = kNames[idx];
         out.push_back(p);
     }
+
+    // Guaranteed isles. On some seeds the homeland continent fills its whole
+    // cell, so there is no edge-connected open sea to place an island in and
+    // the searches above find nothing. The quest still needs three isles, so
+    // carve a navigable bay around each southern fallback spot (the same
+    // coordinates owTideIsland() falls back to).
+    int islandCount = 0;
+    for (const SitePlan& p : out) if (p.island) ++islandCount;
+    if (islandCount < 3) {
+        static const int kBaseX[3] = {-58, 6, 66};
+        static const int kBaseY[3] = {96, 108, 88};
+        for (int idx = islandCount; idx < 3; ++idx) {
+            int spotX = kBaseX[idx], spotY = kBaseY[idx];
+            for (int cand = 0; cand < 3; ++cand) {
+                bool tooNear = false;
+                for (const SitePlan& p : out)
+                    if (p.island && std::max(std::abs(p.x - kBaseX[cand]),
+                                             std::abs(p.y - kBaseY[cand])) < 20) {
+                        tooNear = true;
+                        break;
+                    }
+                if (!tooNear) { spotX = kBaseX[cand]; spotY = kBaseY[cand]; break; }
+            }
+            for (int dy = -13; dy <= 13; ++dy)
+                for (int dx = -13; dx <= 13; ++dx) {
+                    int x = spotX + dx, y = spotY + dy;
+                    if (!inRegion(x, y)) continue;
+                    if (dx * dx + dy * dy > 169) continue;
+                    R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_DEEP_SEA);
+                    R.river[ridx(x, y)] = 0;
+                }
+            float rad = 3.1f + static_cast<float>(owHash2(spotX, spotY, seed ^ 0x71DEu) % 5u) * 0.22f;
+            for (int dy = -5; dy <= 5; ++dy)
+                for (int dx = -5; dx <= 5; ++dx) {
+                    int x = spotX + dx, y = spotY + dy;
+                    if (!inRegion(x, y)) continue;
+                    float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
+                    if (d <= rad)
+                        R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SAND);
+                    else if (d <= rad + 1.0f)
+                        R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SEA);
+                }
+            SitePlan p;
+            p.type = OWS_CAMP;
+            p.climate = OWC_TEMPERATE;
+            p.x = spotX;
+            p.y = spotY;
+            p.seed = owHash2(spotX, spotY, seed ^ 0x71DEu);
+            p.island = true;
+            p.islandIdx = idx;
+            p.fixedName = kNames[idx];
+            out.push_back(p);
+        }
+    }
 }
 
 // ---------------------------------------------------------------- pads
