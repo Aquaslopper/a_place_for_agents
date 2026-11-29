@@ -3,7 +3,6 @@
 #include "world.hpp"
 #include "overworld_gen.hpp"
 #include "battle.hpp"
-#include "commons.hpp"
 
 namespace {
 const char* const files[] = {"title", "village", "field", "wood", "fen", "pass", "dunes",
