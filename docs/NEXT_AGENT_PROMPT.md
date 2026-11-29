@@ -39,14 +39,15 @@ part of the standing record of this repository. Each is checkable. Check them.
    licensed building has been sourced.** The smoke harness passing its six
    gameplay checks is not visual verification and was never claimed to be.
 
-3. **`main` is red.** `.github/workflows/build.yml` runs
-   `python3 tools/validate_assets.py` in the Linux job's first step. **That
-   file does not exist in this tree.** The job fails before the compiler is
-   reached. Separately, an agent's own comment on PR #37 states PRs #34, #35
-   and #36 were merged red, and `tools/link_check.py`'s docstring records that
-   ten consecutive PRs failed the CI Build step while every art pass reported
-   success, caused by symbols declared in six translation units and defined in
-   none.
+3. **CI asset gate repair:** the Linux workflow referenced the absent
+   `tools/validate_assets.py`, which prevented the compiler from running. The
+   stale step has been removed; the Linux job now proceeds directly to configure
+   and build. This addresses that specific failure only; CI still needs to run
+   on the branch before it can be called green. Separately, an agent's own
+   comment on PR #37 states PRs #34, #35 and #36 were merged red, and
+   `tools/link_check.py`'s docstring records that ten consecutive PRs failed the
+   CI Build step while every art pass reported success, caused by symbols
+   declared in six translation units and defined in none.
 
 4. **Compile state, measured 2026-11-29:** all 21 `src/*.cpp` compile with
    `-std=c++17` against raylib 5.5 headers; `tools/link_check.py` reports
@@ -151,13 +152,11 @@ gate. Per-seed roster and roof-color variety. Identical towns are a defect.
 **Section 1.** There are exactly two: the CI, and the headless harness.
 Opinions, including this document's, are advisory.
 
-**Section 2.** CI must be green before merge. **The Linux job currently cannot
-be green** because `tools/validate_assets.py` is absent from this tree.
-Restoring it, or removing the stale step from
-`.github/workflows/build.yml`, is the precondition of every merge you make.
-Do not merge around it. Do not call its absence "pre-existing and unrelated".
-If you do not own the decision, you halt and ask the owner. You do not
-proceed, and you do not write that phrase in a PR.
+**Section 2.** CI must be green before merge. The Linux workflow's stale
+reference to the absent `tools/validate_assets.py` has been removed, allowing
+CI to reach configure and build. This does not establish that CI is green; wait
+for the branch checks and resolve any failures before merge. Do not claim a
+check passed before observing its result.
 
 **Section 3.** Harness: `python3 tools/headless/run.py --scenario smoke --out
 docs/screenshots/headless`. All six checks must pass. They check gameplay, not
@@ -182,9 +181,9 @@ features papering over art, no refactor masquerading as progress.
 
 The following is due. It is a list, not a mood. Work it in this order.
 
-1. **Repair the CI gate** (Article IV §2) — restore `tools/validate_assets.py`
-   or remove the stale step, then make both jobs honest. Until this is done,
-   nothing else may merge.
+1. **Verify the repaired CI gate** (Article IV §2) — the stale validator step
+   is removed. Confirm both build jobs pass on the branch; if not, fix the
+   observed failure before proceeding to merge.
 2. **Buildings** (Article III) — source or honestly fail to source complete
    Lufia-matching buildings; record licenses; wire into `town_gen.cpp` with
    per-seed variety; verify by capture.
