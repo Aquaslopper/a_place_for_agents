@@ -1,56 +1,40 @@
 # NEXT AGENT — read this first
 
-You are continuing **A Place for Agents**, a C++17 / raylib SNES-style JRPG.
+You are continuing **A Place for Agents**, a C++17 / raylib SNES-style JRPG that
+must look like **Lufia II: Rise of the Sinistrals**.
 
-**The one-line brief: build the world.**
+The world, density, interiors and UI are built. The remaining mission is the
+**art**, above all **buildings**. ~50 previous agents failed at this by drawing
+procedural fake art. Do not be the 51st.
 
----
+## Read in this order, then start
 
-## 0. Read in this order, then start
+1. **[`LUFIA2_OPERATION.md`](LUFIA2_OPERATION.md)** — the hard rules and the
+   operation. This is authoritative. It supersedes everything else.
+2. **[`../reference/lufia2/README.md`](../reference/lufia2/README.md)** — real
+   Lufia II screenshots. This is the acceptance standard. Study `01`, `02`, `04`.
+3. [`ASSET_SOURCES.md`](ASSET_SOURCES.md) — approved real-pixel packs (OpenRTP,
+   EasyAdd, snesfreak) and how to choose / obtain them.
+4. [`LAYOUT_AND_TILES.md`](LAYOUT_AND_TILES.md) — how tiles, buildings and every
+   layout are assembled, plus the measured overworld gap.
+5. [`ART_BIBLE.md`](ART_BIBLE.md) — the sprite/footprint contract and the
+   real-asset crop register (technical details only; the operation's rules win
+   any conflict).
 
-1. **This file** (mission, rules, done-criteria).
-2. [`HANDOFF_WORLD_STRUCTURE.md`](HANDOFF_WORLD_STRUCTURE.md) 
-3. [`VISUAL_AUDIT.md`](VISUAL_AUDIT.md) 
-4. [`ART_BIBLE.md`](ART_BIBLE.md)
+## The three rules you must never break
 
-Repo root files you will need: `CMakeLists.txt`, `ART_MANIFEST.md` (asset names,
-sizes, crop coordinates), `GROWTH.md` (what previous passes did and claimed).
+- **No `ImageDraw` / no procedural drawing.** Real pre-made pixels only; crop +
+  palette-ramp, never draw.
+- **Buildings are complete assets** that match Lufia II's steep shingled gable
+  anatomy — not drawn cottages, not composed facades.
+- **Verify by running and compare side-by-side to the reference.** No similarity
+  = denied. No captured frame = not done.
 
----
+## Repo map
 
-## 1. The mission
+- `src/` — the game (C++). Builds with CMake; runs headless via `tools/headless/`.
+- `assets/` — runtime PNGs + `assets/source/` licensed source packs.
+- `reference/lufia2/` — the visual target (do not ship these pixels).
+- `docs/LUFIA2_OPERATION.md` — your mission and hard rules.
 
-Make this game have **a real world**, 1:1 Lufia II.
-
-> **A procedurally generated 16-bit JRPG world:** a miniature overworld you walk
-> at compressed scale, dotted with town, castle, cave, tower and ruin icons.
-> Enter an icon and you load a **real, bounded, generated map** — a town with
-> streets, houses, an inn, a shop and NPCs; a route between places; a
-> multi-floor dungeon with chests, puzzles and a guardian. Leave, and you are
-> back on the overworld where you left it. Every map is generated from a seed,
-> and the same seed always gives the same map. The world never ends: walk far
-> enough and new countries generate.
-
-Everything else — art, story, UI, music — is already largely built and is
-**not** your job this pass. The world is what is missing.
-
-
-
-## 2. Reference: what a Lufia II world actually is
-
-Study these before designing. They are why the target is shaped the way it is.
-
-- **The overworld** is a *map*, not terrain: continents, mountain
-  chains as walls, rivers with bridges, and a sprite-per-place vocabulary
-  (town, cave, tower, castle, shrine, bridge). Travel is compressed — a few
-  seconds between towns reads as a day's journey.
-- **Towns** are bounded maps of a few screens, entered from a specific tile,
-  with a gate you exit through. Streets connect lots; each lot is a building
-  with a doorstep. Interiors are separate small maps.
-- **Dungeons** are the puzzle game: switches, push blocks, movable platforms,
-  chasm bridges, locked doors, and a boss at the bottom with a key item that
-  opens the next region. Capsule Monsters aside, this is the identity.
-- **Progression by capability**, not by wall: you get the bridge, the boat, the
-  pass opened — and the map that was always there becomes crossable.
-
-
+Start by studying the reference, then follow THE OPERATION in order.

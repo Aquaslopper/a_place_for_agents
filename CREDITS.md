@@ -65,3 +65,16 @@ SNES-style overworld. Not yet adapted into runtime tiles.
 
 - [raylib](https://github.com/raysan5/raylib) 5.5 — zlib/libpng license; fetched at build time.
 - **Press Start 2P** by CodeMan38 — SIL Open Font License 1.1. See [OFL.txt](assets/fonts/OFL.txt).
+
+## Additional approved art sources (Lufia II operation)
+
+- **OpenRTP / Open RPG Fantasy Tilesets** — finalbossblues. CC0 (public domain).
+  https://finalbossblues.itch.io/openrtp-tiles (vendored at assets/source/openrtp/).
+- **EasyAdditions TileSheet #0000** — KotatsuAkira. CC0.
+  https://kotatsuakira.itch.io/easyadd-tilesheet0000 (add-on chipset for OpenRTP).
+- **SNES style 16-bit tiles** — snesfreak. Free commercial/non-commercial;
+  credit snesfreak; no AI training / NFTs. https://snesfreak.itch.io/16-bit-tiles
+  (primary complete-building source; SNES Mana/Star Ocean/Tales style).
+
+Lufia II reference screenshots in reference/lufia2/ are © Taito/Alfa System/Nintendo,
+collected for internal art-direction reference only; not shipped as game assets.
