@@ -1,6 +1,5 @@
 // dialog.cpp — conversation box, pause menu (Party/Items/Equip/Quests/Options), Shop & Inn
 #include "game.hpp"
-#include "commons.hpp"
 #include "atlas.hpp"
 #include "world.hpp"
 #include "overworld_gen.hpp"
