@@ -32,7 +32,7 @@ static Texture2D* siteIconTexture(const apfa::OwSiteInfo& s) {
             return g.assets.owHamlet.id ? &g.assets.owHamlet : &g.assets.owTownRed;
         case apfa::OWS_TOWN:
             if (s.climate == apfa::OWC_SNOW && g.assets.owTownSnow.id) return &g.assets.owTownSnow;
-            return g.assets.owTown.id ? &g.assets.owTown : &g.assets.owTownRed;
+            return g.assets.owTownRed.id ? &g.assets.owTownRed : &g.assets.owHamlet;
         case apfa::OWS_CITY:
             return g.assets.owCastleBlue.id ? &g.assets.owCastleBlue : &g.assets.owTown;
         case apfa::OWS_CASTLE:
@@ -99,12 +99,6 @@ static OwTerrain toLegacyTerrain(apfa::OwTileKind k) {
 
 static uint32_t activeSeed() {
     return g.worldSeed ? g.worldSeed : (sWorldSeed ? sWorldSeed : 1337u);
-}
-
-static bool hasRoadConn(uint32_t seed, int tx, int ty) {
-    auto t = apfa::owSampleTile(seed, tx, ty);
-    return t.hasRoad || t.kind == apfa::OWT_BRIDGE_H || t.kind == apfa::OWT_BRIDGE_V ||
-           t.kind == apfa::OWT_PASS_H || t.kind == apfa::OWT_PASS_V;
 }
 
 } // namespace
@@ -322,7 +316,14 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
             } else if (isSnow && lmask != 15) {
                 drawAtlasCell(lmask, 3, dx, dy);
             } else {
-                drawAtlasCell(lmask, 1, dx, dy);
+                // Interior grass (full land mask): pick one of eight textured
+                // variants from atlas row 12 by the tile's own hash. One flat
+                // tile for the whole vale is what made the opening screen read
+                // as an empty lawn next to Lufia's dappled meadow.
+                if (lmask == 15 && !isSand && !isSnow)
+                    drawAtlasCell(cell.variant & 7, 12, dx, dy);
+                else
+                    drawAtlasCell(lmask, 1, dx, dy);
                 if (isSand) {
                     int sm = 0;
                     if (kN == apfa::OWT_SAND || apfa::owIsWater(kN)) sm |= 1;
@@ -342,6 +343,22 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                     if (snowish(kW)) sm |= 8;
                     drawAtlasCell(sm, 5, dx, dy);
                 }
+            }
+
+            // Textured patches are visual only: they do not turn temperate
+            // meadow into desert terrain for encounters or site placement.
+            auto dirtAt = [seed](int x, int y, apfa::OwTileKind kind) {
+                return kind == apfa::OWT_GRASS &&
+                    apfa::owFbm(x * 0.16f + 7.0f, y * 0.16f - 3.0f,
+                                seed ^ 0xD17A5u, 3) > 0.57f;
+            };
+            if (lmask == 15 && dirtAt(tx, ty, cell.kind)) {
+                int mask = 0;
+                if (dirtAt(tx, ty - 1, kN)) mask |= 1;
+                if (dirtAt(tx + 1, ty, kE)) mask |= 2;
+                if (dirtAt(tx, ty + 1, kS)) mask |= 4;
+                if (dirtAt(tx - 1, ty, kW)) mask |= 8;
+                drawAtlasCell(mask, 15, dx, dy);
             }
 
             // Forests, Swamp, Mountain Ranges
@@ -379,7 +396,8 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 else if ((h % 29u) == 0u) drawAtlasCell(14, 0, dx, dy);
             }
 
-            // Stone Bridges, Mountain Passes, Golden Overworld Roads
+            // Stone Bridges and Mountain Passes (roads stay on the world map;
+            // the Lufia walking overworld is terrain, not dotted tracks)
             if (cell.kind == apfa::OWT_BRIDGE_H) {
                 drawAtlasCell(8, 0, dx, dy);
             } else if (cell.kind == apfa::OWT_BRIDGE_V) {
@@ -388,13 +406,6 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 drawAtlasCell(10, 0, dx, dy);
             } else if (cell.kind == apfa::OWT_PASS_H) {
                 drawAtlasCell(11, 0, dx, dy);
-            } else if (cell.hasRoad) {
-                int rmask = 0;
-                if (hasRoadConn(seed, tx, ty - 1)) rmask |= 1;
-                if (hasRoadConn(seed, tx + 1, ty)) rmask |= 2;
-                if (hasRoadConn(seed, tx, ty + 1)) rmask |= 4;
-                if (hasRoadConn(seed, tx - 1, ty)) rmask |= 8;
-                drawAtlasCell(rmask, 11, dx, dy);
             }
         }
     }

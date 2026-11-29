@@ -47,15 +47,22 @@ shorelines; tan dirt/desert patches; and a **sprite-per-place vocabulary**
 (detailed town, castle, shrine, tower, cave, camp). Travel is compressed. Sites
 are entered to load a bounded map; leaving returns you to the same spot.
 
-**CURRENT GAP — `docs/gap_overworld.png` (left = build, right = Lufia):**
-- Grass is neon-flat with uniform dot noise → needs deep muted woven texture.
-- Forest renders as **hard square static blobs** → needs organic canopy autotiles.
-- Mountains are a couple of brown spikes → needs gray boulder + peak chains.
-- Water is a hard blue square → needs shoreline autotile coastlines.
-- Town icon is a gray well-ring → needs a detailed Lufia town/castle sprite.
-- Thin dotted roads cross the map → Lufia overworld has terrain + bridges, not roads.
-This is the "miles off" the user flagged. It is a rendering/asset-sourcing task,
-not a world-generation task; the generation (sites, regions, density) is fine.
+**OVERWORLD GAP — `docs/gap_overworld.png` (left = build, right = Lufia):**
+The comparison is from the smoke harness (seed 20261128). It is **not a visual
+pass**. Grass variants previously sampled tree cells rather than grass, and the
+water fill sampled a shoreline tile: the result was a repeated forest across
+open ground and striped water. The atlas now uses actual grass and open-water
+crops. Temperate dirt is a visual overlay rather than a desert terrain change;
+the starting meadow is cleared and its pond no longer has a sand beach.
+
+The side-by-side still shows major gaps: mountains are repeating pointed peaks
+instead of Lufia's varied boulder fields and brown peaks; the pond is coarse and
+blocky; trees and shoreline edges repeat visibly; dirt patches lack the
+reference's fine transitions; HUD and labels obscure the scene. The building
+track remains unresolved: no matching complete licensed buildings have been
+sourced. The smoke run passed its six gameplay checks, but that does not verify
+visual similarity. New suitable terrain and complete-building assets are still
+needed before the art mission can pass.
 
 ## 4. Layout of a town  (`src/town_gen.cpp`, `src/town.cpp`)
 

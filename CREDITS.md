@@ -56,6 +56,16 @@ SNES-style overworld. Not yet adapted into runtime tiles.
 - The primary overworld chipset remains the vendored OpenRTP
   `ChipSet/World.png` / `retro_World.png` (see above).
 
+### Walking-overworld atlas
+
+`assets/tiles/ow_atlas.png` is rebuilt by `tools/ow_atlas.py` from native
+crops of the packs above: grass and forest/snow canopy fills from
+`retro_World.png` (CC0), water frames from `World.png` (CC0), and the gray
+mountain fill from MrBeast's `mountains.png` (CC-BY 3.0, attribution as
+above). Per-pixel palette ramps target the reference greens/blues sampled from
+`reference/lufia2/17,19` (reference pixels are targets only and are never
+copied). No drawing: crop, alpha-key and colour ramp only.
+
 ## Visual references, source of truth (not game assets)
 
 - [Elcid](https://www.snesmaps.com/maps/Lufia2/01Elcid.html) and the [Lufia II map index](https://www.snesmaps.com/maps/Lufia2/Lufia2.html), *Lufia II: Rise of the Sinistrals*, via SNESMaps, plus the [PureZC "Lufia 2 Houses" tile rip](https://www.purezc.net/index.php?page=tiles&id=1368). The study was about **what a house looks like in a SNES JRPG**: steep pitched roofs of dithered/checker shingles in muted dusty clay/slate/ochre/moss/wine, half-timber cream-plaster walls on a stone foundation, tall two-pane pale-blue windows, a recessed timber door, dormer gables on the larger houses, and hanging gold-pictogram trade signs (no baked INN/PUB lettering). This drove the retro-dialect rebuild of `tools/village_art.py`. No map or graphics from that game are distributed here; the reference rips live only in the gitignored `image-search/` folder.
