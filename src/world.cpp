@@ -345,6 +345,22 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 }
             }
 
+            // Textured patches are visual only: they do not turn temperate
+            // meadow into desert terrain for encounters or site placement.
+            auto dirtAt = [seed](int x, int y, apfa::OwTileKind kind) {
+                return kind == apfa::OWT_GRASS &&
+                    apfa::owFbm(x * 0.16f + 7.0f, y * 0.16f - 3.0f,
+                                seed ^ 0xD17A5u, 3) > 0.57f;
+            };
+            if (lmask == 15 && dirtAt(tx, ty, cell.kind)) {
+                int mask = 0;
+                if (dirtAt(tx, ty - 1, kN)) mask |= 1;
+                if (dirtAt(tx + 1, ty, kE)) mask |= 2;
+                if (dirtAt(tx, ty + 1, kS)) mask |= 4;
+                if (dirtAt(tx - 1, ty, kW)) mask |= 8;
+                drawAtlasCell(mask, 15, dx, dy);
+            }
+
             // Forests, Swamp, Mountain Ranges
             if (cell.kind == apfa::OWT_FOREST_LEAF || cell.kind == apfa::OWT_FOREST_PINE ||
                 cell.kind == apfa::OWT_FOREST_SNOW) {

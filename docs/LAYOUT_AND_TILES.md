@@ -48,24 +48,21 @@ shorelines; tan dirt/desert patches; and a **sprite-per-place vocabulary**
 are entered to load a bounded map; leaving returns you to the same spot.
 
 **OVERWORLD GAP — `docs/gap_overworld.png` (left = build, right = Lufia):**
-Three passes now: (1) atlas rebuilt from real pack pixels + palette ramps;
-(2) banding/canopy/icon fixes; (3) the opening screen was rebuilt as a
-*landscape* — the old generator composed at continent scale while the player
-sees a 32×18-tile viewport, so the first frame was an empty lawn (79% one
-flat 5-colour grass tile, lakes explicitly excluded from the |14| ring,
-mountains 44+ tiles north). Pass 3: eight textured grass variants in atlas
-row 12 picked per-tile by hash, an authored vale pond inside the view, and a
-backdrop hill chain + east knoll with walking notches (town approach kept
-clear). Measured on the captured frame: distinct colours 265 → 520, greens in
-a grass window ~5 → 51, water 5%, rock/tan present. Harness: 6 checks, 0
-failures. What still separates the two frames:
-- Mountain/tan share is still below the reference (~3% vs ~13%); the backdrop
-  reads as a horizon wall rather than a boulder chain with depth.
-- Canopy fill is slightly darker/less warm than ref forest (57,111,33);
-  clusters lack the reference's coastline density ramp.
-- Site icons are readable but smaller and less detailed than Lufia's
-  castle/shrine sprites (ref `18,19`).
-- Walking-scale town buildings are untouched (snesfreak unreachable).
+The comparison is from the smoke harness (seed 20261128). It is **not a visual
+pass**. Grass variants previously sampled tree cells rather than grass, and the
+water fill sampled a shoreline tile: the result was a repeated forest across
+open ground and striped water. The atlas now uses actual grass and open-water
+crops. Temperate dirt is a visual overlay rather than a desert terrain change;
+the starting meadow is cleared and its pond no longer has a sand beach.
+
+The side-by-side still shows major gaps: mountains are repeating pointed peaks
+instead of Lufia's varied boulder fields and brown peaks; the pond is coarse and
+blocky; trees and shoreline edges repeat visibly; dirt patches lack the
+reference's fine transitions; HUD and labels obscure the scene. The building
+track remains unresolved: no matching complete licensed buildings have been
+sourced. The smoke run passed its six gameplay checks, but that does not verify
+visual similarity. New suitable terrain and complete-building assets are still
+needed before the art mission can pass.
 
 ## 4. Layout of a town  (`src/town_gen.cpp`, `src/town.cpp`)
 

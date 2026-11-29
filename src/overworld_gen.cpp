@@ -112,6 +112,7 @@ struct Region {
     std::vector<std::uint8_t> kind;      // OwTileKind
     std::vector<std::uint8_t> road;      // 1 where a road runs
     std::vector<std::uint8_t> river;     // 1 where a river or river-pool runs
+    std::vector<std::uint8_t> lake;      // 1 where an inland lake tile runs
     std::vector<Province> provinces;
     std::vector<OwSiteInfo> sites;
 };
@@ -619,6 +620,7 @@ void carveLake(Region& R, float cx, float cy, float rx, float ry) {
             if (!isLandKind(static_cast<OwTileKind>(R.kind[id]))) continue;
             R.kind[id] = static_cast<std::uint8_t>(OWT_SEA);
             R.river[id] = 0;   // a lake is not a river: no bridge bookkeeping
+            if (!R.lake.empty()) R.lake[id] = 1;  // inland: no ocean beach
         }
 }
 
@@ -651,19 +653,23 @@ void buildRivers(Region& R, Rng& rng, bool start, OwClimate climate) {
             }
         }
         // The vale pond: one authored piece of water inside the opening
-        // 32x18 view, south-east of the gate. Without it the generic lakes
-        // (kept outside the |14| ring to protect the town) leave the first
+        // 32x18 view, east or west of the gate at mid height — never at the
+        // bottom edge where the party HUD crops it into a rectangle. Without
+        // it the generic lakes (kept outside the |14| ring) leave the first
         // screen with no shoreline at all.
         {
-            float ang = rng.frange(0.55f, 1.35f);
-            float dist = rng.frange(7.5f, 10.5f);
-            int cx = static_cast<int>(std::round(std::cos(ang) * dist));
-            int cy = static_cast<int>(std::round(std::sin(ang) * dist));
-            if (std::abs(cx) < 5 && std::abs(cy) < 5) { cx = 8; cy = 6; }
+            int cx, cy;
+            if (rng.chance(0.5f)) {
+                cx = 6 + rng.range(5);    // east mid
+                cy = -2 + rng.range(7);   // y in [-2, 4]
+            } else {
+                cx = -10 + rng.range(5);  // west mid
+                cy = -2 + rng.range(7);
+            }
             if (inRegion(cx, cy) &&
                 isLandKind(static_cast<OwTileKind>(R.kind[ridx(cx, cy)]))) {
                 carveLake(R, static_cast<float>(cx), static_cast<float>(cy),
-                          rng.frange(3.5f, 5.5f), rng.frange(2.5f, 4.5f));
+                          rng.frange(2.8f, 4.2f), rng.frange(2.2f, 3.6f));
             }
         }
     } else {
@@ -788,9 +794,12 @@ void paintBiomes(Region& R) {
                 if (!inRegion(nx, ny)) continue;
                 int nid = ridx(nx, ny);
                 OwTileKind nk = static_cast<OwTileKind>(R.kind[nid]);
-                // A river bank is moss and grass, not a beach; only the open sea
-                // gets sand. (Rivers share the water tile kind.)
-                if ((nk == OWT_SEA || nk == OWT_DEEP_SEA) && !R.river[nid]) seaSide = true;
+                // A river bank is moss and grass, not a beach; only the open
+                // sea gets sand. Inland lakes (carveLake marks lake=1) keep
+                // grass right to the rim — Lufia's ponds have no white ring.
+                if ((nk == OWT_SEA || nk == OWT_DEEP_SEA) &&
+                    !R.river[nid] && (R.lake.empty() || !R.lake[nid]))
+                    seaSide = true;
             }
             if (!seaSide) continue;
             OwClimate bc = climateAtWorld(R.seed, static_cast<float>(lx + baseX),
@@ -1693,6 +1702,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
     R.name = continentNameFor(seed, rx, ry);
     R.road.assign(N, 0);
     R.river.assign(N, 0);
+    R.lake.assign(N, 0);
     R.sites.clear();
     R.provinces.clear();
 
@@ -1737,7 +1747,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         float cx = rng.frange(-8.0f, 12.0f);
         float cy = rng.frange(-9.0f, -6.0f);
         float ang = rng.frange(-0.18f, 0.18f);
-        float len = rng.frange(46.0f, 68.0f);
+        float len = rng.frange(25.0f, 34.0f);
         int segs = 6 + rng.range(3);
         std::vector<Pt> spine;
         for (int i = 0; i <= segs; ++i) {
@@ -1750,7 +1760,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
             }
             spine.push_back({x, y});
         }
-        stampMountainRange(R, spine, 2.2f, false);
+        stampMountainRange(R, spine, 1.5f, false);
 
         // Town approach: no peak within five tiles of the gate. The spine
         // jitter can otherwise drop a summit on Elmswick's doorstep.
@@ -1763,15 +1773,25 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
                     R.kind[id] = static_cast<std::uint8_t>(OWT_GRASS);
             }
 
-        // East knoll: fills the right edge of the same view so the horizon
-        // is not only a northern wall.
-        float kx = rng.frange(11.0f, 14.0f);
+        // East rock clusters: three separate bumps with gaps, not one spine.
+        // A solid knoll reads as a wall (41% of rocks stacked in a single
+        // column); Lufia scatters boulder groups with grass between them.
+        float kx = rng.frange(12.0f, 15.0f);
         float ky = rng.frange(-3.0f, 3.0f);
-        {
-            std::vector<Pt> knoll = {{kx, ky - 9.0f},
-                                     {kx + rng.frange(-1.0f, 1.0f), ky},
-                                     {kx, ky + 9.0f}};
-            stampMountainRange(R, knoll, 1.8f, false);
+        for (int k = 0; k < 3; ++k) {
+            float bx = kx + rng.frange(-1.5f, 1.5f);
+            float by = ky + (k - 1) * rng.frange(4.0f, 6.0f);
+            float len = rng.frange(6.0f, 11.0f);
+            float ang2 = rng.frange(-0.5f, 0.5f);
+            std::vector<Pt> bump;
+            int segs = 3;
+            for (int i = 0; i <= segs; ++i) {
+                float t = static_cast<float>(i) / segs - 0.5f;
+                bump.push_back({bx + std::cos(ang2) * len * t,
+                                by + std::sin(ang2) * len * t +
+                                    rng.frange(-1.2f, 1.2f)});
+            }
+            stampMountainRange(R, bump, 1.3f, false);
         }
 
         // A three-wide walking notch so roads (and the player) cross the
@@ -1782,7 +1802,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
                     if (!inRegion(x, y)) continue;
                     int id = ridx(x, y);
                     if (isMountainKind(static_cast<OwTileKind>(R.kind[id])))
-                        R.kind[id] = static_cast<std::uint8_t>(OWT_PASS_H);
+                        R.kind[id] = static_cast<std::uint8_t>(OWT_GRASS);
                 }
         };
         int notchX = static_cast<int>(std::round(cx + rng.frange(-10.0f, 10.0f)));
@@ -1792,6 +1812,20 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         carveNotch(static_cast<int>(std::round(kx)),
                    static_cast<int>(std::floor(ky)) - 4,
                    static_cast<int>(std::ceil(ky)) + 4);
+
+        // Keep a walkable meadow around the starting settlement while retaining
+        // the lake and the woods beyond its irregular boundary.
+        for (int y = -9; y <= 9; ++y) {
+            for (int x = -13; x <= 13; ++x) {
+                float edge = (x * x) / 144.0f + (y * y) / 49.0f;
+                edge += (owHashF(x, y, seed ^ 0x4D454144u) - 0.5f) * 0.18f;
+                if (edge > 1.0f || !inRegion(x, y)) continue;
+                int id = ridx(x, y);
+                OwTileKind k = static_cast<OwTileKind>(R.kind[id]);
+                if (k == OWT_FOREST_LEAF || k == OWT_FOREST_PINE || k == OWT_SWAMP)
+                    R.kind[id] = static_cast<std::uint8_t>(OWT_GRASS);
+            }
+        }
     }
     auto t4 = std::chrono::steady_clock::now();
     if (std::getenv("APFA_TIME"))
