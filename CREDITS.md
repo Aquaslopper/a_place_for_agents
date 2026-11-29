@@ -13,7 +13,7 @@ Source: [OpenRTP, revision `993d88c`](https://github.com/EasyRPG/RTP/tree/993d88
 | Source | Credit and use in this game |
 |---|---|
 | `ChipSet/{Exterior,Interior,Dungeon,World}.png` | **[Jason Perry / finalbossblues](https://finalbossblues.itch.io/openrtp-tiles)** (CC0). Cropped 16 px textures and complete objects; palette swaps, transition masks, planted scenery, the town gate, and battlefield compositions. |
-| `ChipSet/retro_Exterior.png` | **MrBeast** (CC BY), **Stephen Challener / Redshrike** (CC BY, commissioned by OpenGameArt), **Carl Olsson / surt** (CC0), **Ogrebane** (CC0), **Garrett Wessner / Gwes** (CC0), **Dmytro Kushnariov / jikmok** (CC0), **Tom Lemmens** (CC0) and **marianognu** (WTFPL); per-file links in the [vendored authors list](assets/source/openrtp/AUTHORS.md). The SNES-retro Exterior chipset. `tools/village_art.py` composes the walking-scale buildings (`house_0..4`, `shop`, `inn`, `temple`, `manor`, `smithy`, `castle`, `tower`) from its dithered shingle, half-timber, plaster and stone cells, palette-ramped to muted roof families; the `meadow`/`fen` battle backdrops embed a miniature `house_0`/`tower`. Since the ART_BIBLE 10.3 retro pass it also supplies the field ground textures (meadow/forest/amber/heath/fen/dunes, cobble, court, tile/stone floors), the flora (`tree_*`, `pine_*`, `willow`, `tree_snow`, `bush*`, `flower_*`) and the props re-sourced to its own 16-bit objects (`torch`, `campfire`, `fence*`, `noticeboard`, `barrel`, `longtable`), plus the `town_*` material atlases. |
+| `ChipSet/retro_Exterior.png` | **MrBeast** (CC BY), **Stephen Challener / Redshrike** (CC BY, commissioned by OpenGameArt), **Carl Olsson / surt** (CC0), **Ogrebane** (CC0), **Garrett Wessner / Gwes** (CC0), **Dmytro Kushnariov / jikmok** (CC0), **Tom Lemmens** (CC0) and **marianognu** (WTFPL); per-file links in the [vendored authors list](assets/source/openrtp/AUTHORS.md). The SNES-retro Exterior chipset. The walking-scale `house_0..4` and `shop` sprites are now **complete CC0 buildings sourced from the JaiGod RPG Pixel Pack** (see below), cropped foot-anchored and roof-ramped by `tools/town_buildings.py`; `inn`, `temple`, `manor`, `smithy`, `castle` and `tower` remain legacy facade compositions from this sheet pending re-source. The `meadow`/`fen` battle backdrops embed a miniature `house_0`/`tower`. Since the ART_BIBLE 10.3 retro pass it also supplies the field ground textures (meadow/forest/amber/heath/fen/dunes, cobble, court, tile/stone floors), the flora (`tree_*`, `pine_*`, `willow`, `tree_snow`, `bush*`, `flower_*`) and the props re-sourced to its own 16-bit objects (`torch`, `campfire`, `fence*`, `noticeboard`, `barrel`, `longtable`), plus the `town_*` material atlases. |
 | `ChipSet/retro_Dungeon.png` | Same multi-author SNES-retro pack as `retro_Exterior.png` (per-file links in [AUTHORS.md](assets/source/openrtp/AUTHORS.md)). Since the 10.3 retro pass it supplies the cave/dungeon floor and rock tiles, the dripstone and crystal formations, the field rocks (`rock_0/1`, `boulder`, `crystal`) and the rock/snow/ice ground textures, palette-ramped to the locked biome ramps. |
 | `ChipSet/retro_World.png` | Same pack (`MrBeast`, `Redshrike`, `surt`, `Ogrebane`, `Gwes`, `jikmok`; see [AUTHORS.md](assets/source/openrtp/AUTHORS.md)). The SNES-retro world chipset: the overworld plate library (ART_BIBLE §9) and, since the 10.3 retro pass, the earth/heath/relief-crag texture cells behind the field terrain atlas. |
 | `CharSet/Actor1.png` | **[Marina Navarro Travesset](https://muerteatartajo.blogspot.com)** (base) and **[VictorSena](https://vashmaker.blogspot.com/p/works.html)** (edits), CC BY. Color-keyed and reordered walking frames. |
@@ -84,7 +84,17 @@ copied). No drawing: crop, alpha-key and colour ramp only.
   https://kotatsuakira.itch.io/easyadd-tilesheet0000 (add-on chipset for OpenRTP).
 - **SNES style 16-bit tiles** — snesfreak. Free commercial/non-commercial;
   credit snesfreak; no AI training / NFTs. https://snesfreak.itch.io/16-bit-tiles
-  (primary complete-building source; SNES Mana/Star Ocean/Tales style).
+  (primary complete-building source; SNES Mana/Star Ocean/Tales style). Hosted on
+  itch.io, which the build sandbox cannot reach; not yet vendored.
+- **RPG Pixel Pack** — Jaineil Rana (JaKing). **CC0 1.0** for all art assets
+  (upstream code is MIT; no code vendored).
+  https://github.com/JaiGod/rpg-pixel-pack @ `7f7c682f49da4a40d7dd4805a27051b76d002950`.
+  Vendored at `assets/source/jaigod_rpg_pixel_pack/` with its `LICENSE`.
+  `tools/town_buildings.py` crops the complete small houses and shops to their
+  opaque bounds (foot-anchored, native size) and applies HSV roof ramps
+  (red / blue-gray / green) to the roof hue band only, producing
+  `assets/sprites/house_<kind>_<roof>.png` and `shop_<v>.png`. No drawing, no
+  scaling, no whole-sprite tint. These are the runtime town houses and shops.
 
 Lufia II reference screenshots in reference/lufia2/ are © Taito/Alfa System/Nintendo,
 collected for internal art-direction reference only; not shipped as game assets.

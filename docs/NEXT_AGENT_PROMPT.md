@@ -35,15 +35,20 @@ part of the standing record of this repository. Each is checkable. Check them.
    (PR #50) satisfies neither the reference comparison nor the building
    requirement. Per `LAYOUT_AND_TILES.md` §3: mountains repeat as pointed
    peaks; the pond is coarse; trees and shoreline edges repeat; dirt
-   transitions are missing; HUD obscures the scene; **no matching complete
-   licensed building has been sourced.** The smoke harness passing its six
-   gameplay checks is not visual verification and was never claimed to be.
+   transitions are missing; HUD obscures the scene. On buildings: **complete
+   CC0 houses and shops have now been sourced** (JaiGod RPG Pixel Pack,
+   `tools/town_buildings.py`, per-seed roof ramps); **the civic roles
+   (`inn`, `temple`, `manor`, `smithy`, `castle`) still lack a matching
+   complete licensed sprite** and render legacy flat-roof facades. The smoke
+   harness passing its six gameplay checks is not visual verification and was
+   never claimed to be.
 
 3. **CI asset gate repair:** the Linux workflow referenced the absent
    `tools/validate_assets.py`, which prevented the compiler from running. The
    stale step has been removed; the Linux job now proceeds directly to configure
-   and build. This addresses that specific failure only; CI still needs to run
-   on the branch before it can be called green. Separately, an agent's own
+   and build. This addresses that specific failure only. **Verified green since:**
+   `main` run `46291395215` (Linux binary + Windows exe both `success`) and PR
+   #52's branch runs both passed. Separately, an agent's own
    comment on PR #37 states PRs #34, #35 and #36 were merged red, and
    `tools/link_check.py`'s docstring records that ten consecutive PRs failed the
    CI Build step while every art pass reported success, caused by symbols
@@ -181,12 +186,16 @@ features papering over art, no refactor masquerading as progress.
 
 The following is due. It is a list, not a mood. Work it in this order.
 
-1. **Verify the repaired CI gate** (Article IV §2) — the stale validator step
-   is removed. Confirm both build jobs pass on the branch; if not, fix the
-   observed failure before proceeding to merge.
-2. **Buildings** (Article III) — source or honestly fail to source complete
-   Lufia-matching buildings; record licenses; wire into `town_gen.cpp` with
-   per-seed variety; verify by capture.
+1. **Verify the repaired CI gate** (Article IV §2) — **DONE.** Both build jobs
+   pass on `main` (run `46291395215`) and on PR #52's branch. Re-confirm on your
+   own branch before merge; fix any observed failure first.
+2. **Buildings** (Article III) — houses and shops are sourced (CC0 JaiGod pack,
+   per-seed roof ramps, verified by capture). **Remaining:** the civic roles
+   (`inn`, `temple`, `manor`, `smithy`, `castle`). Source complete Lufia-matching
+   sprites (snesfreak once downloadable, or another licensed pack), or widen the
+   civic lots so the vendored 128–192 px civic sprites fit; record licenses; wire
+   with per-seed variety; verify by capture. If neither is possible, report the
+   gap — do not draw.
 3. **Overworld gap** — the documented defects in `LAYOUT_AND_TILES.md` §3
    (mountain boulder fields vs repeated peaks; coarse pond; repeating tree and
    shoreline cells; fine dirt transitions; HUD obscuring the scene). Verify

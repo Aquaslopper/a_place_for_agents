@@ -185,6 +185,10 @@ struct Assets {
     Texture2D cloud{};
     // buildings
     Texture2D house[5]{}, shop{}, inn{}, temple{}, manor{}, castle{}, tower{}, gate{}, smithy{};
+    // Complete CC0 town buildings (JaiGod RPG Pixel Pack) with per-seed roof
+    // ramps (0 red / 1 blue-gray / 2 green) and shop variants. house[]/shop above
+    // alias roof 0 / variant 0 for the legacy field & overworld-icon paths.
+    Texture2D houseRoof[5][3]{}, shopVar[4]{};
     // Lufia II overworld tileset & miniature site icons
     Texture2D owAtlas{};
     Texture2D owHamlet{}, owTown{}, owTownRed{}, owTownSnow{}, owCastleGrey{}, owCastleBlue{};

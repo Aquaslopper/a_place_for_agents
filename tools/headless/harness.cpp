@@ -342,6 +342,11 @@ static void scenarioSmoke() {
         check(g.mode != MODE_TITLE, "Continue loads the save");
     });
     capture("15_loaded");
+    // Civic-row verification view: walk north-west so the shop and civic halls
+    // share the frame with the residential houses (art comparison, not a check).
+    navTo([]() -> std::pair<float, float> { return { 16.5f, 14.5f }; }, 1500, townWalk);
+    wait(20);
+    capture("16_town_civic");
 }
 
 static void scenarioDeep() {

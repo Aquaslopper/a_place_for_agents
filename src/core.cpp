@@ -484,11 +484,15 @@ bool loadAllAssets() {
         snprintf(buf, sizeof(buf), "sprites/tree_%d.png", i); a.tree[i] = loadTex(d, buf);
         snprintf(buf, sizeof(buf), "sprites/pine_%d.png", i); a.pine[i] = loadTex(d, buf);
         snprintf(buf, sizeof(buf), "sprites/rock_%d.png", i); a.rock[i] = loadTex(d, buf);
-        snprintf(buf, sizeof(buf), "sprites/house_%d.png", i); a.house[i] = loadTex(d, buf);
     }
-    for (int i = 3; i < 5; i++) {
-        char buf[64];
-        snprintf(buf, sizeof(buf), "sprites/house_%d.png", i); a.house[i] = loadTex(d, buf);
+    // Complete CC0 houses with per-seed roof ramps (red / blue-gray / green).
+    for (int k = 0; k < 5; k++) {
+        for (int r = 0; r < 3; r++) {
+            char buf[64];
+            snprintf(buf, sizeof(buf), "sprites/house_%d_%d.png", k, r);
+            a.houseRoof[k][r] = loadTex(d, buf);
+        }
+        a.house[k] = a.houseRoof[k][0];
     }
     a.treeSnow = loadTex(d, "sprites/tree_snow.png");
     a.deadTree = loadTex(d, "sprites/dead_tree.png");
@@ -535,7 +539,12 @@ bool loadAllAssets() {
     a.cloud = loadTex(d, "sprites/cloud.png", false);
 
     // --- buildings
-    a.shop = loadTex(d, "sprites/shop.png");
+    for (int v = 0; v < 4; v++) {
+        char buf[64];
+        snprintf(buf, sizeof(buf), "sprites/shop_%d.png", v);
+        a.shopVar[v] = loadTex(d, buf);
+    }
+    a.shop = a.shopVar[0];
     a.inn = loadTex(d, "sprites/inn.png");
     a.temple = loadTex(d, "sprites/temple.png");
     a.manor = loadTex(d, "sprites/manor.png");

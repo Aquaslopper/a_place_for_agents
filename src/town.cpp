@@ -1083,13 +1083,18 @@ void townDraw() {
             const auto& b = t.buildings[it.idx];
             Texture2D* tex = nullptr;
             switch (b.kind) {
-                case apfa::TB_SHOP:   tex = &g.assets.shop; break;
+                case apfa::TB_SHOP:   tex = &g.assets.shopVar[apfa::owHash2(b.tx, 7, t.townSeed) % 4u]; break;
                 case apfa::TB_INN:    tex = &g.assets.inn; break;
                 case apfa::TB_TEMPLE: tex = &g.assets.temple; break;
                 case apfa::TB_MANOR:  tex = &g.assets.manor; break;
                 case apfa::TB_CASTLE: tex = &g.assets.castle; break;
                 case apfa::TB_SMITHY: tex = &g.assets.smithy; break;
-                default: tex = &g.assets.house[std::max(0, std::min(4, (int)b.kind))]; break;
+                default: {
+                    int hk = std::max(0, std::min(4, (int)b.kind));
+                    unsigned roof = apfa::owHash2(b.tx, b.index, t.townSeed) % 3u;
+                    tex = &g.assets.houseRoof[hk][roof];
+                    break;
+                }
             }
             if (!tex || tex->id == 0) continue;
             float cx = ((float)b.tx + 0.5f) * TILE - g.camX;

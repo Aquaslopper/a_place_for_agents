@@ -1,0 +1,24 @@
+ok: boots to title
+captured docs/screenshots/baseline/01_title.png
+captured docs/screenshots/baseline/02_intro.png
+captured docs/screenshots/baseline/03_town.png
+ok: in town after intro
+captured docs/screenshots/baseline/04_town_walk.png
+captured docs/screenshots/baseline/05_menu_party.png
+captured docs/screenshots/baseline/06_menu_items.png
+captured docs/screenshots/baseline/07_menu_equip.png
+captured docs/screenshots/baseline/08_menu_quests.png
+captured docs/screenshots/baseline/09_menu_options.png
+ok: F5 quicksave writes a save
+ok: on the overworld after the gate
+captured docs/screenshots/baseline/11_overworld.png
+captured docs/screenshots/baseline/12_roam.png
+captured docs/screenshots/baseline/13_travel_map.png
+captured docs/screenshots/baseline/14_title_with_save.png
+ok: title sees the save
+continue -> mode=TOWN pos=(25.03,22.51) gil=80
+ok: Continue loads the save
+captured docs/screenshots/baseline/15_loaded.png
+finished: 6 checks, 0 failures, 787 frames
+
+6 checks, 0 failures

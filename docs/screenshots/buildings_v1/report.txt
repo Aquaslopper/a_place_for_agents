@@ -1,0 +1,25 @@
+ok: boots to title
+captured docs/screenshots/buildings_v1/01_title.png
+captured docs/screenshots/buildings_v1/02_intro.png
+captured docs/screenshots/buildings_v1/03_town.png
+ok: in town after intro
+captured docs/screenshots/buildings_v1/04_town_walk.png
+captured docs/screenshots/buildings_v1/05_menu_party.png
+captured docs/screenshots/buildings_v1/06_menu_items.png
+captured docs/screenshots/buildings_v1/07_menu_equip.png
+captured docs/screenshots/buildings_v1/08_menu_quests.png
+captured docs/screenshots/buildings_v1/09_menu_options.png
+ok: F5 quicksave writes a save
+ok: on the overworld after the gate
+captured docs/screenshots/buildings_v1/11_overworld.png
+captured docs/screenshots/buildings_v1/12_roam.png
+captured docs/screenshots/buildings_v1/13_travel_map.png
+captured docs/screenshots/buildings_v1/14_title_with_save.png
+ok: title sees the save
+continue -> mode=TOWN pos=(25.03,22.51) gil=80
+ok: Continue loads the save
+captured docs/screenshots/buildings_v1/15_loaded.png
+captured docs/screenshots/buildings_v1/16_town_civic.png
+finished: 6 checks, 0 failures, 1026 frames
+
+6 checks, 0 failures
