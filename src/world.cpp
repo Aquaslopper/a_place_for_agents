@@ -210,7 +210,7 @@ bool worldEnterSiteAt(int tx, int ty) {
         return true;
     }
 
-    // 3. Standing Stones — Maren's Silver Locket discovery!
+    // 3. Last Corner — Maren's split-time token discovery!
     if (site.isLocketSite && !g.locketFound) {
         g.locketFound = true;
         addItem(IT_LOCKET, 1, true);
@@ -220,24 +220,24 @@ bool worldEnterSiteAt(int tx, int ty) {
         g.owSiteDebounce = 0.85f;
         g.dialogReturn = MODE_OVERWORLD;
         startDialog({
-            { -1, "Standing Stones",
-              "Glinting beneath the moss at the foot of the stones lies Maren's Silver Locket! Return it to her in Elmswick." }
+            { -1, "Last Corner",
+              "Under the sodium lamp where the loop closes on itself gleams Tamsin's split-time token. Bring it back to Elmswick Paddock." }
         }, DLG_NONE);
         return true;
     }
 
-    // 4. Castle of Elm — Slime King showdown!
+    // 4. Elm Works Garage — Works Phantom showdown!
     if (site.isBossCastle && !g.bossDefeated) {
         g.owSiteDebounce = 1.0f;
         g.dialogReturn = MODE_OVERWORLD;
         startDialog({
-            { FACE_SLIME, "Slime King",
-              "Gloop! You dare march into Castle of Elm?! Face the royal jelly!" }
+            { FACE_SLIME, "Works Phantom",
+              "Zero-to-redline at the Elm Works Garage! Nobody takes the Crown through this hairpin!" }
         }, DLG_BOSS_SLIME_KING);
         return true;
     }
 
-    // 5. Old Watchtower first-visit treasure!
+    // 5. Ridge Overlook first-visit cache!
     if (site.isTowerSite && !g.towerChestOpened) {
         g.towerChestOpened = true;
         addItem(IT_SWORD_IRON, 1, true);
@@ -246,8 +246,8 @@ bool worldEnterSiteAt(int tx, int ty) {
         g.owSiteDebounce = 0.85f;
         g.dialogReturn = MODE_OVERWORLD;
         startDialog({
-            { -1, "Old Watchtower",
-              "At the top of the crumbling watchtower you recover a sealed garrison chest: Iron Sword and 2 Hi-Potions!" }
+            { -1, "Ridge Overlook",
+              "By the overlook telemetry box you recover a locked parts case: Titanium Brace and 2 Nitrous Boosts!" }
         }, DLG_NONE);
         return true;
     }
@@ -345,20 +345,10 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 }
             }
 
-            // Textured patches are visual only: they do not turn temperate
-            // meadow into desert terrain for encounters or site placement.
-            auto dirtAt = [seed](int x, int y, apfa::OwTileKind kind) {
-                return kind == apfa::OWT_GRASS &&
-                    apfa::owFbm(x * 0.16f + 7.0f, y * 0.16f - 3.0f,
-                                seed ^ 0xD17A5u, 3) > 0.57f;
-            };
-            if (lmask == 15 && dirtAt(tx, ty, cell.kind)) {
-                int mask = 0;
-                if (dirtAt(tx, ty - 1, kN)) mask |= 1;
-                if (dirtAt(tx + 1, ty, kE)) mask |= 2;
-                if (dirtAt(tx, ty + 1, kS)) mask |= 4;
-                if (dirtAt(tx - 1, ty, kW)) mask |= 8;
-                drawAtlasCell(mask, 15, dx, dy);
+            // Midnight hillside terrain variation stays subtle so wet asphalt reads cleanly
+            if (lmask == 15 && cell.kind == apfa::OWT_GRASS && !cell.hasRoad) {
+                uint32_t vh = apfa::owHash2(tx, ty, seed ^ 0xD17A5u);
+                if ((vh % 5u) == 0u) drawAtlasCell((int)(vh & 7u), 12, dx, dy);
             }
 
             // Forests, Swamp, Mountain Ranges
@@ -390,13 +380,12 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 if (apfa::owIsMountain(kW)) mm |= 8;
                 drawAtlasCell(mm, (cell.kind == apfa::OWT_MOUNTAIN_SNOW) ? 10 : 9, dx, dy);
             } else if (cell.kind == apfa::OWT_SAND && !cell.hasRoad && lmask == 15) {
-                // Rare scenic desert cactus / dune accent
                 uint32_t h = apfa::owHash2(tx, ty, seed ^ 0xCA07u);
                 if ((h % 19u) == 0u) drawAtlasCell(13, 0, dx, dy);
                 else if ((h % 29u) == 0u) drawAtlasCell(14, 0, dx, dy);
             }
 
-            // Stone Bridges and Mountain Passes
+            // Viaduct Bridges and Mountain Tunnels/Passes
             if (cell.kind == apfa::OWT_BRIDGE_H) {
                 drawAtlasCell(8, 0, dx, dy);
             } else if (cell.kind == apfa::OWT_BRIDGE_V) {
@@ -407,8 +396,8 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 drawAtlasCell(11, 0, dx, dy);
             }
 
-            // Country roads read as roads: dirt autotile on road tiles so the
-            // highway (and the machine on it) has a ribbon to sit on.
+            // Pillar 1 — The Road: wet night asphalt ribbon, cambered kerbs,
+            // centerline lane dashes, sodium lighting, and shoulder furniture.
             if (cell.hasRoad && !apfa::owIsWater(cell.kind) &&
                 cell.kind != apfa::OWT_BRIDGE_H && cell.kind != apfa::OWT_BRIDGE_V &&
                 cell.kind != apfa::OWT_PASS_H && cell.kind != apfa::OWT_PASS_V) {
@@ -418,17 +407,57 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 if (apfa::owSampleTile(seed, tx, ty + 1).hasRoad) rmask |= 4;
                 if (apfa::owSampleTile(seed, tx - 1, ty).hasRoad) rmask |= 8;
                 drawAtlasCell(rmask, 15, dx, dy);
-                // Highway near-field props: cone, guardrail, tires (Kenney CC0).
+
+                // Red & cream FIA apex kerbs along non-road boundaries
+                const Color kRed  { 208, 44, 42, 230 };
+                const Color kWhite{ 232, 232, 224, 230 };
+                if (!(rmask & 1)) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)dx + s, (int)dy, 4, 2, ((tx * 4 + s / 4) & 1) ? kRed : kWhite);
+                }
+                if (!(rmask & 4)) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)dx + s, (int)dy + 14, 4, 2, ((tx * 4 + s / 4) & 1) ? kWhite : kRed);
+                }
+                if (!(rmask & 8)) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)dx, (int)dy + s, 2, 4, ((ty * 4 + s / 4) & 1) ? kRed : kWhite);
+                }
+                if (!(rmask & 2)) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)dx + 14, (int)dy + s, 2, 4, ((ty * 4 + s / 4) & 1) ? kWhite : kRed);
+                }
+
+                // Dashed sodium-amber road centerline
+                if ((rmask & 5) == 5 && (ty & 1) == 0)
+                    DrawRectangle((int)dx + 7, (int)dy + 2, 2, 9, Color{ 236, 186, 86, 180 });
+                if ((rmask & 10) == 10 && (tx & 1) == 0)
+                    DrawRectangle((int)dx + 2, (int)dy + 7, 9, 2, Color{ 236, 186, 86, 180 });
+
+                // Sodium streetlamp glow at periodic tiles and corners
+                bool isCorner = (rmask == 3 || rmask == 6 || rmask == 9 || rmask == 12);
+                if (isCorner || (((tx * 7 + ty * 13) & 7) == 0)) {
+                    DrawCircleGradient((int)(dx + 8.0f), (int)(dy + 8.0f), 22.0f,
+                                       Fade(Color{ 255, 176, 66, 255 }, isCorner ? 0.30f : 0.20f), BLANK);
+                }
+
+                // Highway near-field shoulder props (kept off the centerline)
                 uint32_t hh = apfa::owHash2(tx, ty, seed ^ 0xC0FFEEu);
-                if ((hh % 23u) == 0u && g.assets.cone.id) {
+                if (isCorner && g.assets.arrowSign.id && (hh % 3u) == 0u) {
+                    float sx = (rmask & 8) ? dx + 15.0f : dx - 14.0f;
+                    float sy = (rmask & 1) ? dy + 13.0f : dy - 13.0f;
+                    DrawTexturePro(g.assets.arrowSign, { 0, 0, 16, 16 },
+                                   { sx, sy, 12, 12 }, { 0, 0 }, 0.0f, WHITE);
+                } else if (!(rmask & 1) && (hh % 19u) == 0u && g.assets.barrier.id) {
+                    Texture2D& bt = ((tx & 1) && g.assets.barrierWhite.id) ? g.assets.barrierWhite : g.assets.barrier;
+                    DrawTexturePro(bt, { 0, 0, (float)bt.width, (float)bt.height },
+                                   { dx - 6.0f, dy - 7.0f, 28.0f, 7.0f }, { 0, 0 }, 0.0f, WHITE);
+                } else if (!(rmask & 2) && (hh % 23u) == 0u && g.assets.cone.id) {
                     DrawTexturePro(g.assets.cone, { 0, 0, 16, 16 },
-                                   { dx, dy, 16, 16 }, { 0, 0 }, 0.0f, WHITE);
-                } else if ((hh % 31u) == 0u && g.assets.tires.id) {
+                                   { dx + 8.0f, dy + 2.0f, 12.0f, 12.0f }, { 0, 0 }, 0.0f, WHITE);
+                } else if (!(rmask & 8) && (hh % 29u) == 0u && g.assets.tires.id) {
                     DrawTexturePro(g.assets.tires, { 0, 0, 16, 16 },
-                                   { dx, dy, 16, 16 }, { 0, 0 }, 0.0f, WHITE);
-                } else if ((hh % 41u) == 0u && g.assets.barrier.id) {
-                    DrawTexturePro(g.assets.barrier, { 0, 0, 48, 14 },
-                                   { dx - 16, dy + 1, 48, 14 }, { 0, 0 }, 0.0f, WHITE);
+                                   { dx - 6.0f, dy + 2.0f, 12.0f, 12.0f }, { 0, 0 }, 0.0f, WHITE);
                 }
             }
         }
@@ -436,7 +465,7 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
 }
 
 void worldDrawOverworld() {
-    ClearBackground(Color{ 30, 74, 114, 255 });
+    ClearBackground(Color{ 4, 6, 14, 255 });
 
     int x0 = (int)floorf(g.camX / TILE) - 2;
     int y0 = (int)floorf(g.camY / TILE) - 2;
@@ -444,7 +473,7 @@ void worldDrawOverworld() {
     int y1 = (int)ceilf((g.camY + (float)g.vh) / TILE) + 2;
     worldDrawGroundTiles(x0, y0, x1, y1);
 
-    // Pass 2: Y-Sorted Miniature Lufia II Site Icons + Hero / Ship!
+    // Pass 2: Y-Sorted Miniature Site Icons + The Machine / Ferry
     std::vector<apfa::OwSiteInfo> sites;
     apfa::owSitesInRect(activeSeed(), x0 - 2, y0 - 2, x1 + 2, y1 + 2, sites);
 
@@ -465,24 +494,25 @@ void worldDrawOverworld() {
             if (!tex || tex->id == 0) continue;
             float cx = ((float)s.tx + 0.5f) * TILE - g.camX;
             float fy = ((float)s.ty + 0.92f) * TILE - g.camY;
-            DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.36f, 3.0f, Fade(BLACK, 0.28f));
+            // Warm sodium flood pool under paddock/checkpoint sites at night
+            DrawCircleGradient((int)cx, (int)(fy - 6.0f), 18.0f,
+                               Fade(Color{ 255, 174, 76, 255 }, 0.24f), BLANK);
+            DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.36f, 3.0f, Fade(BLACK, 0.38f));
             DrawTexturePro(*tex, { 0, 0, (float)tex->width, (float)tex->height },
                            { floorf(cx - (float)tex->width * 0.5f), floorf(fy - (float)tex->height),
                              (float)tex->width, (float)tex->height },
-                           { 0, 0 }, 0.0f, WHITE);
+                           { 0, 0 }, 0.0f, Color{ 212, 218, 236, 255 });
 
-            // Subtle quest shimmer on unvisited key sites (Locket, Watchtower, Boss Castle, Tidewells)
             bool questGlint = (s.isLocketSite && !g.locketFound) ||
                               (s.isTowerSite && !g.towerChestOpened) ||
                               (s.isBossCastle && !g.bossDefeated) ||
                               (s.tideIslandIdx >= 0 && !(g.tideMask & (1 << s.tideIslandIdx)));
             if (questGlint) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.0f + (float)s.tx);
-                DrawCircleGradient((int)cx, (int)(fy - (float)tex->height * 0.5f), 11.0f + pulse * 4.0f,
-                                   Fade(Color{ 255, 232, 130, 255 }, 0.25f + pulse * 0.12f), BLANK);
+                DrawCircleGradient((int)cx, (int)(fy - (float)tex->height * 0.5f), 12.0f + pulse * 4.0f,
+                                   Fade(Color{ 255, 224, 110, 255 }, 0.28f + pulse * 0.12f), BLANK);
             }
 
-            // Crisp floating label when player is within 3 tiles of this site
             float pdx = g.px - ((float)s.tx + 0.5f);
             float pdy = g.py - ((float)s.ty + 0.5f);
             if (pdx * pdx + pdy * pdy < 3.6f * 3.6f) {
@@ -495,50 +525,81 @@ void worldDrawOverworld() {
             float fy = (g.py + 0.35f) * TILE - g.camY;
             if (g.onShip && g.assets.boat.id != 0) {
                 float bob = sinf(g.totalTime * 3.4f) * 1.4f;
-                // Gentle foam wake under the hull
-                DrawEllipse((int)cx, (int)(fy + 1), 9.0f, 3.5f, Fade(Color{ 220, 245, 255, 255 }, 0.45f));
+                DrawEllipse((int)cx, (int)(fy + 1), 9.0f, 3.5f, Fade(Color{ 180, 225, 255, 255 }, 0.40f));
                 int row = (g.facing == 0) ? 0 : (g.facing == 1 ? 3 : (g.sideFlip ? 1 : 2));
                 int frame = g.moving ? (((int)(g.walkAnimT * 5.0f)) % 3) : 1;
                 Rectangle src{ (float)(frame * 24), (float)(row * 32), 24, 32 };
                 Rectangle dst{ floorf(cx - 11.0f), floorf(fy - 25.0f + bob), 22.0f, 28.0f };
-                DrawTexturePro(g.assets.boat, src, dst, { 0, 0 }, 0.0f, WHITE);
+                DrawTexturePro(g.assets.boat, src, dst, { 0, 0 }, 0.0f, Color{ 214, 224, 242, 255 });
             } else {
-                // On the highway the machine is the avatar (Ridge Racer frame,
-                // pillar 2). Livery follows the party leader's class.
+                // Pillar 2 — The Machine: on highway roads/bridges/passes, drive the car
+                // with twin warm headlights & red taillights; off-road, scout on foot.
                 auto here = apfa::owSampleTile(activeSeed(), (int)floorf(g.px), (int)floorf(g.py));
+                bool onHighway = here.hasRoad ||
+                                 here.kind == apfa::OWT_BRIDGE_H || here.kind == apfa::OWT_BRIDGE_V ||
+                                 here.kind == apfa::OWT_PASS_H || here.kind == apfa::OWT_PASS_V;
                 int klass = std::max(0, std::min(2, g.party[0].klass));
-                int carIdx = (klass == 0) ? 3 : (klass == 1 ? 1 : 2); // red / blue / green
+                int carIdx = (klass == 0) ? 3 : (klass == 1 ? 1 : 2);
                 Texture2D& carTex = g.assets.car[carIdx];
-                if (here.hasRoad && carTex.id != 0) {
+                if (onHighway && carTex.id != 0) {
+                    float dirX = (g.facing == 2) ? (g.sideFlip ? -1.0f : 1.0f) : 0.0f;
+                    float dirY = (g.facing == 1) ? -1.0f : (g.facing == 0 ? 1.0f : 0.0f);
                     float angle = (g.facing == 1) ? 0.0f
                                 : (g.facing == 0) ? 180.0f
                                 : (g.sideFlip ? 270.0f : 90.0f);
-                    float dw = 24.0f, dh = 44.0f;
-                    DrawEllipse((int)cx, (int)fy - 1, 9.0f, 3.0f, Fade(BLACK, 0.30f));
+                    float carY = fy - 8.0f;
+                    // Headlight beams cutting forward into the night highway
+                    Vector2 h0{ cx + dirX * 14.0f, carY + dirY * 14.0f };
+                    Vector2 pL{ -dirY * 16.0f, dirX * 16.0f };
+                    DrawTriangle(h0,
+                                 { h0.x + dirX * 56.0f + pL.x, h0.y + dirY * 56.0f + pL.y },
+                                 { h0.x + dirX * 56.0f - pL.x, h0.y + dirY * 56.0f - pL.y },
+                                 Fade(Color{ 255, 242, 188, 255 }, 0.24f));
+                    DrawCircleGradient((int)(h0.x + dirX * 18.0f), (int)(h0.y + dirY * 18.0f),
+                                       22.0f, Fade(Color{ 255, 232, 165, 255 }, 0.26f), BLANK);
+                    // Red taillight glow behind
+                    DrawCircleGradient((int)(cx - dirX * 16.0f), (int)(carY - dirY * 16.0f),
+                                       12.0f, Fade(Color{ 255, 42, 34, 255 }, 0.34f), BLANK);
+
+                    float dw = 22.0f, dh = 40.0f;
+                    DrawEllipse((int)cx, (int)carY + 2, 11.0f, 5.0f, Fade(BLACK, 0.45f));
                     DrawTexturePro(carTex, { 0, 0, (float)carTex.width, (float)carTex.height },
-                                   { cx, fy - 10.0f, dw, dh },
+                                   { cx, carY, dw, dh },
                                    { dw * 0.5f, dh * 0.5f }, angle, WHITE);
                 } else {
                     Texture2D& sheet = g.assets.heroWalk[klass];
                     int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
-                    DrawEllipse((int)cx, (int)fy - 1, 5.2f, 2.4f, Fade(BLACK, 0.30f));
+                    DrawEllipse((int)cx, (int)fy - 1, 5.2f, 2.4f, Fade(BLACK, 0.36f));
                     if (sheet.id != 0) {
                         Rectangle src{ (float)(frame * 24), (float)(g.facing * 32), 24.0f, 32.0f };
                         if (g.facing == 2 && g.sideFlip) src.width = -24.0f;
-                        // Classic SNES miniature overworld hero scale (~0.78x)
                         float dw = 19.0f, dh = 25.0f;
                         DrawTexturePro(sheet, src, { floorf(cx - dw * 0.5f), floorf(fy - dh), dw, dh },
-                                       { 0, 0 }, 0.0f, WHITE);
+                                       { 0, 0 }, 0.0f, Color{ 216, 224, 244, 255 });
                     }
                 }
             }
         }
     }
 
+    // Pillar 3 — Far Field: mountain ridge silhouette & sky gradient to black along top horizon
+    if (g.assets.ridgeSky.id) {
+        float pxOff = fmodf(g.camX * 0.18f, 512.0f);
+        if (pxOff < 0.0f) pxOff += 512.0f;
+        for (int s = -1; s <= 1; ++s) {
+            float sx = -pxOff + (float)s * 512.0f;
+            if (sx + 512.0f <= 0 || sx >= (float)g.vw) continue;
+            DrawTexturePro(g.assets.ridgeSky, { 0, 52, 512, 76 },
+                           { sx, 0.0f, 512.0f, 44.0f }, { 0, 0 }, 0.0f,
+                           Fade(WHITE, 0.72f));
+        }
+        DrawRectangleGradientV(0, 32, g.vw, 24, Fade(Color{ 6, 10, 22, 255 }, 0.35f), BLANK);
+    }
+
     drawClickFlash();
     drawBlockedPulse();
 
-    // Pass 3: [M] Parchment Overworld Map Overlay when toggled
+    // Pass 3: [M] Night Highway Navigation Map Overlay when toggled
     if (g.travelMap) {
         worldDrawOverviewMap();
     }
@@ -573,27 +634,27 @@ void worldDrawOverviewMap() {
     for (int r = 0; r < mapRows; ++r) {
         for (int c = 0; c < mapCols; ++c) {
             auto cell = apfa::owSampleTile(seed, startTx + c, startTy + r);
-            Color col{ 70, 134, 52, 255 };
+            Color col{ 18, 28, 22, 255 };
             switch (cell.kind) {
-                case apfa::OWT_DEEP_SEA:      col = Color{ 26, 62, 108, 255 }; break;
-                case apfa::OWT_SEA:           col = Color{ 44, 104, 154, 255 }; break;
-                case apfa::OWT_GRASS:         col = Color{ 76, 138, 54, 255 }; break;
+                case apfa::OWT_DEEP_SEA:      col = Color{ 8, 16, 36, 255 }; break;
+                case apfa::OWT_SEA:           col = Color{ 16, 36, 68, 255 }; break;
+                case apfa::OWT_GRASS:         col = Color{ 18, 32, 24, 255 }; break;
                 case apfa::OWT_FOREST_LEAF:
-                case apfa::OWT_FOREST_PINE:   col = Color{ 42, 92, 38, 255 }; break;
-                case apfa::OWT_SAND:          col = Color{ 226, 198, 134, 255 }; break;
-                case apfa::OWT_SNOW:          col = Color{ 230, 238, 244, 255 }; break;
-                case apfa::OWT_FOREST_SNOW:   col = Color{ 168, 192, 196, 255 }; break;
-                case apfa::OWT_SWAMP:         col = Color{ 62, 98, 72, 255 }; break;
-                case apfa::OWT_MOUNTAIN:      col = Color{ 118, 96, 66, 255 }; break;
-                case apfa::OWT_MOUNTAIN_SNOW: col = Color{ 168, 174, 184, 255 }; break;
+                case apfa::OWT_FOREST_PINE:   col = Color{ 12, 22, 18, 255 }; break;
+                case apfa::OWT_SAND:          col = Color{ 68, 56, 38, 255 }; break;
+                case apfa::OWT_SNOW:          col = Color{ 130, 146, 174, 255 }; break;
+                case apfa::OWT_FOREST_SNOW:   col = Color{ 78, 96, 122, 255 }; break;
+                case apfa::OWT_SWAMP:         col = Color{ 16, 30, 28, 255 }; break;
+                case apfa::OWT_MOUNTAIN:      col = Color{ 28, 32, 44, 255 }; break;
+                case apfa::OWT_MOUNTAIN_SNOW: col = Color{ 106, 120, 148, 255 }; break;
                 case apfa::OWT_BRIDGE_H:
-                case apfa::OWT_BRIDGE_V:      col = Color{ 196, 150, 96, 255 }; break;
+                case apfa::OWT_BRIDGE_V:      col = Color{ 78, 86, 102, 255 }; break;
                 case apfa::OWT_PASS_H:
-                case apfa::OWT_PASS_V:        col = Color{ 182, 158, 110, 255 }; break;
+                case apfa::OWT_PASS_V:        col = Color{ 96, 102, 118, 255 }; break;
                 default: break;
             }
             if (cell.hasRoad && !apfa::owIsWater(cell.kind))
-                col = Color{ 208, 176, 114, 255 };
+                col = Color{ 56, 62, 78, 255 };
             DrawRectangle((int)(ox + c * cellPx), (int)(oy + r * cellPx), cellPx, cellPx, col);
         }
     }
@@ -632,9 +693,9 @@ void worldDrawOverviewMap() {
         drawText(label, lx + 9.0f, ly, Color{ 235, 232, 215, 255 }, 8);
         lx += 9.0f + measureText(label, 8).x + 16.0f;
     };
-    legendItem(Color{ 255, 224, 96, 255 }, "Town / City");
-    legendItem(Color{ 235, 92, 92, 255 }, "Dungeon / Ruin");
-    legendItem(WHITE, "You");
+    legendItem(Color{ 255, 224, 96, 255 }, "Paddock / Pit");
+    legendItem(Color{ 235, 92, 92, 255 }, "Garage / Corner");
+    legendItem(WHITE, "Machine");
 
     std::string reg = apfa::owRegionTitle(seed, centerTx, centerTy);
     float ly2 = ly + 13.0f;

@@ -67,16 +67,16 @@ std::pair<int, int> footprintForKind(TownBuildingKind k) {
 
 std::string buildingLabel(TownBuildingKind k, const std::string& townName, bool isStartTown, int houseIdx) {
     switch (k) {
-        case TB_SHOP:   return isStartTown ? "Mira's Sundries" : (townName + " General Store");
-        case TB_INN:    return isStartTown ? "The Old Elm Inn" : (townName + " Inn");
-        case TB_SMITHY: return isStartTown ? "Bram's Forge" : (townName + " Smithy");
-        case TB_TEMPLE: return isStartTown ? "Sanctuary of Elm" : (townName + " Sanctuary");
-        case TB_MANOR:  return isStartTown ? "Elder's Hall" : (townName + " Manor");
-        case TB_CASTLE: return townName + " Citadel";
+        case TB_SHOP:   return isStartTown ? "Mira's Pit Parts" : (townName + " Parts Counter");
+        case TB_INN:    return isStartTown ? "Apex Lodge & Inn" : (townName + " Driver Lodge");
+        case TB_SMITHY: return isStartTown ? "Bram's Works Garage" : (townName + " Tuning Bay");
+        case TB_TEMPLE: return isStartTown ? "Last Corner Shrine" : (townName + " Timing Shrine");
+        case TB_MANOR:  return isStartTown ? "Race Control Hall" : (townName + " Stewards Hall");
+        case TB_CASTLE: return townName + " Works HQ";
         default: {
             static const char* kCottage[5] = {
-                "Weaver's Cottage", "Baker's Cottage", "Woodcutter's Home",
-                "Herbalist's Home", "Miller's Cottage"
+                "Crew Quarters A", "Tire Tech Bay", "Telemetry Room",
+                "Fuel & Gear Nook", "Pit Crew Bunk"
             };
             return kCottage[houseIdx % 5];
         }
@@ -626,7 +626,7 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
                 addPropSafe(t, TP_PITBARREL, tx, ty + 1, true,
                             static_cast<std::uint8_t>(rng.range(0, 1)));
         }
-        // One boulevard machine (north-south) in larger towns.
+        // One boulevard machine (north-south) in larger towns, with pit-wall cones & tires flanking its bay.
         if (t.tier != TIER_HAMLET) {
             int tx = mainX;
             int ty = mainY + 6 + rng.range(0, 2);
@@ -634,8 +634,12 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
                 int carIdx = rng.range(0, 5);
                 addPropSafe(t, TP_CAR, tx, ty, true,
                             static_cast<std::uint8_t>(carIdx * 2 + 0));
-                if (pitSpotOk(tx, ty + 2))
-                    addPropSafe(t, TP_BARRIER, tx, ty + 2, true);
+                if (pitSpotOk(tx - 1, ty))
+                    addPropSafe(t, TP_CONE, tx - 1, ty, false);
+                if (pitSpotOk(tx + 1, ty))
+                    addPropSafe(t, TP_TIRES, tx + 1, ty, true);
+                if (pitSpotOk(tx - 2, mainY - 1))
+                    addPropSafe(t, TP_BARRIER, tx - 2, mainY - 1, true);
             }
         }
     }

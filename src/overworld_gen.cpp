@@ -1075,17 +1075,17 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
     }
 
 
-    place(OWS_CASTLE, "Castle of Elm", 34, 74, -2.55f, -0.60f, 12, true, false,
+    place(OWS_CASTLE, "Elm Works Garage", 34, 74, -2.55f, -0.60f, 12, true, false,
           -76, -76, 76, -20);
-    place(OWS_TOWER, "Old Watchtower", 22, 58, -2.60f, -1.20f, 10, false, false,
+    place(OWS_TOWER, "Ridge Overlook", 22, 58, -2.60f, -1.20f, 10, false, false,
           -72, -58, -8, -8);
 
-    // West and south-west: the standing stones on open ground.
-    place(OWS_RUINS, "Standing Stones", 18, 56, 1.90f, 3.60f, 10, false, false,
+    // West and south-west: the Last Corner hairpin on open mountain ground.
+    place(OWS_RUINS, "Last Corner", 18, 56, 1.90f, 3.60f, 10, false, false,
           -72, -28, -8, 54);
 
-    // The cave in the home woods, a short walk from the gate.
-    place(OWS_CAVE, "Hollow Hill", 13, 40, -3.14f, 3.14f, 9, true, false,
+    // The tunnel in the home hills, a short run from pit exit.
+    place(OWS_CAVE, "Hollow Tunnel", 13, 40, -3.14f, 3.14f, 9, true, false,
           -56, -56, 56, 56);
 
     // The hamlets, one per seeded sector so they scatter around the vale.
@@ -1937,10 +1937,10 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         if (p.type == OWS_CAVE && s.name.empty()) s.name = "Cavern";
         if (start) {
             if (p.fixedName && std::string(p.fixedName) == "Elmswick") s.isStartTown = true;
-            if (p.fixedName && std::string(p.fixedName) == "Hollow Hill") s.isStartCavern = true;
-            if (p.fixedName && std::string(p.fixedName) == "Castle of Elm") s.isBossCastle = true;
-            if (p.fixedName && std::string(p.fixedName) == "Standing Stones") s.isLocketSite = true;
-            if (p.fixedName && std::string(p.fixedName) == "Old Watchtower") s.isTowerSite = true;
+            if (p.fixedName && std::string(p.fixedName) == "Hollow Tunnel") s.isStartCavern = true;
+            if (p.fixedName && std::string(p.fixedName) == "Elm Works Garage") s.isBossCastle = true;
+            if (p.fixedName && std::string(p.fixedName) == "Last Corner") s.isLocketSite = true;
+            if (p.fixedName && std::string(p.fixedName) == "Ridge Overlook") s.isTowerSite = true;
         }
         clearSitePad(R, s);
         R.sites.push_back(s);
@@ -2275,7 +2275,7 @@ OwSiteInfo owStartCavern(std::uint32_t seed) {
     s.ty = -16;
     s.seed = owHash2(-18, -16, seed ^ 0xCA7E01u);
     s.isStartCavern = true;
-    s.name = "Hollow Hill";
+    s.name = "Hollow Tunnel";
     s.cellX = floorDiv(s.tx, OW_CELL_SIZE);
     s.cellY = floorDiv(s.ty, OW_CELL_SIZE);
     return s;
@@ -2292,7 +2292,7 @@ OwSiteInfo owBossCastle(std::uint32_t seed) {
     s.ty = -54;
     s.seed = owHash2(18, -54, seed ^ 0xCA571Eu);
     s.isBossCastle = true;
-    s.name = "Castle of Elm";
+    s.name = "Elm Works Garage";
     s.cellX = floorDiv(s.tx, OW_CELL_SIZE);
     s.cellY = floorDiv(s.ty, OW_CELL_SIZE);
     return s;
@@ -2309,7 +2309,7 @@ OwSiteInfo owLocketSite(std::uint32_t seed) {
     s.ty = 16;
     s.seed = owHash2(-44, 16, seed ^ 0x10C4E7u);
     s.isLocketSite = true;
-    s.name = "Standing Stones";
+    s.name = "Last Corner";
     s.cellX = floorDiv(s.tx, OW_CELL_SIZE);
     s.cellY = floorDiv(s.ty, OW_CELL_SIZE);
     return s;
@@ -2326,7 +2326,7 @@ OwSiteInfo owTowerSite(std::uint32_t seed) {
     s.ty = -30;
     s.seed = owHash2(-36, -30, seed ^ 0x70AE21u);
     s.isTowerSite = true;
-    s.name = "Old Watchtower";
+    s.name = "Ridge Overlook";
     s.cellX = floorDiv(s.tx, OW_CELL_SIZE);
     s.cellY = floorDiv(s.ty, OW_CELL_SIZE);
     return s;

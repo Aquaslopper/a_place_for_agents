@@ -1006,31 +1006,37 @@ void drawDialogBox() {
 
 // ================================================================ title
 void drawTitleScreen() {
-    if (g.assets.titleBg.id) drawBackdropCover(g.assets.titleBg);
-    else ClearBackground(Color{ 12, 18, 40, 255 });
+    ClearBackground(Color{ 4, 6, 14, 255 });
+    if (g.assets.night.id) drawBackdropCover(g.assets.night);
 
-    drawClouds();
+    // Three planes on the title frame:
+    // Far field: night sky gradient to black + silhouetted mountain ridge
+    DrawRectangleGradientV(0, 0, g.vw, g.vh / 2, Color{ 4, 6, 14, 235 }, BLANK);
+    if (g.assets.ridgeSky.id) {
+        DrawTexturePro(g.assets.ridgeSky, { 0, 24, 512, 104 },
+                       { 0.0f, (float)g.vh - 150.0f, (float)g.vw, 108.0f }, { 0, 0 }, 0.0f, WHITE);
+    }
 
-    DrawRectangleGradientV(0, 0, g.vw, g.vh / 2, Fade(BLACK, 0.38f), BLANK);
-    DrawRectangleGradientV(0, g.vh / 2, g.vw, g.vh / 2, BLANK, Fade(BLACK, 0.62f));
-
-    for (int i = 0; i < 14; i++) {
+    // Sodium horizon glow & twinkling stars above the mountain peaks
+    DrawCircleGradient(g.vw / 2, g.vh - 44, 150.0f, Fade(Color{ 255, 162, 54, 255 }, 0.16f), BLANK);
+    for (int i = 0; i < 18; i++) {
         float sx = hashf(i, 3, 0x77aaU) * g.vw;
-        float sy = hashf(i, 7, 0x99bbU) * (g.vh * 0.52f);
+        float sy = hashf(i, 7, 0x99bbU) * (g.vh * 0.46f);
         float tw = 0.5f + 0.5f * sinf(g.titleT * 2.2f + (float)i * 1.9f);
-        if (tw > 0.55f) DrawRectangle((int)sx, (int)sy, 2, 2, Fade(Color{ 255, 250, 220, 255 }, tw * 0.8f));
+        if (tw > 0.50f) DrawRectangle((int)sx, (int)sy, 2, 2, Fade(Color{ 230, 238, 255, 255 }, tw * 0.85f));
     }
 
     const char* title = "A PLACE FOR AGENTS";
-    float bob = sinf(g.titleT * 1.6f) * 1.5f;
-    float logoY = floorf(g.vh * 0.5f - 96.0f + bob);
-    drawTextCentered(title, g.vw * 0.5f + 3, logoY + 3, Color{ 10, 14, 28, 255 }, 24);
-    drawTextCentered(title, g.vw * 0.5f + 1, logoY + 1, Color{ 70, 90, 160, 255 }, 24);
-    drawTextCentered(title, g.vw * 0.5f,     logoY,     Color{ 255, 236, 176, 255 }, 24);
-    drawTextCentered("a field office at the edge of the map", g.vw * 0.5f, logoY + 32, Color{ 230, 238, 255, 240 }, 8);
+    float bob = sinf(g.titleT * 1.6f) * 1.2f;
+    float logoY = floorf(g.vh * 0.5f - 102.0f + bob);
+    drawTextCentered(title, g.vw * 0.5f + 3, logoY + 3, Color{ 8, 10, 20, 255 }, 24);
+    drawTextCentered(title, g.vw * 0.5f + 1, logoY + 1, Color{ 195, 62, 48, 255 }, 24);
+    drawTextCentered(title, g.vw * 0.5f,     logoY,     Color{ 255, 232, 156, 255 }, 24);
+    drawTextCentered("midnight mountain highway  -  the last corner",
+                     g.vw * 0.5f, logoY + 31, Color{ 208, 224, 255, 245 }, 8);
 
-    float menuTop = floorf(g.vh * 0.5f - 28.0f);
-    const char* opts[3] = { "NEW ADVENTURE", "CONTINUE", "QUIT" };
+    float menuTop = floorf(g.vh * 0.5f - 36.0f);
+    const char* opts[3] = { "START RUN", "CONTINUE LAP", "QUIT" };
     for (int i = 0; i < 3; i++) {
         bool sel = (g.titleIndex == i);
         bool disabled = (i == 1 && !g.saveExists);
@@ -1044,37 +1050,57 @@ void drawTitleScreen() {
         if (sel && !disabled) drawCursor(box.x + 10.0f, box.y + 6.0f);
     }
     if (fmodf(g.titleT * 1.4f, 1.0f) < 0.65f)
-        drawTextCentered("PRESS START", g.vw * 0.5f, menuTop + 76.0f, Color{ 255, 236, 176, 255 }, 8);
+        drawTextCentered("PRESS START", g.vw * 0.5f, menuTop + 76.0f, Color{ 255, 212, 120, 255 }, 8);
 
-    // Attract row: walking party & slime above clean dark footer strip
-    {
-        // Phase the stroll so the party is already on-screen at t=0 (a title
-        // should read well on the first frame, not show half-clipped sprites).
-        float walk = fmodf(g.titleT * 26.0f + (g.vw * 0.30f + 60.0f), (float)(g.vw + 120)) - 60.0f;
-        float gy = (float)g.vh - 34.0f;
-        for (int i = 0; i < 3; i++) {
-            Texture2D& sheet = g.assets.heroWalk[i];
-            if (sheet.id == 0) continue;
-            float cx = walk + (float)i * 30.0f;
-            float fy = gy + sinf(g.titleT * 9.0f + (float)i * 1.3f) * 1.5f;
-            DrawEllipse((int)cx, (int)fy, 6.0f, 2.5f, Fade(BLACK, 0.28f));
-            int frame = 1 + ((int)(g.titleT * 7.0f + (float)i) & 1);
-            Rectangle src{ (float)(frame * 24), 64.0f, 24, 32 };
-            DrawTexturePro(sheet, src, { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 }, { 0, 0 }, 0.0f, WHITE);
+    // Mid & Near field: midnight asphalt straight with FIA kerbs, sodium pools & racing machines
+    float roadY = (float)g.vh - 54.0f;
+    DrawRectangle(0, (int)roadY, g.vw, 28, Color{ 22, 26, 36, 255 });
+    for (int x = 0; x < g.vw; x += 8) {
+        bool alt = ((x / 8) & 1) != 0;
+        DrawRectangle(x, (int)roadY, 8, 2, alt ? Color{ 208, 44, 42, 255 } : Color{ 234, 234, 226, 255 });
+        DrawRectangle(x, (int)roadY + 26, 8, 2, alt ? Color{ 234, 234, 226, 255 } : Color{ 208, 44, 42, 255 });
+        if ((x % 32) == 0) DrawRectangle(x, (int)roadY + 13, 14, 2, Color{ 236, 186, 84, 210 });
+    }
+    for (int lx = 64; lx < g.vw; lx += 160) {
+        DrawCircleGradient(lx, (int)roadY + 14, 38.0f, Fade(Color{ 255, 174, 68, 255 }, 0.24f), BLANK);
+    }
+    // Near-field guardrails & cones on the shoulder
+    if (g.assets.barrier.id) {
+        for (int bx = 24; bx < g.vw; bx += 96) {
+            Texture2D& bt = (((bx / 96) & 1) && g.assets.barrierWhite.id) ? g.assets.barrierWhite : g.assets.barrier;
+            DrawTexturePro(bt, { 0, 0, (float)bt.width, (float)bt.height },
+                           { (float)bx, roadY - 7.0f, 32.0f, 8.0f }, { 0, 0 }, 0.0f, WHITE);
         }
-        Texture2D& sl = g.assets.enemy[EN_SLIME];
-        if (sl.id) {
-            float cx = walk - 34.0f;
-            float fy = gy + sinf(g.titleT * 6.0f) * 1.5f;
-            DrawEllipse((int)cx, (int)fy, 8.0f, 3.0f, Fade(BLACK, 0.28f));
-            texFoot(sl, cx, fy, WHITE, 0.62f);
+    }
+    if (g.assets.cone.id) {
+        for (int cx = 76; cx < g.vw; cx += 140)
+            DrawTexturePro(g.assets.cone, { 0, 0, 16, 16 },
+                           { (float)cx, roadY - 10.0f, 12.0f, 12.0f }, { 0, 0 }, 0.0f, WHITE);
+    }
+
+    // Drift machines streaking along the wet tarmac
+    {
+        float leadX = fmodf(g.titleT * 78.0f + g.vw * 0.42f, (float)(g.vw + 180)) - 70.0f;
+        const int cars[3] = { 3, 1, 5 };
+        for (int i = 0; i < 3; i++) {
+            Texture2D& ct = g.assets.car[cars[i]];
+            if (ct.id == 0) continue;
+            float cx = fmodf(leadX - i * 68.0f + (float)(g.vw + 180), (float)(g.vw + 180)) - 70.0f;
+            float cy = roadY + 9.0f + (i % 2) * 9.0f;
+            // Headlight cone & red taillight bloom
+            DrawTriangle({ cx + 16.0f, cy }, { cx + 64.0f, cy - 9.0f }, { cx + 64.0f, cy + 9.0f },
+                         Fade(Color{ 255, 240, 185, 255 }, 0.25f));
+            DrawCircleGradient((int)(cx - 17.0f), (int)cy, 10.0f, Fade(Color{ 255, 42, 34, 255 }, 0.36f), BLANK);
+            DrawEllipse((int)cx, (int)(cy + 3.0f), 16.0f, 4.0f, Fade(BLACK, 0.48f));
+            DrawTexturePro(ct, { 0, 0, (float)ct.width, (float)ct.height },
+                           { cx, cy, 18.0f, 34.0f }, { 9.0f, 17.0f }, 90.0f, WHITE);
         }
     }
 
-    DrawRectangle(0, g.vh - 28, g.vw, 28, Color{ 6, 8, 18, 185 });
-    drawTextCentered("arrows / mouse to choose - SPACE to begin",
-                     g.vw * 0.5f, (float)g.vh - 23.0f, Color{ 222, 230, 252, 240 }, 8);
-    drawTextCentered("(C) 2026 A Place for Agents - art: OpenRTP - v0.2.0",
+    DrawRectangle(0, g.vh - 26, g.vw, 26, Color{ 6, 8, 18, 225 });
+    drawTextCentered("arrows / mouse to choose - SPACE to launch",
+                     g.vw * 0.5f, (float)g.vh - 22.0f, Color{ 222, 230, 252, 240 }, 8);
+    drawTextCentered("(C) 2026 A Place for Agents - art: OpenRTP / MrBeast / Kenney - Drift Synth",
                      g.vw * 0.5f, (float)g.vh - 11.0f, Color{ 182, 194, 224, 210 }, 8);
     drawToast();
 }
@@ -1082,31 +1108,34 @@ void drawTitleScreen() {
 // ================================================================ game over
 void drawGameOverScreen() {
     if (g.assets.gameoverPlate.id) drawBackdropCover(g.assets.gameoverPlate);
-    else ClearBackground(Color{ 18, 8, 12, 255 });
-    DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 20, 4, 8, 255 }, 0.44f));
+    else ClearBackground(Color{ 14, 6, 10, 255 });
+    DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 14, 4, 8, 255 }, 0.52f));
     float cy = floorf(g.vh * 0.5f - 46.0f);
-    drawTextCentered("THE PARTY HAS FALLEN", g.vw * 0.5f + 2, cy + 2, Color{ 16, 4, 8, 255 }, 24);
-    drawTextCentered("THE PARTY HAS FALLEN", g.vw * 0.5f,     cy,     Color{ 255, 210, 210, 255 }, 24);
-    drawTextCentered("the meadow keeps its own", g.vw * 0.5f, cy + 36, Color{ 230, 220, 230, 230 }, 8);
+    drawTextCentered("LAP TERMINATED", g.vw * 0.5f + 2, cy + 2, Color{ 16, 4, 8, 255 }, 24);
+    drawTextCentered("LAP TERMINATED", g.vw * 0.5f,     cy,     Color{ 255, 196, 196, 255 }, 24);
+    drawTextCentered("spun out before the Last Corner", g.vw * 0.5f, cy + 36, Color{ 230, 220, 230, 230 }, 8);
     if (fmodf(g.totalTime * 2.0f, 2.0f) < 1.2f)
-        drawTextCentered("SPACE or CLICK: return to title", g.vw * 0.5f, (float)g.vh - 48.0f,
+        drawTextCentered("SPACE or CLICK: return to paddock grid", g.vw * 0.5f, (float)g.vh - 48.0f,
                          Color{ 255, 236, 176, 255 }, 8);
 }
 
 // ================================================================ intro
 void drawIntroScreen() {
-    if (g.assets.dawn.id) drawBackdropCover(g.assets.dawn);
-    else ClearBackground(Color{ 30, 40, 70, 255 });
-    DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 6, 10, 24, 255 }, 0.52f));
+    ClearBackground(Color{ 4, 6, 14, 255 });
+    if (g.assets.ridgeSky.id) {
+        DrawTexturePro(g.assets.ridgeSky, { 0, 0, 512, 128 },
+                       { 0.0f, 0.0f, (float)g.vw, (float)g.vh * 0.65f }, { 0, 0 }, 0.0f, WHITE);
+    }
+    DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 4, 8, 20, 255 }, 0.62f));
 
     const char* lines[] = {
-        "Every map ends at the edge of Elmswick.",
-        "That's where the field agents begin.",
-        "Aldric keeps the way open.",
-        "Iris looks for what maps leave out.",
-        "Pip gets everyone safely home.",
-        "Now the northern road has gone quiet.",
-        "Three agents. One unfinished map.",
+        "Every highway turns back on itself at the Last Corner.",
+        "Elmswick Paddock is where the night crew stages.",
+        "Aldric holds the inside line past the guardrail.",
+        "Iris reads wet tarmac where sodium lamps fade out.",
+        "Pip brings the chassis home before the pass closes.",
+        "Tonight the midnight ridge is wide open for one more lap.",
+        "Three drivers. One machine. Take the Last Corner flat.",
     };
     float drift = std::min(18.0f, g.introT * 4.5f);
     float startY = floorf(g.vh * 0.5f - 68.0f - drift);
@@ -1121,7 +1150,7 @@ void drawIntroScreen() {
         drawTextCentered(l, g.vw * 0.5f, y, Fade(col, alpha), 8);
     }
     if (g.introT > 1.2f && fmodf(g.totalTime * 2.0f, 2.0f) < 1.2f)
-        drawTextCentered("SPACE or CLICK to begin", g.vw * 0.5f, (float)g.vh - 26.0f,
+        drawTextCentered("SPACE or CLICK to enter pit lane", g.vw * 0.5f, (float)g.vh - 26.0f,
                          Color{ 255, 236, 176, 255 }, 8);
 }
 

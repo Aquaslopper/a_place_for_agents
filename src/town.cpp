@@ -50,7 +50,7 @@ static void texFootT(Texture2D t, float cx, float footY, Color tint = WHITE, flo
                    { 0, 0 }, 0.0f, tint);
 }
 
-static void drawCharT(Texture2D& sheet, int row, int frame, float cx, float footY, bool flip) {
+static void drawCharT(Texture2D& sheet, int row, int frame, float cx, float footY, bool flip, Color tint = WHITE) {
     if (sheet.id == 0) return;
     int cols = sheet.width / 24;
     int rows = sheet.height / 32;
@@ -60,7 +60,7 @@ static void drawCharT(Texture2D& sheet, int row, int frame, float cx, float foot
     Rectangle src{ (float)(frame * 24), (float)(row * 32), 24, 32 };
     if (flip) src.width = -24;
     Rectangle dst{ floorf(cx - 12.0f), floorf(footY - 32.0f), 24, 32 };
-    DrawTexturePro(sheet, src, dst, { 0, 0 }, 0.0f, WHITE);
+    DrawTexturePro(sheet, src, dst, { 0, 0 }, 0.0f, tint);
 }
 
 static void mapNpcVisuals(const apfa::TownNpcSpec& sp, int& outSprite, int& outFace) {
@@ -194,30 +194,30 @@ static void talkToTownNpc(LiveTownNpc& n) {
         return;
     }
 
-    // ---- Elmswick story NPCs -------------------------------------------------
+    // ---- Elmswick Paddock crew & story NPCs ----------------------------------
     if (t.isStartTown) {
         if (n.spec.archetype == apfa::TNPC_ELDER) {
             if (g.quests[QUEST_CROWN].state == QS_DONE) {
-                lines.push_back({ FACE_ELDER, "Elder Rowan",
-                    "The whole vale breathes easier with the Slime King routed. Safe travels across the wider world!" });
+                lines.push_back({ FACE_ELDER, "Chief Rowan",
+                    "The midnight mountain pass is wide open again. Keep the boost singing through the Last Corner!" });
             } else if (g.bossDefeated && itemCount(IT_CROWN) > 0) {
-                lines.push_back({ FACE_ELDER, "Elder Rowan",
-                    "You brought back the Slime Crown from Castle of Elm! Elmswick owes your party a deep debt." });
+                lines.push_back({ FACE_ELDER, "Chief Rowan",
+                    "You outdrifted the Works Phantom at Elm Works Garage! Elmswick Paddock owes your crew the season!" });
                 act = DLG_CROWN_REWARD;
             } else if (g.quests[QUEST_CROWN].state == QS_UNKNOWN) {
-                lines.push_back({ FACE_ELDER, "Elder Rowan",
-                    "Welcome, travellers. Step out any town gate to reach the World Map. To the north-east lies Castle of Elm, where a Slime King has claimed the throne." });
-                lines.push_back({ FACE_ELDER, "Elder Rowan",
-                    "Gear up at Mira's Sundries and Bram's Forge first, and test your steel inside Hollow Hill cavern to the north-west!" });
+                lines.push_back({ FACE_ELDER, "Chief Rowan",
+                    "Welcome to Elmswick Paddock. Roll out any gate onto the night mountain highway. North-east waits Elm Works Garage, where the Works Phantom holds the Crown." });
+                lines.push_back({ FACE_ELDER, "Chief Rowan",
+                    "Tune up at Mira's Pit Parts and Bram's Works Garage first, and shake down your chassis through Hollow Tunnel to the north-west!" });
                 act = DLG_START_QUEST_CROWN;
             } else {
                 auto castle = apfa::owBossCastle(g.worldSeed);
                 auto cave = apfa::owStartCavern(g.worldSeed);
                 char buf[220];
                 std::snprintf(buf, sizeof(buf),
-                    "Castle of Elm waits to the %s on the World Map. Hollow Hill cavern sits %s if you need training first.",
+                    "Elm Works Garage waits to the %s on the night highway. Hollow Tunnel sits %s if you need track practice first.",
                     compassDir(castle.tx, castle.ty).c_str(), compassDir(cave.tx, cave.ty).c_str());
-                lines.push_back({ FACE_ELDER, "Elder Rowan", buf });
+                lines.push_back({ FACE_ELDER, "Chief Rowan", buf });
             }
             g.dialogReturn = MODE_TOWN;
             startDialog(lines, act);
@@ -226,22 +226,22 @@ static void talkToTownNpc(LiveTownNpc& n) {
         if (n.spec.archetype == apfa::TNPC_FARMER) {
             auto& q = g.quests[QUEST_SLIMES];
             if (q.state == QS_DONE) {
-                lines.push_back({ FACE_VILLAGER1, "Farmer Hale",
-                    "My turnips are finally growing in peace! Plenty of towns east and south on the World Map if you're travelling." });
+                lines.push_back({ FACE_VILLAGER1, "Tech Hale",
+                    "The paddock shoulder is spotless and the tarmac's grippy! Roll east or south down the mountain anytime." });
             } else if (q.state == QS_ACTIVE && (q.progress >= 6 || g.slimesSlain >= 6)) {
-                lines.push_back({ FACE_VILLAGER1, "Farmer Hale",
-                    "You thinned out those slimes! Here's your reward — fresh from the harvest." });
+                lines.push_back({ FACE_VILLAGER1, "Tech Hale",
+                    "You swept six hazards clean off the apron! Here's your track-marshal payout." });
                 act = DLG_FINISH_QUEST_SLIMES;
             } else if (q.state == QS_UNKNOWN) {
-                lines.push_back({ FACE_VILLAGER1, "Farmer Hale",
-                    "Slimes out in the meadow past our gates have been chewing up my turnip crates! Defeat 6 slimes on the World Map and I'll pay you well." });
+                lines.push_back({ FACE_VILLAGER1, "Tech Hale",
+                    "Street hazards off the paddock shoulder have been shredding our soft-compound tires! Clear 6 out on the highway and I'll pay out." });
                 act = DLG_START_QUEST_SLIMES;
             } else {
                 char buf[160];
                 std::snprintf(buf, sizeof(buf),
-                    "Slimes cleared: %d / 6. Step outside the town gates and roam the grass to flush them out.",
+                    "Track hazards cleared: %d / 6. Head out the paddock gates and sweep the mountain shoulder.",
                     std::min(6, std::max(q.progress, g.slimesSlain)));
-                lines.push_back({ FACE_VILLAGER1, "Farmer Hale", buf });
+                lines.push_back({ FACE_VILLAGER1, "Tech Hale", buf });
             }
             g.dialogReturn = MODE_TOWN;
             startDialog(lines, act);
@@ -251,18 +251,18 @@ static void talkToTownNpc(LiveTownNpc& n) {
             auto& q = g.quests[QUEST_LOCKET];
             if (q.state == QS_DONE) {
                 lines.push_back({ FACE_WOMAN, "Maren",
-                    "Thank you again for my locket! I'll treasure it always." });
+                    "Thanks again for pulling my split-time token out of the Last Corner!" });
             } else if (g.locketFound || itemCount(IT_LOCKET) > 0) {
                 lines.push_back({ FACE_WOMAN, "Maren",
-                    "Oh! My silver locket! You braved the Standing Stones for me — please take this!" });
+                    "You took the Last Corner flat and brought back Tamsin's split-time token — here's your crew bonus!" });
                 act = DLG_FINISH_QUEST_LOCKET;
             } else if (q.state == QS_UNKNOWN) {
                 lines.push_back({ FACE_WOMAN, "Maren",
-                    "I dropped my mother's silver locket at the Standing Stones south-west of Elmswick on the World Map. Could you look for it?" });
+                    "I dropped my sister Tamsin's split-time token out at the Last Corner, south-west of Elmswick Paddock. Could you run down and recover it?" });
                 act = DLG_START_QUEST_LOCKET;
             } else {
                 lines.push_back({ FACE_WOMAN, "Maren",
-                    "The Standing Stones are south-west of Elmswick on the World Map — follow the golden road out our west or south gate." });
+                    "The Last Corner lies south-west of Elmswick Paddock — follow the asphalt loop out the west or south gate." });
             }
             g.dialogReturn = MODE_TOWN;
             startDialog(lines, act);
@@ -271,19 +271,19 @@ static void talkToTownNpc(LiveTownNpc& n) {
         if (n.spec.archetype == apfa::TNPC_KEEPER) {
             auto& q = g.quests[QUEST_COMMONS];
             if (q.state == QS_DONE) {
-                lines.push_back({ FACE_KEEPER, "Keeper Oren",
-                    "The Agents' Commons brazier burns bright in Elmswick. Every town out on the World Map keeps its own hearth." });
+                lines.push_back({ FACE_KEEPER, "Marshal Oren",
+                    "The paddock beacon burns bright over Elmswick. Every pit outpost up the mountain keeps its own timing light." });
             } else if (q.state == QS_ACTIVE && q.progress >= q.goal) {
-                lines.push_back({ FACE_KEEPER, "Keeper Oren",
-                    "You've walked the road and returned with embers for the Commons! Let us kindle the brazier." });
+                lines.push_back({ FACE_KEEPER, "Marshal Oren",
+                    "You ran the dark ridge and brought back spark! Let's light the paddock beacon." });
                 act = DLG_FINISH_QUEST_COMMONS;
             } else if (q.state == QS_UNKNOWN) {
-                lines.push_back({ FACE_KEEPER, "Keeper Oren",
-                    "This grove is the Agents' Commons. Explore the World Map or Hollow Hill, gather a spark of adventure, and return to kindle our ring." });
+                lines.push_back({ FACE_KEEPER, "Marshal Oren",
+                    "This ring is the Paddock Beacon. Run the highway or Hollow Tunnel, tag the stray timing flare, and bring back spark to fire our brazier." });
                 act = DLG_START_QUEST_COMMONS;
             } else {
-                lines.push_back({ FACE_KEEPER, "Keeper Oren",
-                    "Inspect the three standing stones behind me, or venture into Hollow Hill north-west of town." });
+                lines.push_back({ FACE_KEEPER, "Marshal Oren",
+                    "Check the marker stones behind me, or roll into Hollow Tunnel north-west of the paddock." });
             }
             g.dialogReturn = MODE_TOWN;
             startDialog(lines, act);
@@ -293,16 +293,16 @@ static void talkToTownNpc(LiveTownNpc& n) {
             if (g.hasBoat) {
                 char buf[220];
                 std::snprintf(buf, sizeof(buf),
-                    "She's all yours! On the World Map, simply walk straight onto any sea coastline to board your ship. Tidewells lit: %d / 3.",
+                    "Harbor launch is fuelled and yours! On the coastal highway, roll onto any harbor ramp to cross the bay. Checkpoints tagged: %d / 3.",
                     g.tideFound);
-                lines.push_back({ FACE_RANGER, "Ferryman Bel", buf });
+                lines.push_back({ FACE_RANGER, "Skipper Bel", buf });
             } else if (g.gil >= 40) {
-                lines.push_back({ FACE_RANGER, "Ferryman Bel",
-                    "Looking to sail the blue sea south of Elmswick? For 40 Gil I'll deed you my sloop — step right off any coast on the World Map to set sail!" });
+                lines.push_back({ FACE_RANGER, "Skipper Bel",
+                    "Need a fast crossing across the midnight bay south of Elmswick? For 40 Gil I'll charter my launch — drive onto any coast to launch!" });
                 act = DLG_BUY_BOAT;
             } else {
-                lines.push_back({ FACE_RANGER, "Ferryman Bel",
-                    "Bring me 40 Gil and I'll deed you a seaworthy boat so you can sail the southern ocean and reach the Tidewell Isles!" });
+                lines.push_back({ FACE_RANGER, "Skipper Bel",
+                    "Bring 40 Gil and I'll open my harbor launch so you can cross the bay to the three island checkpoints!" });
             }
             g.dialogReturn = MODE_TOWN;
             startDialog(lines, act);
@@ -310,7 +310,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
         }
     }
 
-    // ---- Procedural World Town NPCs (dynamic geography-aware dialogue!) ------
+    // ---- Procedural Pit Outpost NPCs (geography-aware crew dialogue) --------
     if (n.spec.archetype == apfa::TNPC_ELDER) {
         apfa::OwSiteInfo nearDun, nearTown;
         bool hasD = apfa::owNearestSite(g.worldSeed, t.owTx, t.owTy, 26, nearDun, false, true);
@@ -327,39 +327,39 @@ static void talkToTownNpc(LiveTownNpc& n) {
         char buf[260];
         if (hasD && hasT) {
             std::snprintf(buf, sizeof(buf),
-                "Welcome to %s! Watch yourself near %s to the %s. The road %s leads straight to %s.",
+                "Welcome to %s Paddock! Watch the blind apex near %s to the %s. Route %s runs straight toward %s.",
                 t.name.c_str(), nearDun.name.c_str(),
                 compassDir(nearDun.tx - t.owTx, nearDun.ty - t.owTy).c_str(),
                 compassDir(nearTown.tx - t.owTx, nearTown.ty - t.owTy).c_str(),
                 nearTown.name.c_str());
         } else {
             std::snprintf(buf, sizeof(buf),
-                "Welcome to %s! Rest at our Inn and check the General Store before venturing further out.",
+                "Welcome to %s Paddock! Catch your breath at the Lodge and check the Parts Counter before hitting the pass.",
                 t.name.c_str());
         }
         lines.push_back({ n.faceId, n.spec.name, buf });
     } else if (n.spec.archetype == apfa::TNPC_GUARD) {
         char buf[200];
         std::snprintf(buf, sizeof(buf),
-            "All gates of %s stand open to honest travellers. Danger tier outside our walls: %d.",
+            "Pit exit gates at %s are green. Mountain sector threat outside the barriers: Tier %d.",
             t.name.c_str(), t.dangerTier);
         lines.push_back({ n.faceId, n.spec.name, buf });
     } else if (n.spec.archetype == apfa::TNPC_MERCHANT) {
         const char* climNote = (t.climate == apfa::OWC_SAND)
-            ? "Sun-dried spices and desert steel fetch a fine price out here!"
+            ? "High-temp canyon compounds and desert brake pads move fast out here!"
             : (t.climate == apfa::OWC_SNOW
-                ? "Warm wool and winter tonics sell fast in this northern frost!"
-                : "Fresh goods off the royal road — check inside the General Store and Smithy!");
+                ? "Studded cold-weather tires and heavy oil keep machines alive up on the frost ridge!"
+                : "Fresh chassis parts off the midnight hauler — step inside the Parts Counter and Garage!");
         lines.push_back({ n.faceId, n.spec.name, climNote });
     } else if (n.spec.archetype == apfa::TNPC_CHILD) {
         lines.push_back({ n.faceId, n.spec.name,
-            "I heard somebody hid treasure chests near the corners of the town walls! Don't tell the guards!" });
+            "I saw pit mechanics stash spare parts crates in the back corners of the paddock wall!" });
     } else {
         static const char* kChatter[4] = {
-            "Nothing beats a quiet night inside solid stone walls after crossing the wilds.",
-            "Press [M] out on the World Map to inspect your parchment chart of the surrounding lands!",
-            "Every town's smithy stocks stronger steel the further you travel from Elmswick.",
-            "Take a sip from the town square well if your feet are tired — the water's crisp!"
+            "Nothing beats sodium floodlights over wet pit-lane tarmac at 2 AM.",
+            "Hit [M] out on the highway to pull up the night route navigation map!",
+            "Each garage further up the mountain stocks higher-spec cams and boost alloy than Elmswick.",
+            "Splash cold water from the paddock well if your hands are shaking after a tight hairpin."
         };
         int idx = (int)(apfa::owHash2(n.spec.tx, n.spec.ty, t.townSeed) & 3u);
         lines.push_back({ n.faceId, n.spec.name, kChatter[idx] });
@@ -382,7 +382,7 @@ static bool openTownChest(const apfa::TownChest& c) {
     }
     pushToast(msg);
     g.dialogReturn = MODE_TOWN;
-    startDialog({ { -1, "Treasure Chest", msg } }, DLG_NONE);
+    startDialog({ { -1, "Parts Crate", msg } }, DLG_NONE);
     return true;
 }
 
@@ -401,25 +401,25 @@ static bool useTownProp(const apfa::TownProp& p) {
             }
         }
         g.dialogReturn = MODE_TOWN;
-        startDialog({ { -1, "Town Well", "You drink cool, clear spring water from the stone well. Party refreshed!" } }, DLG_NONE);
+        startDialog({ { -1, "Paddock Fountain", "Cold mountain spring water clears the head after a long stint. Crew refreshed!" } }, DLG_NONE);
         return true;
     }
     if (p.kind == apfa::TP_NOTICEBOARD) {
         apfa::OwSiteInfo nearDun;
-        std::string body = "Noticeboard of " + sTown.def.name + ": ";
+        std::string body = "Race Control Board — " + sTown.def.name + ": ";
         if (apfa::owNearestSite(g.worldSeed, sTown.def.owTx, sTown.def.owTy, 26, nearDun, false, true)) {
-            body += "Travellers beware " + nearDun.name + " to the " +
+            body += "Caution near " + nearDun.name + " to the " +
                     compassDir(nearDun.tx - sTown.def.owTx, nearDun.ty - sTown.def.owTy) + ". ";
         }
-        body += "Walk through any open gate to return to the World Map. Press [ESC] for Party/Save, [F5] to Quicksave.";
+        body += "Exit any green-lit pit gate onto the midnight highway. [ESC] Menu/Save, [F5] Quicksave.";
         g.dialogReturn = MODE_TOWN;
-        startDialog({ { -1, "Town Noticeboard", body } }, DLG_NONE);
+        startDialog({ { -1, "Timing Board", body } }, DLG_NONE);
         return true;
     }
     if (p.kind == apfa::TP_COMMONS_STONE || p.kind == apfa::TP_COMMONS_BRAZIER) {
         g.dialogReturn = MODE_TOWN;
-        startDialog({ { FACE_KEEPER, "Agents' Commons",
-            "Carved stones mark the quiet gathering circle of Elmswick. Their runes hum softly in the breeze." } }, DLG_NONE);
+        startDialog({ { FACE_KEEPER, "Paddock Marker Ring",
+            "Twelve timing markers ring the paddock courtyard, keeping tally of every night run toward the Last Corner." } }, DLG_NONE);
         return true;
     }
     return false;
@@ -982,14 +982,30 @@ void townDraw() {
     if (!sTown.active) return;
     const auto& t = sTown.def;
 
-    ClearBackground(Color{ 18, 22, 28, 255 });
+    ClearBackground(Color{ 4, 6, 14, 255 });
+
+    // Far-field night mountain skyline strip above north wall & along top horizon
+    if (g.assets.ridgeSky.id) {
+        float pxOff = fmodf(g.camX * 0.22f, 512.0f);
+        if (pxOff < 0.0f) pxOff += 512.0f;
+        for (int s = -1; s <= 1; ++s) {
+            float sx = -pxOff + (float)s * 512.0f;
+            if (sx + 512.0f <= 0 || sx >= (float)g.vw) continue;
+            DrawTexturePro(g.assets.ridgeSky, { 0, 48, 512, 80 },
+                           { sx, 0.0f, 512.0f, 44.0f }, { 0, 0 }, 0.0f,
+                           Color{ 200, 212, 240, 255 });
+        }
+    }
 
     int x0 = std::max(0, (int)floorf(g.camX / TILE) - 1);
     int y0 = std::max(0, (int)floorf(g.camY / TILE) - 1);
     int x1 = std::min(t.w - 1, (int)ceilf((g.camX + (float)g.vw) / TILE) + 1);
     int y1 = std::min(t.h - 1, (int)ceilf((g.camY + (float)g.vh) / TILE) + 1);
 
-    // 1. Ground & Perimeter Wall Tiles
+    // 1. Night Paddock Ground, Wet Pit-Lane Asphalt, Kerbs & Perimeter Walls
+    auto isPave = [](apfa::TownTileKind k) {
+        return k == apfa::TT_ROAD || k == apfa::TT_COBBLE || k == apfa::TT_COURT || k == apfa::TT_GATE_FLOOR;
+    };
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
             apfa::TownTileKind tk = apfa::townTileAt(t, x, y);
@@ -999,64 +1015,122 @@ void townDraw() {
 
             Texture2D* tex = &g.assets.grassTile[0];
             Rectangle src{ 0, 0, 16, 16 };
+            Color tint{ 104, 118, 152, 255 }; // Cool midnight lighting
 
             switch (tk) {
                 case apfa::TT_GRASS:
                     if (t.climate == apfa::OWC_SAND) tex = &g.assets.sandFloor;
                     else if (t.climate == apfa::OWC_SNOW) tex = &g.assets.snowFloor;
                     else tex = (var == 0) ? &g.assets.grassTile[3] : &g.assets.grassTile[0];
+                    tint = Color{ 78, 92, 122, 255 };
                     break;
                 case apfa::TT_GRASS_DARK:
                     if (t.climate == apfa::OWC_SAND) tex = &g.assets.sandFloor;
                     else if (t.climate == apfa::OWC_SNOW) tex = &g.assets.tundraFloor;
                     else tex = &g.assets.grassDarkTile;
+                    tint = Color{ 68, 82, 112, 255 };
                     break;
-                case apfa::TT_ROAD:   tex = &g.assets.dirtFloor; break;
-                case apfa::TT_COBBLE: tex = &g.assets.cobbleFloor; break;
-                case apfa::TT_COURT:  tex = &g.assets.flagstoneFloor; break;
-                case apfa::TT_SOIL:   tex = &g.assets.soilTile; break;
-                case apfa::TT_WATER:  tex = &g.assets.waterTile; break;
-                case apfa::TT_BRIDGE: tex = &g.assets.bridge; break;
+                case apfa::TT_ROAD:
+                    tex = &g.assets.cobbleFloor;
+                    tint = Color{ 62, 68, 86, 255 };   // Wet pit-lane asphalt
+                    break;
+                case apfa::TT_COBBLE:
+                    tex = &g.assets.cobbleFloor;
+                    tint = Color{ 74, 80, 98, 255 };   // Pit apron asphalt
+                    break;
+                case apfa::TT_COURT:
+                    tex = &g.assets.flagstoneFloor;
+                    tint = Color{ 90, 96, 118, 255 };  // Paddock paddock court
+                    break;
+                case apfa::TT_SOIL:
+                    tex = &g.assets.soilTile;
+                    tint = Color{ 88, 92, 114, 255 };
+                    break;
+                case apfa::TT_WATER:
+                    tex = &g.assets.waterTile;
+                    tint = Color{ 72, 92, 148, 255 };
+                    break;
+                case apfa::TT_BRIDGE:
+                    tex = &g.assets.bridge;
+                    tint = Color{ 118, 124, 146, 255 };
+                    break;
                 case apfa::TT_WALL_TOP:
                     tex = &g.assets.townBattlementAtlas;
                     src = { (float)((x & 1) * 16), 0, 16, 16 };
+                    tint = Color{ 110, 122, 150, 255 };
                     break;
                 case apfa::TT_WALL_FACE:
                     tex = &g.assets.townMasonryAtlas;
                     src = { (float)((x & 1) * 16), 0, 16, 16 };
+                    tint = Color{ 114, 124, 152, 255 };
                     break;
                 case apfa::TT_GATE_FLOOR:
                     tex = &g.assets.cobbleFloor;
+                    tint = Color{ 66, 72, 92, 255 };
                     break;
             }
 
             if (tex && tex->id != 0) {
-                DrawTexturePro(*tex, src, { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, WHITE);
+                DrawTexturePro(*tex, src, { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, tint);
             } else {
-                DrawRectangle((int)sx, (int)sy, 16, 16, Color{ 48, 86, 30, 255 });
+                DrawRectangle((int)sx, (int)sy, 16, 16, Color{ 26, 32, 46, 255 });
             }
 
-            // Subtle animated shimmer on canal water
+            // Red/white FIA pit-lane kerbs & sodium dashed centerlines on asphalt streets
+            if (tk == apfa::TT_ROAD || tk == apfa::TT_COBBLE || tk == apfa::TT_GATE_FLOOR) {
+                const Color kRed  { 196, 42, 42, 210 };
+                const Color kWhite{ 222, 224, 220, 210 };
+                if (y > 0 && !isPave(apfa::townTileAt(t, x, y - 1))) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)sx + s, (int)sy, 4, 2, ((x * 4 + s / 4) & 1) ? kRed : kWhite);
+                }
+                if (y + 1 < t.h && !isPave(apfa::townTileAt(t, x, y + 1))) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)sx + s, (int)sy + 14, 4, 2, ((x * 4 + s / 4) & 1) ? kWhite : kRed);
+                }
+                if (x > 0 && !isPave(apfa::townTileAt(t, x - 1, y))) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)sx, (int)sy + s, 2, 4, ((y * 4 + s / 4) & 1) ? kRed : kWhite);
+                }
+                if (x + 1 < t.w && !isPave(apfa::townTileAt(t, x + 1, y))) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)sx + 14, (int)sy + s, 2, 4, ((y * 4 + s / 4) & 1) ? kWhite : kRed);
+                }
+                // Dashed amber pit-lane divider along main E-W and N-S lanes
+                if (tk == apfa::TT_COBBLE && (x & 1) == 0 && y > 0 && y + 1 < t.h &&
+                    apfa::townTileAt(t, x, y - 1) != apfa::TT_COBBLE &&
+                    apfa::townTileAt(t, x, y + 1) == apfa::TT_COBBLE)
+                    DrawRectangle((int)sx + 3, (int)sy + 15, 9, 1, Color{ 238, 188, 86, 175 });
+                if (tk == apfa::TT_COBBLE && (y & 1) == 0 && x == t.spawnTx)
+                    DrawRectangle((int)sx + 15, (int)sy + 3, 1, 9, Color{ 238, 188, 86, 175 });
+            }
+
             if (tk == apfa::TT_WATER) {
                 float wave = sinf(g.totalTime * 2.4f + (float)x * 0.9f + (float)y * 1.3f);
                 if (wave > 0.45f)
-                    DrawRectangle((int)sx + 3, (int)sy + 6 + (x & 3), 6, 1, Fade(WHITE, 0.35f));
+                    DrawRectangle((int)sx + 3, (int)sy + 6 + (x & 3), 6, 1, Fade(Color{ 180, 215, 255, 255 }, 0.35f));
             }
-            // Kitchen garden crops on soil tiles
             if (tk == apfa::TT_SOIL && g.assets.turnips.id != 0) {
                 DrawTexturePro(g.assets.turnips,
                     { 0, 0, (float)g.assets.turnips.width, (float)g.assets.turnips.height },
-                    { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, WHITE);
+                    { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, Color{ 118, 132, 158, 255 });
             }
-            // Subtle directional chevrons on open Town Gates so exits are unmistakable
+            // Lit green/gold exit strip on pit exit gates
             if (tk == apfa::TT_GATE_FLOOR) {
                 float pulse = 0.45f + 0.35f * sinf(g.totalTime * 3.5f);
-                DrawRectangle((int)sx + 4, (int)sy + 6, 8, 4, Fade(Color{ 255, 232, 150, 255 }, pulse * 0.45f));
+                DrawRectangle((int)sx + 4, (int)sy + 6, 8, 4, Fade(Color{ 130, 248, 164, 255 }, pulse * 0.55f));
             }
         }
     }
 
-    // 2. Y-Sorted Buildings, Props, Chests, NPCs & Hero
+    // Sodium doorway & pit-lane floodlights cast onto ground before buildings/cars draw
+    for (const auto& b : t.buildings) {
+        float dx = ((float)b.doorTx + 0.5f) * TILE - g.camX;
+        float dy = ((float)b.doorTy + 0.4f) * TILE - g.camY;
+        DrawCircleGradient((int)dx, (int)dy, 24.0f, Fade(Color{ 255, 182, 74, 255 }, 0.28f), BLANK);
+    }
+
+    // 2. Y-Sorted Garages/Buildings, Pit Props, Crates, Crew & Hero
     struct DrawItem {
         float sortY;
         int kind; // 0=building, 1=prop, 2=chest, 3=npc, 4=hero
@@ -1094,8 +1168,13 @@ void townDraw() {
             if (!tex || tex->id == 0) continue;
             float cx = ((float)b.tx + 0.5f) * TILE - g.camX;
             float fy = (float)(b.ty + 1) * TILE - g.camY;
-            DrawEllipse((int)cx, (int)fy - 2, (float)(b.w * TILE) * 0.44f, 4.5f, Fade(BLACK, 0.25f));
-            texFootT(*tex, cx, fy);
+            DrawEllipse((int)cx, (int)fy - 2, (float)(b.w * TILE) * 0.44f, 4.5f, Fade(BLACK, 0.38f));
+            texFootT(*tex, cx, fy, Color{ 156, 168, 200, 255 });
+            // Warm lit garage/shop door beacon
+            float doorCx = ((float)b.doorTx + 0.5f) * TILE - g.camX;
+            float doorFy = (float)(b.ty + 1) * TILE - g.camY;
+            DrawCircleGradient((int)doorCx, (int)(doorFy - 5.0f), 11.0f,
+                               Fade(Color{ 255, 210, 120, 255 }, 0.32f), BLANK);
         } else if (it.kind == 1) {
             const auto& p = t.props[it.idx];
             Texture2D* tex = nullptr;
@@ -1145,33 +1224,44 @@ void townDraw() {
                 if (carTex.id == 0) continue;
                 float cx = ((float)p.tx + 0.5f) * TILE - g.camX;
                 float fy = ((float)p.ty + 0.5f) * TILE - g.camY;
-                // Screen-space footprint. A parked machine is about two
-                // shoulder-widths wide and two tiles long; DrawTexturePro
-                // rotates the dest rect, so the pre-rotation rect swaps
-                // width and height for an east-west car.
-                float sw = rot ? 36.0f : 19.0f;
-                float sh = rot ? 19.0f : 36.0f;
+                float sw = rot ? 32.0f : 17.0f;
+                float sh = rot ? 17.0f : 32.0f;
                 float rw = rot ? sh : sw;
                 float rh = rot ? sw : sh;
-                DrawEllipse((int)cx, (int)(fy + sh * 0.42f), sw * 0.46f, 3.2f,
-                            Fade(BLACK, 0.28f));
+                // Painted pit-bay box & warm sodium flood pool under parked machine
+                DrawRectangleLines((int)(cx - sw * 0.55f), (int)(fy - sh * 0.55f),
+                                   (int)(sw * 1.10f), (int)(sh * 1.10f),
+                                   Color{ 240, 192, 74, 150 });
+                DrawCircleGradient((int)cx, (int)fy, 24.0f,
+                                   Fade(Color{ 255, 184, 76, 255 }, 0.24f), BLANK);
+                DrawEllipse((int)cx, (int)(fy + sh * 0.38f), sw * 0.45f, 3.0f,
+                            Fade(BLACK, 0.42f));
                 DrawTexturePro(carTex, { 0, 0, (float)carTex.width, (float)carTex.height },
-                               { cx, fy - sh * 0.12f, rw, rh },
+                               { cx, fy - sh * 0.08f, rw, rh },
                                { rw * 0.5f, rh * 0.5f },
-                               rot ? 90.0f : 0.0f, WHITE);
+                               rot ? 90.0f : 0.0f, Color{ 234, 238, 248, 255 });
                 continue;
             }
             if (!tex || tex->id == 0) continue;
             float cx = ((float)p.tx + 0.5f) * TILE - g.camX;
             float fy = (float)(p.ty + 1) * TILE - g.camY;
-            if (p.kind == apfa::TP_GATE_DOUBLE) cx += 8.0f; // spans 2-tile north gate
+            if (p.kind == apfa::TP_BARRIER) {
+                // Sleek pit-wall guardrail sizing
+                DrawTexturePro(*tex, { 0, 0, (float)tex->width, (float)tex->height },
+                               { cx - 15.0f, fy - 9.0f, 30.0f, 8.0f }, { 0, 0 }, 0.0f, WHITE);
+                continue;
+            }
+            if (p.kind == apfa::TP_GATE_DOUBLE) cx += 8.0f;
             if (p.solid && p.kind != apfa::TP_FENCE_H)
-                DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.30f, 2.5f, Fade(BLACK, 0.22f));
-            texFootT(*tex, cx, fy);
+                DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.30f, 2.5f, Fade(BLACK, 0.32f));
+            bool litProp = (p.kind == apfa::TP_CONE || p.kind == apfa::TP_TIRES ||
+                            p.kind == apfa::TP_PITBARREL || p.kind == apfa::TP_TORCH ||
+                            p.kind == apfa::TP_COMMONS_BRAZIER);
+            texFootT(*tex, cx, fy, litProp ? WHITE : Color{ 168, 178, 206, 255 });
             if (p.kind == apfa::TP_TORCH || p.kind == apfa::TP_COMMONS_BRAZIER) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.6f + (float)p.tx);
-                DrawCircleGradient((int)cx, (int)(fy - 10), 18.0f + pulse * 5.0f,
-                                   Fade(Color{ 255, 185, 80, 255 }, 0.22f), BLANK);
+                DrawCircleGradient((int)cx, (int)(fy - 10), 26.0f + pulse * 6.0f,
+                                   Fade(Color{ 255, 180, 68, 255 }, 0.32f), BLANK);
             }
         } else if (it.kind == 2) {
             const auto& c = t.chests[it.idx];
@@ -1179,16 +1269,17 @@ void townDraw() {
             Texture2D& tex = opened ? g.assets.chestOpen : g.assets.chestClosed;
             float cx = ((float)c.tx + 0.5f) * TILE - g.camX;
             float fy = (float)(c.ty + 1) * TILE - g.camY;
-            DrawEllipse((int)cx, (int)fy - 1, 6.0f, 2.5f, Fade(BLACK, 0.24f));
-            texFootT(tex, cx, fy);
+            DrawEllipse((int)cx, (int)fy - 1, 6.0f, 2.5f, Fade(BLACK, 0.30f));
+            texFootT(tex, cx, fy, Color{ 210, 218, 236, 255 });
         } else if (it.kind == 3) {
             const auto& n = sTown.npcs[it.idx];
             Texture2D& sheet = g.assets.npc[std::max(0, std::min((int)NS_KIND_COUNT - 1, n.npcSprite))];
             int frame = n.moving ? (1 + ((int)(n.animT * 6.0f) & 1)) : 0;
             float cx = n.x * TILE - g.camX;
             float fy = (n.y + 0.35f) * TILE - g.camY;
-            DrawEllipse((int)cx, (int)fy - 2, 5.5f, 2.5f, Fade(BLACK, 0.24f));
-            drawCharT(sheet, n.facing, frame, cx, fy, n.facing == 2 && n.sideFlip);
+            DrawEllipse((int)cx, (int)fy - 2, 5.5f, 2.5f, Fade(BLACK, 0.32f));
+            drawCharT(sheet, n.facing, frame, cx, fy, n.facing == 2 && n.sideFlip,
+                      Color{ 214, 222, 242, 255 });
         } else {
             int klass = std::max(0, std::min(2, g.party[0].klass));
             Texture2D& sheet = g.assets.heroWalk[klass];
@@ -1196,10 +1287,14 @@ void townDraw() {
             float cx = g.px * TILE - g.camX;
             float fy = (g.py + 0.35f) * TILE - g.camY;
             if (g.interactT > 0.0f) fy -= sinf((0.22f - g.interactT) * 14.0f) * 2.0f;
-            DrawEllipse((int)cx, (int)fy - 2, 6.0f, 3.0f, Fade(BLACK, 0.28f));
-            drawCharT(sheet, g.facing, frame, cx, fy, g.facing == 2 && g.sideFlip);
+            DrawEllipse((int)cx, (int)fy - 2, 6.0f, 3.0f, Fade(BLACK, 0.34f));
+            drawCharT(sheet, g.facing, frame, cx, fy, g.facing == 2 && g.sideFlip,
+                      Color{ 226, 232, 248, 255 });
         }
     }
+
+    // Top-of-frame far-field horizon fade to tie the pit lane into the night sky
+    DrawRectangleGradientV(0, 0, g.vw, 28, Fade(Color{ 4, 6, 14, 255 }, 0.42f), BLANK);
 
     drawClickFlash();
     drawBlockedPulse();
