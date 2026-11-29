@@ -54,13 +54,13 @@ texture, forests are organic dark canopies, mountains are gray boulder chains,
 the walking view no longer draws dotted roads (bridges/passes remain), and the
 town site icon is a settlement cluster instead of the well-ring. What still
 separates the two frames:
-- The grass crop repeats a visible horizontal weave at camera scale.
+- Canopy fill measures (49,107,20) against the reference forest (57,111,33):
+  slightly darker and less warm; clusters also lack the reference's density
+  ramp along coastlines and mountain feet.
 - Water shorelines are correct but sparse in the sampled frame; lakes need
   more brown/edge definition against the reference coast.
 - Site icons are readable but smaller and less detailed than Lufia's
   castle/shrine sprites (ref `18,19`).
-- Forest clusters are organic now but lack the reference's canopy density
-  ramp along coastlines and mountain feet.
 This is a rendering/asset-sourcing task, not a world-generation task; the
 generation (sites, regions, density) is fine.
 

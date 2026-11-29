@@ -29,10 +29,10 @@ static Texture2D* siteIconTexture(const apfa::OwSiteInfo& s) {
     switch (s.type) {
         case apfa::OWS_HAMLET:
             if (s.climate == apfa::OWC_SNOW && g.assets.owTownSnow.id) return &g.assets.owTownSnow;
-            return g.assets.owTownRed.id ? &g.assets.owTownRed : &g.assets.owHamlet;
+            return g.assets.owHamlet.id ? &g.assets.owHamlet : &g.assets.owTownRed;
         case apfa::OWS_TOWN:
             if (s.climate == apfa::OWC_SNOW && g.assets.owTownSnow.id) return &g.assets.owTownSnow;
-            return g.assets.owHamlet.id ? &g.assets.owHamlet : &g.assets.owTownRed;
+            return g.assets.owTownRed.id ? &g.assets.owTownRed : &g.assets.owHamlet;
         case apfa::OWS_CITY:
             return g.assets.owCastleBlue.id ? &g.assets.owCastleBlue : &g.assets.owTown;
         case apfa::OWS_CASTLE:
