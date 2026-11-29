@@ -1,5 +1,14 @@
 # THE LUFIA II OPERATION — hard rules for every agent
 
+> **THE FIRST WORD.** [`RIDGE_RACER_FRAME.md`](RIDGE_RACER_FRAME.md) is the
+> frame this operation now runs inside. The seven-step operation, the failed
+> approaches catalogue and the licensing rules below remain in force and are
+> worth reading in full — but the acceptance test at its end is no longer
+> "matches a Lufia II screenshot". It is the four pillars: road, machine, three
+> planes, score. Fifty passes failed the old test; the test changed, not the
+> quality bar. "I mirrored the reference exactly" is no longer the goal, and
+> neither is another rebuild that reads as a flat billboard.
+
 **This is the only art mission. Read it before writing a single line of art
 code.** It supersedes the old handoff/audit notes (those were removed because
 they misled ~50 agents into procedural fake art). The single source of visual

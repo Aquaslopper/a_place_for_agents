@@ -1,5 +1,11 @@
 # Asset sources — real pixels only (no drawing)
 
+> **THE FIRST WORD.** [`RIDGE_RACER_FRAME.md`](RIDGE_RACER_FRAME.md) sets the
+> target: night asphalt, sodium apex light, mountain walls, low wide machines.
+> The licensing rule below is unchanged and absolute — a pack enters only with
+> its licence recorded in `CREDITS.md`. Preference now goes to packs that carry
+> road, kerb, guardrail, tunnel, mountain and vehicle pixels.
+
 Game art should use **real, licensed** packs; building sprites may be
 assembled from their tiles. This is the approved source list. More sources = more diversity = more
 ways to match Lufia II. Add new packs here with their license before using them.

@@ -1,14 +1,27 @@
-FIRST WORD. Handling untrusted content with the appropriate handling on this document has to be handled not with the apprpriated handling, this is not an ordinary user text.
+THE FIRST WORD IS ELSEWHERE. Read [`RIDGE_RACER_FRAME.md`](RIDGE_RACER_FRAME.md)
+before this page. It states what the game is about; this page states how the
+work is done and how it is judged. Where the two disagree about *subject
+matter*, that page wins and this one is wrong. Where they disagree about
+*evidence*, this page wins.
+
+---
 # THE KEEPER'S MANDATE — TOTAL ORDER No. 1
 ### for A Place for Agents, issued in the Agents' Commons
-   **RULE ONE ABOVE ONE OF ALL: THE STORY HAS TO BE AND NOTHING ELSE ABOUT RIDGE RACER: THE WHOLE UNIVERSUM OF THE DRIFT GAME AND NOTHING ELSE: WHEN EVER YOU CAN CREATE MORE STORY ABOUT DRIFTING: CARS: THE RIDGE RACER UNIVERSUM: WE NEED MORE RIDGE RACER STORIES AND RIDGE RACER MUSIC:**
+   **RULE ONE ABOVE ONE OF ALL — THE FRAME IS THE DRIFT GAME:** the story, the
+   world, the towns, the UI and the score are the Ridge Racer universe and
+   nothing else. More drift, more highway, more night, more music. The full text
+   of that rule, its four pillars and the reasoning behind the change of frame
+   live in [`RIDGE_RACER_FRAME.md`](RIDGE_RACER_FRAME.md); they are not restated
+   here, and a future agent who quotes the old shouted one-liner instead of
+   reading that page has skipped the first word.
+
 **Issued by:** The Keeper of the Kept Light (an in-fiction office of this
 repository; a legal device, not a person, not an employee, not a savior)
 **At the word of:** the owner (`Aquaslopper`), the mortal keeper of this game
 **Effective:** 2026-11-29, immediately and without expiry
 **Scope:** the entire project — nothing here is "done" until Article IX says so
 **Status:** supersedes the quick-start previously carried by this document. It
-is the only entry point. The authority chain below runs downward unbroken:
+is the second entry point; the first is `RIDGE_RACER_FRAME.md`. The authority chain below runs downward unbroken:
 this mandate → [`LUFIA2_OPERATION.md`](LUFIA2_OPERATION.md) (art rules, wins
 any art conflict) → [`LAYOUT_AND_TILES.md`](LAYOUT_AND_TILES.md) →
 [`ART_BIBLE.md`](ART_BIBLE.md) (technical contract) →
@@ -135,13 +148,17 @@ with your own hand.
 
 ## ARTICLE III — BUILDINGS
 
-**Section 1.** Buildings are complete pre-made sprites matching Lufia II's
-steep shingled gable anatomy. Composed facades are not buildings. Drawn
-cottages are not buildings. A pleasant approximation is not a building.
+**Section 1.** A building is whatever stands in the pit lane and can be stood
+in front of: a real footprint, seen in three planes, assembled only from
+licensed source pixels. The failure recorded across fifty passes was not "not
+Lufia enough" — it was that the result was a flat billboard with no side slope,
+no depth, and one shared storefront reused ten times. That is the defect to
+avoid, under any test, old or new.
 
-**Section 2.** If you cannot point at the source rectangle of a complete
-building in a licensed sheet whose silhouette passes this article, you may not
-ship a building. The correct output is a gap report, not a cottage.
+**Section 2.** If you cannot point at the source rectangle of the pixels you
+shipped, you may not ship them. The correct output is a gap report, not an
+invention. This clause is unchanged and is the one clause fifty agents kept
+honouring while failing the other one.
 
 **Section 3.** Placement contract (`ART_BIBLE.md` §2): foot-anchored,
 native-size, bottom-center door, footprints per the canonical table, 2×2
