@@ -29,7 +29,6 @@ add_executable(aplaceforagents WIN32
     src/field.cpp
     src/regions.cpp
     src/atlas.cpp
-    src/commons.cpp
     src/cinema.cpp
     src/pieces.cpp
     src/sail.cpp
