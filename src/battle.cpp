@@ -230,9 +230,6 @@ static void damageFoe(int idx, int dmg, bool crit, bool weak, FxKind fx = FX_SLA
             if (g.quests[QUEST_SLIMES].state == QS_ACTIVE)
                 g.quests[QUEST_SLIMES].progress = std::min(6, g.slimesSlain);
         }
-        if (g.quests[QUEST_COMMONS].state == QS_ACTIVE && g.quests[QUEST_COMMONS].progress < 2) {
-            g.quests[QUEST_COMMONS].progress++;
-        }
         if (f.kind == EN_SLIME_KING) {
             // The guards can still defeat the party. Do not open a region or
             // grant its key until the whole encounter has actually been won.

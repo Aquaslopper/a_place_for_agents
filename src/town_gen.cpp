@@ -162,26 +162,11 @@ void placeBuildingInLot(TownDef& t, const LotSlot& lot, TownBuildingKind kind,
     t.buildings.push_back(b);
 }
 
-void decorateOpenLot(TownDef& t, const LotSlot& lot, int kind, Rng& rng, bool isElmswickCommons) {
+void decorateOpenLot(TownDef& t, const LotSlot& lot, int kind, Rng& rng) {
     int x0 = lot.x0;
     int x1 = lot.x0 + lot.width - 1;
     int yTop = lot.yBase - 3;
     int yBot = lot.yBase;
-
-    if (isElmswickCommons) {
-        // The Agents' Commons Grove right inside Elmswick!
-        fillRect(t, x0, yTop, x1, yBot + 1, TT_GRASS_DARK);
-        int cx = (x0 + x1) / 2;
-        int cy = (yTop + yBot) / 2;
-        setTile(t, cx, cy, TT_COURT);
-        addPropSafe(t, TP_COMMONS_BRAZIER, cx, cy, true);
-        addPropSafe(t, TP_COMMONS_STONE, cx - 2, cy - 1, true, 0);
-        addPropSafe(t, TP_COMMONS_STONE, cx + 2, cy - 1, true, 1);
-        addPropSafe(t, TP_COMMONS_STONE, cx,     cy - 2, true, 2);
-        addPropSafe(t, TP_FLOWERBED, x0, yBot, false);
-        addPropSafe(t, TP_FLOWERBED, x1, yBot, false);
-        return;
-    }
 
     if (kind == 0) {
         // Turnip kitchen garden with wooden rail on top
@@ -539,13 +524,13 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         placeBuildingInLot(t, northLots[i], northRoster[i], mainY, houseCounter, t.isStartTown);
     }
 
-    // South-row lots: mix of cottages, market stalls, turnip garden, town park (and Elmswick Commons!)
+    // South-row lots: mix of cottages, market stalls, turnip garden, town park
     std::vector<int> southRoles;
     if (t.tier == TIER_HAMLET) {
         southRoles = { -1, 0, 1, 2 }; // 1 cottage, 1 turnip garden, 1 market, 1 park
     } else if (t.isStartTown) {
-        // Elmswick south row: Cottage, Turnip Garden, Market, Commons Grove, Cottage, Park
-        southRoles = { -1, 0, 1, 99, -1, 2 };
+        // Elmswick south row: Cottage, Turnip Garden, Market, Cottage, Cottage, Park
+        southRoles = { -1, 0, 1, -1, -1, 2 };
     } else {
         // Town/City: 3 cottages + garden + market + park
         southRoles = { -1, -1, -1, 0, 1, 2 };
@@ -562,7 +547,7 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         if (role < 0) {
             placeBuildingInLot(t, southLots[i], pickHouseKind(), southLaneY, houseCounter, t.isStartTown);
         } else {
-            decorateOpenLot(t, southLots[i], role, rng, role == 99);
+            decorateOpenLot(t, southLots[i], role, rng);
         }
     }
 
@@ -726,7 +711,6 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         // Core Elmswick story NPCs!
         addNpc(TNPC_FARMER,   12, southLaneY - 1, 3, 1, "Farmer Hale");
         addNpc(TNPC_VILLAGER, mainX - 2, mainY + 1, 1, 2, "Maren");
-        addNpc(TNPC_KEEPER,   29, southLaneY - 2, 5, 3, "Keeper Oren");
         addNpc(TNPC_FERRYMAN, mainX + 2, t.h - 5, 4, 4, "Ferryman Bel");
         addNpc(TNPC_CHILD,    mainX - 5, mainY + 1, 6, -1, "Pip");
         addNpc(TNPC_MERCHANT, mainX + 5, mainY,     4, -1, "Peddler");

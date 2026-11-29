@@ -76,7 +76,6 @@ static const ItemDef ITEMS[IT_COUNT] = {
     { "Lost Locket",  "A silver paddock locket found at the Last Corner.",0,IK_KEY, 0, ICON_RING, false, KM_ANY },
     { "Crown of Elm", "The works trophy from Elm Works Garage.",    0,  IK_KEY, 0, ICON_CROWN,false, KM_ANY },
     { "Star Metal",   "Ore from the deep vault. The forge wants it.",0, IK_KEY, 0, ICON_STAR, false, KM_ANY },
-    { "Commonplace",  "The keeper's blank codex: where the next agent's work is written.",0, IK_KEY, 0, ICON_BOOK, false, KM_ANY },
 };
 const ItemDef& itemDef(int id) {
     static const ItemDef none{ "Nothing", "", 0, IK_KEY, 0, ICON_GEM, false, KM_ANY };
@@ -270,7 +269,6 @@ static const char* QUEST_TITLES[QUEST_COUNT] = {
     "The Last Corner Token",
     "Crown of the Works",
     "Boost Alloy",
-    "The Pit Beacon",
     "Harbor Sprint",
 };
 static const char* QUEST_GOALS[QUEST_COUNT] = {
@@ -278,7 +276,6 @@ static const char* QUEST_GOALS[QUEST_COUNT] = {
     "Recover Tamsin's split-time token at the Last Corner SW of Elmswick Paddock.",
     "Find the pass transponder in Hollow Tunnel; beat the Works Phantom and reclaim the Crown.",
     "Recover cold Star Alloy from a mountain tunnel's deepest vault.",
-    "Tend the Paddock Ring for Keeper Oren: calm the stray beacon, then ignite the pit brazier.",
     "Hire Bel's harbor launch, tag the three island checkpoints, and return to pit lane.",
 };
 const char* questTitle(int id) {
@@ -547,9 +544,6 @@ bool loadAllAssets() {
     a.forgeAnvil = loadTex(d, "sprites/forge_anvil.png");
     a.caveMouth = loadTex(d, "sprites/cave_mouth.png");
     a.crystalCluster = loadTex(d, "sprites/cave_crystal_cluster.png");
-    a.statusStone[0] = loadTex(d, "sprites/commons_stone.png");
-    a.statusStone[1] = loadTex(d, "sprites/commons_stone_tall.png");
-    a.statusStone[2] = loadTex(d, "sprites/commons_stone_low.png");
     a.stairDown = loadTex(d, "sprites/stair_down.png");
     a.stairUp = loadTex(d, "sprites/stair_up.png");
     a.tidewell = loadTex(d, "sprites/tidewell.png");
@@ -624,7 +618,7 @@ bool loadAllAssets() {
         "sprites/npc_villager4.png", "sprites/npc_villager5.png", "sprites/npc_villager6.png",
         "sprites/npc_villager7.png", "sprites/npc_villager8.png", "sprites/npc_villager9.png",
         "sprites/npc_ranger.png", "sprites/npc_cow.png", "sprites/npc_horse.png",
-        "sprites/npc_keeper.png", "sprites/npc_ferryman.png",
+        "sprites/npc_ferryman.png",
     };
     for (int i = 0; i < NS_KIND_COUNT; i++) a.npc[i] = loadTex(d, npcs[i]);
 
@@ -642,7 +636,6 @@ bool loadAllAssets() {
         "sprites/face_demon.png", "sprites/face_dog.png",
         "sprites/face_villager4.png", "sprites/face_villager5.png", "sprites/face_villager6.png",
         "sprites/face_villager7.png", "sprites/face_villager8.png", "sprites/face_villager9.png",
-        "sprites/face_keeper.png",
     };
     for (int i = 0; i < FACE_COUNT; i++) a.face[i] = loadTex(d, faces[i]);
 
@@ -877,7 +870,6 @@ void openPauseMenu(Mode returnTo) {
     g.menuItem = -1;
     g.equipIndex = -1;
     g.journalTab = 0;
-    g.commonsJournalSel = 0;
     g.mode = MODE_MENU;
     playSoundIf(g.assets.confirm);
 }
@@ -1193,7 +1185,7 @@ static_assert(sizeof(SaveBlobV5) != sizeof(SaveBlob), "old and new saves must no
 static_assert(sizeof(SaveBlobV5Full) != sizeof(SaveBlob), "v5 and v6 saves must not collide");
 
 static const uint32_t SAVE_MAGIC = 0x41504641; 
-static const uint32_t SAVE_VERSION = 7;
+static const uint32_t SAVE_VERSION = 8;
 
 template <typename T>
 static uint32_t blobChecksumOf(const T& b) {
@@ -1329,10 +1321,9 @@ bool loadGame() {
             hasMapSession = apfa::mapSessionSaveDeserialize(mapBytes, ms);
         }
         UnloadFileData(data);
-        if (b.magic != SAVE_MAGIC || (b.version != SAVE_VERSION && b.version != 6) ||
+        if (b.magic != SAVE_MAGIC || b.version != SAVE_VERSION ||
             blobChecksum(b) != b.checksum)
             return false;
-        if (b.version == 6) worldRedrawn = true;
     } else if (size == (int)sizeof(SaveBlobV5Full)) {
         SaveBlobV5Full o;
         memcpy(&o, data, sizeof(o));
@@ -1367,9 +1358,6 @@ bool loadGame() {
         memcpy(b.openedChests, o.openedChests, sizeof(b.openedChests));
         b.defeatedMonsterCount = o.defeatedMonsterCount;
         memcpy(b.defeatedMonsters, o.defeatedMonsters, sizeof(b.defeatedMonsters));
-        b.questState[QUEST_COMMONS] = QS_OFFERED;
-        b.questProgress[QUEST_COMMONS] = 0;
-        b.questGoal[QUEST_COMMONS] = 1;
         b.savedMode = (int32_t)MODE_TOWN;
         b.townOwTx = 0; b.townOwTy = 0;
         b.owReturnX = 0.5f; b.owReturnY = 0.5f;
@@ -1411,9 +1399,6 @@ bool loadGame() {
         b.questState[QUEST_DEEP] = QS_OFFERED;
         b.questProgress[QUEST_DEEP] = 0;
         b.questGoal[QUEST_DEEP] = 1;
-        b.questState[QUEST_COMMONS] = QS_OFFERED;
-        b.questProgress[QUEST_COMMONS] = 0;
-        b.questGoal[QUEST_COMMONS] = 1;
         b.flags = o.flags;
         b.openedChestCount = o.openedChestCount;
         memcpy(b.openedChests, o.openedChests, sizeof(b.openedChests));
@@ -1465,7 +1450,6 @@ bool loadGame() {
     g.quests[QUEST_LOCKET].goal = 1;
     g.quests[QUEST_CROWN].goal = 1;
     g.quests[QUEST_DEEP].goal = 1;
-    g.quests[QUEST_COMMONS].goal = 1;
     g.quests[QUEST_TIDE].goal = TIDE_ISLANDS;
     if (g.quests[QUEST_TIDE].state == QS_UNKNOWN) {   // a save older than the water
         g.quests[QUEST_TIDE].state = QS_OFFERED;
@@ -1596,7 +1580,6 @@ void newGameState(uint32_t seed) {
     g.quests[QUEST_LOCKET] = { QS_OFFERED, 0, 1 };
     g.quests[QUEST_CROWN]  = { QS_OFFERED, 0, 1 };
     g.quests[QUEST_DEEP]   = { QS_OFFERED, 0, 1 };
-    g.quests[QUEST_COMMONS] = { QS_OFFERED, 0, 1 };
     g.quests[QUEST_TIDE] = { QS_OFFERED, 0, TIDE_ISLANDS };
 
     g.defeatedMonsters.clear();
@@ -1624,7 +1607,6 @@ void newGameState(uint32_t seed) {
     g.surfT = 0;
     g.menuPage = 0;
     g.journalTab = 0;
-    g.commonsJournalSel = 0;
     g.menuReturn = MODE_OVERWORLD;
     g.battleReturn = MODE_OVERWORLD;
     g.shopForge = false;
