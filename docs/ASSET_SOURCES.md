@@ -22,10 +22,10 @@ ways to match Lufia II. Add new packs here with their license before using them.
 
 ## How to choose
 
-1. For **buildings**, start with **snesfreak** (complete Lufia-style houses). If
-   it lacks a role (inn/shop/church/castle), combine its complete buildings with
-   OpenRTP/EasyAdd roof & facade components *only as real-pixel crops*, or add
-   another licensed pack. Never draw.
+1. For **buildings**, start with **snesfreak** and verify that the downloaded
+   pack actually contains complete buildings that match the reference. If a
+   role (inn/shop/church/castle) is missing, find another licensed pack with a
+   complete suitable building. Do not assemble facades from components or draw.
 2. For **terrain / overworld / interiors / props**, use OpenRTP (+EasyAdd) retro
    chipsets, palette-ramped toward the Lufia reference.
 3. Record every new pack's license in `CREDITS.md` and this table.

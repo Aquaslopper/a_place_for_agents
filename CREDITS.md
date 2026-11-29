@@ -42,8 +42,10 @@ ART_BIBLE 2.4 water ramps, `tools/landscape_art.sea_frame`) — CC0.
 
 ## Overworld source sheets (gathered for the Lufia 2-style world map)
 
-Source sheets vendored under `assets/source/overworld/` for the upcoming
-SNES-style overworld. Not yet adapted into runtime tiles.
+Source sheets vendored under `assets/source/overworld/` and used in runtime
+overworld tiles and site icons. The grass colors in `assets/tiles/ow_atlas.png`
+are palette-ramped from the retro world chipset: RGB (54,119,64), (84,176,67),
+(189,227,110) map to (31,81,34), (45,116,39), (75,146,52), respectively.
 
 - **ArMM1998 — Zelda-like tilesets and sprites**, CC0 1.0 (public domain).
   [OpenGameArt](https://opengameart.org/content/zelda-like-tilesets-and-sprites).

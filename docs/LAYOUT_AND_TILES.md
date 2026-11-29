@@ -47,15 +47,20 @@ shorelines; tan dirt/desert patches; and a **sprite-per-place vocabulary**
 (detailed town, castle, shrine, tower, cave, camp). Travel is compressed. Sites
 are entered to load a bounded map; leaving returns you to the same spot.
 
-**CURRENT GAP — `docs/gap_overworld.png` (left = build, right = Lufia):**
-- Grass is neon-flat with uniform dot noise → needs deep muted woven texture.
+**CURRENT GAP — [`overworld_comparison.png`](overworld_comparison.png)** shows
+headless smoke frame `12_roam` on the left and reference `17` on the right. The
+walking view now uses a darker three-color grass ramp, a small existing red-roof
+settlement icon in place of the well-ring town icon, and no overlaid road lines
+(roads still exist in generation and on the map; bridges and passes remain
+visible). This is a partial change, not a visual match:
+- Grass remains a uniform dotted tile rather than a woven texture.
 - Forest renders as **hard square static blobs** → needs organic canopy autotiles.
-- Mountains are a couple of brown spikes → needs gray boulder + peak chains.
-- Water is a hard blue square → needs shoreline autotile coastlines.
-- Town icon is a gray well-ring → needs a detailed Lufia town/castle sprite.
-- Thin dotted roads cross the map → Lufia overworld has terrain + bridges, not roads.
-This is the "miles off" the user flagged. It is a rendering/asset-sourcing task,
-not a world-generation task; the generation (sites, regions, density) is fine.
+- Mountains are brown spikes → needs gray boulder + peak chains.
+- Water and shoreline still lack the reference's shape and brown bank.
+- The small town icon is not a detailed group of buildings.
+
+The comparison is a rendering/asset-sourcing assessment, not evidence of a
+world-generation change.
 
 ## 4. Layout of a town  (`src/town_gen.cpp`, `src/town.cpp`)
 
