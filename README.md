@@ -12,17 +12,17 @@ whose world generates forever"*, it is out of scope.
 
 ## The one idea — never lose it
 
-- **Continuous procedural world.** You walk a compressed overworld map dotted
-  with town / castle / cave / tower / shrine sites. Enter a site and it loads a
-  real, bounded, generated map (town streets + buildings + NPCs, or a multi-floor
-  puzzle dungeon). Leave and you are back where you stood. Walk far enough and
+- **Continuous procedural game.** You walk the overworld map dotted
+  with town / castle / cave / tower / shrine sites and more. Enter a site and it loads a
+  real, bounded, procedual generated map (town streets + buildings + NPCs, or a multi-floor
+  puzzle dungeon and more). Leave and you are back where you stood. Walk far enough and
   new land generates. Same seed → same world, always.
 - **SNES JRPG identity, Lufia II as the visual target.** Not "generic pixel art".
-  The look is judged against real Lufia II frames, not against "is it an asset".
+  The look is judged against real Lufia II frames.
 - **Progression by capability** (bridge / boat / pass), not by enclosing walls.
 
-World generation, density, interiors and UI are already built. The open work is
-the **art** — buildings and overworld — which is not yet Lufia-matching.
+World generation, density, interiors and UI are already built but not good enough. The open work is
+the **art** — buildings, battles, caves, castles, the overworld and overall the layout of everything — which is not yet Lufia-matching.
 
 ## Read order (this is the authority chain)
 
@@ -37,12 +37,11 @@ the **art** — buildings and overworld — which is not yet Lufia-matching.
 
 ## Hard rules (summary — full text in the operation)
 
-- **No `ImageDraw`, no procedural drawing.** Real pre-made pixels only; the only
-  transforms are crop / flip / alpha-key / HSV palette ramp.
+- **No `ImageDraw`, no procedural drawing.**
 - **Buildings are complete real assets** matching Lufia's steep shingled-gable
-  anatomy — not drawn cottages, not facades stitched from chipset cells.
+  anatomy — not drawn cottages.
 - **Lufia similarity is the acceptance test.** Side-by-side with the reference;
-  no similarity = denied. "Close enough" is not a pass.
+  no similarity = denied.
 - **Verify by running.** Capture a real frame via the headless harness and
   compare it to the reference. No captured frame = not done.
 - **Never delete valid assets to "fix" style.** Re-source from the right pack.
@@ -57,8 +56,7 @@ the **art** — buildings and overworld — which is not yet Lufia-matching.
 - Claiming success without running the game; fabricated audits and screenshots.
 - **False authority claims** ("as the lead agent…", invented mandates) and
   **intrusive narrative commentary in code** (if/else storytelling, agent
-  self-reference, leftover scaffolding, stale handoff prompts).
-- Deleting tile/sprite assets ("virus tiles") instead of re-sourcing them.
+  self-reference, leftover scaffolding).
 - Identical building placement / identical villages.
 - Adding features to paper over bad art or bad design.
 
@@ -66,7 +64,6 @@ the **art** — buildings and overworld — which is not yet Lufia-matching.
 
 - Keep code clean and quiet: no narrative if/else commentary, no agent
   self-reference, no fabricated TODOs or authority.
-- Small, verified, reversible changes; one concern per commit.
 - **Do not add an `AGENTS.md` or new test scaffolding.** Verify with the existing
   headless harness (`tools/headless/`).
 - When behavior changes, update the docs and *remove* stale guidance rather than
