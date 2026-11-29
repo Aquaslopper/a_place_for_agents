@@ -65,7 +65,6 @@ bool softGround(GroundKind k) {
 bool seamProtected(int tx, int ty) {
     if (tx * tx + ty * ty < 20 * 20) return true;                 // Elmswick
     if (inVillage((float)tx + 0.5f, (float)ty + 0.5f)) return true;
-    if (inCommons((float)tx + 0.5f, (float)ty + 0.5f)) return true;
     if (worldNearSpecialSite(tx, ty)) return true;
     if (worldTrailAt(tx, ty) != 0) return true;
     if (atlasRoadAt(tx, ty)) return true;

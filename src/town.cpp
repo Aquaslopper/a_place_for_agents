@@ -69,7 +69,6 @@ static void mapNpcVisuals(const apfa::TownNpcSpec& sp, int& outSprite, int& outF
         case apfa::TNPC_FARMER:   outSprite = NS_FARMER;   outFace = FACE_VILLAGER1; break;
         case apfa::TNPC_CHILD:    outSprite = NS_CHILD;    outFace = FACE_CHILD; break;
         case apfa::TNPC_MERCHANT: outSprite = NS_MERCHANT; outFace = FACE_SHOPKEEPER; break;
-        case apfa::TNPC_KEEPER:   outSprite = NS_KEEPER;   outFace = FACE_KEEPER; break;
         case apfa::TNPC_FERRYMAN: outSprite = NS_FERRYMAN; outFace = FACE_RANGER; break;
         case apfa::TNPC_ANIMAL:
             outSprite = (sp.spriteVariant % 3 == 0) ? NS_DOG
@@ -267,27 +266,6 @@ static void talkToTownNpc(LiveTownNpc& n) {
             startDialog(lines, act);
             return;
         }
-        if (n.spec.archetype == apfa::TNPC_KEEPER) {
-            auto& q = g.quests[QUEST_COMMONS];
-            if (q.state == QS_DONE) {
-                lines.push_back({ FACE_KEEPER, "Marshal Oren",
-                    "The paddock beacon burns bright over Elmswick. Every pit outpost up the mountain keeps its own timing light." });
-            } else if (q.state == QS_ACTIVE && q.progress >= q.goal) {
-                lines.push_back({ FACE_KEEPER, "Marshal Oren",
-                    "You ran the dark ridge and brought back spark! Let's light the paddock beacon." });
-                act = DLG_FINISH_QUEST_COMMONS;
-            } else if (q.state == QS_UNKNOWN) {
-                lines.push_back({ FACE_KEEPER, "Marshal Oren",
-                    "This ring is the Paddock Beacon. Run the highway or Hollow Tunnel, tag the stray timing flare, and bring back spark to fire our brazier." });
-                act = DLG_START_QUEST_COMMONS;
-            } else {
-                lines.push_back({ FACE_KEEPER, "Marshal Oren",
-                    "Check the marker stones behind me, or roll into Hollow Tunnel north-west of the paddock." });
-            }
-            g.dialogReturn = MODE_TOWN;
-            startDialog(lines, act);
-            return;
-        }
         if (n.spec.archetype == apfa::TNPC_FERRYMAN) {
             if (g.hasBoat) {
                 char buf[220];
@@ -386,8 +364,7 @@ static bool openTownChest(const apfa::TownChest& c) {
 }
 
 static bool townInteractiveProp(const apfa::TownProp& p) {
-    return p.kind == apfa::TP_WELL || p.kind == apfa::TP_NOTICEBOARD ||
-           p.kind == apfa::TP_COMMONS_STONE || p.kind == apfa::TP_COMMONS_BRAZIER;
+    return p.kind == apfa::TP_WELL || p.kind == apfa::TP_NOTICEBOARD;
 }
 
 static bool useTownProp(const apfa::TownProp& p) {
@@ -413,12 +390,6 @@ static bool useTownProp(const apfa::TownProp& p) {
         body += "Exit any green-lit pit gate onto the midnight highway. [ESC] Menu/Save, [F5] Quicksave.";
         g.dialogReturn = MODE_TOWN;
         startDialog({ { -1, "Timing Board", body } }, DLG_NONE);
-        return true;
-    }
-    if (p.kind == apfa::TP_COMMONS_STONE || p.kind == apfa::TP_COMMONS_BRAZIER) {
-        g.dialogReturn = MODE_TOWN;
-        startDialog({ { FACE_KEEPER, "Paddock Marker Ring",
-            "Twelve timing markers ring the paddock courtyard, keeping tally of every night run toward the Last Corner." } }, DLG_NONE);
         return true;
     }
     return false;
@@ -468,7 +439,7 @@ static bool tryTownInteract() {
         return true;
     }
 
-    // 4. Interactive Props (Well, Noticeboard, Commons Stones/Brazier)
+    // 4. Interactive Props (Well, Noticeboard)
     for (const auto& p : t.props) {
         float dx = g.px - (p.tx + 0.5f), dy = g.py - (p.ty + 0.5f);
         if (dx * dx + dy * dy > 1.75f * 1.75f) continue;
@@ -781,8 +752,6 @@ const char* townPrompt() {
         if (dx * dx + dy * dy > 1.75f * 1.75f) continue;
         if (p.kind == apfa::TP_WELL) return "[Z / Click] Drink from Well";
         if (p.kind == apfa::TP_NOTICEBOARD) return "[Z / Click] Read Noticeboard";
-        if (p.kind == apfa::TP_COMMONS_STONE || p.kind == apfa::TP_COMMONS_BRAZIER)
-            return "[Z / Click] Inspect Commons";
     }
     return nullptr;
 }
@@ -922,10 +891,9 @@ void townUpdate(float dt) {
         }
     }
 
-    // Gentle living stroll AI for townsfolk (skip Guards & Keeper who hold their posts)
+    // Gentle living stroll AI for townsfolk (skip Guards & Ferryman who hold their posts)
     for (auto& n : sTown.npcs) {
-        if (n.spec.archetype == apfa::TNPC_GUARD || n.spec.archetype == apfa::TNPC_KEEPER ||
-            n.spec.archetype == apfa::TNPC_FERRYMAN) continue;
+        if (n.spec.archetype == apfa::TNPC_GUARD || n.spec.archetype == apfa::TNPC_FERRYMAN) continue;
         n.thinkT -= dt;
         if (n.thinkT <= 0.0f) {
             uint32_t h = apfa::owHash2((int)(g.totalTime * 10.0f) + n.spec.tx, n.spec.ty, sTown.def.townSeed);
@@ -1206,8 +1174,6 @@ void townDraw() {
                 case apfa::TP_GATE_DOUBLE:           tex = &g.assets.townGateDouble; break;
                 case apfa::TP_WALL_IVY:              tex = &g.assets.townWallIvy; break;
                 case apfa::TP_STATUE:                tex = &g.assets.statue; break;
-                case apfa::TP_COMMONS_STONE:         tex = &g.assets.statusStone[p.variant % 3]; break;
-                case apfa::TP_COMMONS_BRAZIER:       tex = &g.assets.campfire; break;
                 case apfa::TP_CONE:                  tex = &g.assets.cone; break;
                 case apfa::TP_BARRIER:             tex = &g.assets.barrier; break;
                 case apfa::TP_TIRES:                 tex = &g.assets.tires; break;
@@ -1254,10 +1220,9 @@ void townDraw() {
             if (p.solid && p.kind != apfa::TP_FENCE_H)
                 DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.30f, 2.5f, Fade(BLACK, 0.32f));
             bool litProp = (p.kind == apfa::TP_CONE || p.kind == apfa::TP_TIRES ||
-                            p.kind == apfa::TP_PITBARREL || p.kind == apfa::TP_TORCH ||
-                            p.kind == apfa::TP_COMMONS_BRAZIER);
+                            p.kind == apfa::TP_PITBARREL || p.kind == apfa::TP_TORCH);
             texFootT(*tex, cx, fy, litProp ? WHITE : Color{ 168, 178, 206, 255 });
-            if (p.kind == apfa::TP_TORCH || p.kind == apfa::TP_COMMONS_BRAZIER) {
+            if (p.kind == apfa::TP_TORCH) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.6f + (float)p.tx);
                 DrawCircleGradient((int)cx, (int)(fy - 10), 26.0f + pulse * 6.0f,
                                    Fade(Color{ 255, 180, 68, 255 }, 0.32f), BLANK);

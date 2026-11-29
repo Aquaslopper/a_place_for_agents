@@ -239,7 +239,7 @@ void drawTravelMap() {
     };
     for (const AtlasSite& place : map.places) {
         Texture2D tex = place.kind == AS_VILLAGE ? g.assets.house[0]
-                      : (place.kind == AS_CAVERN ? g.assets.caveMouth : g.assets.statusStone[0]);
+                      : (place.kind == AS_CAVERN ? g.assets.caveMouth : g.assets.ruinShrine);
         icon(tex, (float)place.tx, (float)place.ty,
              place.kind == AS_CAVERN ? Color{230, 220, 205, 255} : WHITE);
     }
@@ -251,7 +251,7 @@ void drawTravelMap() {
     icon(g.assets.castle, (float)BOSS_CASTLE_TX, (float)BOSS_CASTLE_TY, WHITE);
     icon(g.assets.caveMouth, (float)fx, (float)fy, Color{255, 225, 175, 255});
     icon(g.assets.tower, (float)TOWER_SITE_TX, (float)TOWER_SITE_TY, WHITE);
-    icon(g.assets.statusStone[0], (float)LOCKET_SITE_TX, (float)LOCKET_SITE_TY, WHITE);
+    icon(g.assets.ruinShrine, (float)LOCKET_SITE_TX, (float)LOCKET_SITE_TY, WHITE);
     for (const FieldMonster& m : gFieldMonsters) {
         Vector2 p = screen(m.x, m.y);
         if (p.x >= 0 && p.y >= 0 && p.x < g.vw && p.y < g.vh)

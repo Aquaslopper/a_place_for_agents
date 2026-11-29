@@ -75,8 +75,6 @@ enum TownPropKind : std::uint8_t {
     TP_GATE_DOUBLE,
     TP_WALL_IVY,
     TP_STATUE,
-    TP_COMMONS_STONE,
-    TP_COMMONS_BRAZIER,
     // Pit lane (Kenney Racing Pack, CC0): parked machines and highway props.
     TP_CAR,
     TP_CONE,
@@ -129,7 +127,6 @@ enum TownNpcArchetype : std::uint8_t {
     TNPC_VILLAGER,
     TNPC_CHILD,
     TNPC_MERCHANT,
-    TNPC_KEEPER,
     TNPC_FERRYMAN,
     TNPC_ANIMAL
 };

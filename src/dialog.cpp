@@ -113,23 +113,6 @@ void resolveDialogAction(DialogAction a) {
             playSoundIf(g.assets.confirm);
             pushToast("Quest started: Ember of the Deep");
             break;
-        case DLG_START_QUEST_COMMONS:
-            questSetState(QUEST_COMMONS, QS_ACTIVE);
-            g.quests[QUEST_COMMONS].goal = 2;
-            g.quests[QUEST_COMMONS].progress = 0;
-            playSoundIf(g.assets.confirm);
-            pushToast("Quest started: The Kept Light");
-            break;
-        case DLG_FINISH_QUEST_COMMONS:
-            questSetState(QUEST_COMMONS, QS_DONE);
-            g.quests[QUEST_COMMONS].progress = 2;
-            g.gil += 40;
-            addItem(IT_CODEX, 1, true);
-            addItem(IT_ETHER, 2, true);
-            commonsRefreshFlame();          // variant 4 = the kept flame
-            playSoundIf(g.assets.levelup);
-            pushToast("The brazier is lit! Received the Commonplace, 2x Ether, 40 gil.");
-            break;
         case DLG_BUY_BOAT: {
             const int BOAT_PRICE = 40;
             if (g.gil < BOAT_PRICE) {
@@ -716,13 +699,16 @@ void menuUpdate(float dt) {
         return;
     }
 
-    // ---- Page 3: Quests + the Agents' Commons chronicle + the Survey
+    // ---- Page 3: Quests + the Survey
     if (g.menuPage == 3) {
-        if (IsKeyPressed(KEY_A) || IsKeyPressed(KEY_LEFT)) { g.journalTab = (g.journalTab + 2) % 3; playSoundIf(g.assets.cursor); }
-        if (IsKeyPressed(KEY_D) || IsKeyPressed(KEY_RIGHT)) { g.journalTab = (g.journalTab + 1) % 3; playSoundIf(g.assets.cursor); }
+        if (IsKeyPressed(KEY_A) || IsKeyPressed(KEY_LEFT) ||
+            IsKeyPressed(KEY_D) || IsKeyPressed(KEY_RIGHT)) {
+            g.journalTab = 1 - g.journalTab;
+            playSoundIf(g.assets.cursor);
+        }
         if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
             Vector2 m = getVirtualMouse();
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 2; i++) {
                 if (CheckCollisionPointRec(m, { uiOx() + 122 + i * 96.0f, uiOy() + 18, 90, 16 })) {
                     g.journalTab = i;
                     playSoundIf(g.assets.cursor);
@@ -730,21 +716,9 @@ void menuUpdate(float dt) {
                 }
             }
         }
-        if (g.journalTab == 2) return;   // the Survey page is a drawing, not a list
-        if (g.journalTab == 0) {
-            if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.menuIndex = (g.menuIndex + QUEST_COUNT - 1) % QUEST_COUNT; playSoundIf(g.assets.cursor); }
-            if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.menuIndex = (g.menuIndex + 1) % QUEST_COUNT; playSoundIf(g.assets.cursor); }
-        } else {
-            // The Commons page scrolls the real chronicle table (src/commons.cpp).
-            int maxSel = std::max(0, commonsBuiltStones() - 3);
-            float wheel = GetMouseWheelMove();
-            if (wheel != 0.0f) {
-                int next = std::max(0, std::min(maxSel, g.commonsJournalSel - (int)wheel));
-                if (next != g.commonsJournalSel) { g.commonsJournalSel = next; g.menuIndex = next; playSoundIf(g.assets.cursor); }
-            }
-            if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.commonsJournalSel = std::max(0, g.commonsJournalSel - 1); g.menuIndex = g.commonsJournalSel; playSoundIf(g.assets.cursor); }
-            if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.commonsJournalSel = std::min(maxSel, g.commonsJournalSel + 1); g.menuIndex = g.commonsJournalSel; playSoundIf(g.assets.cursor); }
-        }
+        if (g.journalTab == 1) return;   // the Survey page is a drawing, not a list
+        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.menuIndex = (g.menuIndex + QUEST_COUNT - 1) % QUEST_COUNT; playSoundIf(g.assets.cursor); }
+        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.menuIndex = (g.menuIndex + 1) % QUEST_COUNT; playSoundIf(g.assets.cursor); }
         return;
     }
 
@@ -1116,13 +1090,10 @@ void drawMenuScreen() {
                  ox + 122, oy + BASE_VH - 22.0f, Color{ 170, 185, 225, 230 }, 8);
     }
 
-    // ---- Page 3: Quests + the Commons chronicle
+    // ---- Page 3: Quests + the Survey
     else if (g.menuPage == 3) {
-        // Three views of the same journal: the errands, the place that
-        // remembers the work behind them, and the country they are walked in.
-        // A/D or a click switches.
-        const char* jt[3] = { "QUESTS", "THE COMMONS", "THE SURVEY" };
-        for (int i = 0; i < 3; i++) {
+        const char* jt[2] = { "QUESTS", "THE SURVEY" };
+        for (int i = 0; i < 2; i++) {
             Rectangle tr{ ox + 122 + i * 96.0f, oy + 18, 90, 16 };
             bool sel = (i == g.journalTab);
             drawPixelPanel(tr, sel ? Color{ 56, 86, 164, 255 } : Color{ 22, 32, 74, 220 },
@@ -1131,10 +1102,6 @@ void drawMenuScreen() {
                              sel ? Color{ 255, 236, 176, 255 } : Color{ 190, 202, 232, 255 }, 8);
         }
         if (g.journalTab == 1) {
-            commonsJournalDraw(ox, oy);
-            return;
-        }
-        if (g.journalTab == 2) {
             atlasJournalDraw(ox, oy);
             return;
         }
@@ -1179,10 +1146,6 @@ void drawMenuScreen() {
                 prog = std::string(g.hasBoat ? "Launch chartered — roll off any coast to cross" : "Harbor launch: see Skipper Bel in Elmswick") +
                        "  |  Checkpoints " + std::to_string(g.tideFound) + " / " + std::to_string(TIDE_ISLANDS) +
                        (g.tideFound >= TIDE_ISLANDS ? "  (all tagged!)" : "");
-            else if (q == QUEST_COMMONS && st == QS_ACTIVE)
-                prog = (g.quests[q].progress >= 2)
-                     ? "Ready! Return to Marshal Oren at the Paddock Ring."
-                     : "Progress: " + std::to_string(std::min(2, g.quests[q].progress)) + " / 2  |  Paddock Ring in Elmswick";
             if (!prog.empty()) drawText(prog.c_str(), ox + 130, y + 31, Color{ 155, 235, 185, 255 }, 8);
         }
         char stat[96];
@@ -1229,7 +1192,7 @@ void drawMenuScreen() {
                 "In Battle   : Click commands, spells, items & targets",
                 "F11/Alt+Enter: Fullscreen",
                 "Run Tips:",
-                "- Meet Chief Rowan, Tech Hale, Maren & Marshal Oren in pit lane.",
+                "- Meet Chief Rowan, Tech Hale, Maren & Skipper Bel in pit lane.",
                 "- Follow the North Highway to Elm Works Garage & Last Corner.",
             };
             for (int i = 0; i < 10; i++)

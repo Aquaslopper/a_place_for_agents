@@ -437,9 +437,6 @@ bool routeSegment(int ax, int ay, int bx, int by, RoadPath& out, float portal) {
         float da = sqrtf((float)((tx - ax) * (tx - ax) + (ty - ay) * (ty - ay)));
         float db = sqrtf((float)((tx - bx) * (tx - bx) + (ty - by) * (ty - by)));
         if (da < 20.0f || db < 20.0f) c += 70.0f;            // and both town plots
-        // The Agents' Commons is another agent's work: roads go around it.
-        if (tx >= COMMONS_X0 - 3 && tx <= COMMONS_X1 + 3 &&
-            ty >= COMMONS_Y0 - 3 && ty <= COMMONS_Y1 + 3) c += 240.0f;
         // ...and the three story set-pieces keep their own approaches.
         if (abs(tx - BOSS_CASTLE_TX) < 22 && abs(ty - BOSS_CASTLE_TY) < 22) c += 120.0f;
         if (abs(tx - LOCKET_SITE_TX) < 16 && abs(ty - LOCKET_SITE_TY) < 16) c += 120.0f;
@@ -714,11 +711,7 @@ bool originRoadPaths(std::vector<RoadPath>& out) {
         if (best) claimed.push_back({ best->tx, best->ty });
         if (!best) continue;
         RoadPath p;
-        // East leaves from beyond the Commons' own causeway rather than through
-        // the ring of stones another agent raised there.
-        if (d == 0) {
-            if (routeRoad(COMMONS_X1 + 4, COMMONS_CY, best->tx, best->ty, p, 0.0f)) out.push_back(p);
-        } else if (routeRoad(0, 0, best->tx, best->ty, p)) {
+        if (routeRoad(0, 0, best->tx, best->ty, p)) {
             out.push_back(p);
         }
     }
