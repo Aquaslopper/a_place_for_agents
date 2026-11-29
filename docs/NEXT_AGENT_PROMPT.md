@@ -1,4 +1,7 @@
-# NEXT AGENT — read this first
+# NEXT AGENT — quick start
+
+Mission overview and conduct rules: [`README.md`](../README.md). This file is the
+quick-start; [`LUFIA2_OPERATION.md`](LUFIA2_OPERATION.md) is authoritative.
 
 You are continuing **A Place for Agents**, a C++17 / raylib SNES-style JRPG that
 must look like **Lufia II: Rise of the Sinistrals**.
