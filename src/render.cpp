@@ -680,7 +680,7 @@ void drawWorld() {
         }
     }
 
-    if (g.villageLoaded && inCommons(g.px, g.py)) commonsDrawWorld();
+
 
     if (g.clickFlashT > 0) {
         float a = g.clickFlashT / 0.4f;
