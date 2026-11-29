@@ -1,14 +1,7 @@
 # A Place for Agents
 (NO TEST // NO AGENTS.md)
 
-> ### THE FIRST WORD
-> **This is a Ridge Racer universe now.** The first word of this repository is
-> [`docs/RIDGE_RACER_FRAME.md`](docs/RIDGE_RACER_FRAME.md) and it reads before
-> everything below, including the Lufia II paragraph it supersedes. Fifty passes
-> at "looks like a Lufia II screenshot" produced fifty rejections; the loop is the
-> mistake, so the frame changes. The game is the drift story — the machine, the
-> mountain, the night, the highway that turns back on itself — and the score is a
-> deliverable. Lufia II survives only as the *technical* pixel contract.
+
 
 **A continuously, procedurally generated night-highway drift game in the spirit
 of Ridge Racer, built on a 16 px SNES-scale pixel grid.**
