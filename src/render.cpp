@@ -5,7 +5,6 @@
 #include "town.hpp"
 #include "regions.hpp"
 #include "battle.hpp"
-#include "commons.hpp"
 #include "cinema.hpp"
 #include <algorithm>
 #include <cmath>
