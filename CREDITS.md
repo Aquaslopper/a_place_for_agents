@@ -13,7 +13,7 @@ Source: [OpenRTP, revision `993d88c`](https://github.com/EasyRPG/RTP/tree/993d88
 | Source | Credit and use in this game |
 |---|---|
 | `ChipSet/{Exterior,Interior,Dungeon,World}.png` | **[Jason Perry / finalbossblues](https://finalbossblues.itch.io/openrtp-tiles)** (CC0). Cropped 16 px textures and complete objects; palette swaps, transition masks, planted scenery, the town gate, and battlefield compositions. |
-| `ChipSet/retro_Exterior.png` | **MrBeast** (CC BY), **Stephen Challener / Redshrike** (CC BY, commissioned by OpenGameArt), **Carl Olsson / surt** (CC0), **Ogrebane** (CC0), **Garrett Wessner / Gwes** (CC0), **Dmytro Kushnariov / jikmok** (CC0), **Tom Lemmens** (CC0) and **marianognu** (WTFPL); per-file links in the [vendored authors list](assets/source/openrtp/AUTHORS.md). The SNES-retro Exterior chipset. The walking-scale `house_0..4` and `shop` sprites are now **complete CC0 buildings sourced from the JaiGod RPG Pixel Pack** (see below), cropped foot-anchored and roof-ramped by `tools/town_buildings.py`; `inn`, `temple`, `manor`, `smithy`, `castle` and `tower` remain legacy facade compositions from this sheet pending re-source. The `meadow`/`fen` battle backdrops embed a miniature `house_0`/`tower`. Since the ART_BIBLE 10.3 retro pass it also supplies the field ground textures (meadow/forest/amber/heath/fen/dunes, cobble, court, tile/stone floors), the flora (`tree_*`, `pine_*`, `willow`, `tree_snow`, `bush*`, `flower_*`) and the props re-sourced to its own 16-bit objects (`torch`, `campfire`, `fence*`, `noticeboard`, `barrel`, `longtable`), plus the `town_*` material atlases. |
+| `ChipSet/retro_Exterior.png` | **MrBeast** (CC BY), **Stephen Challener / Redshrike** (CC BY, commissioned by OpenGameArt), **Carl Olsson / surt** (CC0), **Ogrebane** (CC0), **Garrett Wessner / Gwes** (CC0), **Dmytro Kushnariov / jikmok** (CC0), **Tom Lemmens** (CC0) and **marianognu** (WTFPL); per-file links in the [vendored authors list](assets/source/openrtp/AUTHORS.md). The SNES-retro Exterior chipset. The walking-scale town buildings (`house_*`, `shop_*`, `inn`, `temple`, `manor`, `smithy`, `castle`, `tower`, `gate`) are now **complete CC0 SNES-style buildings sourced from the ArMM1998 Zelda-like sheet** (see below), cropped foot-anchored and roof-ramped by `tools/town_buildings.py`; no facade compositions remain. The `meadow`/`fen` battle backdrops embed a miniature `house_0`/`tower`. Since the ART_BIBLE 10.3 retro pass it also supplies the field ground textures (meadow/forest/amber/heath/fen/dunes, cobble, court, tile/stone floors), the flora (`tree_*`, `pine_*`, `willow`, `tree_snow`, `bush*`, `flower_*`) and the props re-sourced to its own 16-bit objects (`torch`, `campfire`, `fence*`, `noticeboard`, `barrel`, `longtable`), plus the `town_*` material atlases. |
 | `ChipSet/retro_Dungeon.png` | Same multi-author SNES-retro pack as `retro_Exterior.png` (per-file links in [AUTHORS.md](assets/source/openrtp/AUTHORS.md)). Since the 10.3 retro pass it supplies the cave/dungeon floor and rock tiles, the dripstone and crystal formations, the field rocks (`rock_0/1`, `boulder`, `crystal`) and the rock/snow/ice ground textures, palette-ramped to the locked biome ramps. |
 | `ChipSet/retro_World.png` | Same pack (`MrBeast`, `Redshrike`, `surt`, `Ogrebane`, `Gwes`, `jikmok`; see [AUTHORS.md](assets/source/openrtp/AUTHORS.md)). The SNES-retro world chipset: the overworld plate library (ART_BIBLE §9) and, since the 10.3 retro pass, the earth/heath/relief-crag texture cells behind the field terrain atlas. |
 | `CharSet/Actor1.png` | **[Marina Navarro Travesset](https://muerteatartajo.blogspot.com)** (base) and **[VictorSena](https://vashmaker.blogspot.com/p/works.html)** (edits), CC BY. Color-keyed and reordered walking frames. |
@@ -47,7 +47,11 @@ SNES-style overworld. Not yet adapted into runtime tiles.
 
 - **ArMM1998 — Zelda-like tilesets and sprites**, CC0 1.0 (public domain).
   [OpenGameArt](https://opengameart.org/content/zelda-like-tilesets-and-sprites).
-  Overworld, objects, characters, NPCs and cave sheets.
+  Overworld, objects, characters, NPCs and cave sheets. Since 2026-11-29 its
+  complete buildings (timber lodges, chapel, conical tower, stone gatehouse,
+  market stall, gate) are the runtime town buildings, cropped foot-anchored and
+  roof-HSV-ramped toward the Lufia palette by `tools/town_buildings.py` (user
+  override of the earlier "props only" guidance).
 - **MrBeast — Worldmap/Overworld tileset**, CC-BY 3.0, commissioned by
   [OpenGameArt](https://opengameart.org/content/worldmapoverworld-tileset).
   Worldmap terrain, mountain ranges and animated water/coast strip.
@@ -90,11 +94,9 @@ copied). No drawing: crop, alpha-key and colour ramp only.
   (upstream code is MIT; no code vendored).
   https://github.com/JaiGod/rpg-pixel-pack @ `7f7c682f49da4a40d7dd4805a27051b76d002950`.
   Vendored at `assets/source/jaigod_rpg_pixel_pack/` with its `LICENSE`.
-  `tools/town_buildings.py` crops the complete small houses and shops to their
-  opaque bounds (foot-anchored, native size) and applies HSV roof ramps
-  (red / blue-gray / green) to the roof hue band only, producing
-  `assets/sprites/house_<kind>_<roof>.png` and `shop_<v>.png`. No drawing, no
-  scaling, no whole-sprite tint. These are the runtime town houses and shops.
+  Vendored for reference only: its flat modern coloring failed the SNES/Lufia
+  visual bar in review (2026-11-29), so it is **not wired**. The runtime town
+  buildings come from ArMM1998 instead (see above).
 
 Lufia II reference screenshots in reference/lufia2/ are © Taito/Alfa System/Nintendo,
 collected for internal art-direction reference only; not shipped as game assets.

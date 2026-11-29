@@ -1,115 +1,103 @@
 #!/usr/bin/env python3
-"""Source complete town buildings from the vendored CC0 JaiGod RPG Pixel Pack.
+"""Extract complete town buildings from the vendored CC0 ArMM1998 Zelda-like
+sheet (assets/source/overworld/armm1998_zelda_like/Overworld.png) and write the
+runtime sprites. Real pre-made pixels only: crop, horizontal flip, alpha-key,
+and HSV palette ramps on the roof/awning band. No drawing, no scaling, no
+compose-from-cells, no whole-sprite tint.
 
-Real pre-made pixels only: crop to the sprite's opaque bounds (foot-anchored,
-native size) and HSV palette ramps on the roof hue family. No drawing, no
-whole-sprite tint, no scaling. The roof ramp recolors only the roof's own hue
-band (red / blue-gray / green) while preserving the shingle value shading.
+The ArMM1998 buildings are complete SNES-style sprites (timber lodges, chapel,
+conical tower, stone gatehouse, market stall). Roof hues are ramped toward the
+Lufia II clay-red / blue-gray / green shingle palette for per-seed variety.
 
-    python3 tools/town_buildings.py
-
-Reads  assets/source/jaigod_rpg_pixel_pack/buildings/...
-Writes assets/sprites/house_<kind>_<roof>.png  (kind 0..4, roof 0..2)
-       assets/sprites/shop_<v>.png             (v 0..3)
+Outputs (assets/sprites/):
+  house_<k>_<r>.png  k=0..4 house kind, r=0 red /1 blue-gray /2 green roof
+  shop_<v>.png       v=0..3 market-stall awning variants
+  inn.png manor.png smithy.png temple.png castle.png tower.png gate.png
 """
-from __future__ import annotations
-
 import colorsys
-import pathlib
-
-import numpy as np
+from pathlib import Path
 from PIL import Image
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-SRC = ROOT / "assets" / "source" / "jaigod_rpg_pixel_pack" / "buildings"
-OUT = ROOT / "assets" / "sprites"
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "assets/source/overworld/armm1998_zelda_like/Overworld.png"
+OUT = ROOT / "assets/sprites"
 
-# Roof hue families (degrees) and saturation scale for the ramp targets.
-# Lufia II roofs: dusty red, muted blue-gray, moss green.
-ROOF_TARGETS = [
-    (6.0, 1.00),    # 0 red
-    (224.0, 0.52),  # 1 blue-gray
-    (128.0, 0.80),  # 2 green
-]
-
-# kind -> source small house (complete 96px sprite, 88px opaque content)
-HOUSE_SOURCES = [
-    "small_houses/house_small_cottage.png",
-    "small_houses/house_small_stone.png",
-    "small_houses/house_small_thatch.png",
-    "small_houses/house_small_log.png",
-    "small_houses/house_small_cottage.png",
-]
-SHOP_SOURCES = [
-    "shops/shop_general.png",
-    "shops/shop_potion.png",
-    "shops/shop_armory.png",
-    "shops/shop_bakery.png",
-]
+# Tight native-source boxes (x0,y0,x1,y1), chosen to exclude neighbouring tiles.
+BOX = {
+    "lodgeA": (100, 0, 173, 79),
+    "lodgeB": (180, 0, 253, 79),
+    "shrine": (211, 84, 239, 128),
+    "tower": (49, 354, 96, 431),
+    "gatehouse": (408, 358, 471, 452),
+    "stall": (289, 356, 368, 440),
+    "gate_doors": (60, 494, 128, 552),
+}
 
 
-def load_crop(rel: str) -> np.ndarray:
-    im = Image.open(SRC / rel).convert("RGBA")
-    a = np.array(im)
-    ys, xs = np.where(a[:, :, 3] > 0)
-    x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
-    return a[y0:y1 + 1, x0:x1 + 1].copy()
+def load(key, flip=False):
+    im = Image.open(SRC).convert("RGBA").crop(BOX[key])
+    d = im.load()
+    minX, minY, maxX, maxY = im.width, im.height, -1, -1
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = d[x, y]
+            if a > 0 and not (r > 240 and g > 240 and b > 240):
+                minX, maxX = min(minX, x), max(maxX, x)
+                minY, maxY = min(minY, y), max(maxY, y)
+    im = im.crop((minX, minY, maxX + 1, maxY + 1))
+    if flip:
+        im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    return im
 
 
-def base_roof_hue(px: np.ndarray) -> float:
-    """Median hue of the saturated pixels in the top roof band."""
-    h, w = px.shape[:2]
-    band = px[:int(h * 0.40), w // 2 - 16:w // 2 + 16].astype(float) / 255.0
-    hues = []
-    for row in band:
-        for r, g, b, a in row:
-            if a < 0.5:
-                continue
-            hh, ss, vv = colorsys.rgb_to_hsv(r, g, b)
-            if ss > 0.30 and vv > 0.18:
-                hues.append(hh * 360.0)
-    return float(np.median(hues)) if hues else 0.0
-
-
-def ramp_roof(px: np.ndarray, target_hue: float, sat_scale: float) -> np.ndarray:
-    """Recolor only the roof hue band; keep value shading and everything else."""
-    out = px.copy()
-    h, w = px.shape[:2]
-    src_hue = base_roof_hue(px)
-    roof_bottom = int(h * 0.55)
-    for y in range(roof_bottom):
-        for x in range(w):
-            r, g, b, a = px[y, x]
+def ramp(im, target_h, top_frac, sat_mul=1.0, val_mul=1.0, hue_lo=0.02, hue_hi=0.16):
+    """Re-hue the roof/awning band (top `top_frac` of the sprite, warm-hue pixels)
+    toward target_h (0..1). Walls below the band are untouched."""
+    im = im.copy()
+    d = im.load()
+    h_band = int(im.height * top_frac)
+    for y in range(h_band):
+        for x in range(im.width):
+            r, g, b, a = d[x, y]
             if a == 0:
                 continue
-            hh, ss, vv = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
-            hd = hh * 360.0
-            dh = (hd - src_hue + 180.0) % 360.0 - 180.0
-            if abs(dh) > 24.0 or ss < 0.28 or vv < 0.15:
-                continue
-            nh = ((target_hue + dh) % 360.0) / 360.0
-            ns = min(1.0, ss * sat_scale)
-            nr, ng, nb = colorsys.hsv_to_rgb(nh, ns, vv)
-            out[y, x, 0] = int(round(nr * 255))
-            out[y, x, 1] = int(round(ng * 255))
-            out[y, x, 2] = int(round(nb * 255))
-    return out
+            h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+            if hue_lo <= h <= hue_hi and s > 0.15:
+                s = min(1.0, s * sat_mul)
+                v = min(1.0, v * val_mul)
+                nr, ng, nb = colorsys.hsv_to_rgb(target_h, s, v)
+                d[x, y] = (int(nr * 255), int(ng * 255), int(nb * 255), a)
+    return im
 
 
-def save(px: np.ndarray, name: str) -> None:
-    Image.fromarray(px, "RGBA").save(OUT / name)
-    print(f"wrote assets/sprites/{name}  {px.shape[1]}x{px.shape[0]}")
-
-
-def main() -> None:
+def save(im, name):
     OUT.mkdir(parents=True, exist_ok=True)
-    for kind, rel in enumerate(HOUSE_SOURCES):
-        base = load_crop(rel)
-        for roof, (hue, sat) in enumerate(ROOF_TARGETS):
-            save(ramp_roof(base, hue, sat), f"house_{kind}_{roof}.png")
-    for v, rel in enumerate(SHOP_SOURCES):
-        save(load_crop(rel), f"shop_{v}.png")
+    im.save(OUT / name)
 
 
-if __name__ == "__main__":
-    main()
+# Roof palette targets (hue 0..1): clay red, blue-gray, green.
+RED, BLUE, GREEN = 0.02, 0.60, 0.33
+
+houses = {0: ("lodgeA", False), 1: ("lodgeB", False), 2: ("lodgeA", True),
+          3: ("lodgeB", True), 4: ("lodgeA", False)}
+roofs = {0: (RED, 1.25, 0.92), 1: (BLUE, 0.55, 0.95), 2: (GREEN, 0.8, 0.9)}
+for k, (key, flip) in houses.items():
+    base = load(key, flip)
+    for r, (hue, sm, vm) in roofs.items():
+        save(ramp(base, hue, 0.55, sm, vm), f"house_{k}_{r}.png")
+
+# Shops: market stall, awning band ramped to four hues.
+stall = load("stall")
+for v, (hue, sm, vm) in enumerate([(RED, 1.2, 1.0), (GREEN, 1.0, 0.95),
+                                   (BLUE, 1.0, 1.0), (0.11, 1.1, 1.0)]):
+    save(ramp(stall, hue, 0.45, sm, vm, hue_lo=0.45, hue_hi=0.70), f"shop_{v}.png")
+
+# Civic roles: complete sprites, roof-ramped for a Lufia-leaning palette.
+save(ramp(load("lodgeB"), RED, 0.55, 1.25, 0.92), "inn.png")
+save(ramp(load("lodgeA"), BLUE, 0.55, 0.55, 0.95), "manor.png")
+save(ramp(load("lodgeA", True), 0.07, 0.55, 0.35, 0.8), "smithy.png")
+save(load("shrine"), "temple.png")
+save(load("gatehouse"), "castle.png")
+save(load("tower"), "tower.png")
+save(load("gate_doors"), "gate.png")
+print("wrote town buildings from ArMM1998 (CC0)")

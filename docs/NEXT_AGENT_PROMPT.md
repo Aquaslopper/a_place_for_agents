@@ -35,13 +35,16 @@ part of the standing record of this repository. Each is checkable. Check them.
    (PR #50) satisfies neither the reference comparison nor the building
    requirement. Per `LAYOUT_AND_TILES.md` §3: mountains repeat as pointed
    peaks; the pond is coarse; trees and shoreline edges repeat; dirt
-   transitions are missing; HUD obscures the scene. On buildings: **complete
-   CC0 houses and shops have now been sourced** (JaiGod RPG Pixel Pack,
-   `tools/town_buildings.py`, per-seed roof ramps); **the civic roles
-   (`inn`, `temple`, `manor`, `smithy`, `castle`) still lack a matching
-   complete licensed sprite** and render legacy flat-roof facades. The smoke
-   harness passing its six gameplay checks is not visual verification and was
-   never claimed to be.
+   transitions are missing; HUD obscures the scene. On buildings: **every town
+   role now renders a complete CC0 SNES-style building** from the ArMM1998
+   Zelda-like sheet (`tools/town_buildings.py`, per-seed roof ramps) — no
+   facade compositions remain (user override 2026-11-29 of the earlier
+   "ArMM1998 props only" guidance, which had acted as a trap). The JaiGod pack
+   was rejected in review for flat modern coloring and is vendored unused.
+   **Remaining:** the roof silhouette is Zelda-dialect, not a pixel match to
+   Lufia's steep gable; the snesfreak Lufia-dialect pack (itch.io, unreachable
+   here) is the upgrade path. The smoke harness passing its six gameplay checks
+   is not visual verification and was never claimed to be.
 
 3. **CI asset gate repair:** the Linux workflow referenced the absent
    `tools/validate_assets.py`, which prevented the compiler from running. The
@@ -189,13 +192,14 @@ The following is due. It is a list, not a mood. Work it in this order.
 1. **Verify the repaired CI gate** (Article IV §2) — **DONE.** Both build jobs
    pass on `main` (run `46291395215`) and on PR #52's branch. Re-confirm on your
    own branch before merge; fix any observed failure first.
-2. **Buildings** (Article III) — houses and shops are sourced (CC0 JaiGod pack,
-   per-seed roof ramps, verified by capture). **Remaining:** the civic roles
-   (`inn`, `temple`, `manor`, `smithy`, `castle`). Source complete Lufia-matching
-   sprites (snesfreak once downloadable, or another licensed pack), or widen the
-   civic lots so the vendored 128–192 px civic sprites fit; record licenses; wire
-   with per-seed variety; verify by capture. If neither is possible, report the
-   gap — do not draw.
+2. **Buildings** (Article III) — every town role now renders a complete CC0
+   SNES-style building (ArMM1998 Zelda-like sheet, per-seed roof ramps, verified
+   by capture in `docs/screenshots/buildings_v2/`). **Remaining:** upgrade to the
+   Lufia-dialect snesfreak pack (a human must download it from itch.io and vendor
+   it with its license) so roofs read as steep shingled gables rather than
+   Zelda bell/curved; then re-run `tools/town_buildings.py`, capture, compare.
+   Do not draw, do not compose facades from cells. If the pack stays
+   unreachable, report the silhouette gap honestly.
 3. **Overworld gap** — the documented defects in `LAYOUT_AND_TILES.md` §3
    (mountain boulder fields vs repeated peaks; coarse pond; repeating tree and
    shoreline cells; fine dirt transitions; HUD obscuring the scene). Verify

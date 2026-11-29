@@ -31,15 +31,16 @@ Everything below is judged against the reference, not against "is it an asset".
   single transparent sprite containing the whole house — steep shingled gable
   roof, dormers, plaster+timber or stone facade, hanging role sign, centered
   door, base props. Not a drawn cottage, not a facade stitched from cells.
-- **Current source:** the vendored CC0 **JaiGod RPG Pixel Pack** supplies the
-  town houses (`house_0..4`) and shops as complete 96 px sprites (88 px opaque),
-  cropped foot-anchored and roof-ramped by `tools/town_buildings.py`. Adjacent
-  5-tile lots have 96 px centre spacing, so only ≤96 px sprites fit without roof
-  overlap; the pack's larger inns (160 px), large houses/blacksmiths (128 px) and
-  castles (192 px) are vendored but **not shipped** — they need wider lots (a
-  generation change) or the snesfreak pack. `inn`, `temple`, `manor`, `smithy`,
-  `castle` still render the legacy flat-roof facade compositions and remain the
-  open building gap.
+- **Current source:** the vendored CC0 **ArMM1998 Zelda-like** sheet supplies
+  every town building as a complete SNES-style sprite (timber lodges 74×80,
+  chapel, conical tower, stone gatehouse 62×94, market stall 83×89, gate),
+  cropped foot-anchored and roof/awning-HSV-ramped by `tools/town_buildings.py`.
+  Adjacent 5-tile lots have 96 px centre spacing; all shipped sprites are ≤96 px
+  wide so roofs do not overlap. Houses map to lodge variants (incl. horizontal
+  flips) × three roof ramps; shops to four awning ramps; civic roles to the
+  chapel/gatehouse/tower/lodges. No facade compositions remain. The roof
+  silhouette is Zelda-dialect (bell/curved), not a pixel match to Lufia's steep
+  gable — the honest remaining gap, pending the snesfreak Lufia-dialect pack.
 - **Placement contract** (see ART_BIBLE §2): foot-anchored, native size, door at
   bottom-center, logical footprint (house 4×2, shop/inn/smithy/manor 5×2, temple
   5×3, castle 7×3), 2×2 walkable doorstep apron south of the door, 1-tile service
@@ -71,13 +72,13 @@ The side-by-side still shows major gaps: mountains are repeating pointed peaks
 instead of Lufia's varied boulder fields and brown peaks; the pond is coarse and
 blocky; trees and shoreline edges repeat visibly; dirt patches lack the
 reference's fine transitions; HUD and labels obscure the scene. The building
-track is partially resolved: complete CC0 houses and shops (JaiGod RPG Pixel
-Pack) with per-seed roof ramps now render in towns (`docs/gap_buildings.png`,
-left). The civic roles (`inn`, `temple`, `manor`, `smithy`, `castle`) still use
-the legacy flat-roof facades and do **not** match the reference; sourcing them
-needs the snesfreak pack or wider lots. The smoke run passed its six gameplay
-checks, but that does not verify visual similarity. New suitable terrain and
-complete civic-building assets are still needed before the art mission can pass.
+track now renders complete CC0 SNES-style buildings for **every** role (ArMM1998
+Zelda-like sheet) with per-seed roof ramps (`docs/gap_buildings.png`, left) — no
+flat-roof facade compositions remain. The silhouette is Zelda-dialect rather
+than a pixel match to Lufia's steep gable, and the ground/road textures are
+still flatter than the reference. The smoke run passed its six gameplay checks,
+but that does not verify visual similarity. Lufia-dialect buildings (snesfreak)
+and finer terrain transitions are still needed before the art mission can pass.
 
 ## 4. Layout of a town  (`src/town_gen.cpp`, `src/town.cpp`)
 
