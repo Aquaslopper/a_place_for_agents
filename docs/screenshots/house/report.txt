@@ -1,9 +1,0 @@
-ok: boots to title
-captured docs/screenshots/house/01_title.png
-captured docs/screenshots/house/02_intro.png
-captured docs/screenshots/house/03_town.png
-ok: in town after intro
-captured docs/screenshots/house/house.png
-finished: 2 checks, 0 failures, 707 frames
-
-2 checks, 0 failures
