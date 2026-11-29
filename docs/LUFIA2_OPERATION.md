@@ -7,8 +7,13 @@ truth is [`reference/lufia2/`](../reference/lufia2/README.md).
 
 The game is a SNES-style JRPG that must look like **Lufia II: Rise of the
 Sinistrals**. The world generation, density, interiors and UI are already
-built. What keeps failing is the **art**, especially **buildings**. This file
-exists so the next agent stops repeating the same traps.
+built. What keeps failing is the **art** — **buildings** and the **overworld**.
+This file exists so the next agent stops repeating the same traps.
+
+Companion docs: [`ASSET_SOURCES.md`](ASSET_SOURCES.md) (approved real-pixel
+packs), [`LAYOUT_AND_TILES.md`](LAYOUT_AND_TILES.md) (how tiles / buildings /
+every layout are assembled, plus the measured overworld gap),
+[`ART_BIBLE.md`](ART_BIBLE.md) (placement contract).
 
 ---
 
@@ -72,6 +77,10 @@ These were all tried and **rejected by the user**. They are why this file exists
 - **Whole-sprite tint / Bayer dither / salted-hash field churn**: palette hacks
   that don't change the underlying wrong art.
 - **Tall cathedral arched windows** spanning two stories on houses.
+- **Overworld square forest blobs / neon-flat grass / well-ring town icon**: the
+  current overworld is "miles off" (user). Forest must be organic canopy
+  autotiles, grass textured deep green, water shorelined, sites detailed sprites
+  (ref `17,18,19`; gap in `docs/gap_overworld.png`).
 
 The lesson: a real asset that is the *wrong style* still fails. Match the
 reference, not just "is it an asset".
@@ -85,10 +94,11 @@ reference, not just "is it an asset".
    hanging sign, centered door, props).
 2. **Inventory** `assets/source/` for *complete* buildings. Record each candidate
    with its source rect and a zoomed crop. Judge each against the anatomy.
-3. **Select / source** complete buildings that match. Recolor roofs to the Lufia
-   red / blue-gray / green ramps (HSV, not whole-sprite tint). If the vendored
-   packs genuinely lack a matching complete building, add a licensed pack that
-   has one (rule 4) — do not draw.
+3. **Select / source** complete buildings that match. Start with the **snesfreak
+   16-bit pack** (its preview shows complete Lufia-style houses; see
+   `ASSET_SOURCES.md`). Recolor roofs to the Lufia red / blue-gray / green ramps
+   (HSV, not whole-sprite tint). If the vendored packs genuinely lack a matching
+   complete building, add a licensed pack that has one (rule 4) — do not draw.
 4. **Extract** foot-anchored, transparent, native-size sprites; door at
    bottom-center; logical footprints per the sprite contract (houses 4×2,
    shop/inn/smithy/manor 5×2, temple 5×3, castle 7×3); 2×2 walkable doorstep
@@ -99,6 +109,16 @@ reference, not just "is it an asset".
    `reference/lufia2/`, and iterate until rule 3 is satisfied.
 7. **Commit + push** to the working branch and update the PR with the captured
    evidence and an honest statement of what matches and what does not.
+
+### Overworld track (same rules)
+
+Source terrain + site icons from OpenRTP retro_World / MrBeast (and snesfreak
+where it fits), palette-ramped to ref `17,18,19`. Replace the square forest
+blobs with organic canopy autotiles, add boulder+peak mountain chains and
+shorelined water, and use detailed town/castle/shrine/tower site sprites. Verify
+with a captured overworld frame side-by-side against `17` until the gap in
+`docs/gap_overworld.png` is closed. Generation (sites/regions/density) is already
+correct — this is an art/rendering task.
 
 ---
 

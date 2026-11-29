@@ -13,7 +13,11 @@ procedural fake art. Do not be the 51st.
    operation. This is authoritative. It supersedes everything else.
 2. **[`../reference/lufia2/README.md`](../reference/lufia2/README.md)** — real
    Lufia II screenshots. This is the acceptance standard. Study `01`, `02`, `04`.
-3. [`ART_BIBLE.md`](ART_BIBLE.md) — the sprite/footprint contract and the
+3. [`ASSET_SOURCES.md`](ASSET_SOURCES.md) — approved real-pixel packs (OpenRTP,
+   EasyAdd, snesfreak) and how to choose / obtain them.
+4. [`LAYOUT_AND_TILES.md`](LAYOUT_AND_TILES.md) — how tiles, buildings and every
+   layout are assembled, plus the measured overworld gap.
+5. [`ART_BIBLE.md`](ART_BIBLE.md) — the sprite/footprint contract and the
    real-asset crop register (technical details only; the operation's rules win
    any conflict).
 
