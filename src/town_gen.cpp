@@ -580,6 +580,66 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         }
     }
 
+    // 8b. Pit lane: parked machines on the street edges (the town is the paddock).
+    // Cars sit on the north row of the E-W avenue and the west column of the
+    // N-S boulevard, leaving the other row/column open so every door, gate
+    // and NPC stays reachable (townVerify BFS). Variant = carIdx*2 + rot,
+    // rot 0 = north-south, 1 = east-west (aligned with the street).
+    {
+        auto pitSpotOk = [&](int tx, int ty) {
+            if (!townInBounds(t, tx, ty)) return false;
+            TownTileKind k = townTileAt(t, tx, ty);
+            if (k != TT_COBBLE && k != TT_ROAD) return false;
+            if (!townCellWalkable(t, tx, ty)) return false;
+            if (townDoorAt(t, tx, ty) >= 0) return false;
+            if (townGateAt(t, tx, ty) >= 0) return false;
+            if (tx == t.spawnTx && ty == t.spawnTy) return false;
+            return true;
+        };
+        int carCount = 2 + (t.tier == TIER_CITY ? 2 : 0) + (rng.range(0, 1));
+        int avenueXs[4] = { mainX - 10, mainX - 6, mainX + 6, mainX + 10 };
+        int placed = 0;
+        // A machine needs its whole tile plus a bay either side, so keep the
+        // paddock bay out of the next slot (a car is one tile wide but two
+        // tiles long when it parks along the street).
+        std::vector<std::pair<int, int>> carTiles;
+        auto bayClear = [&](int tx, int ty) {
+            for (auto& c : carTiles)
+                if (std::abs(c.first - tx) <= 2 && std::abs(c.second - ty) <= 1) return false;
+            return true;
+        };
+        for (int i = 0; i < 4 && placed < carCount; ++i) {
+            int tx = avenueXs[i] + rng.range(-1, 1);
+            int ty = mainY; // north row of the avenue; south row stays open
+            if (!pitSpotOk(tx, ty) || !bayClear(tx, ty)) continue;
+            int carIdx = rng.range(0, 5);
+            addPropSafe(t, TP_CAR, tx, ty, true,
+                        static_cast<std::uint8_t>(carIdx * 2 + 1)); // east-west
+            carTiles.push_back({ tx, ty });
+            ++placed;
+            // Highway near-field props beside the parked machine.
+            if (pitSpotOk(tx - 2, ty) && rng.range(0, 2) == 0)
+                addPropSafe(t, TP_CONE, tx - 2, ty, false);
+            if (pitSpotOk(tx + 2, ty) && rng.range(0, 2) == 0)
+                addPropSafe(t, TP_TIRES, tx + 2, ty, true);
+            if (pitSpotOk(tx, ty + 1) && rng.range(0, 3) == 0)
+                addPropSafe(t, TP_PITBARREL, tx, ty + 1, true,
+                            static_cast<std::uint8_t>(rng.range(0, 1)));
+        }
+        // One boulevard machine (north-south) in larger towns.
+        if (t.tier != TIER_HAMLET) {
+            int tx = mainX;
+            int ty = mainY + 6 + rng.range(0, 2);
+            if (pitSpotOk(tx, ty)) {
+                int carIdx = rng.range(0, 5);
+                addPropSafe(t, TP_CAR, tx, ty, true,
+                            static_cast<std::uint8_t>(carIdx * 2 + 0));
+                if (pitSpotOk(tx, ty + 2))
+                    addPropSafe(t, TP_BARRIER, tx, ty + 2, true);
+            }
+        }
+    }
+
     // 9. Hidden Town Chests (1 in Hamlet, 2 in Town, 3 in City) — classic Lufia II town loot!
     const int chestCount = (t.tier == TIER_HAMLET) ? 1 : (t.tier == TIER_TOWN ? 2 : 3);
     int chestSpots[4][2] = {

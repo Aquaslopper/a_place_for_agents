@@ -601,6 +601,16 @@ bool loadAllAssets() {
     const char* heroes[3] = { "sprites/hero_knight.png", "sprites/hero_mage.png", "sprites/hero_cleric.png" };
     for (int i = 0; i < 3; i++) a.heroWalk[i] = loadTex(d, heroes[i]);
     a.boat = loadTex(d, "sprites/boat.png");
+    for (int i = 0; i < 6; i++) {
+        char buf[64];
+        snprintf(buf, sizeof(buf), "sprites/car_%d.png", i);
+        a.car[i] = loadTex(d, buf, false);
+    }
+    a.cone = loadTex(d, "sprites/cone.png", false);
+    a.barrier = loadTex(d, "sprites/barrier.png", false);
+    a.tires = loadTex(d, "sprites/tires.png", false);
+    a.pitbarrelRed = loadTex(d, "sprites/pitbarrel_red.png", false);
+    a.pitbarrelBlue = loadTex(d, "sprites/pitbarrel_blue.png", false);
     const char* npcs[NS_KIND_COUNT] = {
         "sprites/npc_villager0.png", "sprites/npc_villager1.png", "sprites/npc_villager2.png",
         "sprites/npc_villager3.png", "sprites/npc_elder.png", "sprites/npc_mayor.png",

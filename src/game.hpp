@@ -198,6 +198,9 @@ struct Assets {
     Texture2D caveMouth{}, stairDown{}, stairUp{};
     // the ferry's boat (src/sail.cpp) — native 72x96 character sheet, blue hull
     Texture2D boat{};
+    // pit-lane machines & highway props (Kenney Racing Pack, CC0)
+    Texture2D car[6]{};
+    Texture2D cone{}, barrier{}, tires{}, pitbarrelRed{}, pitbarrelBlue{};
     // characters
     Texture2D heroWalk[3]{};
     Texture2D npc[NS_KIND_COUNT]{};
