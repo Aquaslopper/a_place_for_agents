@@ -105,6 +105,26 @@ game-over copy all agree that this is the end of the lap.
 
 ## AMENDMENTS
 
+### 2026-11-30 — the overworld ground is country again
+
+The owner asked, verbatim:
+
+> "isn't it crazy how the images on this website … look more like lufia 2 than
+> what 60 agents tried in my repo? i wonder if you are able to actual build a
+> coherant overworld"
+
+The overworld ground pass therefore draws one visual language: a walking-scale
+country map built from licensed OpenRTP chipset cells (grass, canopy, ridges,
+shorelines, dirt roads, site icons), with the party on foot. The kerbs, sodium
+lamps, headlight beams, night terrain atlas and horizon strip are no longer
+drawn over it; mixing them with JRPG terrain was what made the map read as a
+collage. **Pillar 2's "the machine is the player avatar" is amended for the
+overworld only** — the machine remains the parked object in every town, and the
+night-highway frame still governs title, story, music and UI. Pillars 1, 3 and
+4 are unchanged in every other screen; on the overworld, pillar 3 is met by
+terrain depth (near canopy/road, mid party, far ridge), not by a painted sky.
+
+
 This document wins every conflict with any other document in this repository on
 the question of *what the game is about*. It loses every conflict on the
 question of *whether a pixel's licence is recorded*. In fifty PRs the second

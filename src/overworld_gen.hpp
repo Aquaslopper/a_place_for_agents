@@ -73,6 +73,7 @@ struct OwSiteInfo {
 struct OwCellTile {
     OwTileKind kind = OWT_GRASS;
     bool hasRoad = false;
+    bool river = false;          // a river channel, not sea or a lake
     std::uint8_t variant = 0;
 };
 

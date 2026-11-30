@@ -46,9 +46,10 @@ every layout are assembled, plus the measured overworld gap),
    the provenance and license of other sources in `CREDITS.md`.
 
 5. **Verify by RUNNING, then compare.**
-   Use the headless harness (`tools/headless/`) to boot the real game and capture
-   real frames. A claim of success without a captured frame is a lie. Compare the
-   captured frame to the reference; iterate until the similarity is real.
+   Capture a real frame with `tools/ow_shot.py` (which runs the game's own
+   `src/ow_tiles.cpp` through `tools/ow_shot.cpp`) or boot the graphical build.
+   A claim of success without a captured frame is a lie. Compare the captured
+   frame to the reference; iterate until the similarity is real.
 
 6. **Never delete valid tile/sprite assets to "fix" style.**
    Re-source from the correct real pack. Deletion of art is not a fix.
@@ -107,13 +108,13 @@ These were all tried and **rejected by the user**. They are why this file exists
 
 ### Overworld track (same rules)
 
-Source terrain + site icons from OpenRTP retro_World / MrBeast (and snesfreak
-where it fits), palette-ramped to ref `17,18,19`. Replace the square forest
-blobs with organic canopy autotiles, add boulder+peak mountain chains and
-shorelined water, and use detailed town/castle/shrine/tower site sprites. Verify
-with a captured overworld frame side-by-side against `17` until the gap in
-`docs/gap_overworld.png` is closed. Generation (sites/regions/density) is already
-correct — this is an art/rendering task.
+Done as a chipset map rather than a painted atlas: `tools/ow_tiles_build.py`
+builds `assets/tiles/ow_world.png` from OpenRTP `World.png` / `Exterior.png`,
+`src/ow_tiles.cpp` turns world tiles into cell lists, and `tools/ow_shot.py`
+captures frames from the same code. The remaining overworld work is listed in
+`docs/LAYOUT_AND_TILES.md` §3 (canopy repetition, 16 px coast staircases, road
+topology, open meadow). Generation is otherwise correct — this is an
+art/rendering task.
 
 ---
 

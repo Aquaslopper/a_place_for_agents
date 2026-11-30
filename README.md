@@ -26,11 +26,14 @@ the Last Corner, and the game says so out loud.
   machine, three planes of depth, the score.
 - **Progression by capability** (bridge / boat / pass), not by enclosing walls.
 
-World generation, density, interiors and UI are already built but not good enough. The open work is
-the **art** — the road, the machine, the pit lanes, the mountain walls — and the
-**score**. Fifty passes of "make it match Lufia II" failed; the frame is now the
-night highway, and the pillars in
-[`RIDGE_RACER_FRAME.md`](docs/RIDGE_RACER_FRAME.md) are what a frame is judged by.
+World generation, density, interiors and UI are built. The overworld ground is
+now a real chipset map — OpenRTP cells, neighbour-mask edges, a headless
+renderer that runs the same tilemap as the game — and
+[`docs/gap_overworld.png`](docs/gap_overworld.png) shows it against the previous
+renderer and the Lufia II reference. The open art work is **buildings, town
+facades and the score**; the night-highway frame still governs title, story,
+music and UI. Fifty passes of "make it match Lufia II" failed because composition
+was the problem, not the source pixels.
 
 ## Read order (this is the authority chain)
 
@@ -55,8 +58,9 @@ night highway, and the pillars in
 - **Lufia II is a pixel contract, not a verdict.** Keep the 16 px grid, the
   footprints and the collision rules; drop the similarity comparison that failed
   fifty times.
-- **Verify by running.** Capture a real frame via the headless harness and
-  compare it to the reference. No captured frame = not done.
+- **Verify by running.** Capture a real frame via `tools/ow_shot.py` (same
+  tilemap as the game) or boot the graphical build, and compare it to the
+  reference. No captured frame = not done.
 - **Never delete valid assets to "fix" style.** Re-source from the right pack.
 - **Towns vary per seed** (layout, roster, roof colors). Identical villages are a
   defect.
@@ -77,8 +81,9 @@ night highway, and the pillars in
 
 - Keep code clean and quiet: no narrative if/else commentary, no agent
   self-reference, no fabricated TODOs or authority.
-- **Do not add an `AGENTS.md` or new test scaffolding.** Verify with the existing
-  headless harness (`tools/headless/`).
+- **Do not add an `AGENTS.md` or a test framework.** Verify with
+  `tools/ow_shot.py` (frames) and `tools/verify_lufia_world.cpp` (world
+  invariants).
 - When behavior changes, update the docs and *remove* stale guidance rather than
   layering new instructions on top of it.
 
@@ -105,8 +110,15 @@ cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
 ./build/bin/APlaceForAgents            # graphical build (needs raylib deps)
 
-# headless verification (no display required):
-python3 tools/headless/run.py --scenario smoke --out /tmp/smoke
+# overworld frame from the game's own tilemap (no display, no raylib):
+python3 tools/ow_tiles_build.py        # rebuild assets/tiles/ow_world.png
+python3 tools/ow_shot.py --x -9 --y -8 --w 16 --h 14 --hero-x -3 --hero-y 2 \
+    --out docs/overworld_frame.png --raw docs/overworld_frame_native.png
+python3 tools/overworld_compare.py     # before | after | reference
+
+# world invariants, C++ standard library only:
+g++ -std=c++17 -O2 -Isrc src/overworld_gen.cpp src/town_gen.cpp \
+    tools/verify_lufia_world.cpp -o /tmp/verify_lufia && /tmp/verify_lufia
 ```
 
 Then put the captured frame next to the matching `reference/lufia2/` image and
@@ -120,8 +132,11 @@ current distance from the target.
 - `reference/lufia2/` — the visual target (reference only; never ship its pixels).
 - `reference/asset_packs/` — previews of approved source packs.
 - `docs/` — mission, rules, layout/tile guidance, contract.
-- `tools/headless/` — run-and-capture verification; `tools/rtp_sheet.py` — real
-  sheet crop helper; `tools/verify_world*` — world sanity checks.
+- `tools/ow_tiles_build.py` — builds `assets/tiles/ow_world.png` and
+  `src/ow_slots.hpp`; `tools/ow_shot.py` + `tools/ow_shot.cpp` — headless frame
+  renderer over the real tilemap (`src/ow_tiles.cpp`); `tools/overworld_compare.py`
+  — the before/after/reference panel; `tools/rtp_sheet.py` — sheet crop helper;
+  `tools/verify_lufia_world.cpp` — world invariants.
 
 ## A note on why this file exists
 

@@ -188,7 +188,7 @@ struct Assets {
     // buildings
     Texture2D house[5]{}, shop{}, inn{}, temple{}, manor{}, castle{}, tower{}, gate{}, smithy{};
     // Lufia II overworld tileset & miniature site icons
-    Texture2D owAtlas{};
+    Texture2D owWorld{};
     Texture2D owHamlet{}, owTown{}, owTownRed{}, owTownSnow{}, owCastleGrey{}, owCastleBlue{};
     Texture2D owCaveGrass{}, owCaveSand{}, owCaveSnow{}, owTower{}, owTemple{}, owRuins{}, owCamp{}, owGatePass{};
     // town fortification & signage tiles/sprites + 3-row interior wall atlas

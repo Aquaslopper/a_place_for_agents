@@ -560,7 +560,7 @@ bool loadAllAssets() {
     a.tideStone = loadTex(d, "sprites/tide_stone.png");
 
     // --- Lufia II overworld tileset & miniature site icons
-    a.owAtlas      = loadTex(d, "tiles/ow_atlas.png");
+    a.owWorld      = loadTex(d, "tiles/ow_world.png");
     a.owHamlet     = loadTex(d, "sprites/ow_hamlet.png");
     a.owTown       = loadTex(d, "sprites/ow_town.png");
     a.owTownRed    = loadTex(d, "sprites/ow_town_red.png");

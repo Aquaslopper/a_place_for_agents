@@ -2,6 +2,8 @@
 // SNES autotiled overworld renderer, and [M] parchment world map overview.
 #include "world.hpp"
 #include "overworld_gen.hpp"
+#include "ow_tiles.hpp"
+#include "ow_slots.hpp"
 #include "town.hpp"
 #include "battle.hpp"
 
@@ -18,11 +20,15 @@ static std::string sPromptBuf;
 static OwRegion sCompatRegion;
 static OwPlate  sCompatPlate;
 
-static void drawAtlasCell(int col, int row, float dx, float dy) {
-    if (g.assets.owAtlas.id == 0) return;
-    Rectangle src{ (float)(col * 16), (float)(row * 16), 16.0f, 16.0f };
-    Rectangle dst{ dx, dy, 16.0f, 16.0f };
-    DrawTexturePro(g.assets.owAtlas, src, dst, { 0, 0 }, 0.0f, WHITE);
+// One chipset cell from assets/tiles/ow_world.png.  Flips are done in the
+// source rectangle, so no destination maths is needed.
+static void drawWorldSlot(int slot, int flags, float dx, float dy) {
+    if (g.assets.owWorld.id == 0) return;
+    Rectangle src{ (float)((slot % apfa::OW_ATLAS_COLS) * 16),
+                   (float)((slot / apfa::OW_ATLAS_COLS) * 16), 16.0f, 16.0f };
+    if (flags & apfa::OW_DRAW_FLIP_X) src.width = -16.0f;
+    if (flags & apfa::OW_DRAW_FLIP_Y) { src.y += 16.0f; src.height = -16.0f; }
+    DrawTexturePro(g.assets.owWorld, src, { dx, dy, 16.0f, 16.0f }, { 0, 0 }, 0.0f, WHITE);
 }
 
 static Texture2D* siteIconTexture(const apfa::OwSiteInfo& s) {
@@ -32,7 +38,7 @@ static Texture2D* siteIconTexture(const apfa::OwSiteInfo& s) {
             return g.assets.owHamlet.id ? &g.assets.owHamlet : &g.assets.owTownRed;
         case apfa::OWS_TOWN:
             if (s.climate == apfa::OWC_SNOW && g.assets.owTownSnow.id) return &g.assets.owTownSnow;
-            return g.assets.owTownRed.id ? &g.assets.owTownRed : &g.assets.owHamlet;
+            return g.assets.owTown.id ? &g.assets.owTown : &g.assets.owHamlet;
         case apfa::OWS_CITY:
             return g.assets.owCastleBlue.id ? &g.assets.owCastleBlue : &g.assets.owTown;
         case apfa::OWS_CASTLE:
@@ -272,194 +278,24 @@ void worldReturnToOverworld() {
     overworldSnapCamera();
 }
 
-// ================================================================ Lufia II Overworld Renderer
-// The ground pass is shared with sailing: the sea must be the same atlas from
-// the deck of a boat as it is from the shore, not the interior landscape tiles
-// the old sail renderer used.
+// ================================================================ overworld ground
+// The ground is a chipset map.  Every cell comes from src/ow_tiles.cpp -- the
+// same function the headless frame renderer (tools/ow_shot.py) runs -- so a
+// captured frame and the running game cannot disagree about a pixel.  Water
+// animates; land edges, canopy, crests and shore bands are chosen from
+// neighbour masks inside the tilemap, not here.
 void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
-    uint32_t seed = activeSeed();
-    int waterFrame = ((int)(g.totalTime * 2.4f)) & 3;
-
-    // Pass 1: Autotiled SNES Ocean, Rounded Coastlines, Biome Overlays, Forests, Mountains, Roads
+    const uint32_t seed = activeSeed();
+    const int waterFrame = static_cast<int>(g.totalTime * 2.4f) & 3;
     for (int ty = y0; ty <= y1; ++ty) {
         for (int tx = x0; tx <= x1; ++tx) {
-            auto cell = apfa::owSampleTile(seed, tx, ty);
-            float dx = floorf((float)(tx * TILE) - g.camX);
-            float dy = floorf((float)(ty * TILE) - g.camY);
-
-            // Animated sparkling ocean always laid underneath so rounded shorelines sit over live waves
-            if (cell.kind == apfa::OWT_DEEP_SEA) {
-                drawAtlasCell(4 + ((waterFrame + tx + ty) & 3), 0, dx, dy);
-                continue;
-            }
-            drawAtlasCell((waterFrame + ((tx + ty) & 1)) & 3, 0, dx, dy);
-            if (cell.kind == apfa::OWT_SEA) continue;
-
-            // Land coastline cardinal mask (N=1, E=2, S=4, W=8)
-            auto kN = apfa::owSampleTile(seed, tx, ty - 1).kind;
-            auto kE = apfa::owSampleTile(seed, tx + 1, ty).kind;
-            auto kS = apfa::owSampleTile(seed, tx, ty + 1).kind;
-            auto kW = apfa::owSampleTile(seed, tx - 1, ty).kind;
-
-            int lmask = 0;
-            if (apfa::owIsLand(kN)) lmask |= 1;
-            if (apfa::owIsLand(kE)) lmask |= 2;
-            if (apfa::owIsLand(kS)) lmask |= 4;
-            if (apfa::owIsLand(kW)) lmask |= 8;
-
-            bool isSand = (cell.kind == apfa::OWT_SAND);
-            bool isSnow = (cell.kind == apfa::OWT_SNOW || cell.kind == apfa::OWT_FOREST_SNOW ||
-                           cell.kind == apfa::OWT_MOUNTAIN_SNOW);
-
-            if (isSand && lmask != 15) {
-                drawAtlasCell(lmask, 2, dx, dy);
-            } else if (isSnow && lmask != 15) {
-                drawAtlasCell(lmask, 3, dx, dy);
-            } else {
-                // Interior grass (full land mask): pick one of eight textured
-                // variants from atlas row 12 by the tile's own hash. One flat
-                // tile for the whole vale is what made the opening screen read
-                // as an empty lawn next to Lufia's dappled meadow.
-                if (lmask == 15 && !isSand && !isSnow)
-                    drawAtlasCell(cell.variant & 7, 12, dx, dy);
-                else
-                    drawAtlasCell(lmask, 1, dx, dy);
-                if (isSand) {
-                    int sm = 0;
-                    if (kN == apfa::OWT_SAND || apfa::owIsWater(kN)) sm |= 1;
-                    if (kE == apfa::OWT_SAND || apfa::owIsWater(kE)) sm |= 2;
-                    if (kS == apfa::OWT_SAND || apfa::owIsWater(kS)) sm |= 4;
-                    if (kW == apfa::OWT_SAND || apfa::owIsWater(kW)) sm |= 8;
-                    drawAtlasCell(sm, 4, dx, dy);
-                } else if (isSnow) {
-                    auto snowish = [](apfa::OwTileKind k) {
-                        return k == apfa::OWT_SNOW || k == apfa::OWT_FOREST_SNOW ||
-                               k == apfa::OWT_MOUNTAIN_SNOW || apfa::owIsWater(k);
-                    };
-                    int sm = 0;
-                    if (snowish(kN)) sm |= 1;
-                    if (snowish(kE)) sm |= 2;
-                    if (snowish(kS)) sm |= 4;
-                    if (snowish(kW)) sm |= 8;
-                    drawAtlasCell(sm, 5, dx, dy);
-                }
-            }
-
-            // Midnight hillside terrain variation stays subtle so wet asphalt reads cleanly
-            if (lmask == 15 && cell.kind == apfa::OWT_GRASS && !cell.hasRoad) {
-                uint32_t vh = apfa::owHash2(tx, ty, seed ^ 0xD17A5u);
-                if ((vh % 5u) == 0u) drawAtlasCell((int)(vh & 7u), 12, dx, dy);
-            }
-
-            // Forests, Swamp, Mountain Ranges
-            if (cell.kind == apfa::OWT_FOREST_LEAF || cell.kind == apfa::OWT_FOREST_PINE ||
-                cell.kind == apfa::OWT_FOREST_SNOW) {
-                auto isF = [](apfa::OwTileKind k) {
-                    return k == apfa::OWT_FOREST_LEAF || k == apfa::OWT_FOREST_PINE || k == apfa::OWT_FOREST_SNOW;
-                };
-                int fmask = 0;
-                if (isF(kN)) fmask |= 1;
-                if (isF(kE)) fmask |= 2;
-                if (isF(kS)) fmask |= 4;
-                if (isF(kW)) fmask |= 8;
-                int row = (cell.kind == apfa::OWT_FOREST_LEAF) ? 6
-                        : (cell.kind == apfa::OWT_FOREST_PINE ? 7 : 8);
-                drawAtlasCell(fmask, row, dx, dy);
-            } else if (cell.kind == apfa::OWT_SWAMP) {
-                int sm = 0;
-                if (kN == apfa::OWT_SWAMP) sm |= 1;
-                if (kE == apfa::OWT_SWAMP) sm |= 2;
-                if (kS == apfa::OWT_SWAMP) sm |= 4;
-                if (kW == apfa::OWT_SWAMP) sm |= 8;
-                drawAtlasCell(sm, 13, dx, dy);
-            } else if (cell.kind == apfa::OWT_MOUNTAIN || cell.kind == apfa::OWT_MOUNTAIN_SNOW) {
-                int mm = 0;
-                if (apfa::owIsMountain(kN)) mm |= 1;
-                if (apfa::owIsMountain(kE)) mm |= 2;
-                if (apfa::owIsMountain(kS)) mm |= 4;
-                if (apfa::owIsMountain(kW)) mm |= 8;
-                drawAtlasCell(mm, (cell.kind == apfa::OWT_MOUNTAIN_SNOW) ? 10 : 9, dx, dy);
-            } else if (cell.kind == apfa::OWT_SAND && !cell.hasRoad && lmask == 15) {
-                uint32_t h = apfa::owHash2(tx, ty, seed ^ 0xCA07u);
-                if ((h % 19u) == 0u) drawAtlasCell(13, 0, dx, dy);
-                else if ((h % 29u) == 0u) drawAtlasCell(14, 0, dx, dy);
-            }
-
-            // Viaduct Bridges and Mountain Tunnels/Passes
-            if (cell.kind == apfa::OWT_BRIDGE_H) {
-                drawAtlasCell(8, 0, dx, dy);
-            } else if (cell.kind == apfa::OWT_BRIDGE_V) {
-                drawAtlasCell(9, 0, dx, dy);
-            } else if (cell.kind == apfa::OWT_PASS_V) {
-                drawAtlasCell(10, 0, dx, dy);
-            } else if (cell.kind == apfa::OWT_PASS_H) {
-                drawAtlasCell(11, 0, dx, dy);
-            }
-
-            // Pillar 1 — The Road: wet night asphalt ribbon, cambered kerbs,
-            // centerline lane dashes, sodium lighting, and shoulder furniture.
-            if (cell.hasRoad && !apfa::owIsWater(cell.kind) &&
-                cell.kind != apfa::OWT_BRIDGE_H && cell.kind != apfa::OWT_BRIDGE_V &&
-                cell.kind != apfa::OWT_PASS_H && cell.kind != apfa::OWT_PASS_V) {
-                int rmask = 0;
-                if (apfa::owSampleTile(seed, tx, ty - 1).hasRoad) rmask |= 1;
-                if (apfa::owSampleTile(seed, tx + 1, ty).hasRoad) rmask |= 2;
-                if (apfa::owSampleTile(seed, tx, ty + 1).hasRoad) rmask |= 4;
-                if (apfa::owSampleTile(seed, tx - 1, ty).hasRoad) rmask |= 8;
-                drawAtlasCell(rmask, 15, dx, dy);
-
-                // Red & cream FIA apex kerbs along non-road boundaries
-                const Color kRed  { 208, 44, 42, 230 };
-                const Color kWhite{ 232, 232, 224, 230 };
-                if (!(rmask & 1)) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)dx + s, (int)dy, 4, 2, ((tx * 4 + s / 4) & 1) ? kRed : kWhite);
-                }
-                if (!(rmask & 4)) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)dx + s, (int)dy + 14, 4, 2, ((tx * 4 + s / 4) & 1) ? kWhite : kRed);
-                }
-                if (!(rmask & 8)) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)dx, (int)dy + s, 2, 4, ((ty * 4 + s / 4) & 1) ? kRed : kWhite);
-                }
-                if (!(rmask & 2)) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)dx + 14, (int)dy + s, 2, 4, ((ty * 4 + s / 4) & 1) ? kWhite : kRed);
-                }
-
-                // Dashed sodium-amber road centerline
-                if ((rmask & 5) == 5 && (ty & 1) == 0)
-                    DrawRectangle((int)dx + 7, (int)dy + 2, 2, 9, Color{ 236, 186, 86, 180 });
-                if ((rmask & 10) == 10 && (tx & 1) == 0)
-                    DrawRectangle((int)dx + 2, (int)dy + 7, 9, 2, Color{ 236, 186, 86, 180 });
-
-                // Sodium streetlamp glow at periodic tiles and corners
-                bool isCorner = (rmask == 3 || rmask == 6 || rmask == 9 || rmask == 12);
-                if (isCorner || (((tx * 7 + ty * 13) & 7) == 0)) {
-                    DrawCircleGradient((int)(dx + 8.0f), (int)(dy + 8.0f), 22.0f,
-                                       Fade(Color{ 255, 176, 66, 255 }, isCorner ? 0.30f : 0.20f), BLANK);
-                }
-
-                // Highway near-field shoulder props (kept off the centerline)
-                uint32_t hh = apfa::owHash2(tx, ty, seed ^ 0xC0FFEEu);
-                if (isCorner && g.assets.arrowSign.id && (hh % 3u) == 0u) {
-                    float sx = (rmask & 8) ? dx + 15.0f : dx - 14.0f;
-                    float sy = (rmask & 1) ? dy + 13.0f : dy - 13.0f;
-                    DrawTexturePro(g.assets.arrowSign, { 0, 0, 16, 16 },
-                                   { sx, sy, 12, 12 }, { 0, 0 }, 0.0f, WHITE);
-                } else if (!(rmask & 1) && (hh % 19u) == 0u && g.assets.barrier.id) {
-                    Texture2D& bt = ((tx & 1) && g.assets.barrierWhite.id) ? g.assets.barrierWhite : g.assets.barrier;
-                    DrawTexturePro(bt, { 0, 0, (float)bt.width, (float)bt.height },
-                                   { dx - 6.0f, dy - 7.0f, 28.0f, 7.0f }, { 0, 0 }, 0.0f, WHITE);
-                } else if (!(rmask & 2) && (hh % 23u) == 0u && g.assets.cone.id) {
-                    DrawTexturePro(g.assets.cone, { 0, 0, 16, 16 },
-                                   { dx + 8.0f, dy + 2.0f, 12.0f, 12.0f }, { 0, 0 }, 0.0f, WHITE);
-                } else if (!(rmask & 8) && (hh % 29u) == 0u && g.assets.tires.id) {
-                    DrawTexturePro(g.assets.tires, { 0, 0, 16, 16 },
-                                   { dx - 6.0f, dy + 2.0f, 12.0f, 12.0f }, { 0, 0 }, 0.0f, WHITE);
-                }
-            }
+            apfa::OwTileDraw draws[apfa::OW_DRAW_MAX];
+            const int n = apfa::owTileDraws(seed, tx, ty, waterFrame,
+                                            draws, apfa::OW_DRAW_MAX);
+            const float dx = floorf(static_cast<float>(tx * TILE) - g.camX);
+            const float dy = floorf(static_cast<float>(ty * TILE) - g.camY);
+            for (int i = 0; i < n; ++i)
+                drawWorldSlot(draws[i].slot, draws[i].flags, dx, dy);
         }
     }
 }
@@ -494,14 +330,11 @@ void worldDrawOverworld() {
             if (!tex || tex->id == 0) continue;
             float cx = ((float)s.tx + 0.5f) * TILE - g.camX;
             float fy = ((float)s.ty + 1.0f) * TILE - g.camY;
-            // Warm sodium flood pool under paddock/checkpoint sites at night
-            DrawCircleGradient((int)cx, (int)(fy - 6.0f), 18.0f,
-                               Fade(Color{ 255, 174, 76, 255 }, 0.24f), BLANK);
-            DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.36f, 3.0f, Fade(BLACK, 0.38f));
+            DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.36f, 3.0f, Fade(BLACK, 0.32f));
             DrawTexturePro(*tex, { 0, 0, (float)tex->width, (float)tex->height },
                            { floorf(cx - (float)tex->width * 0.5f), floorf(fy - (float)tex->height),
                              (float)tex->width, (float)tex->height },
-                           { 0, 0 }, 0.0f, Color{ 212, 218, 236, 255 });
+                           { 0, 0 }, 0.0f, WHITE);
 
             bool questGlint = (s.isLocketSite && !g.locketFound) ||
                               (s.isTowerSite && !g.towerChestOpened) ||
@@ -532,68 +365,22 @@ void worldDrawOverworld() {
                 Rectangle dst{ floorf(cx - 11.0f), floorf(fy - 25.0f + bob), 22.0f, 28.0f };
                 DrawTexturePro(g.assets.boat, src, dst, { 0, 0 }, 0.0f, Color{ 214, 224, 242, 255 });
             } else {
-                // Pillar 2 — The Machine: on highway roads/bridges/passes, drive the car
-                // with twin warm headlights & red taillights; off-road, scout on foot.
-                auto here = apfa::owSampleTile(activeSeed(), (int)floorf(g.px), (int)floorf(g.py));
-                bool onHighway = here.hasRoad ||
-                                 here.kind == apfa::OWT_BRIDGE_H || here.kind == apfa::OWT_BRIDGE_V ||
-                                 here.kind == apfa::OWT_PASS_H || here.kind == apfa::OWT_PASS_V;
+                // The party walks the world map; the machine waits in the pit
+                // lane.  A car on a country road was two visual languages in
+                // one frame, which is what made the old map read as a collage.
                 int klass = std::max(0, std::min(2, g.party[0].klass));
-                int carIdx = (klass == 0) ? 3 : (klass == 1 ? 1 : 2);
-                Texture2D& carTex = g.assets.car[carIdx];
-                if (onHighway && carTex.id != 0) {
-                    float dirX = (g.facing == 2) ? (g.sideFlip ? -1.0f : 1.0f) : 0.0f;
-                    float dirY = (g.facing == 1) ? -1.0f : (g.facing == 0 ? 1.0f : 0.0f);
-                    float angle = (g.facing == 1) ? 0.0f
-                                : (g.facing == 0) ? 180.0f
-                                : (g.sideFlip ? 270.0f : 90.0f);
-                    float carY = fy - 8.0f;
-                    // Headlight beams cutting forward into the night highway
-                    Vector2 h0{ cx + dirX * 14.0f, carY + dirY * 14.0f };
-                    Vector2 pL{ -dirY * 16.0f, dirX * 16.0f };
-                    DrawTriangle(h0,
-                                 { h0.x + dirX * 56.0f + pL.x, h0.y + dirY * 56.0f + pL.y },
-                                 { h0.x + dirX * 56.0f - pL.x, h0.y + dirY * 56.0f - pL.y },
-                                 Fade(Color{ 255, 242, 188, 255 }, 0.24f));
-                    DrawCircleGradient((int)(h0.x + dirX * 18.0f), (int)(h0.y + dirY * 18.0f),
-                                       22.0f, Fade(Color{ 255, 232, 165, 255 }, 0.26f), BLANK);
-                    // Red taillight glow behind
-                    DrawCircleGradient((int)(cx - dirX * 16.0f), (int)(carY - dirY * 16.0f),
-                                       12.0f, Fade(Color{ 255, 42, 34, 255 }, 0.34f), BLANK);
-
-                    float dw = 22.0f, dh = 40.0f;
-                    DrawEllipse((int)cx, (int)carY + 2, 11.0f, 5.0f, Fade(BLACK, 0.45f));
-                    DrawTexturePro(carTex, { 0, 0, (float)carTex.width, (float)carTex.height },
-                                   { cx, carY, dw, dh },
-                                   { dw * 0.5f, dh * 0.5f }, angle, WHITE);
-                } else {
-                    Texture2D& sheet = g.assets.heroWalk[klass];
-                    int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
-                    DrawEllipse((int)cx, (int)fy - 1, 5.2f, 2.4f, Fade(BLACK, 0.36f));
-                    if (sheet.id != 0) {
-                        Rectangle src{ (float)(frame * 24), (float)(g.facing * 32), 24.0f, 32.0f };
-                        if (g.facing == 2 && g.sideFlip) src.width = -24.0f;
-                        float dw = 19.0f, dh = 25.0f;
-                        DrawTexturePro(sheet, src, { floorf(cx - dw * 0.5f), floorf(fy - dh), dw, dh },
-                                       { 0, 0 }, 0.0f, Color{ 216, 224, 244, 255 });
-                    }
+                Texture2D& sheet = g.assets.heroWalk[klass];
+                int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
+                DrawEllipse((int)cx, (int)fy - 1, 5.2f, 2.4f, Fade(BLACK, 0.32f));
+                if (sheet.id != 0) {
+                    Rectangle src{ (float)(frame * 24), (float)(g.facing * 32), 24.0f, 32.0f };
+                    if (g.facing == 2 && g.sideFlip) src.width = -24.0f;
+                    float dw = 19.0f, dh = 25.0f;
+                    DrawTexturePro(sheet, src, { floorf(cx - dw * 0.5f), floorf(fy - dh), dw, dh },
+                                   { 0, 0 }, 0.0f, WHITE);
                 }
             }
         }
-    }
-
-    // Pillar 3 — Far Field: mountain ridge silhouette & sky gradient to black along top horizon
-    if (g.assets.ridgeSky.id) {
-        float pxOff = fmodf(g.camX * 0.18f, 512.0f);
-        if (pxOff < 0.0f) pxOff += 512.0f;
-        for (int s = -1; s <= 1; ++s) {
-            float sx = -pxOff + (float)s * 512.0f;
-            if (sx + 512.0f <= 0 || sx >= (float)g.vw) continue;
-            DrawTexturePro(g.assets.ridgeSky, { 0, 52, 512, 76 },
-                           { sx, 0.0f, 512.0f, 44.0f }, { 0, 0 }, 0.0f,
-                           Fade(WHITE, 0.72f));
-        }
-        DrawRectangleGradientV(0, 32, g.vw, 24, Fade(Color{ 6, 10, 22, 255 }, 0.35f), BLANK);
     }
 
     drawClickFlash();

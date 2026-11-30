@@ -779,6 +779,37 @@ void paintBiomes(Region& R) {
         }
     }
 
+    // ---- prune forest confetti -------------------------------------------
+    // Thresholded noise plus the 2x2 patch pass above leaves single-tile and
+    // 2x2 woods scattered across open meadow.  Drawn as canopy they read as
+    // polka dots; the reference is clumps.  A wooded tile now survives only
+    // with four wooded neighbours, so what remains is a shape, not a speckle.
+    {
+        std::vector<std::uint8_t> pruned = R.kind;
+        for (int ly = -HALF; ly < HALF; ++ly) {
+            for (int lx = -HALF; lx < HALF; ++lx) {
+                int id = ridx(lx, ly);
+                OwTileKind k = static_cast<OwTileKind>(R.kind[id]);
+                if (k != OWT_FOREST_LEAF && k != OWT_FOREST_PINE &&
+                    k != OWT_FOREST_SNOW) continue;
+                int wooded = 0;
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        if (!dx && !dy) continue;
+                        int x = lx + dx, y = ly + dy;
+                        if (!inRegion(x, y)) continue;
+                        OwTileKind nk = static_cast<OwTileKind>(R.kind[ridx(x, y)]);
+                        if (nk == OWT_FOREST_LEAF || nk == OWT_FOREST_PINE ||
+                            nk == OWT_FOREST_SNOW) ++wooded;
+                    }
+                if (wooded < 4)
+                    pruned[id] = static_cast<std::uint8_t>(plainForClimate(
+                        climateAtWorld(R.seed, static_cast<float>(lx + baseX),
+                                       static_cast<float>(ly + baseY))));
+            }
+        }
+        R.kind.swap(pruned);
+    }
 
     std::vector<std::uint8_t> next = R.kind;
     for (int ly = -HALF; ly < HALF; ++ly) {
@@ -2137,6 +2168,7 @@ OwCellTile owSampleTile(std::uint32_t seed, int tx, int ty) {
     int id = ridx(lx, ly);
     t.kind = static_cast<OwTileKind>(R.kind[id]);
     t.hasRoad = R.road[id] != 0;
+    t.river = R.river[id] != 0;
     t.variant = static_cast<std::uint8_t>(owHash2(tx, ty, seed ^ 0x9933u) & 7u);
     return t;
 }

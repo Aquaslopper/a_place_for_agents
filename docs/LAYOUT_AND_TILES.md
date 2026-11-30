@@ -30,7 +30,7 @@ Everything below is judged against the reference, not against "is it an asset".
   Never a flat whole-tile tint, never Bayer dither, never drawn noise.
 - **Texture.** Lufia grass has a subtle diagonal weave; forest is individual
   shaded canopies; water has a shoreline band. Flat single-color or uniform-dot
-  tiles are the current defect (see §3 gap).
+  tiles are the defect the chipset renderer in §3 removes.
 
 ## 2. How buildings are built
 
@@ -53,21 +53,56 @@ shorelines; tan dirt/desert patches; and a **sprite-per-place vocabulary**
 (detailed town, castle, shrine, tower, cave, camp). Travel is compressed. Sites
 are entered to load a bounded map; leaving returns you to the same spot.
 
-**OVERWORLD GAP — `docs/gap_overworld.png` (left = build, right = Lufia):**
-The comparison is from the smoke harness (seed 20261128). It is **not a visual
-pass**. Grass variants previously sampled tree cells rather than grass, and the
-water fill sampled a shoreline tile: the result was a repeated forest across
-open ground and striped water. The atlas now uses actual grass and open-water
-crops. Temperate dirt is a visual overlay rather than a desert terrain change;
-the starting meadow is cleared and its pond no longer has a sand beach.
+**OVERWORLD RENDERER — `docs/gap_overworld.png` (before | after | Lufia II).**
 
-The side-by-side still shows major gaps: mountains are repeating pointed peaks
-instead of Lufia's varied boulder fields and brown peaks; the pond is coarse and
-blocky; trees and shoreline edges repeat visibly; dirt patches lack the
-reference's fine transitions; HUD and labels obscure the scene. The building track remains unresolved: the current OpenRTP buildings
-have simpler facades and silhouettes than the reference. The smoke run passed its six gameplay checks, but that does not verify
-visual similarity. New suitable terrain and complete-building assets are still
-needed before the art mission can pass.
+The ground is now a real chipset map, not a painted backdrop:
+
+- `tools/ow_tiles_build.py` builds `assets/tiles/ow_world.png` from OpenRTP
+  `ChipSet/World.png` and `ChipSet/Exterior.png`. Cells are cropped, the meadow
+  background is alpha-keyed **by palette index** (so canopy and peak tiles
+  become overlays instead of carrying their own square of grass), and each
+  group is palette-ramped toward colours sampled from frames 17/19. It also
+  writes `src/ow_slots.hpp`, so builder and renderer cannot drift.
+- `src/ow_tiles.cpp` turns `owSampleTile(seed, tx, ty)` into a short list of
+  chipset cells per tile: ground, then at most a shore/bank band, a 3×3
+  canopy/peak edge cell or an overhang, and a scatter sprite. Neighbour masks
+  choose the edge cell, a slow field chooses the tone variant, and a river flag
+  from the generator chooses the thin wet bank instead of the ocean surf.
+- `src/world.cpp` draws exactly those cells (`worldDrawGroundTiles`). The
+  headless renderer `tools/ow_shot.py` runs the same `ow_tiles.cpp` through
+  `tools/ow_shot.cpp` and composites the same PNG, so a captured frame and the
+  running game agree by construction.
+
+What the comparison shows, and what it does not:
+
+- **Fixed:** every terrain pixel is textured; forests are masses with rounded,
+  overhanging canopy edges instead of square green blobs; mountains are a ridge
+  of keyed crest cells with a boulder-field interior; lakes and sea carry a thin
+  dark rim and surf band; narrow rivers carry a wet bank only; meadows are
+  dappled by a slow tone field and dotted with trees, scrub and flowers; places
+  are drawn at 2×2-tile icon size on a cleared pad.
+- **Generator fix that came with it:** lone forest tiles and 2×2 forest dots are
+  pruned at generation time (a wooded tile needs four wooded neighbours), so
+  the canopy reads as clumps instead of confetti. `tools/verify_lufia_world.cpp`
+  still passes on all six seeds.
+- **Still open:** the canopy interior is one 3×3 motif, so a large wood repeats
+  visibly; 45° coasts and rivers are 16 px staircases; the road network is A*
+  on a four-neighbour lattice, so it makes long straight runs and right angles;
+  meadow is still more open than the reference's; buildings in town remain the
+  unresolved track described in §2. There is no full 47-tile coast autotile in
+  the source chipset, so the shore band is composed from a real 3 px waterline
+  strip rotated per side.
+
+`docs/overworld_before.png` is the previous renderer's frame from the old
+two-panel comparison, kept so the before/after stays checkable. Reproduce the
+after panel with:
+
+```sh
+python3 tools/ow_tiles_build.py
+python3 tools/ow_shot.py --x -9 --y -8 --w 16 --h 14 --hero-x -3 --hero-y 2 \
+    --out docs/overworld_frame.png --raw docs/overworld_frame_native.png
+python3 tools/overworld_compare.py
+```
 
 ## 4. Layout of a town  (`src/town_gen.cpp`, `src/town.cpp`)
 
