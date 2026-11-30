@@ -384,7 +384,7 @@ void drawWorld() {
         float a = std::min(1.0f, g.regionBannerT * 1.5f);
         Vector2 rs = measureText(g.regionName.c_str(), 8);
         float cx = (float)g.vw * 0.5f;
-        drawWorldLabel(g.regionName.c_str(), cx, 28.0f,
+        drawWorldLabel(g.regionName.c_str(), cx, 70.0f,
                        Fade(Color{ 255, 238, 190, 255 }, a * 0.95f), 8);
         Color rule = Fade(Color{ 236, 214, 168, 255 }, a * 0.55f);
         DrawRectangle((int)(cx - rs.x * 0.5f) - 26, 32, 18, 1, rule);
@@ -781,12 +781,12 @@ void drawWorld() {
         if (4.0f - g.regionBannerT < 0.35f) a *= (4.0f - g.regionBannerT) / 0.35f;
         Vector2 rs = measureText(g.regionName.c_str(), 8);
         float cx = (float)g.vw * 0.5f;
-        drawWorldLabel(g.regionName.c_str(), cx, 26.0f,
+        drawWorldLabel(g.regionName.c_str(), cx, 70.0f,
                        Fade(Color{ 255, 238, 190, 255 }, a * 0.95f), 8);
         // two ink rules either side, so the name reads as a map's region title
         Color rule = Fade(Color{ 236, 214, 168, 255 }, a * 0.55f);
-        DrawRectangle((int)(cx - rs.x * 0.5f) - 26, 30, 18, 1, rule);
-        DrawRectangle((int)(cx + rs.x * 0.5f) + 8, 30, 18, 1, rule);
+        DrawRectangle((int)(cx - rs.x * 0.5f) - 26, 74, 18, 1, rule);
+        DrawRectangle((int)(cx + rs.x * 0.5f) + 8, 74, 18, 1, rule);
     }
 
     g.camX = saveCamX;
@@ -805,21 +805,23 @@ void drawHUD() {
     bool inTownMode = (g.mode == MODE_TOWN) || (g.mode == MODE_DIALOG && g.dialogReturn == MODE_TOWN);
     char zoneBuf[128];
     if (inTownMode) {
-        snprintf(zoneBuf, sizeof(zoneBuf), "%s  (Town)", townCurrentName());
+        snprintf(zoneBuf, sizeof(zoneBuf), "%s", townCurrentName());
     } else if (g.sailing) {
-        snprintf(zoneBuf, sizeof(zoneBuf), "%s  (At Sea)", sailZoneName());
+        snprintf(zoneBuf, sizeof(zoneBuf), "%s  Sea", sailZoneName());
     } else {
         int tx = (int)floorf(g.px), ty = (int)floorf(g.py);
         std::string reg = apfa::owRegionTitle(seed, tx, ty);
         int tier = apfa::owDangerTier(tx, ty);
-        if (g.onShip) snprintf(zoneBuf, sizeof(zoneBuf), "%s  (Sailing)  [M] Map", reg.c_str());
-        else snprintf(zoneBuf, sizeof(zoneBuf), "%s  Tier %d  [M] Map", reg.c_str(), tier);
+        if (g.onShip) snprintf(zoneBuf, sizeof(zoneBuf), "%s  Sailing", reg.c_str());
+        else snprintf(zoneBuf, sizeof(zoneBuf), "%s  T%d", reg.c_str(), tier);
     }
-    Vector2 zsz = measureText(zoneBuf, 8);
-    drawWindow({ 5, 5, zsz.x + 32, 20 });
-    DrawTriangle({ 12, 16 }, { 16, 14 }, { 16, 7 }, Color{ 250, 218, 149, 255 });
-    DrawTriangle({ 20, 12 }, { 16, 14 }, { 16, 21 }, Color{ 134, 173, 169, 255 });
-    drawText(zoneBuf, 27, 11, Color{ 246, 238, 212, 255 }, 8);
+    std::string zline = fitText(zoneBuf, 148.0f);
+    Vector2 zsz = measureText(zline.c_str(), 8);
+    float zw = std::min((float)(g.vw - 10), zsz.x + 28.0f);
+    drawWindow({ 4, 4, zw, 19 });
+    DrawTriangle({ 10, 15 }, { 14, 13 }, { 14, 7 }, Color{ 250, 218, 149, 255 });
+    DrawTriangle({ 18, 11 }, { 14, 13 }, { 14, 20 }, Color{ 134, 173, 169, 255 });
+    drawText(zline.c_str(), 23, 10, Color{ 246, 238, 212, 255 }, 8);
     hudChipsDraw();
 
     // Subtle town arrival banner in MODE_TOWN
@@ -827,20 +829,20 @@ void drawHUD() {
         float a = std::min(1.0f, g.regionBannerT * 1.4f);
         Vector2 rs = measureText(g.regionName.c_str(), 8);
         float cx = (float)g.vw * 0.5f;
-        drawWorldLabel(g.regionName.c_str(), cx, 28.0f,
+        drawWorldLabel(g.regionName.c_str(), cx, 70.0f,
                        Fade(Color{ 255, 238, 190, 255 }, a * 0.95f), 8);
         Color rule = Fade(Color{ 236, 214, 168, 255 }, a * 0.55f);
-        DrawRectangle((int)(cx - rs.x * 0.5f) - 24, 32, 16, 1, rule);
-        DrawRectangle((int)(cx + rs.x * 0.5f) + 8, 32, 16, 1, rule);
+        DrawRectangle((int)(cx - rs.x * 0.5f) - 24, 74, 16, 1, rule);
+        DrawRectangle((int)(cx + rs.x * 0.5f) + 8, 74, 16, 1, rule);
     }
 
     char buf[64];
     snprintf(buf, sizeof(buf), "%d", g.gil);
-    int gw = (int)measureText(buf, 8).x + 28;
-    int gx = g.vw - 5 - gw;
-    drawWindow({ (float)gx, 5, (float)gw, 20 });
-    DrawTexture(g.assets.icon[ICON_COIN], gx + 4, 6, WHITE);
-    drawText(buf, (float)gx + 22, 11, Color{ 247, 211, 135, 255 }, 8);
+    int gw = (int)measureText(buf, 8).x + 26;
+    int gx = g.vw - 4 - gw;
+    drawWindow({ (float)gx, 4, (float)gw, 19 });
+    DrawTexture(g.assets.icon[ICON_COIN], gx + 3, 5, WHITE);
+    drawText(buf, (float)gx + 21, 10, Color{ 247, 211, 135, 255 }, 8);
 
     // During dialog, keep the bottom of the screen completely clear for the dialogue window
     if (g.mode == MODE_DIALOG) {
@@ -848,39 +850,37 @@ void drawHUD() {
         return;
     }
 
-    // Party strip: 3 generous 112px columns (344px total) so 6-char names ("Aldric") + PSN/KO & gauges never collide
-    constexpr int slotW = 112;
-    constexpr int partyW = slotW * 3 + 8;
-    int by = g.vh - 36;
-    drawWindow({ 5, (float)by, (float)partyW, 31 });
+    // Party strip: three 80px SNES slots (244px total) for face, name, level/status and gauges.
+    constexpr int slotW = 80;
+    constexpr int partyW = slotW * 3 + 4;
+    int by = g.vh - 33;
+    drawWindow({ 4, (float)by, (float)partyW, 30 });
     for (int i = 0; i < 3; ++i) {
         const Hero& h = g.party[i];
-        int x = 9 + slotW * i;
+        int x = 7 + slotW * i;
         Texture2D f = g.assets.face[h.klass == KLASS_KNIGHT ? FACE_KNIGHT : h.klass == KLASS_MAGE ? FACE_MAGE : FACE_CLERIC];
         if (f.id) {
-            DrawRectangle(x, by + 6, 19, 19, Color{ 10, 14, 28, 255 });
+            DrawRectangle(x, by + 7, 17, 17, Color{ 10, 14, 28, 255 });
             DrawTexturePro(f, { 0, 0, (float)f.width, (float)f.height },
-                           { (float)x + 0.5f, (float)by + 6.5f, 18, 18 }, { 0, 0 }, 0,
+                           { (float)x + 0.5f, (float)by + 7.5f, 16, 16 }, { 0, 0 }, 0,
                            h.ko ? Color{ 135, 135, 154, 255 } : WHITE);
         }
-        drawText(heroName(h.klass), (float)x + 22.f, (float)by + 5.f,
+        drawText(heroName(h.klass), (float)x + 20.f, (float)by + 4.f,
                  h.ko ? Color{ 226, 141, 139, 255 } : WHITE, 8);
         if (h.ko) {
-            float kw = measureText("KO", 8).x;
-            drawText("KO", (float)(x + slotW - 5) - kw, (float)by + 5.f, Color{ 255, 110, 110, 255 }, 8);
+            drawText("KO", (float)x + 20.f, (float)by + 15.f, Color{ 255, 110, 110, 255 }, 8);
         } else if (h.poisoned) {
-            float pw = measureText("PSN", 8).x;
-            drawText("PSN", (float)(x + slotW - 5) - pw, (float)by + 5.f, Color{ 205, 140, 255, 255 }, 8);
+            drawText("PSN", (float)x + 20.f, (float)by + 15.f, Color{ 205, 140, 255, 255 }, 8);
+        } else {
+            char lv[16];
+            snprintf(lv, sizeof(lv), "L%d", h.level);
+            drawText(lv, (float)x + 20.f, (float)by + 15.f, Color{ 175, 192, 232, 255 }, 8);
         }
-
-        char lv[16];
-        snprintf(lv, sizeof(lv), "L%d", h.level);
-        drawText(lv, (float)x + 22.f, (float)by + 17.f, Color{ 175, 192, 232, 255 }, 8);
-        drawBar((float)x + 53.f, (float)by + 16.f, 53.f, 5.f, (float)h.hp / std::max(1, h.maxHp),
+        drawBar((float)x + 50.f, (float)by + 16.f, 27.f, 4.f, (float)h.hp / std::max(1, h.maxHp),
                 h.poisoned ? Color{ 187, 138, 192, 255 } : Color{ 96, 220, 120, 255 }, Color{ 20, 28, 58, 255 });
-        drawBar((float)x + 53.f, (float)by + 23.f, 53.f, 4.f, (float)h.mp / std::max(1, h.maxMp),
+        drawBar((float)x + 50.f, (float)by + 22.f, 27.f, 3.f, (float)h.mp / std::max(1, h.maxMp),
                 Color{ 96, 160, 255, 255 }, Color{ 20, 28, 58, 255 });
-        if (i < 2) DrawRectangle(x + slotW - 2, by + 5, 1, 21, Color{ 76, 92, 144, 200 });
+        if (i < 2) DrawRectangle(x + slotW - 3, by + 4, 1, 22, Color{ 76, 92, 144, 200 });
     }
 
     // Active quest tracker (top-right, below Gil box)
@@ -902,79 +902,115 @@ void drawHUD() {
             if (itemCount(IT_CROWN) > 0 || g.bossDefeated) line += " (Return to Elmswick)";
             else line += " [" + compassHint(owX, owY, (float)bc.tx, (float)bc.ty) + "]";
         }
+        line = fitText(line, (float)g.vw - 26.0f);
         Vector2 sz = measureText(line.c_str(), 8);
         float qw = sz.x + 14.0f;
-        drawWindow({ g.vw - qw - 5.0f, 28.0f, qw, 20.0f });
-        drawText(line.c_str(), g.vw - qw + 2.0f, 34.0f, Color{ 255, 232, 150, 255 }, 8);
+        drawWindow({ g.vw - qw - 4.0f, 48.0f, qw, 18.0f });
+        drawText(line.c_str(), g.vw - qw + 1.0f, 53.0f, Color{ 255, 232, 150, 255 }, 8);
         break;
     }
 
     // Interaction prompt (right of Party HUD when wide enough, otherwise cleanly above Party HUD)
     const char* prompt = inTownMode ? townPrompt() : (g.sailing ? nullptr : interactionPrompt());
     if (prompt) {
-        Vector2 sz = measureText(prompt, 8);
+        std::string pline = fitText(prompt, (float)g.vw - 30.0f);
+        Vector2 sz = measureText(pline.c_str(), 8);
         float pw = sz.x + 16.0f;
         float px = (float)g.vw - pw - 5.0f;
         float py = (px > (float)(partyW + 10)) ? (float)(g.vh - 31) : (float)(by - 25);
         drawWindowBlue({ px, py, pw, 21.0f });
-        drawTextCentered(prompt, px + pw * 0.5f, py + 7.0f, Color{ 255, 240, 200, 255 }, 8);
+        drawTextCentered(pline.c_str(), px + pw * 0.5f, py + 7.0f, Color{ 255, 240, 200, 255 }, 8);
     }
     drawToast();
 }
 
+// Toasts carry instructions the player may need to read twice ("walk onto a
+// coastline to sail"); at 8px a single line holds only about 26 characters, so
+// wrap up to three lines instead of clipping the tail behind an ellipsis.
+static std::vector<std::string> wrapToast(const std::string& text, float maxW, int maxLines) {
+    std::vector<std::string> lines;
+    std::string line, word;
+    auto flushWord = [&]() {
+        if (word.empty()) return;
+        std::string trial = line.empty() ? word : line + " " + word;
+        if (measureText(trial.c_str(), 8).x <= maxW) line = trial;
+        else if (line.empty()) { lines.push_back(fitText(word, maxW)); line.clear(); }
+        else { lines.push_back(line); line = word; }
+        word.clear();
+    };
+    for (char c : text) {
+        if (c == ' ') flushWord();
+        else word.push_back(c);
+        if ((int)lines.size() >= maxLines) break;
+    }
+    flushWord();
+    if (!line.empty()) lines.push_back(line);
+    if ((int)lines.size() > maxLines) {
+        lines.resize(maxLines);
+        lines.back() = fitText(lines.back() + " ...", maxW);
+    }
+    if (lines.empty()) lines.push_back("");
+    return lines;
+}
+
 void drawToast() {
     if (g.toastT <= 0 || g.toast.empty()) return;
-    Vector2 sz = measureText(g.toast.c_str(), 8);
     float a = std::min(1.0f, g.toastT / 0.4f);
-    float w = std::min((float)(g.vw - 20), sz.x + 22.0f);
-    float h = 21.0f;
+    std::vector<std::string> lines = wrapToast(g.toast, (float)g.vw - 24.0f, 3);
+    float tw = 0.0f;
+    for (const std::string& l : lines) tw = std::max(tw, measureText(l.c_str(), 8).x);
+    float w = std::min((float)(g.vw - 12), tw + 18.0f);
+    float h = 9.0f + 10.0f * lines.size();
     float x = floorf(g.vw * 0.5f - w * 0.5f);
     // Sit below the top HUD furniture (zone window y5-25, MAP/MENU chips and the
     // centred region banner around y26-44) so a toast never overlaps them.
-    float y = g.mode == MODE_DUNGEON ? 128.0f : 52.0f;
+    float y = g.mode == MODE_DUNGEON ? 116.0f : 84.0f;
     DrawRectangle((int)x + 2, (int)y + 2, (int)w, (int)h, Fade(BLACK, 0.4f * a));
     DrawRectangle((int)x, (int)y, (int)w, (int)h, Fade(Color{ 16, 22, 54, 255 }, 0.96f * a));
     DrawRectangleLinesEx({ x, y, w, h }, 1.0f, Fade(Color{ 255, 220, 140, 255 }, a));
-    drawTextCentered(g.toast.c_str(), g.vw * 0.5f, y + 7.0f, Fade(WHITE, a), 8);
+    for (size_t i = 0; i < lines.size(); ++i)
+        drawTextCentered(lines[i].c_str(), g.vw * 0.5f, y + 6.0f + 10.0f * i, Fade(WHITE, a), 8);
 }
 
 // ================================================================ dialog box
 void drawDialogBox() {
     if (g.dialog.empty()) return;
     const DialogLine& line = g.dialog[std::min<int>(g.dialogIndex, (int)g.dialog.size() - 1)];
-    float w = std::min((float)(g.vw - 12), 548.0f);
-    float h = 88.0f;
-    float bx = floorf((g.vw - w) * 0.5f);
-    float y = (float)g.vh - h - 6.0f;
+    const float w = (float)g.vw - 8.0f;
+    const float h = 70.0f;
+    const float bx = 4.0f;
+    const float y = (float)g.vh - h - 4.0f;
     drawWindow({ bx, y, w, h });
-    if (line.face >= 0 && line.face < FACE_COUNT && g.assets.face[line.face].id) {
+
+    bool hasFace = (line.face >= 0 && line.face < FACE_COUNT && g.assets.face[line.face].id);
+    if (hasFace) {
         Texture2D& f = g.assets.face[line.face];
-        DrawRectangle((int)bx + 9, (int)y + 13, 50, 50, Color{ 10, 14, 28, 255 });
-        DrawTexturePro(f, { 0, 0, (float)f.width, (float)f.height }, { bx + 10, y + 14, 48, 48 },
+        DrawRectangle((int)bx + 7, (int)y + 9, 34, 34, Color{ 10, 14, 28, 255 });
+        DrawTexturePro(f, { 0, 0, (float)f.width, (float)f.height }, { bx + 8, y + 10, 32, 32 },
                        { 0, 0 }, 0.0f, WHITE);
-        DrawRectangleLines((int)bx + 10, (int)y + 14, 48, 48, Color{ 255, 232, 150, 255 });
+        DrawRectangleLines((int)bx + 8, (int)y + 10, 32, 32, Color{ 255, 232, 150, 255 });
     }
-    float tx = bx + ((line.face >= 0) ? 68.0f : 14.0f);
-    float maxW = (bx + w) - tx - 14.0f;
+    float tx = bx + (hasFace ? 48.0f : 9.0f);
+    float maxW = (bx + w) - tx - 9.0f;
     if (!line.speaker.empty()) {
         Vector2 nsz = measureText(line.speaker.c_str(), 8);
-        drawWindowBlue({ tx - 4, y - 10, nsz.x + 16, 19 });
-        drawText(line.speaker.c_str(), tx + 4, y - 4, Color{ 255, 232, 150, 255 }, 8);
+        drawWindowBlue({ tx - 3, y - 8, nsz.x + 12, 16 });
+        drawText(line.speaker.c_str(), tx + 3, y - 3, Color{ 255, 232, 150, 255 }, 8);
     }
 
     size_t nchars = (size_t)std::max(0.0f, std::min((float)line.text.size(), g.dialogReveal));
     std::string shown = line.text.substr(0, nchars);
-    drawTextWrapped(shown.c_str(), tx, y + 14.0f, maxW, 13.0f, WHITE, 8);
+    drawTextWrapped(shown.c_str(), tx, y + 8.0f, maxW, 10.0f, WHITE, 8);
 
     if (g.dialogReveal >= (float)line.text.size()) {
         bool last = (g.dialogIndex >= (int)g.dialog.size() - 1);
         if (fmodf(g.totalTime * 2.0f, 1.0f) < 0.7f) {
-            float ax = bx + w - 22.0f, ay = y + h - 14.0f;
-            DrawTriangle({ ax, ay }, { ax + 10, ay }, { ax + 5, ay + 7 }, Color{ 255, 232, 150, 255 });
+            float ax = bx + w - 15.0f, ay = y + h - 11.0f;
+            DrawTriangle({ ax, ay }, { ax + 8, ay }, { ax + 4, ay + 6 }, Color{ 255, 232, 150, 255 });
         }
-        const char* hint = last ? "SPACE" : "SPACE more";
+        const char* hint = last ? "SPACE" : "SPACE >";
         Vector2 sz = measureText(hint, 8);
-        drawText(hint, bx + w - sz.x - 28.0f, y + h - 14.0f, Color{ 186, 206, 255, 255 }, 8);
+        drawText(hint, bx + w - sz.x - 18.0f, y + h - 11.0f, Color{ 186, 206, 255, 255 }, 8);
     }
 }
 
@@ -988,94 +1024,97 @@ void drawTitleScreen() {
     DrawRectangleGradientV(0, 0, g.vw, g.vh / 2, Color{ 4, 6, 14, 235 }, BLANK);
     if (g.assets.ridgeSky.id) {
         DrawTexturePro(g.assets.ridgeSky, { 0, 24, 512, 104 },
-                       { 0.0f, (float)g.vh - 150.0f, (float)g.vw, 108.0f }, { 0, 0 }, 0.0f, WHITE);
+                       { 0.0f, (float)g.vh - 112.0f, (float)g.vw, 86.0f }, { 0, 0 }, 0.0f, WHITE);
     }
 
     // Sodium horizon glow & twinkling stars above the mountain peaks
-    DrawCircleGradient(g.vw / 2, g.vh - 44, 150.0f, Fade(Color{ 255, 162, 54, 255 }, 0.16f), BLANK);
+    DrawCircleGradient(g.vw / 2, g.vh - 30, 110.0f, Fade(Color{ 255, 162, 54, 255 }, 0.16f), BLANK);
     for (int i = 0; i < 18; i++) {
         float sx = hashf(i, 3, 0x77aaU) * g.vw;
         float sy = hashf(i, 7, 0x99bbU) * (g.vh * 0.46f);
         float tw = 0.5f + 0.5f * sinf(g.titleT * 2.2f + (float)i * 1.9f);
-        if (tw > 0.50f) DrawRectangle((int)sx, (int)sy, 2, 2, Fade(Color{ 230, 238, 255, 255 }, tw * 0.85f));
+        if (tw > 0.50f) DrawRectangle((int)sx, (int)sy, 1, 1, Fade(Color{ 230, 238, 255, 255 }, tw * 0.85f));
     }
 
-    const char* title = "A PLACE FOR AGENTS";
-    float bob = sinf(g.titleT * 1.6f) * 1.2f;
-    float logoY = floorf(g.vh * 0.5f - 102.0f + bob);
-    drawTextCentered(title, g.vw * 0.5f + 3, logoY + 3, Color{ 8, 10, 20, 255 }, 24);
-    drawTextCentered(title, g.vw * 0.5f + 1, logoY + 1, Color{ 195, 62, 48, 255 }, 24);
-    drawTextCentered(title, g.vw * 0.5f,     logoY,     Color{ 255, 232, 156, 255 }, 24);
-    drawTextCentered("midnight mountain highway  -  the last corner",
-                     g.vw * 0.5f, logoY + 31, Color{ 208, 224, 255, 245 }, 8);
+    // The wordmark is stacked so it stays inside the 256px SNES frame.
+    float bob = sinf(g.titleT * 1.6f) * 1.0f;
+    float logoY = floorf(26.0f + bob);
+    const char* l1 = "A PLACE FOR";
+    const char* l2 = "AGENTS";
+    drawTextCentered(l1, g.vw * 0.5f + 2, logoY + 2, Color{ 8, 10, 20, 255 }, 16);
+    drawTextCentered(l1, g.vw * 0.5f + 1, logoY + 1, Color{ 195, 62, 48, 255 }, 16);
+    drawTextCentered(l1, g.vw * 0.5f,     logoY,     Color{ 255, 232, 156, 255 }, 16);
+    drawTextCentered(l2, g.vw * 0.5f + 2, logoY + 20, Color{ 8, 10, 20, 255 }, 16);
+    drawTextCentered(l2, g.vw * 0.5f + 1, logoY + 19, Color{ 195, 62, 48, 255 }, 16);
+    drawTextCentered(l2, g.vw * 0.5f,     logoY + 18, Color{ 255, 232, 156, 255 }, 16);
+    drawTextCentered("midnight mountain highway", g.vw * 0.5f, logoY + 42,
+                     Color{ 208, 224, 255, 245 }, 8);
+    drawTextCentered("the last corner", g.vw * 0.5f, logoY + 53,
+                     Color{ 190, 204, 240, 220 }, 8);
 
-    float menuTop = floorf(g.vh * 0.5f - 36.0f);
+    float menuTop = floorf(112.0f);
     const char* opts[3] = { "START RUN", "CONTINUE LAP", "QUIT" };
     for (int i = 0; i < 3; i++) {
         bool sel = (g.titleIndex == i);
         bool disabled = (i == 1 && !g.saveExists);
-        float w = 176.0f;
-        Rectangle box{ floorf(g.vw * 0.5f - w * 0.5f), menuTop + i * 24.0f, w, 20.0f };
+        float w = 144.0f;
+        Rectangle box{ floorf(g.vw * 0.5f - w * 0.5f), menuTop + i * 21.0f, w, 18.0f };
         if (sel && !disabled) drawWindowBlue(box);
         else drawWindow(box);
         Color c = disabled ? Color{ 140, 150, 178, 190 }
                            : (sel ? Color{ 255, 236, 176, 255 } : Color{ 235, 240, 255, 245 });
-        drawTextCentered(opts[i], g.vw * 0.5f, box.y + 6.0f, c, 8);
-        if (sel && !disabled) drawCursor(box.x + 10.0f, box.y + 6.0f);
+        drawTextCentered(opts[i], g.vw * 0.5f, box.y + 5.0f, c, 8);
+        if (sel && !disabled) drawCursor(box.x + 8.0f, box.y + 5.0f);
     }
     if (fmodf(g.titleT * 1.4f, 1.0f) < 0.65f)
-        drawTextCentered("PRESS START", g.vw * 0.5f, menuTop + 76.0f, Color{ 255, 212, 120, 255 }, 8);
+        drawTextCentered("PRESS START", g.vw * 0.5f, menuTop + 68.0f, Color{ 255, 212, 120, 255 }, 8);
 
     // Mid & Near field: midnight asphalt straight with FIA kerbs, sodium pools & racing machines
-    float roadY = (float)g.vh - 54.0f;
-    DrawRectangle(0, (int)roadY, g.vw, 28, Color{ 22, 26, 36, 255 });
+    float roadY = (float)g.vh - 34.0f;
+    DrawRectangle(0, (int)roadY, g.vw, 20, Color{ 22, 26, 36, 255 });
     for (int x = 0; x < g.vw; x += 8) {
         bool alt = ((x / 8) & 1) != 0;
         DrawRectangle(x, (int)roadY, 8, 2, alt ? Color{ 208, 44, 42, 255 } : Color{ 234, 234, 226, 255 });
-        DrawRectangle(x, (int)roadY + 26, 8, 2, alt ? Color{ 234, 234, 226, 255 } : Color{ 208, 44, 42, 255 });
-        if ((x % 32) == 0) DrawRectangle(x, (int)roadY + 13, 14, 2, Color{ 236, 186, 84, 210 });
+        DrawRectangle(x, (int)roadY + 18, 8, 2, alt ? Color{ 234, 234, 226, 255 } : Color{ 208, 44, 42, 255 });
+        if ((x % 32) == 0) DrawRectangle(x, (int)roadY + 9, 12, 2, Color{ 236, 186, 84, 210 });
     }
-    for (int lx = 64; lx < g.vw; lx += 160) {
-        DrawCircleGradient(lx, (int)roadY + 14, 38.0f, Fade(Color{ 255, 174, 68, 255 }, 0.24f), BLANK);
+    for (int lx = 48; lx < g.vw; lx += 112) {
+        DrawCircleGradient(lx, (int)roadY + 10, 26.0f, Fade(Color{ 255, 174, 68, 255 }, 0.24f), BLANK);
     }
-    // Near-field guardrails & cones on the shoulder
     if (g.assets.barrier.id) {
-        for (int bx = 24; bx < g.vw; bx += 96) {
-            Texture2D& bt = (((bx / 96) & 1) && g.assets.barrierWhite.id) ? g.assets.barrierWhite : g.assets.barrier;
+        for (int bx = 16; bx < g.vw; bx += 64) {
+            Texture2D& bt = (((bx / 64) & 1) && g.assets.barrierWhite.id) ? g.assets.barrierWhite : g.assets.barrier;
             DrawTexturePro(bt, { 0, 0, (float)bt.width, (float)bt.height },
-                           { (float)bx, roadY - 7.0f, 32.0f, 8.0f }, { 0, 0 }, 0.0f, WHITE);
+                           { (float)bx, roadY - 6.0f, 24.0f, 6.0f }, { 0, 0 }, 0.0f, WHITE);
         }
     }
     if (g.assets.cone.id) {
-        for (int cx = 76; cx < g.vw; cx += 140)
+        for (int cx = 52; cx < g.vw; cx += 96)
             DrawTexturePro(g.assets.cone, { 0, 0, 16, 16 },
-                           { (float)cx, roadY - 10.0f, 12.0f, 12.0f }, { 0, 0 }, 0.0f, WHITE);
+                           { (float)cx, roadY - 8.0f, 8, 8 }, { 0, 0 }, 0.0f, WHITE);
     }
 
     // Drift machines streaking along the wet tarmac
     {
-        float leadX = fmodf(g.titleT * 78.0f + g.vw * 0.42f, (float)(g.vw + 180)) - 70.0f;
+        float leadX = fmodf(g.titleT * 54.0f + g.vw * 0.42f, (float)(g.vw + 140)) - 56.0f;
         const int cars[3] = { 3, 1, 5 };
         for (int i = 0; i < 3; i++) {
             Texture2D& ct = g.assets.car[cars[i]];
             if (ct.id == 0) continue;
-            float cx = fmodf(leadX - i * 68.0f + (float)(g.vw + 180), (float)(g.vw + 180)) - 70.0f;
-            float cy = roadY + 9.0f + (i % 2) * 9.0f;
-            // Headlight cone & red taillight bloom
-            DrawTriangle({ cx + 16.0f, cy }, { cx + 64.0f, cy - 9.0f }, { cx + 64.0f, cy + 9.0f },
+            float cx = fmodf(leadX - i * 48.0f + (float)(g.vw + 140), (float)(g.vw + 140)) - 56.0f;
+            float cy = roadY + 7.0f + (i % 2) * 6.0f;
+            DrawTriangle({ cx + 11.0f, cy }, { cx + 42.0f, cy - 6.0f }, { cx + 42.0f, cy + 6.0f },
                          Fade(Color{ 255, 240, 185, 255 }, 0.25f));
-            DrawCircleGradient((int)(cx - 17.0f), (int)cy, 10.0f, Fade(Color{ 255, 42, 34, 255 }, 0.36f), BLANK);
-            DrawEllipse((int)cx, (int)(cy + 3.0f), 16.0f, 4.0f, Fade(BLACK, 0.48f));
+            DrawCircleGradient((int)(cx - 11.0f), (int)cy, 7.0f, Fade(Color{ 255, 42, 34, 255 }, 0.36f), BLANK);
+            DrawEllipse((int)cx, (int)(cy + 2.0f), 11.0f, 3.0f, Fade(BLACK, 0.48f));
             DrawTexturePro(ct, { 0, 0, (float)ct.width, (float)ct.height },
-                           { cx, cy, 18.0f, 34.0f }, { 9.0f, 17.0f }, 90.0f, WHITE);
+                           { cx, cy, 12.0f, 22.0f }, { 6.0f, 11.0f }, 90.0f, WHITE);
         }
     }
 
-    DrawRectangle(0, g.vh - 26, g.vw, 26, Color{ 6, 8, 18, 225 });
-    drawTextCentered("arrows / mouse to choose - SPACE to launch",
-                     g.vw * 0.5f, (float)g.vh - 22.0f, Color{ 222, 230, 252, 240 }, 8);
-    drawTextCentered("(C) 2026 A Place for Agents - art: OpenRTP / MrBeast / Kenney - Drift Synth",
-                     g.vw * 0.5f, (float)g.vh - 11.0f, Color{ 182, 194, 224, 210 }, 8);
+    DrawRectangle(0, g.vh - 12, g.vw, 12, Color{ 6, 8, 18, 225 });
+    drawTextCentered("(C) 2026 A PLACE FOR AGENTS", g.vw * 0.5f, (float)g.vh - 9.0f,
+                     Color{ 182, 194, 224, 210 }, 8);
     drawToast();
 }
 
@@ -1084,14 +1123,14 @@ void drawGameOverScreen() {
     if (g.assets.gameoverPlate.id) drawBackdropCover(g.assets.gameoverPlate);
     else ClearBackground(Color{ 14, 6, 10, 255 });
     DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 14, 4, 8, 255 }, 0.52f));
-    float cy = floorf(g.vh * 0.5f - 46.0f);
-    drawTextCentered("PARTY DEFEATED", g.vw * 0.5f + 2, cy + 2, Color{ 16, 4, 8, 255 }, 24);
-    drawTextCentered("PARTY DEFEATED", g.vw * 0.5f,     cy,     Color{ 255, 196, 196, 255 }, 24);
-    drawTextCentered("Elmswick's rescue crew can bring everyone home.",
-                     g.vw * 0.5f, cy + 36, Color{ 230, 220, 230, 230 }, 8);
-    drawTextCentered("SPACE / ENTER / CLICK: recover at Elmswick (costs gil)",
-                     g.vw * 0.5f, (float)g.vh - 48.0f, Color{ 255, 236, 176, 255 }, 8);
-    drawTextCentered("ESC: return to title", g.vw * 0.5f, (float)g.vh - 34.0f,
+    float cy = floorf(g.vh * 0.5f - 52.0f);
+    drawTextCentered("PARTY DEFEATED", g.vw * 0.5f + 2, cy + 2, Color{ 16, 4, 8, 255 }, 16);
+    drawTextCentered("PARTY DEFEATED", g.vw * 0.5f,     cy,     Color{ 255, 196, 196, 255 }, 16);
+    drawTextCentered("The crew brings you home.", g.vw * 0.5f, cy + 28,
+                     Color{ 230, 220, 230, 230 }, 8);
+    drawTextCentered("SPACE: recover (costs gil)", g.vw * 0.5f, (float)g.vh - 40.0f,
+                     Color{ 255, 236, 176, 255 }, 8);
+    drawTextCentered("ESC: return to title", g.vw * 0.5f, (float)g.vh - 28.0f,
                      Color{ 202, 210, 232, 230 }, 8);
 }
 
@@ -1105,28 +1144,27 @@ void drawIntroScreen() {
     DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 4, 8, 20, 255 }, 0.62f));
 
     const char* lines[] = {
-        "Every highway turns back on itself at the Last Corner.",
-        "Elmswick Paddock is where the night crew stages.",
-        "Aldric holds the inside line past the guardrail.",
-        "Iris reads wet tarmac where sodium lamps fade out.",
-        "Pip brings the chassis home before the pass closes.",
-        "Tonight the midnight ridge is wide open for one more lap.",
-        "Three drivers. One machine. Take the Last Corner flat.",
+        "Every highway turns back.",
+        "Elmswick stages the crew.",
+        "Aldric holds the line.",
+        "Iris reads the wet tarmac.",
+        "Pip brings the chassis home.",
+        "One more lap before dawn.",
+        "Take the Last Corner flat.",
     };
-    float drift = std::min(18.0f, g.introT * 4.5f);
-    float startY = floorf(g.vh * 0.5f - 68.0f - drift);
+    float drift = std::min(14.0f, g.introT * 4.0f);
+    float startY = floorf(g.vh * 0.5f - 62.0f - drift);
     for (int i = 0; i < 7; i++) {
         const char* l = lines[i];
-        if (l[0] == 0) continue;
         float alpha = std::max(0.0f, std::min(1.0f, (g.introT - i * 0.35f) * 1.4f));
         if (alpha <= 0.01f) continue;
         bool isTag = (i == 6);
         Color col = isTag ? Color{ 255, 236, 176, 255 } : Color{ 228, 234, 252, 255 };
-        float y = startY + i * 20.0f + (isTag ? 6.0f : 0.0f);
+        float y = startY + i * 12.0f + (isTag ? 5.0f : 0.0f);
         drawTextCentered(l, g.vw * 0.5f, y, Fade(col, alpha), 8);
     }
     if (g.introT > 1.2f && fmodf(g.totalTime * 2.0f, 2.0f) < 1.2f)
-        drawTextCentered("SPACE or CLICK to enter pit lane", g.vw * 0.5f, (float)g.vh - 26.0f,
+        drawTextCentered("SPACE / CLICK: enter", g.vw * 0.5f, (float)g.vh - 22.0f,
                          Color{ 255, 236, 176, 255 }, 8);
 }
 

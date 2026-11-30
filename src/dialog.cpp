@@ -11,10 +11,68 @@
 static inline float uiOx() { return floorf((g.vw - BASE_VW) * 0.5f); }
 static inline float uiOy() { return floorf((g.vh - BASE_VH) * 0.5f); }
 
+// ---- 256x224 UI layout (SNES frame) --------------------------------------
+// Every clickable rectangle lives here so drawing and hit-testing cannot drift.
+constexpr float MENU_TAB_X = 9.0f,  MENU_TAB_Y = 32.0f, MENU_TAB_W = 54.0f, MENU_TAB_H = 20.0f;
+constexpr float MENU_RETURN_X = 9.0f, MENU_RETURN_Y = 194.0f, MENU_RETURN_W = 54.0f, MENU_RETURN_H = 16.0f;
+constexpr float MENU_BODY_X = 66.0f, MENU_BODY_W = 186.0f;
+constexpr float MENU_IN_X = 72.0f,   MENU_IN_W = 174.0f;
+constexpr float MENU_FOOT_Y = 204.0f;
+
+static inline Rectangle menuTabRect(int i) { return { MENU_TAB_X, MENU_TAB_Y + i * 22.0f, MENU_TAB_W, MENU_TAB_H }; }
+static inline Rectangle menuReturnRect() { return { MENU_RETURN_X, MENU_RETURN_Y, MENU_RETURN_W, MENU_RETURN_H }; }
+static inline Rectangle partyCardRect(int i) { return { MENU_IN_X, 12.0f + i * 62.0f, MENU_IN_W, 58.0f }; }
+static inline Rectangle itemRowRect(int row) { return { MENU_IN_X, 24.0f + row * 16.0f, MENU_IN_W, 15.0f }; }
+static inline Rectangle itemDetailRect() { return { MENU_IN_X, 170.0f, MENU_IN_W, 32.0f }; }
+static inline Rectangle heroPickerRow(int i) { return { 50.0f, 68.0f + i * 26.0f, 156.0f, 22.0f }; }
+static inline Rectangle equipHeroRect(int i) { return { MENU_IN_X + i * 58.0f, 10.0f, 58.0f, 16.0f }; }
+static inline Rectangle equipSlotRect(int s) { return { MENU_IN_X, 42.0f + s * 32.0f, MENU_IN_W, 30.0f }; }
+static inline Rectangle equipCandRect(int i) { return { 34.0f, 66.0f + i * 17.0f, 188.0f, 16.0f }; }
+static inline Rectangle questTabRect2(int i) { return { MENU_IN_X + i * 87.0f, 10.0f, 87.0f, 16.0f }; }
+static inline Rectangle questRowRect(int row) { return { MENU_IN_X, 30.0f + row * 14.0f, MENU_IN_W, 13.0f }; }
+static inline Rectangle questDetailRect() { return { MENU_IN_X, 104.0f, MENU_IN_W, 102.0f }; }
+static inline Rectangle optionRowRect(int i) { return { MENU_IN_X, 24.0f + i * 19.0f, MENU_IN_W, 18.0f }; }
+static inline Rectangle soundTrackRect(int i) { return { 10.0f + (i / 7) * 120.0f, 38.0f + (i % 7) * 16.0f, 114.0f, 15.0f }; }
+static inline Rectangle soundBackRect() { return { 164.0f, 192.0f, 80.0f, 16.0f }; }
+static inline Rectangle shopTabRect(int i) {
+    if (i == 0) return { 12.0f, 24.0f, 52.0f, 16.0f };
+    if (i == 1) return { 68.0f, 24.0f, 52.0f, 16.0f };
+    return { 194.0f, 24.0f, 52.0f, 16.0f };
+}
+static inline Rectangle shopRowRect(int row) { return { 10.0f, 44.0f + row * 16.0f, 236.0f, 15.0f }; }
+static inline Rectangle innBtnStay()  { return { 54.0f, 170.0f, 68.0f, 18.0f }; }
+static inline Rectangle innBtnLeave() { return { 134.0f, 170.0f, 68.0f, 18.0f }; }
+static inline Rectangle innCardRect(int i) { return { 44.0f, 92.0f + i * 24.0f, 168.0f, 22.0f }; }
+
 // ================================================================ dialog
+// The 256px box holds five 8px lines (~100 characters). Split longer beats at
+// word boundaries so every page fits instead of spilling out of the window.
+static std::vector<DialogLine> paginateDialog(const std::vector<DialogLine>& in) {
+    const size_t LIMIT = 92;
+    std::vector<DialogLine> out;
+    for (const DialogLine& l : in) {
+        std::string rest = l.text;
+        while (!rest.empty()) {
+            if (rest.size() <= LIMIT) {
+                out.push_back({ l.face, l.speaker, rest });
+                break;
+            }
+            size_t cut = rest.rfind(' ', LIMIT);
+            if (cut == std::string::npos || cut < LIMIT / 2) cut = LIMIT;
+            std::string chunk = rest.substr(0, cut);
+            while (!chunk.empty() && chunk.back() == ' ') chunk.pop_back();
+            out.push_back({ l.face, l.speaker, chunk });
+            rest = rest.substr(cut);
+            while (!rest.empty() && rest.front() == ' ') rest.erase(rest.begin());
+        }
+        if (l.text.empty()) out.push_back(l);
+    }
+    return out;
+}
+
 void startDialog(const std::vector<DialogLine>& lines, DialogAction action) {
     if (lines.empty()) return;
-    g.dialog = lines;
+    g.dialog = paginateDialog(lines);
     g.dialogIndex = 0;
     g.dialogReveal = 0;
     g.dialogLastBlip = -1;
@@ -273,11 +331,9 @@ static std::vector<int> equippableForSlot(int slot) {
     return out;
 }
 
-static const int SHOP_VISIBLE = 9;
-static const float SHOP_ROW_Y0 = 56.0f;
-static const float SHOP_ROW_H  = 17.0f;
-static inline Rectangle innBtnStay()  { return { uiOx() + 146.0f, uiOy() + 180.0f, 100.0f, 24.0f }; }
-static inline Rectangle innBtnLeave() { return { uiOx() + 266.0f, uiOy() + 180.0f, 100.0f, 24.0f }; }
+static const int SHOP_VISIBLE = 8;
+static const float SHOP_ROW_Y0 = 44.0f;
+static const float SHOP_ROW_H  = 16.0f;
 
 static void clampShopScroll(int count) {
     if (count <= 0) { g.shopIndex = 0; g.shopScroll = 0; return; }
@@ -339,7 +395,6 @@ static void innRest() {
 
 // ================================================================ shop & inn updates
 static void shopUpdateInternal() {
-    float ox = uiOx(), oy = uiOy();
     auto stock = shopStock();
     auto owned = ownedItems();
     int count = (g.shopTab == 0) ? (int)stock.size() : (int)owned.size();
@@ -382,18 +437,17 @@ static void shopUpdateInternal() {
 
     Vector2 m = getVirtualMouse();
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        if (CheckCollisionPointRec(m, { ox + 26, oy + 30, 80, 18 })) {
+        if (CheckCollisionPointRec(m, shopTabRect(0))) {
             g.shopTab = 0; g.shopIndex = 0; g.shopScroll = 0; playSoundIf(g.assets.cursor);
-        } else if (CheckCollisionPointRec(m, { ox + 112, oy + 30, 80, 18 })) {
+        } else if (CheckCollisionPointRec(m, shopTabRect(1))) {
             g.shopTab = 1; g.shopIndex = 0; g.shopScroll = 0; playSoundIf(g.assets.cursor);
-        } else if (CheckCollisionPointRec(m, { ox + BASE_VW - 88.0f, oy + 30, 62, 18 })) {
+        } else if (CheckCollisionPointRec(m, shopTabRect(2))) {
             g.mode = g.menuReturn; g.menuPage = 0; playSoundIf(g.assets.cancel);
         } else {
             for (int row = 0; row < SHOP_VISIBLE; row++) {
                 int idx = g.shopScroll + row;
                 if (idx >= count) break;
-                Rectangle rr{ ox + 24, oy + SHOP_ROW_Y0 + row * SHOP_ROW_H, BASE_VW - 48.0f, SHOP_ROW_H - 1.0f };
-                if (CheckCollisionPointRec(m, rr)) {
+                if (CheckCollisionPointRec(m, shopRowRect(row))) {
                     g.shopIndex = idx;
                     if (g.shopTab == 0) buyShopItem(stock[idx]);
                     else {
@@ -432,11 +486,6 @@ static void innUpdateInternal() {
 // ================================================================ pause menu update
 static bool gShowControlsModal = false;
 
-static Rectangle trackRow(int i) {
-    return { uiOx() + 35.f + (i / 7) * 224.f, uiOy() + 57.f + (i % 7) * 21.f, 214.f, 18.f };
-}
-static inline Rectangle soundBackRect() { return { uiOx() + 382.f, uiOy() + 238.f, 89.f, 21.f }; }
-
 static void soundRoomUpdate() {
     Vector2 m = getVirtualMouse();
     bool click = IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
@@ -449,24 +498,24 @@ static void soundRoomUpdate() {
     if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) sel = (sel + 1) % MUS_COUNT;
     if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_A) || IsKeyPressed(KEY_D))
         sel = sel >= 7 ? sel - 7 : std::min(sel + 7, (int)MUS_COUNT - 1);
-    if (click) for (int i = 0; i < MUS_COUNT; ++i) if (CheckCollisionPointRec(m, trackRow(i))) sel = i;
+    if (click) for (int i = 0; i < MUS_COUNT; ++i) if (CheckCollisionPointRec(m, soundTrackRect(i))) sel = i;
     if (sel != g.audition) { g.audition = (MusicCue)sel; playSoundIf(g.assets.cursor); }
 }
 
 static void drawSoundRoom() {
-    float ox = uiOx(), oy = uiOy();
     DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.76f));
-    drawWindow({ ox + 23, oy + 15, 466, 256 });
-    drawText("SOUND ROOM", ox + 36, oy + 27, Color{ 255, 231, 166, 255 }, 16);
-    drawText("OpenRTP / 13 cues", ox + 301, oy + 31, Color{ 190, 205, 229, 255 }, 8);
+    drawWindow({ 4, 10, 248, 204 });
+    drawText("SOUND ROOM", 12, 18, Color{ 255, 231, 166, 255 }, 16);
+    drawText("13 cues", 184, 22, Color{ 190, 205, 229, 255 }, 8);
     for (int i = 0; i < MUS_COUNT; ++i) {
-        Rectangle r = trackRow(i);
+        Rectangle r = soundTrackRect(i);
         bool sel = g.audition == i;
         char n[4]; snprintf(n, sizeof(n), "%02d", i + 1);
         DrawRectangleRec(r, sel ? Color{ 64, 80, 122, 255 } : Color{ 26, 37, 74, 230 });
         if (sel) DrawRectangle((int)r.x, (int)r.y, 2, (int)r.height, Color{ 245, 210, 136, 255 });
-        drawText(n, r.x + 7, r.y + 5, Color{ 205, 186, 142, 255 }, 8);
-        drawText(cueTitle((MusicCue)i), r.x + 32, r.y + 5, sel ? WHITE : Color{ 195, 208, 232, 255 }, 8);
+        drawText(n, r.x + 4, r.y + 4, Color{ 205, 186, 142, 255 }, 8);
+        drawText(fitText(cueTitle((MusicCue)i), 84.0f).c_str(), r.x + 22, r.y + 4,
+                 sel ? WHITE : Color{ 195, 208, 232, 255 }, 8);
     }
     Music m = g.assets.score[g.audition];
     bool valid = IsMusicValid(m) && m.stream.buffer;
@@ -474,16 +523,15 @@ static void drawSoundRoom() {
     char info[96];
     snprintf(info, sizeof(info), "%s  %d:%02d / %d:%02d", cueTitle(g.audition),
              (int)time / 60, (int)time % 60, (int)len / 60, (int)len % 60);
-    drawText(!valid ? "No audio device or stream" : g.musicOn ? info : "Music is off in Options",
-             ox + 37, oy + 212, WHITE, 8);
-    drawBar(ox + 37, oy + 226, 432, 4, len > 0 ? time / len : 0, Color{ 223, 189, 123, 255 }, Color{ 38, 51, 84, 255 });
-    drawText("Arrows or click to listen", ox + 37, oy + 245, Color{ 185, 201, 224, 255 }, 8);
+    drawText(fitText(!valid ? "No audio device or stream" : g.musicOn ? info : "Music is off in Options",
+                     232.0f).c_str(), 12, 150, WHITE, 8);
+    drawBar(12, 162, 232, 4, len > 0 ? time / len : 0, Color{ 223, 189, 123, 255 }, Color{ 38, 51, 84, 255 });
+    drawText("Arrows or click to listen", 12, 174, Color{ 185, 201, 224, 255 }, 8);
     drawButton("Back", soundBackRect(), 8, false);
 }
 
 void menuUpdate(float dt) {
     (void)dt;
-    float ox = uiOx(), oy = uiOy();
     if (g.menuPage == 7) { soundRoomUpdate(); return; }
     if (g.menuPage == 5) { shopUpdateInternal(); return; }
     if (g.menuPage == 6) { innUpdateInternal(); return; }
@@ -534,14 +582,14 @@ void menuUpdate(float dt) {
 
     if (clicked) {
         // The sidebar's Return button leaves the menu with the mouse.
-        if (CheckCollisionPointRec(m, { ox + 14, oy + BASE_VH - 30.0f, 88, 18 })) {
+        if (CheckCollisionPointRec(m, menuReturnRect())) {
             if (g.menuPage == 1 && g.menuItem >= 0) { g.menuItem = -1; playSoundIf(g.assets.cancel); }
             else if (g.menuPage == 2 && g.equipIndex >= 0) { g.equipIndex = -1; playSoundIf(g.assets.cancel); }
             else { g.mode = g.menuReturn; playSoundIf(g.assets.cancel); }
             return;
         }
         for (int i = 0; i < 5; i++) {
-            if (CheckCollisionPointRec(m, { ox + 16, oy + 42.0f + i * 26.0f, 84, 22 })) {
+            if (CheckCollisionPointRec(m, menuTabRect(i))) {
                 g.menuPage = i;
                 g.menuIndex = 0; g.menuItem = -1; g.equipIndex = -1;
                 playSoundIf(g.assets.cursor);
@@ -560,7 +608,7 @@ void menuUpdate(float dt) {
         }
         if (clicked) {
             for (int i = 0; i < 3; i++) {
-                if (CheckCollisionPointRec(m, { ox + 118, oy + 20.0f + i * 78.0f, 376, 72 })) {
+                if (CheckCollisionPointRec(m, partyCardRect(i))) {
                     g.menuIndex = i;
                     g.party[i].row = 1 - g.party[i].row;
                     playSoundIf(g.assets.confirm);
@@ -591,7 +639,7 @@ void menuUpdate(float dt) {
             if (clicked) {
                 int scroll = std::max(0, g.menuIndex - 8);
                 for (int row = 0; row < 10 && scroll + row < n; row++) {
-                    if (CheckCollisionPointRec(m, { ox + 122, oy + 42.0f + row * 17.0f, 366, 16 })) {
+                    if (CheckCollisionPointRec(m, itemRowRect(row))) {
                         g.menuIndex = scroll + row;
                         int id = items[g.menuIndex];
                         const ItemDef& d = itemDef(id);
@@ -619,7 +667,7 @@ void menuUpdate(float dt) {
             }
             if (clicked) {
                 for (int i = 0; i < 3; i++) {
-                    if (CheckCollisionPointRec(m, { ox + 110, oy + 90.0f + i * 32.0f, 292, 26 })) {
+                    if (CheckCollisionPointRec(m, heroPickerRow(i))) {
                         g.menuUseHero = i;
                         if (applyConsumable(g.menuItem, i)) {
                             playSoundIf(g.assets.heal);
@@ -653,12 +701,12 @@ void menuUpdate(float dt) {
             }
             if (clicked) {
                 for (int i = 0; i < 3; i++) {
-                    if (CheckCollisionPointRec(m, { ox + 122.0f + i * 122.0f, oy + 24, 116, 22 })) {
+                    if (CheckCollisionPointRec(m, equipHeroRect(i))) {
                         g.equipHero = i; playSoundIf(g.assets.cursor); return;
                     }
                 }
                 for (int s = 0; s < 3; s++) {
-                    if (CheckCollisionPointRec(m, { ox + 122, oy + 74.0f + s * 28.0f, 186, 24 })) {
+                    if (CheckCollisionPointRec(m, equipSlotRect(s))) {
                         g.equipSlot = s; g.equipIndex = 0; playSoundIf(g.assets.confirm); return;
                     }
                 }
@@ -681,7 +729,7 @@ void menuUpdate(float dt) {
             }
             if (clicked) {
                 for (int i = 0; i < total && i < 8; i++) {
-                    if (CheckCollisionPointRec(m, { ox + 316, oy + 74.0f + i * 20.0f, 174, 18 })) {
+                    if (CheckCollisionPointRec(m, equipCandRect(i))) {
                         if (i < (int)cands.size()) {
                             equipHeroItem(g.equipHero, g.equipSlot, cands[i]);
                             playSoundIf(g.assets.confirm);
@@ -709,8 +757,15 @@ void menuUpdate(float dt) {
         if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
             Vector2 m = getVirtualMouse();
             for (int i = 0; i < 2; i++) {
-                if (CheckCollisionPointRec(m, { uiOx() + 122 + i * 96.0f, uiOy() + 18, 90, 16 })) {
+                if (CheckCollisionPointRec(m, questTabRect2(i))) {
                     g.journalTab = i;
+                    playSoundIf(g.assets.cursor);
+                    return;
+                }
+            }
+            for (int row = 0; row < QUEST_COUNT; row++) {
+                if (CheckCollisionPointRec(m, questRowRect(row))) {
+                    g.menuIndex = row;
                     playSoundIf(g.assets.cursor);
                     return;
                 }
@@ -766,7 +821,7 @@ void menuUpdate(float dt) {
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) act(g.optionsIndex);
         if (clicked) {
             for (int i = 0; i < NOPT; i++) {
-                if (CheckCollisionPointRec(m, { ox + 126, oy + 40.0f + i * 24.0f, 360, 21 })) {
+                if (CheckCollisionPointRec(m, optionRowRect(i))) {
                     g.optionsIndex = i; act(i); break;
                 }
             }
@@ -776,69 +831,69 @@ void menuUpdate(float dt) {
 
 // ================================================================ shop / inn / pause menu render
 static void drawShopPage() {
-    float ox = uiOx(), oy = uiOy();
     auto stock = shopStock();
     auto owned = ownedItems();
     int count = (g.shopTab == 0) ? (int)stock.size() : (int)owned.size();
     clampShopScroll(count);
 
     DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 8, 12, 26, 255 }, 0.85f));
-    drawWindow({ ox + 14, oy + 10, BASE_VW - 28.0f, BASE_VH - 20.0f });
+    drawWindow({ 4, 4, 248, 216 });
 
     const char* title = g.shopTitle.empty() ? "Mira's Sundries" : g.shopTitle.c_str();
-    drawText(title, ox + 26, oy + 17, Color{ 255, 232, 150, 255 }, 8);
-    char gbuf[48]; snprintf(gbuf, sizeof(gbuf), "Gil: %d", g.gil);
+    drawText(fitText(title, 160.0f).c_str(), 12, 10, Color{ 255, 232, 150, 255 }, 8);
+    char gbuf[48]; snprintf(gbuf, sizeof(gbuf), "%d g", g.gil);
     Vector2 gsz = measureText(gbuf, 8);
-    drawText(gbuf, ox + BASE_VW - 26.0f - gsz.x, oy + 17, Color{ 255, 232, 150, 255 }, 8);
+    drawText(gbuf, 244.0f - gsz.x, 10, Color{ 255, 232, 150, 255 }, 8);
 
     auto drawTab = [&](Rectangle r, const char* label, bool active) {
         drawPixelPanel(r, active ? Color{ 62, 92, 170, 255 } : Color{ 26, 36, 78, 255 },
                           active ? Color{ 255, 232, 150, 255 } : Color{ 90, 110, 160, 255 });
-        drawTextCentered(label, r.x + r.width * 0.5f, r.y + 5,
+        drawTextCentered(label, r.x + r.width * 0.5f, r.y + 4,
                          active ? Color{ 255, 240, 180, 255 } : Color{ 185, 200, 235, 255 }, 8);
     };
-    drawTab({ ox + 26, oy + 30, 80, 18 }, "BUY",  g.shopTab == 0);
-    drawTab({ ox + 112, oy + 30, 80, 18 }, "SELL", g.shopTab == 1);
-    drawTab({ ox + BASE_VW - 88.0f, oy + 30, 62, 18 }, "EXIT", false);
+    drawTab(shopTabRect(0), "BUY",  g.shopTab == 0);
+    drawTab(shopTabRect(1), "SELL", g.shopTab == 1);
+    drawTab(shopTabRect(2), "EXIT", false);
 
     if (count == 0) {
-        drawText("Your bag is empty.", ox + 34, oy + 80, Color{ 180, 190, 220, 255 }, 8);
+        drawText("Your bag is empty.", 16, 60, Color{ 180, 190, 220, 255 }, 8);
     } else {
         for (int row = 0; row < SHOP_VISIBLE; row++) {
             int idx = g.shopScroll + row;
             if (idx >= count) break;
-            float y = oy + SHOP_ROW_Y0 + row * SHOP_ROW_H;
+            float y = SHOP_ROW_Y0 + row * SHOP_ROW_H;
             bool sel = (idx == g.shopIndex);
+            Rectangle rr = shopRowRect(row);
             if (sel) {
-                DrawRectangle((int)ox + 24, (int)y, BASE_VW - 48, (int)SHOP_ROW_H - 1, Color{ 52, 76, 152, 230 });
-                DrawRectangleLines((int)ox + 24, (int)y, BASE_VW - 48, (int)SHOP_ROW_H - 1, Color{ 255, 232, 150, 200 });
+                DrawRectangle((int)rr.x, (int)rr.y, (int)rr.width, (int)rr.height, Color{ 52, 76, 152, 230 });
+                DrawRectangleLines((int)rr.x, (int)rr.y, (int)rr.width, (int)rr.height, Color{ 255, 232, 150, 200 });
             }
             int id = (g.shopTab == 0) ? stock[idx] : owned[idx];
             const ItemDef& d = itemDef(id);
-            if (sel) drawCursor(ox + 27, y + 4);
-            drawItemIcon(id, ox + 38, y + 1, 14);
-            drawText(d.name, ox + 56, y + 4, WHITE, 8);
+            if (sel) drawCursor(rr.x + 3, y + 3);
+            drawItemIcon(id, rr.x + 12, y + 1, 12);
+            drawText(fitText(d.name, 100.0f).c_str(), rr.x + 28, y + 4, WHITE, 8);
 
             if (g.shopTab == 0) {
                 int own = itemCount(id);
                 if (own > 0) {
                     char obuf[24]; snprintf(obuf, sizeof(obuf), "Own:%d", own);
-                    drawText(obuf, ox + 272, y + 4, Color{ 165, 210, 255, 255 }, 8);
+                    drawText(obuf, 144, y + 4, Color{ 165, 210, 255, 255 }, 8);
                 }
                 char pbuf[24]; snprintf(pbuf, sizeof(pbuf), "%d g", d.price);
                 Color pc = (g.gil >= d.price) ? Color{ 255, 232, 150, 255 } : Color{ 220, 110, 110, 255 };
                 Vector2 psz = measureText(pbuf, 8);
-                drawText(pbuf, ox + BASE_VW - 32.0f - psz.x, y + 4, pc, 8);
+                drawText(pbuf, 244.0f - psz.x, y + 4, pc, 8);
             } else {
                 char qbuf[24]; snprintf(qbuf, sizeof(qbuf), "x%d", itemCount(id));
-                drawText(qbuf, ox + 276, y + 4, Color{ 180, 200, 240, 255 }, 8);
+                drawText(qbuf, 144, y + 4, Color{ 180, 200, 240, 255 }, 8);
                 if (!d.sells || d.kind == IK_KEY || d.price <= 0) {
-                    Vector2 ksz = measureText("Key item", 8);
-                    drawText("Key item", ox + BASE_VW - 32.0f - ksz.x, y + 4, Color{ 160, 170, 200, 255 }, 8);
+                    Vector2 ksz = measureText("Key", 8);
+                    drawText("Key", 244.0f - ksz.x, y + 4, Color{ 160, 170, 200, 255 }, 8);
                 } else {
                     char sbuf[24]; snprintf(sbuf, sizeof(sbuf), "+%d g", std::max(1, d.price / 2));
                     Vector2 ssz = measureText(sbuf, 8);
-                    drawText(sbuf, ox + BASE_VW - 32.0f - ssz.x, y + 4, Color{ 150, 240, 170, 255 }, 8);
+                    drawText(sbuf, 244.0f - ssz.x, y + 4, Color{ 150, 240, 170, 255 }, 8);
                 }
             }
         }
@@ -847,46 +902,44 @@ static void drawShopPage() {
             snprintf(sc, sizeof(sc), "%d-%d / %d", g.shopScroll + 1,
                      std::min(count, g.shopScroll + SHOP_VISIBLE), count);
             Vector2 ssz = measureText(sc, 8);
-            drawText(sc, ox + BASE_VW - 32.0f - ssz.x, oy + 212, Color{ 170, 185, 225, 255 }, 8);
+            drawText(sc, 244.0f - ssz.x, 174, Color{ 170, 185, 225, 255 }, 8);
         }
     }
 
-    DrawLine((int)ox + 24, (int)oy + 224, (int)ox + BASE_VW - 24, (int)oy + 224, Color{ 90, 110, 160, 180 });
+    DrawLine(12, 178, 244, 178, Color{ 90, 110, 160, 180 });
     if (count > 0 && g.shopIndex >= 0 && g.shopIndex < count) {
         int id = (g.shopTab == 0) ? stock[g.shopIndex] : owned[g.shopIndex];
-        drawTextWrapped(itemDef(id).desc, ox + 28, oy + 232, BASE_VW - 56.0f, 11, Color{ 225, 235, 255, 255 }, 8);
+        drawTextWrapped(itemDef(id).desc, 12, 184, 232, 9, Color{ 225, 235, 255, 255 }, 8);
     }
-    drawText("Click: trade  L/R: tab  ESC/R-Click: exit",
-             ox + 28, oy + BASE_VH - 22.0f, Color{ 170, 185, 225, 230 }, 8);
     drawToast();
 }
 
 static void drawInnPage() {
-    float ox = uiOx(), oy = uiOy();
     DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 8, 12, 26, 255 }, 0.82f));
-    drawWindow({ ox + 66, oy + 46, 380, 174 });
+    drawWindow({ 36, 36, 184, 164 });
     const char* title = g.innTitle.empty() ? "The Sleeping Stag" : g.innTitle.c_str();
-    drawTextCentered(title, g.vw * 0.5f, oy + 58, Color{ 255, 232, 150, 255 }, 8);
+    drawTextCentered(fitText(title, 168.0f).c_str(), 128, 46, Color{ 255, 232, 150, 255 }, 8);
 
     char buf[96];
-    snprintf(buf, sizeof(buf), "Rest until dawn for %d gil?  (Gil: %d)", g.innCost, g.gil);
-    drawTextCentered(buf, g.vw * 0.5f, oy + 78, WHITE, 8);
-    drawTextCentered("Restores all HP, MP, KO, and Poison.", g.vw * 0.5f, oy + 94, Color{ 185, 205, 240, 255 }, 8);
+    snprintf(buf, sizeof(buf), "Room: %d gil", g.innCost);
+    drawTextCentered(buf, 128, 60, WHITE, 8);
+    snprintf(buf, sizeof(buf), "You carry %d gil.", g.gil);
+    drawTextCentered(buf, 128, 70, Color{ 200, 214, 240, 255 }, 8);
+    drawTextCentered("HP and MP restored.", 128, 82, Color{ 185, 205, 240, 255 }, 8);
 
-    // 3 spacious hero status cards (no collision at any HP digit count!)
+    // Three compact hero cards: name / HP / MP, no collision at any digit count.
     for (int i = 0; i < 3; i++) {
         const Hero& h = g.party[i];
-        Rectangle card{ ox + 80.0f + i * 120.0f, oy + 114.0f, 112.0f, 52.0f };
+        Rectangle card = innCardRect(i);
         drawPixelPanel(card, Color{ 20, 30, 68, 225 }, Color{ 84, 104, 162, 200 });
-        drawTextCentered(heroName(h.klass), card.x + card.width * 0.5f, card.y + 7,
-                         h.ko ? Color{ 240, 130, 130, 255 } : Color{ 255, 236, 176, 255 }, 8);
-        char hp[32];
+        drawText(heroName(h.klass), card.x + 4, card.y + 3,
+                 h.ko ? Color{ 240, 130, 130, 255 } : Color{ 255, 236, 176, 255 }, 8);
+        char hp[32], mp[32];
         snprintf(hp, sizeof(hp), "HP %d/%d", h.hp, h.maxHp);
-        drawTextCentered(hp, card.x + card.width * 0.5f, card.y + 22,
-                         h.ko ? Color{ 240, 120, 120, 255 } : Color{ 155, 235, 175, 255 }, 8);
-        char mp[32];
         snprintf(mp, sizeof(mp), "MP %d/%d", h.mp, h.maxMp);
-        drawTextCentered(mp, card.x + card.width * 0.5f, card.y + 36, Color{ 165, 205, 255, 255 }, 8);
+        drawText(hp, card.x + 4, card.y + 12,
+                 h.ko ? Color{ 240, 120, 120, 255 } : Color{ 155, 235, 175, 255 }, 8);
+        drawText(fitText(mp, 68.0f).c_str(), card.x + 96, card.y + 12, Color{ 165, 205, 255, 255 }, 8);
     }
 
     auto drawBtn = [&](Rectangle r, const char* label, bool sel, bool dis) {
@@ -894,7 +947,7 @@ static void drawInnPage() {
                           sel ? Color{ 255, 232, 150, 255 } : Color{ 95, 115, 165, 255 });
         Color c = dis ? Color{ 160, 120, 120, 255 }
                       : (sel ? Color{ 255, 236, 176, 255 } : WHITE);
-        drawTextCentered(label, r.x + r.width * 0.5f, r.y + 8, c, 8);
+        drawTextCentered(label, r.x + r.width * 0.5f, r.y + 5, c, 8);
     };
     drawBtn(innBtnStay(),  "STAY",  g.innChoice == 0, g.gil < g.innCost);
     drawBtn(innBtnLeave(), "LEAVE", g.innChoice == 1, false);
@@ -902,24 +955,26 @@ static void drawInnPage() {
 }
 
 static void drawHeroPicker(const char* title, int sel) {
-    float ox = uiOx(), oy = uiOy();
     DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.52f));
-    drawWindow({ ox + 96, oy + 62, 320, 156 });
-    drawTextCentered(title, g.vw * 0.5f, oy + 72, Color{ 255, 232, 150, 255 }, 8);
+    drawWindow({ 44, 46, 168, 132 });
+    drawTextCentered(fitText(title, 152.0f).c_str(), 128, 54, Color{ 255, 232, 150, 255 }, 8);
     for (int i = 0; i < 3; i++) {
         const Hero& h = g.party[i];
-        Rectangle r{ ox + 110, oy + 90.0f + i * 32.0f, 292, 26 };
+        Rectangle r = heroPickerRow(i);
         bool s = (i == sel);
         drawPixelPanel(r, s ? Color{ 56, 86, 164, 255 } : Color{ 24, 34, 72, 255 },
                           s ? Color{ 255, 232, 150, 255 } : Color{ 90, 110, 160, 255 });
-        if (s) drawCursor(r.x + 5, r.y + 9);
-        char buf[96];
-        snprintf(buf, sizeof(buf), "%-6s HP %d/%d  MP %d/%d%s",
-                 heroName(h.klass), h.hp, h.maxHp, h.mp, h.maxMp,
-                 h.ko ? " KO" : (h.poisoned ? " PSN" : ""));
-        drawText(buf, r.x + 15, r.y + 9, h.ko ? Color{ 240, 120, 120, 255 } : WHITE, 8);
+        if (s) drawCursor(r.x + 3, r.y + 7);
+        drawText(heroName(h.klass), r.x + 13, r.y + 3,
+                 h.ko ? Color{ 240, 120, 120, 255 } : WHITE, 8);
+        char hbuf[32], mbuf[24];
+        snprintf(hbuf, sizeof(hbuf), "HP %d/%d", h.hp, h.maxHp);
+        snprintf(mbuf, sizeof(mbuf), "MP %d", h.mp);
+        drawText(hbuf, r.x + 13, r.y + 12,
+                 h.ko ? Color{ 240, 120, 120, 255 } : Color{ 175, 220, 190, 255 }, 8);
+        drawText(fitText(mbuf, 48.0f).c_str(), r.x + 106, r.y + 12, Color{ 165, 205, 255, 255 }, 8);
     }
-    drawTextCentered("SPACE/Click: confirm  |  ESC: cancel", g.vw * 0.5f, oy + 196, Color{ 180, 195, 230, 255 }, 8);
+    drawTextCentered("SPACE / ESC to choose", 128, 156, Color{ 180, 195, 230, 255 }, 8);
 }
 
 void drawMenuScreen() {
@@ -927,114 +982,95 @@ void drawMenuScreen() {
     if (g.menuPage == 5) { drawShopPage(); return; }
     if (g.menuPage == 6) { drawInnPage(); return; }
 
-    float ox = uiOx(), oy = uiOy();
     DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 8, 12, 26, 255 }, 0.85f));
-    drawWindow({ ox + 10, oy + 10, 96, BASE_VH - 20.0f });
-    drawTextCentered("MENU", ox + 58, oy + 19, Color{ 255, 232, 150, 255 }, 8);
+    drawWindow({ 4, 4, 60, 216 });
+    drawTextCentered("MENU", 34, 13, Color{ 255, 232, 150, 255 }, 8);
 
-    const char* tabs[5] = { "Party", "Items", "Equip", "Quests", "Options" };
+    const char* tabs[5] = { "Party", "Items", "Equip", "Quest", "Opts" };
     for (int i = 0; i < 5; i++) {
         bool sel = (i == g.menuPage);
-        Rectangle r{ ox + 16, oy + 42.0f + i * 26.0f, 84, 22 };
-        if (sel) {
-            drawPixelPanel(r, Color{ 56, 86, 164, 255 }, Color{ 255, 232, 150, 255 });
-        }
-        drawText(tabs[i], ox + 24, r.y + 7, sel ? Color{ 255, 236, 176, 255 } : Color{ 215, 225, 248, 255 }, 8);
+        Rectangle r = menuTabRect(i);
+        if (sel) drawPixelPanel(r, Color{ 56, 86, 164, 255 }, Color{ 255, 232, 150, 255 });
+        drawTextCentered(tabs[i], r.x + r.width * 0.5f, r.y + 6,
+                         sel ? Color{ 255, 236, 176, 255 } : Color{ 215, 225, 248, 255 }, 8);
     }
-    char gbuf[32]; snprintf(gbuf, sizeof(gbuf), "%d g", g.gil);
-    drawText("Gil", ox + 20, oy + BASE_VH - 56.0f, Color{ 170, 185, 225, 255 }, 8);
-    drawText(gbuf, ox + 20, oy + BASE_VH - 44.0f, Color{ 255, 232, 150, 255 }, 8);
-    drawButton("Return", { ox + 14, oy + BASE_VH - 30.0f, 88, 18 }, 8);
+    char gbuf[32]; snprintf(gbuf, sizeof(gbuf), "%d", g.gil);
+    drawText("Gil", 10, 156, Color{ 170, 185, 225, 255 }, 8);
+    drawText(gbuf, 10, 166, Color{ 255, 232, 150, 255 }, 8);
+    drawButton("Return", menuReturnRect(), 8);
 
-    drawWindow({ ox + 110, oy + 10, BASE_VW - 120.0f, BASE_VH - 20.0f });
+    drawWindow({ MENU_BODY_X, 4, MENU_BODY_W, 216 });
 
     // ---- Page 0: Party
     if (g.menuPage == 0) {
         for (int i = 0; i < 3; i++) {
             const Hero& h = g.party[i];
-            float y = oy + 20.0f + i * 78.0f;
+            Rectangle card = partyCardRect(i);
             bool sel = (i == g.menuIndex);
-            drawPixelPanel({ ox + 118, y, 376, 72 },
-                             sel ? Color{ 34, 52, 114, 245 } : Color{ 22, 32, 74, 215 },
+            drawPixelPanel(card, sel ? Color{ 34, 52, 114, 245 } : Color{ 22, 32, 74, 215 },
                              sel ? Color{ 255, 232, 150, 255 } : Color{ 80, 100, 155, 220 });
             Texture2D& f = g.assets.face[i == 0 ? FACE_KNIGHT : (i == 1 ? FACE_MAGE : FACE_CLERIC)];
             if (f.id) DrawTexturePro(f, { 0, 0, (float)f.width, (float)f.height },
-                                     { ox + 126, y + 12, 48, 48 }, { 0, 0 }, 0.0f,
+                                     { card.x + 4, card.y + 10, 28, 28 }, { 0, 0 }, 0.0f,
                                      h.ko ? Color{ 130, 130, 160, 255 } : WHITE);
             char line[96];
-            snprintf(line, sizeof(line), "%s (%s) Lv.%d", heroName(h.klass), klassName(h.klass), h.level);
-            drawText(line, ox + 182, y + 8, Color{ 255, 236, 176, 255 }, 8);
-
-            const char* rowLabel = (h.row == 0) ? "[FRONT]" : "[BACK]";
+            snprintf(line, sizeof(line), "%s", heroName(h.klass));
+            drawText(line, card.x + 36, card.y + 3, Color{ 255, 236, 176, 255 }, 8);
+            const char* rowLabel = (h.row == 0) ? "FRONT" : "BACK";
             float rw = measureText(rowLabel, 8).x;
-            drawText(rowLabel, ox + 486.0f - rw, y + 8,
+            drawText(rowLabel, card.x + card.width - rw - 4, card.y + 3,
                      h.row == 0 ? Color{ 150, 235, 175, 255 } : Color{ 160, 200, 255, 255 }, 8);
-
-            if (h.ko) {
-                float kw = measureText("K.O.", 8).x;
-                drawText("K.O.", ox + 486.0f - kw, y + 23, Color{ 255, 110, 110, 255 }, 8);
-            } else if (h.poisoned) {
-                float pw = measureText("PSN", 8).x;
-                drawText("PSN", ox + 486.0f - pw, y + 23, Color{ 195, 130, 255, 255 }, 8);
-            }
+            snprintf(line, sizeof(line), "Lv.%d", h.level);
+            drawText(line, card.x + 36, card.y + 13, Color{ 195, 210, 240, 255 }, 8);
+            if (h.ko) drawText("K.O.", card.x + card.width - 28, card.y + 13, Color{ 255, 110, 110, 255 }, 8);
+            else if (h.poisoned) drawText("PSN", card.x + card.width - 28, card.y + 13, Color{ 195, 130, 255, 255 }, 8);
 
             snprintf(line, sizeof(line), "HP %d/%d", h.hp, h.maxHp);
-            drawText(line, ox + 182, y + 23, WHITE, 8);
-            drawBar(ox + 282, y + 25, 88, 6, (float)h.hp / std::max(1, h.maxHp),
+            drawText(line, card.x + 36, card.y + 23, WHITE, 8);
+            drawBar(card.x + 36, card.y + 33, 132, 4, (float)h.hp / std::max(1, h.maxHp),
                     Color{ 96, 220, 120, 255 }, Color{ 24, 34, 70, 255 });
-
             snprintf(line, sizeof(line), "MP %d/%d", h.mp, h.maxMp);
-            drawText(line, ox + 182, y + 38, Color{ 180, 210, 255, 255 }, 8);
-            drawBar(ox + 282, y + 40, 88, 6, (float)h.mp / std::max(1, h.maxMp),
+            drawText(line, card.x + 36, card.y + 40, Color{ 180, 210, 255, 255 }, 8);
+            drawBar(card.x + 36, card.y + 50, 132, 4, (float)h.mp / std::max(1, h.maxMp),
                     Color{ 96, 160, 255, 255 }, Color{ 24, 34, 70, 255 });
-
-            snprintf(line, sizeof(line), "XP %d/%d", h.xp, xpToNext(h));
-            float xw = measureText(line, 8).x;
-            drawText(line, ox + 486.0f - xw, y + 38, Color{ 215, 224, 248, 255 }, 8);
-
-            snprintf(line, sizeof(line), "ATK %d   DEF %d   MAG %d   SPD %d",
-                     heroAtk(h), heroDef(h), heroMag(h), heroSpd(h));
-            drawText(line, ox + 182, y + 54, Color{ 195, 210, 240, 255 }, 8);
         }
-        drawText("SPACE/Click: switch row  |  ESC: close",
-                 ox + 122, oy + BASE_VH - 22.0f, Color{ 170, 185, 225, 230 }, 8);
+        drawText("SPACE: switch row", MENU_IN_X, MENU_FOOT_Y, Color{ 170, 185, 225, 230 }, 8);
     }
 
     // ---- Page 1: Items
     else if (g.menuPage == 1) {
-        drawText("BAG / ITEMS", ox + 124, oy + 20, Color{ 255, 232, 150, 255 }, 8);
+        drawText("BAG / ITEMS", MENU_IN_X, 8, Color{ 255, 232, 150, 255 }, 8);
         auto items = ownedItems();
         int n = (int)items.size();
         if (n == 0) {
-            drawText("Your bag is empty.", ox + 130, oy + 60, Color{ 180, 190, 220, 255 }, 8);
+            drawText("Your bag is empty.", MENU_IN_X + 4, 60, Color{ 180, 190, 220, 255 }, 8);
         } else {
             int scroll = std::max(0, g.menuIndex - 8);
-            for (int row = 0; row < 10 && scroll + row < n; row++) {
+            for (int row = 0; row < 9 && scroll + row < n; row++) {
                 int idx = scroll + row;
                 int id = items[idx];
-                float y = oy + 42.0f + row * 17.0f;
+                Rectangle r = itemRowRect(row);
                 bool sel = (idx == g.menuIndex);
                 if (sel) {
-                    DrawRectangle((int)ox + 122, (int)y, 366, 16, Color{ 52, 76, 152, 230 });
-                    DrawRectangleLines((int)ox + 122, (int)y, 366, 16, Color{ 255, 232, 150, 200 });
-                    drawCursor(ox + 125, y + 4);
+                    DrawRectangle((int)r.x, (int)r.y, (int)r.width, 15, Color{ 52, 76, 152, 230 });
+                    DrawRectangleLines((int)r.x, (int)r.y, (int)r.width, 15, Color{ 255, 232, 150, 200 });
+                    drawCursor(r.x + 3, r.y + 3);
                 }
                 const ItemDef& d = itemDef(id);
-                drawItemIcon(id, ox + 135, y + 1, 14);
-                drawText(d.name, ox + 153, y + 4, WHITE, 8);
-                const char* tag = (d.kind == IK_CONSUMABLE) ? "Use"
-                                : (d.kind == IK_KEY ? "Key" : "Gear");
-                drawText(tag, ox + 388, y + 4, Color{ 165, 195, 235, 255 }, 8);
+                drawItemIcon(id, r.x + 12, r.y + 1, 12);
+                drawText(fitText(d.name, 120.0f).c_str(), r.x + 28, r.y + 4, WHITE, 8);
                 char qbuf[16]; snprintf(qbuf, sizeof(qbuf), "x%d", itemCount(id));
                 float qw = measureText(qbuf, 8).x;
-                drawText(qbuf, ox + 482.0f - qw, y + 4, Color{ 255, 232, 150, 255 }, 8);
+                drawText(qbuf, r.x + r.width - qw - 2, r.y + 4, Color{ 255, 232, 150, 255 }, 8);
             }
-            DrawLine((int)ox + 122, (int)oy + 220, (int)ox + 488, (int)oy + 220, Color{ 90, 110, 160, 180 });
+            Rectangle d = itemDetailRect();
+            DrawLine((int)d.x, (int)d.y - 3, (int)(d.x + d.width), (int)d.y - 3,
+                     Color{ 90, 110, 160, 180 });
             if (g.menuIndex >= 0 && g.menuIndex < n)
-                drawTextWrapped(itemDef(items[g.menuIndex]).desc, ox + 124, oy + 228, 362, 11, Color{ 225, 235, 255, 255 }, 8);
+                drawTextWrapped(itemDef(items[g.menuIndex]).desc, d.x + 1, d.y + 2,
+                                d.width - 2, 9, Color{ 225, 235, 255, 255 }, 8);
         }
-        drawText("SPACE/Click: use item  |  L/R: tab",
-                 ox + 122, oy + BASE_VH - 22.0f, Color{ 170, 185, 225, 230 }, 8);
+        drawText("SPACE use, L/R tab", MENU_IN_X, MENU_FOOT_Y, Color{ 170, 185, 225, 230 }, 8);
         if (g.menuItem >= 0) {
             std::string t = std::string("Use ") + itemDef(g.menuItem).name + " on:";
             drawHeroPicker(t.c_str(), g.menuUseHero);
@@ -1046,55 +1082,56 @@ void drawMenuScreen() {
         g.equipHero = std::max(0, std::min(2, g.equipHero));
         g.equipSlot = std::max(0, std::min(2, g.equipSlot));
         for (int i = 0; i < 3; i++) {
-            Rectangle r{ ox + 122.0f + i * 122.0f, oy + 24, 116, 22 };
+            Rectangle r = equipHeroRect(i);
             bool sel = (i == g.equipHero);
             drawPixelPanel(r, sel);
-            drawTextCentered(heroName(g.party[i].klass), r.x + r.width * 0.5f, r.y + 7,
+            drawTextCentered(heroName(g.party[i].klass), r.x + r.width * 0.5f, r.y + 4,
                              sel ? Color{ 255, 236, 176, 255 } : WHITE, 8);
         }
         const Hero& h = g.party[g.equipHero];
-        char stats[96];
-        snprintf(stats, sizeof(stats), "ATK %d   DEF %d   MAG %d   SPD %d",
+        char stats[64];
+        snprintf(stats, sizeof(stats), "A%d D%d M%d S%d",
                  heroAtk(h), heroDef(h), heroMag(h), heroSpd(h));
-        drawText(stats, ox + 124, oy + 54, Color{ 165, 235, 180, 255 }, 8);
+        drawText(stats, MENU_IN_X, 30, Color{ 165, 235, 180, 255 }, 8);
 
         const char* sname[3] = { "Weapon", "Armor", "Accessory" };
         int cur[3] = { h.weapon, h.armor, h.accessory };
         for (int s = 0; s < 3; s++) {
-            Rectangle r{ ox + 122, oy + 74.0f + s * 28.0f, 186, 24 };
+            Rectangle r = equipSlotRect(s);
             bool sel = (g.equipSlot == s);
             drawPixelPanel(r, sel ? Color{ 50, 74, 146, 240 } : Color{ 24, 34, 72, 220 },
                               sel ? Color{ 255, 232, 150, 255 } : Color{ 85, 105, 155, 200 });
-            drawText(sname[s], r.x + 6, r.y + 3, Color{ 180, 200, 235, 255 }, 8);
+            drawText(sname[s], r.x + 4, r.y + 3, Color{ 180, 200, 235, 255 }, 8);
             const char* eqName = (cur[s] >= 0) ? itemDef(cur[s]).name : "- None -";
-            drawText(eqName, r.x + 6, r.y + 13, WHITE, 8);
+            drawText(fitText(eqName, 126.0f).c_str(), r.x + 4, r.y + 15, WHITE, 8);
         }
+        drawText("A/D hero SPACE equip", MENU_IN_X, MENU_FOOT_Y, Color{ 170, 185, 225, 230 }, 8);
 
-        auto cands = equippableForSlot(g.equipSlot);
-        drawText(g.equipIndex >= 0 ? "Choose gear:" : "Available in bag:", ox + 318, oy + 60, Color{ 255, 232, 150, 255 }, 8);
-        int total = (int)cands.size() + 1;
-        for (int i = 0; i < total && i < 8; i++) {
-            Rectangle r{ ox + 316, oy + 74.0f + i * 20.0f, 174, 18 };
-            bool sel = (g.equipIndex >= 0 && i == g.equipIndex);
-            if (sel) {
-                drawPixelPanel(r, Color{ 56, 86, 164, 255 }, Color{ 255, 232, 150, 255 });
-            }
-            if (i < (int)cands.size()) {
-                drawItemIcon(cands[i], r.x + 4, r.y + 2, 14);
-                drawText(itemDef(cands[i]).name, r.x + 22, r.y + 5, WHITE, 8);
-            } else {
-                drawText("[Unequip]", r.x + 8, r.y + 5, Color{ 225, 165, 165, 255 }, 8);
+        if (g.equipIndex >= 0) {
+            auto cands = equippableForSlot(g.equipSlot);
+            int total = (int)cands.size() + 1;
+            DrawRectangle(24, 48, 208, 164, Fade(BLACK, 0.55f));
+            drawWindow({ 28, 48, 200, 160 });
+            drawText("CHOOSE GEAR", 34, 54, Color{ 255, 232, 150, 255 }, 8);
+            for (int i = 0; i < total && i < 8; i++) {
+                Rectangle r = equipCandRect(i);
+                bool sel = (i == g.equipIndex);
+                if (sel) drawPixelPanel(r, Color{ 56, 86, 164, 255 }, Color{ 255, 232, 150, 255 });
+                if (i < (int)cands.size()) {
+                    drawItemIcon(cands[i], r.x + 4, r.y + 1, 14);
+                    drawText(fitText(itemDef(cands[i]).name, 152.0f).c_str(), r.x + 22, r.y + 4, WHITE, 8);
+                } else {
+                    drawText("[Unequip]", r.x + 6, r.y + 4, Color{ 225, 165, 165, 255 }, 8);
+                }
             }
         }
-        drawText("A/D: hero  |  UP/DN: slot  |  SPACE: equip",
-                 ox + 122, oy + BASE_VH - 22.0f, Color{ 170, 185, 225, 230 }, 8);
     }
 
     // ---- Page 3: Quests + the Survey
     else if (g.menuPage == 3) {
-        const char* jt[2] = { "QUESTS", "THE SURVEY" };
+        const char* jt[2] = { "QUESTS", "SURVEY" };
         for (int i = 0; i < 2; i++) {
-            Rectangle tr{ ox + 122 + i * 96.0f, oy + 18, 90, 16 };
+            Rectangle tr = questTabRect2(i);
             bool sel = (i == g.journalTab);
             drawPixelPanel(tr, sel ? Color{ 56, 86, 164, 255 } : Color{ 22, 32, 74, 220 },
                            sel ? Color{ 255, 232, 150, 255 } : Color{ 80, 100, 155, 200 });
@@ -1102,102 +1139,108 @@ void drawMenuScreen() {
                              sel ? Color{ 255, 236, 176, 255 } : Color{ 190, 202, 232, 255 }, 8);
         }
         if (g.journalTab == 1) {
-            atlasJournalDraw(ox, oy);
+            atlasJournalDraw(uiOx(), uiOy());
             return;
         }
-        drawText("JOURNAL / QUESTS", ox + 124, oy + 38, Color{ 255, 232, 150, 255 }, 8);
-        // Five errands share a 288px window: 44px rows on a 45px pitch, so the
-        // last one ends at oy+269 and the footer keeps its own line at oy+268.
         for (int q = 0; q < QUEST_COUNT; q++) {
-            float y = oy + 52.0f + q * 45.0f;
+            Rectangle r = questRowRect(q);
             bool sel = (q == g.menuIndex);
-            drawPixelPanel({ ox + 122, y, 366, 44 },
-                             sel ? Color{ 36, 54, 116, 240 } : Color{ 22, 32, 74, 210 },
-                             sel ? Color{ 255, 232, 150, 255 } : Color{ 80, 100, 155, 200 });
             int st = g.quests[q].state;
-            const char* badge = (st == QS_DONE) ? "COMPLETE"
-                              : (st == QS_ACTIVE ? "ACTIVE" : "AVAILABLE");
-            Color bc = (st == QS_DONE) ? Color{ 120, 240, 150, 255 }
-                     : (st == QS_ACTIVE ? Color{ 255, 225, 110, 255 } : Color{ 175, 190, 220, 255 });
-            drawText(questTitle(q), ox + 130, y + 4, WHITE, 8);
-            Vector2 bsz = measureText(badge, 8);
-            drawText(badge, ox + 480 - bsz.x, y + 4, bc, 8);
-
-            drawTextWrapped(questGoalText(q), ox + 130, y + 16, 348, 9, Color{ 200, 212, 240, 255 }, 8);
-
-            std::string prog;
-            uint32_t seed = g.worldSeed ? g.worldSeed : 1337u;
-            float owX = townActive() ? (float)g.currentTownOwTx : g.px;
-            float owY = townActive() ? (float)g.currentTownOwTy : g.py;
-            if (q == QUEST_SLIMES && st == QS_ACTIVE)
-                prog = "Progress: " + std::to_string(std::min(6, g.slimesSlain)) + " / 6 hazards cleared";
-            else if (q == QUEST_LOCKET && st == QS_ACTIVE) {
-                auto lk = apfa::owLocketSite(seed);
-                prog = g.locketFound ? "Token recovered! Return to Maren in Elmswick."
-                                     : "Last Corner: " + compassHint(owX, owY, (float)lk.tx, (float)lk.ty);
-            } else if (q == QUEST_CROWN && st == QS_ACTIVE) {
-                auto bc = apfa::owBossCastle(seed);
-                if (itemCount(IT_CROWN) > 0 || g.bossDefeated)
-                    prog = "Crown reclaimed! Return to Chief Rowan in Elmswick.";
-                else
-                    prog = "Elm Works Garage: " + compassHint(owX, owY, (float)bc.tx, (float)bc.ty);
-            }
-            else if (q == QUEST_TIDE && st == QS_ACTIVE)
-                prog = std::string(g.hasBoat ? "Launch chartered — roll off any coast to cross" : "Harbor launch: see Skipper Bel in Elmswick") +
-                       "  |  Checkpoints " + std::to_string(g.tideFound) + " / " + std::to_string(TIDE_ISLANDS) +
-                       (g.tideFound >= TIDE_ISLANDS ? "  (all tagged!)" : "");
-            if (!prog.empty()) drawText(prog.c_str(), ox + 130, y + 31, Color{ 155, 235, 185, 255 }, 8);
+            Color stateCol = (st == QS_DONE) ? Color{ 120, 240, 150, 255 }
+                           : (st == QS_ACTIVE ? Color{ 255, 225, 110, 255 } : Color{ 175, 190, 220, 255 });
+            if (sel) drawPixelPanel(r, Color{ 36, 54, 116, 240 }, Color{ 255, 232, 150, 255 });
+            if (sel) drawCursor(r.x + 2, r.y + 3);
+            DrawRectangle((int)r.x + 10, (int)r.y + 5, 3, 3, stateCol);
+            drawText(fitText(questTitle(q), 154.0f).c_str(), r.x + 17, r.y + 3,
+                     sel ? Color{ 255, 236, 176, 255 } : WHITE, 8);
         }
-        char stat[96];
+
+        int q = std::max(0, std::min(QUEST_COUNT - 1, g.menuIndex));
+        Rectangle d = questDetailRect();
+        drawPixelPanel(d, Color{ 20, 30, 68, 225 }, Color{ 80, 100, 155, 200 });
+        int st = g.quests[q].state;
+        const char* badge = (st == QS_DONE) ? "COMPLETE"
+                          : (st == QS_ACTIVE ? "ACTIVE" : "AVAILABLE");
+        Color bc = (st == QS_DONE) ? Color{ 120, 240, 150, 255 }
+                 : (st == QS_ACTIVE ? Color{ 255, 225, 110, 255 } : Color{ 175, 190, 220, 255 });
+        drawText(badge, d.x + 4, d.y + 4, bc, 8);
+        drawTextWrapped(questGoalText(q), d.x + 4, d.y + 16, d.width - 8, 9,
+                        Color{ 200, 212, 240, 255 }, 8);
+
+        std::string prog;
+        uint32_t seed = g.worldSeed ? g.worldSeed : 1337u;
+        float owX = townActive() ? (float)g.currentTownOwTx : g.px;
+        float owY = townActive() ? (float)g.currentTownOwTy : g.py;
+        if (q == QUEST_SLIMES && st == QS_ACTIVE)
+            prog = "Progress " + std::to_string(std::min(6, g.slimesSlain)) + "/6";
+        else if (q == QUEST_LOCKET && st == QS_ACTIVE) {
+            auto lk = apfa::owLocketSite(seed);
+            prog = g.locketFound ? "Return to Maren in Elmswick"
+                                 : "Locket: " + compassHint(owX, owY, (float)lk.tx, (float)lk.ty);
+        } else if (q == QUEST_CROWN && st == QS_ACTIVE) {
+            auto bc2 = apfa::owBossCastle(seed);
+            prog = (itemCount(IT_CROWN) > 0 || g.bossDefeated)
+                 ? "Return to Chief Rowan"
+                 : "Works Garage: " + compassHint(owX, owY, (float)bc2.tx, (float)bc2.ty);
+        } else if (q == QUEST_TIDE && st == QS_ACTIVE)
+            prog = "Tidewells " + std::to_string(g.tideFound) + "/" + std::to_string(TIDE_ISLANDS)
+                 + (g.hasBoat ? " - launch" : " - see Bel");
+        if (!prog.empty())
+            drawText(fitText(prog, d.width - 8).c_str(), d.x + 4, d.y + 82,
+                     Color{ 155, 235, 185, 255 }, 8);
+        if (st == QS_DONE)
+            drawText("Errand complete.", d.x + 4, d.y + 82, Color{ 155, 235, 185, 255 }, 8);
+
+        char stat[64];
         int mins = (int)(g.runTime / 60.0f), secs = (int)g.runTime % 60;
-        snprintf(stat, sizeof(stat), "Time %02d:%02d  |  Foes: %d  |  Chests: %d",
-                 mins, secs, g.defeatedCount, (int)g.openedChests.size() + (g.towerChestOpened ? 1 : 0));
-        drawText(stat, ox + 124, oy + 268, Color{ 185, 200, 235, 255 }, 8);
+        snprintf(stat, sizeof(stat), "Time %02d:%02d  Foes %d", mins, secs, g.defeatedCount);
+        drawText(stat, MENU_IN_X, 208, Color{ 185, 200, 235, 255 }, 8);
     }
 
     // ---- Page 4: Options & Save/Load
     else if (g.menuPage == 4) {
-        drawText("OPTIONS & SAVE", ox + 124, oy + 20, Color{ 255, 232, 150, 255 }, 8);
+        drawText("OPTIONS & SAVE", MENU_IN_X, 8, Color{ 255, 232, 150, 255 }, 8);
         const char* rows[9] = {
-            "Save Adventure to Disk",
-            g.saveExists ? "Load Saved Adventure" : "Load Save (none yet)",
+            "Save Adventure",
+            g.saveExists ? "Load Adventure" : "Load Save (none)",
             g.musicOn ? "Music: ON" : "Music: OFF",
-            g.waitBattle ? "Battle ATB: WAIT (menu pause)" : "Battle ATB: ACTIVE (real-time)",
-            "Toggle Fullscreen (F11 / Alt+Enter)",
-            g.crtOn ? "CRT shader: ON (NTSC / phosphor)" : "CRT shader: OFF",
-            "Controls & Field Tips",
-            "Sound Room (13 Tracks)",
-            "Return to Title Screen",
+            g.waitBattle ? "ATB: WAIT" : "ATB: ACTIVE",
+            "Fullscreen",
+            g.crtOn ? "CRT: ON" : "CRT: OFF",
+            "Controls & Tips",
+            "Sound Room",
+            "Return to Title",
         };
         for (int i = 0; i < 9; i++) {
-            Rectangle r{ ox + 126, oy + 40.0f + i * 24.0f, 360, 21 };
+            Rectangle r = optionRowRect(i);
             bool sel = (i == g.optionsIndex);
             drawPixelPanel(r, sel ? Color{ 56, 86, 164, 255 } : Color{ 24, 34, 72, 220 },
                               sel ? Color{ 255, 232, 150, 255 } : Color{ 85, 105, 155, 200 });
             Color c = (i == 8) ? Color{ 255, 175, 175, 255 }
                                : (sel ? Color{ 255, 236, 176, 255 } : WHITE);
-            drawText(rows[i], r.x + 14, r.y + 6, c, 8);
-            if (sel) drawCursor(r.x + 4, r.y + 6);
+            drawText(rows[i], r.x + 12, r.y + 5, c, 8);
+            if (sel) drawCursor(r.x + 3, r.y + 5);
         }
         if (gShowControlsModal) {
             DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.65f));
-            drawWindow({ ox + 22, oy + 34, 468, 218 });
-            drawTextCentered("CONTROLS & FIELD TIPS", g.vw * 0.5f, oy + 46, Color{ 255, 232, 150, 255 }, 8);
+            drawWindow({ 4, 4, 248, 216 });
+            drawTextCentered("CONTROLS & TIPS", g.vw * 0.5f, 12, Color{ 255, 232, 150, 255 }, 8);
             const char* help[] = {
-                "Left-click  : Walk / sail there (door, NPC, chest, rune, stair)",
-                "Right-click : Interact / back / skip text",
-                "WASD/Arrows : Walk (hold Shift to run)",
-                "M / MAP chip: Travel map (click to close)",
-                "MENU chip   : Pause menu (or ESC / TAB)",
-                "In Battle   : Click commands, spells, items & targets",
-                "F11/Alt+Enter: Fullscreen",
-                "Run Tips:",
-                "- Meet Chief Rowan, Tech Hale, Maren & Skipper Bel in pit lane.",
-                "- Follow the North Highway to Elm Works Garage & Last Corner.",
+                "Left-click: walk or sail",
+                "Right-click: interact/back",
+                "WASD / Arrows: walk",
+                "M / MAP: travel map",
+                "MENU chip: pause menu",
+                "In battle: click commands",
+                "F11 / Alt+Enter: fullscreen",
+                "Meet the crew in pit lane.",
+                "North Highway leads to the",
+                "Works Garage / Last Corner.",
             };
             for (int i = 0; i < 10; i++)
-                drawText(help[i], ox + 38.0f, oy + 68.0f + i * 14.5f, Color{ 225, 235, 255, 255 }, 8);
-            drawTextCentered("SPACE or CLICK to close", g.vw * 0.5f, oy + 232, Color{ 255, 232, 150, 255 }, 8);
+                drawText(help[i], 12, 28 + i * 14, Color{ 225, 235, 255, 255 }, 8);
+            drawTextCentered("SPACE or CLICK to close", g.vw * 0.5f, 194,
+                             Color{ 255, 232, 150, 255 }, 8);
         }
     }
 

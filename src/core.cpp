@@ -266,7 +266,7 @@ const EnemyDef& enemyDef(int kind) {
 // ================================================================ quests
 static const char* QUEST_TITLES[QUEST_COUNT] = {
     "Track Sweep",
-    "The Last Corner Token",
+    "Last Corner Token",
     "Crown of the Works",
     "Boost Alloy",
     "Harbor Sprint",
@@ -887,6 +887,14 @@ Vector2 measureText(const char* text, int size) {
     if (!text || !text[0]) return { 0.0f, (float)size };
     Font f = (size >= 32) ? g.assets.font32 : (size >= 24 ? g.assets.font24 : (size >= 16 ? g.assets.font16 : g.assets.font8));
     return MeasureTextEx(f, text, (float)size, 1.0f);
+}
+
+std::string fitText(const std::string& text, float maxW) {
+    if (text.empty()) return text;
+    if (measureText(text.c_str(), 8).x <= maxW) return text;
+    std::string t = text;
+    while (!t.empty() && measureText((t + "...").c_str(), 8).x > maxW) t.pop_back();
+    return t + "...";
 }
 
 static void drawLine(const char* s, float x, float y, Color c, int size) {

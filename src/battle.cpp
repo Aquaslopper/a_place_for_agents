@@ -89,14 +89,13 @@ static void setBanner(const std::string& s, float dur = 1.6f) {
     B.banner = s; B.bannerT = dur;
 }
 
-static inline float btOx()    { return floorf((g.vw - BASE_VW) * 0.5f); }
-static inline float btTrayY() { return (float)g.vh - 102.0f; }
-static inline float btStageY(){ return (btTrayY() - 186.0f) * 0.55f; }
+static inline float btOx()    { return 0.0f; }
+static inline float btTrayY() { return (float)g.vh - 66.0f; }
 
 static float foeScreenX(const BattleEnemy& f) { return btOx() + f.x; }
-static float foeScreenY(const BattleEnemy& f) { return btStageY() + f.y; }
-static float heroX(int i) { return btOx() + 372.0f + (g.party[i].row == 1 ? 18.0f : 0.0f) + i * 16.0f; }
-static float heroY(int i) { return btStageY() + 102.0f + i * 32.0f; }
+static float foeScreenY(const BattleEnemy& f) { return f.y; }
+static float heroX(int i) { return btOx() + 198.0f + (g.party[i].row == 1 ? 12.0f : 0.0f) + i * 14.0f; }
+static float heroY(int i) { return 78.0f + i * 26.0f; }
 
 static int firstAliveFoe() {
     for (int i = 0; i < (int)B.foes.size(); i++) if (B.foes[i].alive) return i;
@@ -152,8 +151,8 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
         e.atb = 0.15f + 0.2f * hashf(i, B.zoneLevel, 13u);
         e.hitT = 0;
         e.lungeT = 0;
-        e.x = (e.boss ? 94.0f : 76.0f) + (i % 2) * 58.0f;
-        e.y = (count == 1) ? 132.0f : (104.0f + i * (66.0f / std::max(1, count - 1)));
+        e.x = (e.boss ? 52.0f : 38.0f) + (i % 2) * 46.0f;
+        e.y = (count == 1) ? 104.0f : (66.0f + i * (52.0f / std::max(1, count - 1)));
         B.foes.push_back(e);
     }
 
@@ -501,8 +500,8 @@ static void executeHeroItem(int hi, int id, int targetHero) {
 }
 
 // ================================================================ shared layout geometry
-static Rectangle cmdRect(int i)     { return { btOx() + 12.0f,  btTrayY() + 8.0f + i * 17.0f, 86.0f,  15.0f }; }
-static Rectangle subListRect(int i) { return { btOx() + 108.0f, btTrayY() + 8.0f + i * 16.0f, 150.0f, 15.0f }; }
+static Rectangle cmdRect(int i)     { return { 6.0f,  btTrayY() + 6.0f + i * 11.0f, 68.0f, 10.0f }; }
+static Rectangle subListRect(int i) { return { 6.0f,  btTrayY() - 86.0f + i * 16.0f, 160.0f, 15.0f }; }
 
 // ================================================================ update
 void battleUpdate(float dt) {
@@ -799,13 +798,13 @@ void battleUpdate(float dt) {
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) { commitFoe(B.targetCursor); return; }
         for (int i = 0; i < (int)B.foes.size(); i++) {
             if (!B.foes[i].alive) continue;
-            if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 28, foeScreenY(B.foes[i]) - 48, 56, 54 }))
+            if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 20, foeScreenY(B.foes[i]) - 44, 40, 48 }))
                 { B.targetCursor = i; g.hotButtons++; }
         }
         if (clicked) {
             for (int i = 0; i < (int)B.foes.size(); i++) {
                 if (!B.foes[i].alive) continue;
-                if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 28, foeScreenY(B.foes[i]) - 48, 56, 54 })) {
+                if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 20, foeScreenY(B.foes[i]) - 44, 40, 48 })) {
                     commitFoe(i);
                     return;
                 }
@@ -839,13 +838,13 @@ void battleUpdate(float dt) {
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) { commitAlly(B.targetCursor); return; }
         for (int i = 0; i < 3; i++) {
             Rectangle spriteBox{ heroX(i) - 18, heroY(i) - 26, 36, 34 };
-            Rectangle cardBox{ btOx() + 266.0f, btTrayY() + 8.0f + i * 28.0f, 236.0f, 26.0f };
+            Rectangle cardBox{ 84.0f, btTrayY() + 5.0f + i * 19.0f, 166.0f, 17.0f };
             if (CheckCollisionPointRec(m, spriteBox) || CheckCollisionPointRec(m, cardBox)) { B.targetCursor = i; g.hotButtons++; }
         }
         if (clicked) {
             for (int i = 0; i < 3; i++) {
                 Rectangle spriteBox{ heroX(i) - 18, heroY(i) - 26, 36, 34 };
-                Rectangle cardBox{ btOx() + 266.0f, btTrayY() + 8.0f + i * 28.0f, 236.0f, 26.0f };
+                Rectangle cardBox{ 84.0f, btTrayY() + 5.0f + i * 19.0f, 166.0f, 17.0f };
                 if (CheckCollisionPointRec(m, spriteBox) || CheckCollisionPointRec(m, cardBox)) {
                     commitAlly(i);
                     return;
@@ -926,7 +925,6 @@ static void drawBattleBackdrop(float sx, float sy) {
 }
 
 void battleDraw() {
-    float ox = btOx();
     float trayY = btTrayY();
     float sx = (B.screenShake > 0) ? sinf(g.totalTime * 70.0f) * 3.0f : 0.0f;
     float sy = (B.screenShake > 0) ? cosf(g.totalTime * 57.0f) * 2.0f : 0.0f;
@@ -997,22 +995,30 @@ void battleDraw() {
     }
 
     // 4. Top action banner & targeting hint
-    float minMarkerY = 6.0f;
+    float minMarkerY = 4.0f;
     if (B.bannerT > 0 && !B.banner.empty()) {
-        float bw = std::min((float)(g.vw - 32), std::max(260.0f, measureText(B.banner.c_str(), 8).x + 28.0f));
-        drawWindow({ floorf(g.vw * 0.5f - bw * 0.5f), 5.0f, bw, 21.0f });
-        drawTextCentered(B.banner.c_str(), g.vw * 0.5f, 12.0f, Color{ 255, 236, 176, 255 }, 8);
-        minMarkerY = 29.0f;
+        Vector2 bs = measureText(B.banner.c_str(), 8);
+        if (bs.x <= (float)g.vw - 24.0f) {
+            float bw = bs.x + 20.0f;
+            drawWindow({ floorf(g.vw * 0.5f - bw * 0.5f), 3.0f, bw, 19.0f });
+            drawTextCentered(B.banner.c_str(), g.vw * 0.5f, 9.0f, Color{ 255, 236, 176, 255 }, 8);
+            minMarkerY = 24.0f;
+        } else {
+            drawWindow({ 4.0f, 3.0f, (float)g.vw - 8.0f, 30.0f });
+            drawTextWrapped(B.banner.c_str(), 8.0f, 7.0f, (float)g.vw - 16.0f, 10.0f,
+                            Color{ 255, 236, 176, 255 }, 8);
+            minMarkerY = 35.0f;
+        }
     }
     if (B.phase == BP_TARGET_FOE || B.phase == BP_TARGET_ALLY) {
         const char* hint = (B.phase == BP_TARGET_FOE)
-            ? "Target foe: Arrows/Click, SPACE confirm, ESC back"
-            : "Target ally: Arrows/Click, SPACE confirm, ESC back";
-        float hw = measureText(hint, 8).x + 22.0f;
+            ? "ARROWS / CLICK TO TARGET"
+            : "ARROWS / CLICK: ALLY";
+        float hw = std::min((float)g.vw - 8.0f, measureText(hint, 8).x + 20.0f);
         float hy = minMarkerY;
-        drawWindowBlue({ floorf(g.vw * 0.5f - hw * 0.5f), hy, hw, 18.0f });
+        drawWindowBlue({ floorf(g.vw * 0.5f - hw * 0.5f), hy, hw, 17.0f });
         drawTextCentered(hint, g.vw * 0.5f, hy + 5.0f, Color{ 185, 245, 205, 255 }, 8);
-        minMarkerY = hy + 21.0f;
+        minMarkerY = hy + 20.0f;
     }
 
     // 5. Post-sprite target pointers, active markers & damage floaters (never occluded or overlapping banners!)
@@ -1053,30 +1059,27 @@ void battleDraw() {
         drawWorldLabel(fl.text.c_str(), fl.x, fl.y, Fade(fl.col, a), 8);
     }
 
-    // 6. Bottom combat tray
+    // 6. Bottom combat tray: commands left, party status right.
     DrawRectangle(0, (int)trayY - 2, g.vw, g.vh - ((int)trayY - 2), Color{ 8, 12, 28, 255 });
     DrawLine(0, (int)trayY - 2, g.vw, (int)trayY - 2, Color{ 96, 118, 196, 220 });
 
-    // Left panel: Commands (96px wide, indented text clear of cursor)
-    drawWindow({ ox + 6, trayY, 96, 96 });
+    drawWindow({ 2, trayY + 2, 76, 62 });
     const char* cmds[5] = { "Attack", "Skill", "Item", "Defend", "Flee" };
     for (int i = 0; i < 5; i++) {
         Rectangle r = cmdRect(i);
         bool sel = (B.phase == BP_COMMAND && B.cmdCursor == i);
         bool dis = (i == 4 && B.isBoss);
-        if (sel) {
-            drawPixelPanel(r, Color{ 56, 86, 164, 255 }, Color{ 255, 232, 150, 255 });
-        }
+        if (sel) drawPixelPanel(r, Color{ 56, 86, 164, 255 }, Color{ 255, 232, 150, 255 });
         Color c = dis ? Color{ 130, 130, 155, 220 }
                 : (B.phase == BP_COMMAND ? (sel ? Color{ 255, 236, 176, 255 } : WHITE)
                                          : Color{ 165, 175, 210, 220 });
-        if (sel) drawCursor(r.x + 2, r.y + 4);
-        drawText(cmds[i], r.x + 12, r.y + 4, c, 8);
+        if (sel) drawCursor(r.x + 2, r.y + 1);
+        drawText(cmds[i], r.x + 11, r.y + 1, c, 8);
     }
 
-    // Middle panel: Sub-list OR living enemies (158px wide so "Phoenix Down" + "x9" never collide)
-    drawWindow({ ox + 104, trayY, 158, 96 });
+    // Skill / item sub-list pops above the tray, SNES style.
     if (B.phase == BP_MAGIC && B.activeHero >= 0) {
+        drawWindow({ 2, trayY - 92, 168, 88 });
         SpellList sl = spellsFor(g.party[B.activeHero].klass, g.party[B.activeHero].level);
         for (int i = 0; i < sl.count && i < 5; i++) {
             Rectangle r = subListRect(i);
@@ -1085,13 +1088,15 @@ void battleDraw() {
             const SpellDef& sp = sl.spells[i];
             bool ok = g.party[B.activeHero].mp >= sp.cost;
             if (sel) drawCursor(r.x + 2, r.y + 4);
-            drawText(sp.name, r.x + 11, r.y + 4, ok ? WHITE : Color{ 140, 145, 175, 255 }, 8);
+            drawText(fitText(sp.name, 100.0f).c_str(), r.x + 11, r.y + 4,
+                     ok ? WHITE : Color{ 140, 145, 175, 255 }, 8);
             char mp[16]; snprintf(mp, sizeof(mp), "%dM", sp.cost);
             Vector2 sz = measureText(mp, 8);
             drawText(mp, r.x + r.width - sz.x - 3, r.y + 4,
                      ok ? Color{ 130, 195, 255, 255 } : Color{ 210, 110, 110, 255 }, 8);
         }
     } else if (B.phase == BP_ITEM) {
+        drawWindow({ 2, trayY - 92, 168, 88 });
         auto items = usableBattleItems();
         int n = (int)items.size();
         int scroll = std::max(0, std::min(B.subCursor - 4, n - 5));
@@ -1101,69 +1106,48 @@ void battleDraw() {
             bool sel = (B.subCursor == i);
             if (sel) DrawRectangle((int)r.x, (int)r.y, (int)r.width, (int)r.height, Color{ 56, 86, 164, 255 });
             if (sel) drawCursor(r.x + 2, r.y + 4);
-            drawText(itemDef(items[i]).name, r.x + 11, r.y + 4, WHITE, 8);
+            drawText(fitText(itemDef(items[i]).name, 104.0f).c_str(), r.x + 11, r.y + 4, WHITE, 8);
             char q[16]; snprintf(q, sizeof(q), "x%d", itemCount(items[i]));
             Vector2 sz = measureText(q, 8);
             drawText(q, r.x + r.width - sz.x - 3, r.y + 4, Color{ 255, 232, 150, 255 }, 8);
         }
         if (n > 5) {
-            char sc[24]; snprintf(sc, sizeof(sc), "ITEM %d/%d", B.subCursor + 1, n);
-            float sw = measureText(sc, 8).x + 12.0f;
-            drawWindowBlue({ ox + 260.0f - sw, trayY - 10.0f, sw, 16.0f });
-            drawText(sc, ox + 260.0f - sw + 6.0f, trayY - 6.0f, Color{ 255, 232, 150, 255 }, 8);
-        }
-    } else {
-        int row = 0;
-        for (int i = 0; i < (int)B.foes.size(); i++) {
-            if (!B.foes[i].alive) continue;
-            float y = trayY + 8.0f + row * 17.0f;
-            bool tgt = (B.phase == BP_TARGET_FOE && B.targetCursor == i);
-            if (tgt) {
-                DrawRectangle((int)ox + 108, (int)y - 1, 150, 15, Color{ 56, 86, 164, 230 });
-                drawCursor(ox + 110, y + 3);
-            }
-            drawText(enemyDef(B.foes[i].kind).name, ox + (tgt ? 120.0f : 112.0f), y + 3,
-                     tgt ? Color{ 255, 236, 176, 255 } : Color{ 225, 232, 250, 255 }, 8);
-            char hp[24]; snprintf(hp, sizeof(hp), "%d", B.foes[i].hp);
-            Vector2 sz = measureText(hp, 8);
-            drawText(hp, ox + 255.0f - sz.x, y + 3, Color{ 245, 165, 165, 255 }, 8);
-            row++;
+            char sc[24]; snprintf(sc, sizeof(sc), "%d/%d", B.subCursor + 1, n);
+            float sw = measureText(sc, 8).x;
+            drawText(sc, 160.0f - sw, trayY - 9.0f, Color{ 255, 232, 150, 255 }, 8);
         }
     }
 
-    // Right panel: Party status & ATB bars (clean 2-line columns, zero overlaps!)
-    drawWindow({ ox + 264, trayY, 242, 96 });
+    // Party status: name, status, MP, HP and ATB in one compact row each.
+    drawWindow({ 80, trayY + 2, 174, 62 });
     for (int i = 0; i < 3; i++) {
         const Hero& h = g.party[i];
-        float y = trayY + 7.0f + i * 29.0f;
+        float y = trayY + 5.0f + i * 19.0f;
         bool act = (B.activeHero == i);
         bool allySel = (B.phase == BP_TARGET_ALLY && B.targetCursor == i);
         if (act || allySel) {
-            drawPixelPanel({ ox + 268, y - 2, 234, 25 },
+            drawPixelPanel({ 84, y - 1, 166, 17 },
                              allySel ? Color{ 44, 92, 118, 230 } : Color{ 44, 68, 138, 220 },
                              allySel ? Color{ 255, 232, 150, 255 } : Color{ 90, 110, 160, 255 });
         }
         Color nc = h.ko ? Color{ 225, 110, 110, 255 }
                  : (h.poisoned ? Color{ 210, 155, 255, 255 }
                                : (act ? Color{ 255, 236, 176, 255 } : WHITE));
-        // Row line 1: Name [271..324] | KO/PSN [329..355] | HP [..444] | MP [..499]
-        drawText(heroName(h.klass), ox + 271, y + 1, nc, 8);
-        if (h.ko) drawText("KO", ox + 329, y + 1, Color{ 255, 110, 110, 255 }, 8);
-        else if (h.poisoned) drawText("PSN", ox + 329, y + 1, Color{ 205, 135, 255, 255 }, 8);
+        drawText(heroName(h.klass), 88, y + 1, nc, 8);
+        if (h.ko) drawText("KO", 148, y + 1, Color{ 255, 110, 110, 255 }, 8);
+        else {
+            char mp[24]; snprintf(mp, sizeof(mp), "M%d", h.mp);
+            drawText(mp, 148, y + 1, Color{ 130, 195, 255, 255 }, 8);
+        }
 
         char hp[32]; snprintf(hp, sizeof(hp), "%d/%d", h.hp, h.maxHp);
         Vector2 hsz = measureText(hp, 8);
-        drawText(hp, ox + 446.0f - hsz.x, y + 1, WHITE, 8);
+        drawText(hp, 246.0f - hsz.x, y + 1, WHITE, 8);
 
-        char mp[24]; snprintf(mp, sizeof(mp), "%dM", h.mp);
-        Vector2 msz = measureText(mp, 8);
-        drawText(mp, ox + 499.0f - msz.x, y + 1, Color{ 130, 195, 255, 255 }, 8);
-
-        // Row line 2: HP gauge [271..419] | ATB gauge [431..499]
-        drawBar(ox + 271, y + 13, 148, 5, (float)h.hp / std::max(1, h.maxHp),
+        drawBar(88, y + 10, 116, 4, (float)h.hp / std::max(1, h.maxHp),
                 h.poisoned ? Color{ 187, 138, 192, 255 } : Color{ 96, 220, 120, 255 },
                 Color{ 22, 32, 64, 255 });
-        drawBar(ox + 431, y + 13, 68, 5, B.atb[i],
+        drawBar(208, y + 10, 34, 4, B.atb[i],
                 B.atb[i] >= 1.0f ? Color{ 255, 230, 110, 255 } : Color{ 110, 180, 255, 255 },
                 Color{ 22, 32, 64, 255 });
     }
@@ -1172,8 +1156,8 @@ void battleDraw() {
     if (B.phase == BP_VICTORY || B.phase == BP_FLED) {
         DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.48f));
         int showRows = std::min(5, (int)B.rewards.size());
-        float mw = 312.0f;
-        float mh = (B.phase == BP_VICTORY) ? (96.0f + (float)showRows * 14.0f) : 70.0f;
+        float mw = 220.0f;
+        float mh = (B.phase == BP_VICTORY) ? (76.0f + (float)showRows * 12.0f) : 60.0f;
         float mx = floorf(g.vw * 0.5f - mw * 0.5f);
         float my = floorf(g.vh * 0.5f - mh * 0.5f - 10.0f);
         drawWindow({ mx, my, mw, mh });
@@ -1182,15 +1166,15 @@ void battleDraw() {
                              Color{ 255, 236, 176, 255 }, 8);
             char rew[96];
             snprintf(rew, sizeof(rew), "Gained +%d XP   +%d Gil", B.xpGain, B.gilGain);
-            drawTextCentered(rew, g.vw * 0.5f, my + 32, Color{ 150, 240, 175, 255 }, 8);
+            drawTextCentered(rew, g.vw * 0.5f, my + 30, Color{ 150, 240, 175, 255 }, 8);
             for (int i = 0; i < showRows; i++) {
-                drawTextCentered(B.rewards[i].c_str(), g.vw * 0.5f, my + 50 + i * 14,
+                drawTextCentered(fitText(B.rewards[i], mw - 16.0f).c_str(), g.vw * 0.5f, my + 46 + i * 11,
                                  Color{ 255, 224, 120, 255 }, 8);
             }
         } else {
             drawTextCentered("ESCAPED!", g.vw * 0.5f, my + 18, Color{ 200, 225, 255, 255 }, 8);
         }
-        drawTextCentered("SPACE or CLICK to continue", g.vw * 0.5f, my + mh - 18,
+        drawTextCentered("SPACE / CLICK: continue", g.vw * 0.5f, my + mh - 18,
                          Color{ 210, 225, 250, 235 }, 8);
     }
     drawToast();

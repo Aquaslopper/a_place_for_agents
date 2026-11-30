@@ -18,7 +18,7 @@
 // A map piece is a *map*, not a screen: bigger than the field view, so the
 // camera can follow the party inside it, stop at its framed edge, and reveal
 // the border the way a 16-bit map's edge did. 44x26 tiles at 16px is a map of
-// 704x416 pixels against a 512x288 view.
+// 704x416 pixels against the 256x224 SNES view.
 constexpr int PIECE_W = 44;          // tiles across one map piece
 constexpr int PIECE_H = 26;          // tiles down one map piece
 constexpr int PIECE_BAND = 2;        // tiles of border dressing inside each seam

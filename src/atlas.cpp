@@ -886,8 +886,8 @@ void atlasJournalDraw(float ox, float oy) {
     // the retired noise field, which meant the journal disagreed with the map
     // under the party's feet; every cell below now comes from the one Lufia II
     // world generator (src/overworld_gen.cpp).
-    const float px = ox + 122.0f, py = oy + 36.0f;
-    const float pw = 366.0f, ph = 206.0f;
+    const float px = ox + 72.0f, py = oy + 42.0f;
+    const float pw = 174.0f, ph = 164.0f;
     const int BLOCK = 3;                 // screen pixels per drawn cell
     const int TILES_PER_BLOCK = 2;       // world tiles per drawn cell (a country, not an atlas)
     const int BW = static_cast<int>(pw / BLOCK);
@@ -979,7 +979,7 @@ void atlasJournalDraw(float ox, float oy) {
             DrawRectangle(static_cast<int>(sx) - 2, static_cast<int>(sy) - 2, 4, 4,
                           Color{ 255, 225, 145, 255 });
         }
-        if (named < 14 && (story || entry.first < 110)) {
+        if (named < 8 && (story || entry.first < 90)) {
             std::string name = s.name;
             Color col = story ? Color{ 255, 244, 210, 255 } : Color{ 236, 222, 186, 255 };
             if (labels.tryPlace(name.c_str(), sx + 4.0f, sy - 4.0f,
@@ -995,13 +995,9 @@ void atlasJournalDraw(float ox, float oy) {
                   Color{ 255, 228, 132, 255 });
 
     // Heading: the continent, the province underfoot, and a compass.
-    drawText("THE SURVEY", px + 4.0f, py - 16.0f, Color{ 255, 232, 150, 255 }, 8);
     std::string cont = apfa::owContinentName(seed, static_cast<int>(partyX), static_cast<int>(partyY));
     std::string prov = apfa::owRegionTitle(seed, static_cast<int>(partyX), static_cast<int>(partyY));
     Vector2 cw = measureText(cont.c_str(), 8);
-    drawText(cont.c_str(), px + pw - cw.x - 18.0f, py - 16.0f, Color{ 186, 214, 255, 255 }, 8);
+    drawText(cont.c_str(), px + pw - cw.x, py - 12.0f, Color{ 186, 214, 255, 255 }, 8);
     drawText(prov.c_str(), px + 4.0f, py + ph + 3.0f, Color{ 226, 212, 178, 255 }, 8);
-    DrawRectangle(static_cast<int>(px + pw - 12), static_cast<int>(py - 15), 7, 7,
-                  Color{ 226, 212, 178, 255 });
-    drawText("N", px + pw - 12, py - 25, Color{ 226, 212, 178, 255 }, 8);
 }

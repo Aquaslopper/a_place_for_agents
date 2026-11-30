@@ -1292,7 +1292,7 @@ static void dungeonClickMove() {
     if (!IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) return;
     // HUD panels consume clicks instead of moving to hidden world tiles.
     if (m.y < 27 || m.y >= g.vh - 62 ||
-        (m.x >= g.vw - D.F.w * 2 - 15 && m.y >= 27 && m.y <= 42 + D.F.h * 2)) return;
+        (m.x >= g.vw - D.F.w * 2 - 15 && m.y >= 47 && m.y <= 62 + D.F.h * 2)) return;
     float wx = (m.x + D.camX) / TILE;
     float wy = (m.y + D.camY) / TILE;
     int tx = (int)floorf(wx), ty = (int)floorf(wy);
@@ -1775,21 +1775,22 @@ void dungeonDraw() {
     // --- HUD — show cavern base name plus theme for at-a-glance variety
     char header[128];
     snprintf(header, sizeof(header), "%s - %s  B%d", D.name.c_str(), D.themeName.c_str(), D.floor + 1);
-    Vector2 tsz = measureText(header, 8);
-    float tw = std::max(170.0f, tsz.x + 24.0f);
-    drawWindow({ floorf(g.vw * 0.5f - tw * 0.5f), 5.0f, tw, 21.0f });
-    drawTextCentered(header, g.vw * 0.5f, 12.0f, Color{ 255, 236, 176, 255 }, 8);
+    std::string hdr = fitText(header, (float)g.vw - 32.0f);
+    Vector2 tsz = measureText(hdr.c_str(), 8);
+    float tw = std::min((float)g.vw - 16.0f, std::max(170.0f, tsz.x + 24.0f));
+    drawWindow({ floorf(g.vw * 0.5f - tw * 0.5f), 5.0f, tw, 19.0f });
+    drawTextCentered(hdr.c_str(), g.vw * 0.5f, 10.0f, Color{ 255, 236, 176, 255 }, 8);
     if (!guardianCleared() && !D.F.runes.empty()) {
         int lit = 0;
         for (size_t i = 0; i < D.F.runes.size(); ++i) if (D.runeMask & (1 << (int)i)) ++lit;
         char status[64];
         snprintf(status, sizeof(status), "RUNES %d/%d  |  %s", lit, (int)D.F.runes.size(),
                  runesLit() ? "GUARDIAN AWAKE" : "VAULT SEALED");
-        drawWorldLabel(status, g.vw * 0.5f, 30, Color{200, 226, 255, 255}, 8);
+        drawWorldLabel(fitText(status, (float)g.vw - 24.0f).c_str(), g.vw * 0.5f, 28, Color{200, 226, 255, 255}, 8);
     }
 
     // Survey map: discovered passages persist while revisiting this cavern.
-    const int mapX = g.vw - D.F.w * 2 - 11, mapY = 38;
+    const int mapX = g.vw - D.F.w * 2 - 11, mapY = 58;
     drawWindow({(float)mapX - 4, (float)mapY - 11, (float)D.F.w * 2 + 8, (float)D.F.h * 2 + 15});
     drawText("SURVEY", (float)mapX, (float)mapY - 7, Color{176, 192, 221, 255}, 8);
     auto found = D.explored.find(D.floor);
@@ -1819,29 +1820,28 @@ void dungeonDraw() {
     }
 
     if (g.mode == MODE_DUNGEON) {
-        // Compact field vitals remain visible between encounters.
-        int left = (g.vw - 338) / 2, top = g.vh - 59;
-        drawWindow({(float)left, (float)top, 338, 32});
+        // Compact 256px field vitals remain visible between encounters.
+        int left = (g.vw - 248) / 2, top = g.vh - 52;
+        drawWindow({(float)left, (float)top, 248, 28});
         for (int i = 0; i < 3; ++i) {
             const Hero& hero = g.party[i];
-            float x = (float)left + 7 + i * 110;
-            drawText(heroName(hero.klass), x, (float)top + 5,
+            float x = (float)left + 4 + i * 82;
+            drawText(heroName(hero.klass), x, (float)top + 3,
                      hero.ko ? Color{255, 127, 127, 255} : WHITE, 8);
             if (hero.ko || hero.poisoned)
-                drawText(hero.ko ? "KO" : "PSN", x + 76, (float)top + 5,
+                drawText(hero.ko ? "KO" : "PSN", x + 54, (float)top + 3,
                          Color{224, 156, 218, 255}, 8);
-            drawText("HP", x, (float)top + 18, Color{167, 203, 180, 255}, 8);
-            drawBar(x + 20, (float)top + 18, 43, 5, (float)hero.hp / std::max(1, hero.maxHp),
+            drawBar(x, (float)top + 15, 46, 4, (float)hero.hp / std::max(1, hero.maxHp),
                     Color{101, 214, 146, 255}, Color{22, 30, 45, 255});
-            drawText("MP", x + 67, (float)top + 18, Color{157, 186, 223, 255}, 8);
-            drawBar(x + 87, (float)top + 18, 14, 5, (float)hero.mp / std::max(1, hero.maxMp),
+            drawBar(x + 50, (float)top + 15, 28, 4, (float)hero.mp / std::max(1, hero.maxMp),
                     Color{111, 163, 246, 255}, Color{22, 30, 45, 255});
         }
         const char* hint = dungeonPrompt();
         if (!hint) hint = "ESC: menu";
-        float hw = measureText(hint, 8).x + 20.0f;
-        drawWindowBlue({ floorf(g.vw * 0.5f - hw * 0.5f), (float)g.vh - 22.0f, hw, 18.0f });
-        drawTextCentered(hint, g.vw * 0.5f, (float)g.vh - 17.0f, Color{ 235, 242, 255, 245 }, 8);
+        std::string hline = fitText(hint, (float)g.vw - 24.0f);
+        float hw = measureText(hline.c_str(), 8).x + 20.0f;
+        drawWindowBlue({ floorf(g.vw * 0.5f - hw * 0.5f), (float)g.vh - 20.0f, hw, 17.0f });
+        drawTextCentered(hline.c_str(), g.vw * 0.5f, (float)g.vh - 16.0f, Color{ 235, 242, 255, 245 }, 8);
         drawToast();
     }
     hudChipsDraw();

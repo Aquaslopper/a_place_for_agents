@@ -178,12 +178,14 @@ void drawAreaPlate() {
 
     const char* title = gShot.title.c_str();
     const char* sub = gShot.sub.c_str();
-    Vector2 tsz = measureText(title, 16);
-    Vector2 ssz = (sub && sub[0]) ? measureText(sub, 8) : Vector2{ 0.0f, 0.0f };
+    int titleSize = 16;
+    Vector2 tsz = measureText(title, titleSize);
+    if (tsz.x > (float)g.vw - 48.0f) { titleSize = 8; tsz = measureText(title, titleSize); }
+    Vector2 ssz = (sub && sub[0]) ? measureText(fitText(sub, (float)g.vw - 64.0f).c_str(), 8) : Vector2{ 0.0f, 0.0f };
 
     int contentW = (int)std::max(tsz.x, ssz.x);
-    int plateW = std::max(184, contentW + 56);
-    plateW = std::min(plateW, g.vw - 32);
+    int plateW = std::max(160, contentW + 40);
+    plateW = std::min(plateW, g.vw - 24);
     int plateH = (ssz.x > 0.0f) ? 44 : 32;
     int plateX = (g.vw - plateW) / 2;
     int plateY = 74 + (int)std::lround(gShot.plateRise);
@@ -200,9 +202,9 @@ void drawAreaPlate() {
 
     float ty = (float)(plateY + (plateH - (int)tsz.y) / 2 - (ssz.x > 0.0f ? 5 : 0));
     drawTextCentered(title, (float)(plateX + plateW / 2), std::floor(ty),
-                     Color{ 255, 236, 176, alpha }, 16);
+                     Color{ 255, 236, 176, alpha }, titleSize);
     if (ssz.x > 0.0f) {
-        drawTextCentered(sub, (float)(plateX + plateW / 2),
+        drawTextCentered(fitText(sub, (float)plateW - 12.0f).c_str(), (float)(plateX + plateW / 2),
                          std::floor((float)(plateY + plateH) - 14.0f),
                          Color{ 186, 204, 240, alpha }, 8);
     }
