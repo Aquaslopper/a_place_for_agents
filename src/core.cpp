@@ -385,8 +385,10 @@ static Texture2D loadTex(const std::string& dir, const char* rel, bool required 
     std::string path = dir + rel;
     Texture2D t = LoadTexture(path.c_str());
     if (t.id == 0) {
-        if (required) TraceLog(LOG_ERROR, "missing texture: %s", path.c_str());
+        if (!required) return Texture2D{};
+        TraceLog(LOG_ERROR, "missing texture: %s", path.c_str());
         t = LoadTexture((dir + "sprites/rock_0.png").c_str());
+        if (t.id == 0) return t;
     }
     SetTextureFilter(t, TEXTURE_FILTER_POINT);
     SetTextureWrap(t, TEXTURE_WRAP_CLAMP);
@@ -1125,9 +1127,10 @@ struct SaveBlob {
     int32_t questState[QUEST_COUNT], questProgress[QUEST_COUNT], questGoal[QUEST_COUNT];
     uint32_t flags;                // bit0 bossDefeated, bit1 locketFound, bit2 towerChestOpened,
                                    // bit3 startVillageSeen, bit4 musicOn, bit5 waitBattle,
-                                   // bit6 legacy CRT preference, bit7 hasBoat (older saves read as no boat),
+                                   // bit6 legacy bit, bit7 hasBoat (older saves read as no boat),
                                    // bits 8-9 tideFound, bit10 waystone, bit11 frontier guardian,
-                                   // bit12 regional-save marker, bit13 grandfathered far passage
+                                   // bit12 regional-save marker, bit13 grandfathered far passage,
+                                   // bits 14-16 tideMask (3 bits), bit17 crtOff, bit18 tideMaskSaved
     int32_t openedChestCount;
     uint64_t openedChests[SAVE_MAX_IDS];
     int32_t defeatedMonsterCount;
@@ -1266,6 +1269,9 @@ bool saveGame() {
     if (g.frontierGuardian) b.flags |= (1u << 11);
     b.flags |= (1u << 12);          // distinguishes a new save from a pre-range v5 save
     if (g.legacyFarPass)    b.flags |= (1u << 13);
+    b.flags |= ((uint32_t)(g.tideMask & 0x7)) << 14;
+    if (!g.crtOn)           b.flags |= (1u << 17);
+    b.flags |= (1u << 18);          // tideMask bits 14-16 are authoritative
 
     int oc = 0;
     for (uint64_t id : g.openedChests) {
@@ -1285,12 +1291,17 @@ bool saveGame() {
     Mode curScene = (g.mode == MODE_MENU) ? g.menuReturn
                   : (g.mode == MODE_DIALOG ? g.dialogReturn : g.mode);
     bool savingInTown = (curScene == MODE_TOWN) || (curScene == MODE_ROOM && townActive());
+    bool savingInDungeon = (curScene == MODE_DUNGEON) || dungeonActive();
+    float savedPx = savingInDungeon ? g.owReturnX : g.px;
+    float savedPy = savingInDungeon ? g.owReturnY : g.py;
+    b.px = savedPx;
+    b.py = savedPy;
     b.savedMode = savingInTown ? (int32_t)MODE_TOWN : (int32_t)MODE_OVERWORLD;
     b.townOwTx  = g.currentTownOwTx;
     b.townOwTy  = g.currentTownOwTy;
     b.owReturnX = g.owReturnX;
     b.owReturnY = g.owReturnY;
-    b.onShip    = g.onShip ? 1 : 0;
+    b.onShip    = (!savingInTown && !savingInDungeon && g.onShip) ? 1 : 0;
 
     b.checksum = blobChecksum(b);
 
@@ -1302,11 +1313,11 @@ bool saveGame() {
         ms.currentMap.wcellY = g.currentTownOwTy;
     } else {
         ms.currentMap.kind = apfa::MapKind::AtlasCell;
-        ms.currentMap.wcellX = (int32_t)floorf(g.px);
-        ms.currentMap.wcellY = (int32_t)floorf(g.py);
+        ms.currentMap.wcellX = (int32_t)floorf(savedPx);
+        ms.currentMap.wcellY = (int32_t)floorf(savedPy);
     }
-    ms.tileX = (int16_t)std::max(-32768, std::min(32767, (int)floorf(g.px)));
-    ms.tileY = (int16_t)std::max(-32768, std::min(32767, (int)floorf(g.py)));
+    ms.tileX = (int16_t)std::max(-32768, std::min(32767, (int)floorf(savedPx)));
+    ms.tileY = (int16_t)std::max(-32768, std::min(32767, (int)floorf(savedPy)));
 
     std::vector<uint8_t> mapBytes;
     apfa::mapSessionSaveSerialize(ms, mapBytes);
@@ -1478,8 +1489,14 @@ bool loadGame() {
     g.startVillageSeen = (b.flags & (1u << 3)) != 0;
     g.musicOn          = (b.flags & (1u << 4)) != 0;
     g.waitBattle       = (b.flags & (1u << 5)) != 0;
+    g.crtOn            = (b.flags & (1u << 17)) == 0;
     g.hasBoat          = (b.flags & (1u << 7)) != 0;
     g.tideFound        = std::max(0, std::min(TIDE_ISLANDS, (int)((b.flags >> 8) & 3u)));
+    if (b.flags & (1u << 18)) {
+        g.tideMask = (int)((b.flags >> 14) & 0x7u);
+    } else {
+        g.tideMask = (1 << g.tideFound) - 1;
+    }
     g.sailing          = false;
     g.travelMap        = false;
     g.travelContext    = -1;
@@ -1502,6 +1519,8 @@ bool loadGame() {
     int dm = std::max(0, std::min(SAVE_MAX_IDS, (int)b.defeatedMonsterCount));
     for (int i = 0; i < dm; i++) g.defeatedMonsters.insert(b.defeatedMonsters[i]);
 
+    townResetRuntime();
+    dungeonResetRuntime();
     g.villageLoaded = false;
     g.villageKey = ~0ull;
     g.npcKey = ~0ull;
@@ -1518,6 +1537,8 @@ bool loadGame() {
     g.currentTownOwTy = b.townOwTy;
     g.onShip = (b.onShip != 0) && g.hasBoat;
     g.owSiteDebounce = 0.85f;
+    g.owLastSiteTx = (int)floorf(g.px);
+    g.owLastSiteTy = (int)floorf(g.py);
 
     if (worldRedrawn) {
         b.savedMode = (int32_t)MODE_OVERWORLD;
@@ -1565,6 +1586,8 @@ bool loadGame() {
 
 void newGameState(uint32_t seed) {
     g.worldSeed = seed ? seed : 1337u;
+    townResetRuntime();
+    dungeonResetRuntime();
     worldInit(g.worldSeed);
     atlasResetRegion();
     g.px = 0.5f; g.py = 1.5f;
@@ -1619,6 +1642,7 @@ void newGameState(uint32_t seed) {
     g.hasBoat = false;
     g.sailing = false;
     g.tideFound = 0;
+    g.tideMask = 0;
     g.surfT = 0;
     g.menuPage = 0;
     g.journalTab = 0;

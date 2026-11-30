@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
+option(APFA_BUILD_TESTS "Build headless world & town verification suites" ON)
+
 # ---------------------------------------------------------------- raylib
 include(FetchContent)
 FetchContent_Declare(
@@ -47,7 +49,7 @@ if (MSVC)
     # getenv() is used for optional env overrides; silence the C4996 noise.
     target_compile_definitions(aplaceforagents PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()
-    target_compile_options(aplaceforagents PRIVATE -Wall -Wno-unused-parameter)
+    target_compile_options(aplaceforagents PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
 
 set_target_properties(aplaceforagents PROPERTIES OUTPUT_NAME "APlaceForAgents")
@@ -58,3 +60,33 @@ add_custom_command(TARGET aplaceforagents POST_BUILD
         ${CMAKE_CURRENT_SOURCE_DIR}/assets
         $<TARGET_FILE_DIR:aplaceforagents>/assets
 )
+
+# ---------------------------------------------------------------- headless verifiers
+if (APFA_BUILD_TESTS)
+    include(CTest)
+
+    add_executable(verify_lufia_world
+        tools/verify_lufia_world.cpp
+        src/overworld_gen.cpp
+        src/town_gen.cpp
+    )
+    target_include_directories(verify_lufia_world PRIVATE src)
+    if (MSVC)
+        target_compile_options(verify_lufia_world PRIVATE /W3 /utf-8)
+    else()
+        target_compile_options(verify_lufia_world PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME verify_lufia_world COMMAND verify_lufia_world)
+
+    add_executable(verify_world
+        tools/verify_world.cpp
+        src/map.cpp
+    )
+    target_include_directories(verify_world PRIVATE src)
+    if (MSVC)
+        target_compile_options(verify_world PRIVATE /W3 /utf-8)
+    else()
+        target_compile_options(verify_world PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME verify_world COMMAND verify_world --seeds 6 --radius 2 --outward 60)
+endif()

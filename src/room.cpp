@@ -325,10 +325,8 @@ static void talkToKeeper() {
 }
 
 void roomUpdate(float dt) {
-    gAnimTime += dt;
     g.totalTime += dt;
     g.runTime += dt;
-    if (g.toastT > 0) g.toastT = std::max(0.0f, g.toastT - dt);
 
     Room& r = g.room;
     int kx = 0, ky = 0;

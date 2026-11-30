@@ -78,7 +78,7 @@ night highway, and the pillars in
 - Keep code clean and quiet: no narrative if/else commentary, no agent
   self-reference, no fabricated TODOs or authority.
 - **Do not add an `AGENTS.md` or new test scaffolding.** Verify with the existing
-  headless harness (`tools/headless/`).
+  headless verifiers (`tools/verify_world.py` and `tools/link_check.py`).
 - When behavior changes, update the docs and *remove* stale guidance rather than
   layering new instructions on top of it.
 
@@ -103,25 +103,24 @@ native GLSL port of its look rather than the original multipass preset.
 ```sh
 cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
+ctest --test-dir build --output-on-failure
 ./build/bin/APlaceForAgents            # graphical build (needs raylib deps)
 
-# headless verification (no display required):
-python3 tools/headless/run.py --scenario smoke --out /tmp/smoke
+# standalone headless verification (no display or raylib build required):
+python3 tools/verify_world.py
+python3 tools/link_check.py
 ```
-
-Then put the captured frame next to the matching `reference/lufia2/` image and
-judge honestly. `docs/gap_overworld.png` and `docs/gap_buildings.png` show the
-current distance from the target.
 
 ## Repo map
 
 - `src/` — the game (C++17 / raylib). Builds with CMake.
-- `assets/` — runtime PNGs + `assets/source/` licensed source packs.
+- `assets/` — runtime PNGs, GLSL shaders, OGG score + `assets/source/` licensed source packs.
 - `reference/lufia2/` — the visual target (reference only; never ship its pixels).
 - `reference/asset_packs/` — previews of approved source packs.
 - `docs/` — mission, rules, layout/tile guidance, contract.
-- `tools/headless/` — run-and-capture verification; `tools/rtp_sheet.py` — real
-  sheet crop helper; `tools/verify_world*` — world sanity checks.
+- `tools/verify_world.py` (`verify_lufia_world.cpp`, `verify_world.cpp`) — headless
+  overworld, town, and map reachability/determinism verifiers;
+  `tools/link_check.py` — full TU compile & symbol-link verifier without a GPU.
 
 ## A note on why this file exists
 

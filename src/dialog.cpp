@@ -789,9 +789,8 @@ void menuUpdate(float dt) {
             } else if (idx == 1) {
                 if (loadGame()) {
                     playSoundIf(g.assets.confirm);
+                    g.menuPage = 0;
                     pushToast("Loaded saved adventure!");
-                    g.mode = MODE_OVERWORLD;
-                    overworldSnapCamera();
                 } else {
                     playSoundIf(g.assets.cancel);
                     pushToast("No valid save file found.");

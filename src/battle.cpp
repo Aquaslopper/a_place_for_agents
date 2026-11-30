@@ -505,10 +505,8 @@ static Rectangle subListRect(int i) { return { 6.0f,  btTrayY() - 86.0f + i * 16
 
 // ================================================================ update
 void battleUpdate(float dt) {
-    gAnimTime += dt;
     g.totalTime += dt;
     g.runTime += dt;
-    if (g.toastT > 0) g.toastT = std::max(0.0f, g.toastT - dt);
     if (B.bannerT > 0) B.bannerT = std::max(0.0f, B.bannerT - dt);
     if (B.screenShake > 0) B.screenShake = std::max(0.0f, B.screenShake - dt);
     for (int i = 0; i < 3; i++) {

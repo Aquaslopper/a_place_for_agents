@@ -184,22 +184,27 @@ bool worldEnterSiteAt(int tx, int ty) {
         if (!(g.tideMask & bit)) {
             g.tideMask |= bit;
             g.tideFound = std::min(3, g.tideFound + 1);
-            if (g.quests[QUEST_TIDE].state == QS_UNKNOWN) {
+            if (g.quests[QUEST_TIDE].state <= QS_OFFERED) {
                 questSetState(QUEST_TIDE, QS_ACTIVE);
                 g.quests[QUEST_TIDE].goal = 3;
             }
             g.quests[QUEST_TIDE].progress = g.tideFound;
-            if (g.tideFound >= 3) questSetState(QUEST_TIDE, QS_DONE);
             playSoundIf(g.assets.chime);
             for (int i = 0; i < 3; ++i) {
                 g.party[i].ko = false;
                 g.party[i].hp = g.party[i].maxHp;
                 g.party[i].mp = g.party[i].maxMp;
             }
-            char buf[220];
-            std::snprintf(buf, sizeof(buf),
-                "You kindle the Tidewell on %s! Party fully restored. (%d / 3 Tidewells lit)",
-                site.name.c_str(), g.tideFound);
+            char buf[240];
+            if (g.tideFound >= 3) {
+                std::snprintf(buf, sizeof(buf),
+                    "You kindle the Tidewell on %s! All 3 Tidewells are lit — return to Skipper Bel in Elmswick for your harbour reward!",
+                    site.name.c_str());
+            } else {
+                std::snprintf(buf, sizeof(buf),
+                    "You kindle the Tidewell on %s! Party fully restored. (%d / 3 Tidewells lit)",
+                    site.name.c_str(), g.tideFound);
+            }
             g.dialogReturn = MODE_OVERWORLD;
             startDialog({ { -1, site.name, buf } }, DLG_NONE);
         } else {
@@ -247,7 +252,7 @@ bool worldEnterSiteAt(int tx, int ty) {
         g.dialogReturn = MODE_OVERWORLD;
         startDialog({
             { -1, "Ridge Overlook",
-              "By the overlook telemetry box you recover a locked parts case: Titanium Brace and 2 Nitrous Boosts!" }
+              "By the overlook telemetry box you recover a locked parts case: an Iron Sword and 2x Hi-Potion!" }
         }, DLG_NONE);
         return true;
     }

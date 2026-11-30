@@ -1088,6 +1088,10 @@ void exitDungeon() {
     playSoundIf(g.assets.door);
 }
 
+void dungeonResetRuntime() {
+    D = Dungeon{};
+}
+
 void dungeonLeaveToOverworld() { exitDungeon(); }
 
 // ================================================================ interaction
@@ -1381,10 +1385,8 @@ static void dungeonClickMove() {
 }
 
 void dungeonUpdate(float dt) {
-    gAnimTime += dt;
     g.totalTime += dt;
     g.runTime += dt;
-    if (g.toastT > 0) g.toastT = std::max(0.0f, g.toastT - dt);
     if (g.clickFlashT > 0) g.clickFlashT = std::max(0.0f, g.clickFlashT - dt);
     if (g.blockedFx > 0) g.blockedFx = std::max(0.0f, g.blockedFx - dt * 2.0f);
     if (g.shakeT > 0) g.shakeT = std::max(0.0f, g.shakeT - dt);
