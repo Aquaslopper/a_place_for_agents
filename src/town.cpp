@@ -463,7 +463,8 @@ static void townClickMove() {
     if (!IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) return;
     if (m.y < 27 || m.y >= g.vh - 40) return;      // HUD bars consume clicks
     const auto& t = sTown.def;
-    float wx = (m.x + g.camX) / TILE, wy = (m.y + g.camY) / TILE;
+    Vector2 w = getZoomedWorldMouse();
+    float wx = (w.x + g.camX) / TILE, wy = (w.y + g.camY) / TILE;
     int tx = (int)floorf(wx), ty = (int)floorf(wy);
     if (!apfa::townInBounds(t, tx, ty)) { pulseBlocked(); return; }
 

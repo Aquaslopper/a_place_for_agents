@@ -804,6 +804,15 @@ Vector2 getVirtualMouse() {
              (m.y - dst.y) * (float)g.vh / dst.height };
 }
 
+// The world layer is presented as a centered 256x192 crop of the 512x288
+// canvas (2x). World-space clicks must map into that crop, not the full
+// canvas; HUD/UI clicks stay on getVirtualMouse().
+Vector2 getZoomedWorldMouse() {
+    Vector2 m = getVirtualMouse();
+    return { (g.vw - 256.0f) * 0.5f + m.x * 0.5f,
+             (g.vh - 192.0f) * 0.5f + m.y * 0.5f };
+}
+
 // ================================================================ mouse-assisted traversal
 void clearInteractionTargets() {
     g.walkDoorBuilding = -1;

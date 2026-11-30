@@ -420,7 +420,8 @@ void startDialog(const std::vector<DialogLine>& lines, DialogAction action = DLG
 struct Game {
     Mode mode = MODE_TITLE;
     Assets assets;
-    RenderTexture2D rt{};
+    RenderTexture2D rt{};    // world pass (rendered at 512x288, shown cropped & zoomed)
+    RenderTexture2D uiRt{};  // UI pass (full frame, drawn over the world)
     int vw = RENDER_VW;
     int vh = RENDER_VH;
     int winRestoreW = 1024;
@@ -589,6 +590,7 @@ struct Game {
 extern Game g;
 extern float gAnimTime;
 Vector2 getVirtualMouse();
+Vector2 getZoomedWorldMouse();
 Rectangle getPresentationRect();
 void toggleFullscreenClean();
 void pushToast(const std::string& msg);
@@ -709,6 +711,7 @@ extern std::vector<FieldMonster> gFieldMonsters;
 // render.cpp
 void updateClouds(float dt);
 void drawWorld();
+void drawRegionBanner();
 void drawFieldMonsters();
 void drawHUD();
 void drawDialogBox();

@@ -37,6 +37,7 @@ void main() {
     float radius2 = dot(centered, centered);
     float curvature = 0.008 * crtStrength;
     vec2 uv = 0.5 + centered * (1.0 + curvature * radius2) * 0.5;
+    vec2 safeTexel = 0.5 / max(sourceSize, vec2(1.0));
 
     if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
         finalColor = vec4(0.0, 0.0, 0.0, 1.0);
@@ -91,5 +92,8 @@ void main() {
     color *= vignette;
     color = pow(max(color, vec3(0.0)), vec3(0.985));
 
-    finalColor = vec4(color, 1.0) * fragColor;
+    // Preserve the source alpha so a transparent UI layer composites over
+    // the world layer beneath it. Opaque scenes are unaffected (a == 1).
+    float a = texture(texture0, clamp(uv, safeTexel, vec2(1.0) - safeTexel)).a;
+    finalColor = vec4(color, a) * fragColor;
 }

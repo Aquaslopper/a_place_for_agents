@@ -36,8 +36,9 @@ static void overworldClickMove() {
     if (m.x < 0 || m.y < 0 || m.x >= (float)g.vw || m.y >= (float)g.vh) return;
     if (hudActionAt(m) != 0) return;                 // the HUD chips consume their own clicks
     if (m.y < 27 || m.y >= g.vh - 40) return;        // HUD bars consume clicks
-    int tx = (int)floorf((m.x + g.camX) / TILE);
-    int ty = (int)floorf((m.y + g.camY) / TILE);
+    Vector2 w = getZoomedWorldMouse();
+    int tx = (int)floorf((w.x + g.camX) / TILE);
+    int ty = (int)floorf((w.y + g.camY) / TILE);
     int sx = (int)floorf(g.px), sy = (int)floorf(g.py);
     if (tx == sx && ty == sy) return;
     bool onShip = g.onShip;

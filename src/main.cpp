@@ -19,13 +19,17 @@
 #endif
 
 static void syncVirtualCanvas() {
-    if (g.rt.id != 0 && g.vw == RENDER_VW && g.vh == RENDER_VH) return;
+    if (g.rt.id != 0 && g.vw == RENDER_VW && g.vh == RENDER_VH && g.uiRt.id != 0) return;
     if (g.rt.id != 0) UnloadRenderTexture(g.rt);
+    if (g.uiRt.id != 0) UnloadRenderTexture(g.uiRt);
     g.vw = RENDER_VW;
     g.vh = RENDER_VH;
     g.rt = LoadRenderTexture(g.vw, g.vh);
+    g.uiRt = LoadRenderTexture(g.vw, g.vh);
     SetTextureFilter(g.rt.texture, TEXTURE_FILTER_POINT);
+    SetTextureFilter(g.uiRt.texture, TEXTURE_FILTER_POINT);
     SetTextureWrap(g.rt.texture, TEXTURE_WRAP_CLAMP);
+    SetTextureWrap(g.uiRt.texture, TEXTURE_WRAP_CLAMP);
 }
 
 void toggleFullscreenClean() {
@@ -205,9 +209,42 @@ int main() {
         if (g.hotButtons > 0) SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
         else SetMouseCursor(MOUSE_CURSOR_DEFAULT);
         g.hotButtons = 0; // fresh hover set for the draw below
-        // ---- render to crisp virtual framebuffer
+        // Two layers: the WORLD (drawn at 512x288, presented as a zoomed
+        // 256x192 center crop = 16x12 tiles) and the UI (full frame, crisp,
+        // drawn over it). Full-frame scenes (title/battle/interiors) skip the
+        // crop entirely.
+        Mode bgMode = g.mode;
+        if (g.mode == MODE_DIALOG) bgMode = g.dialogReturn;
+        else if (g.mode == MODE_MENU) bgMode = g.menuReturn;
+        bool zoomed = (bgMode == MODE_OVERWORLD || bgMode == MODE_TOWN || bgMode == MODE_SAIL);
+        bool fullFrame = !zoomed;
+
+        auto drawBackground = [&]() {
+            switch (bgMode) {
+                case MODE_OVERWORLD: drawWorld(); break;
+                case MODE_TOWN:      townDraw();  break;
+                case MODE_ROOM:      roomDraw();  break;
+                case MODE_DUNGEON:   dungeonDraw(); break;
+                case MODE_SAIL:      sailDraw();  break;
+                default: break;
+            }
+        };
+
+        // ---- world pass (only the zoomed scenes)
         BeginTextureMode(g.rt);
         ClearBackground(Color{ 10, 14, 26, 255 });
+        if (zoomed) drawBackground();
+        EndTextureMode();
+
+        // ---- UI pass
+        BeginTextureMode(g.uiRt);
+        ClearBackground(BLANK);
+        if (!zoomed && g.mode != MODE_TITLE && g.mode != MODE_INTRO &&
+            g.mode != MODE_GAMEOVER && g.mode != MODE_BATTLE) {
+            // full-frame scene behind a dialog/menu (interior, dungeon)
+            if (g.mode == MODE_DIALOG || g.mode == MODE_MENU) drawBackground();
+            else drawBackground();
+        }
         switch (g.mode) {
             case MODE_TITLE:
                 drawTitleScreen();
@@ -216,43 +253,42 @@ int main() {
                 drawIntroScreen();
                 break;
             case MODE_OVERWORLD:
-                drawWorld();
                 drawHUD();
+                drawRegionBanner();
+                if (g.travelMap) worldDrawOverviewMap();
                 drawCinemaOverlay();
                 break;
             case MODE_TOWN:
-                townDraw();
                 drawHUD();
                 drawCinemaOverlay();
                 break;
             case MODE_ROOM:
-                roomDraw();
                 drawCinemaOverlay();
                 break;
             case MODE_DUNGEON:
-                dungeonDraw();
                 drawCinemaOverlay();
                 break;
             case MODE_SAIL:
-                sailDraw();
                 drawHUD();
                 sailHud();
+                drawRegionBanner();
+                if (g.travelMap) worldDrawOverviewMap();
                 drawCinemaOverlay();
                 break;
             case MODE_DIALOG:
-                if (g.dialogReturn == MODE_ROOM) roomDraw();
-                else if (g.dialogReturn == MODE_DUNGEON) dungeonDraw();
-                else if (g.dialogReturn == MODE_SAIL) { sailDraw(); drawHUD(); }
-                else if (g.dialogReturn == MODE_TOWN) { townDraw(); drawHUD(); }
-                else { drawWorld(); drawHUD(); }
+                if (g.dialogReturn == MODE_SAIL || g.dialogReturn == MODE_TOWN ||
+                    g.dialogReturn == MODE_OVERWORLD) {
+                    drawHUD();
+                    if (g.travelMap) worldDrawOverviewMap();
+                }
                 drawDialogBox();
                 break;
             case MODE_MENU:
-                if (g.menuReturn == MODE_ROOM) roomDraw();
-                else if (g.menuReturn == MODE_DUNGEON) dungeonDraw();
-                else if (g.menuReturn == MODE_SAIL) { sailDraw(); drawHUD(); }
-                else if (g.menuReturn == MODE_TOWN) { townDraw(); }
-                else { drawWorld(); }
+                if (g.menuReturn == MODE_SAIL || g.menuReturn == MODE_TOWN ||
+                    g.menuReturn == MODE_OVERWORLD) {
+                    // the map may stay up behind the pause menu
+                    if (g.travelMap) worldDrawOverviewMap();
+                }
                 drawMenuScreen();
                 break;
             case MODE_BATTLE:
@@ -265,14 +301,16 @@ int main() {
         drawTransitionFx();
         EndTextureMode();
 
-        // ---- present the fixed 4:3 image directly; no extra bilinear upscale
+        // ---- present: world zoomed (center crop), UI pixel-perfect on top
         Rectangle dst = getPresentationRect();
-        Rectangle src{ 0.0f, 0.0f, (float)g.vw, -(float)g.vh };
+        // The 512x288 frame shows a 256x192 center crop: exactly 16x12 tiles.
+        Rectangle src{ (g.vw - 256.0f) * 0.5f, (g.vh - 192.0f) * 0.5f, 256.0f, -192.0f };
+        Rectangle srcFull{ 0.0f, 0.0f, (float)g.vw, -(float)g.vh };
 
         BeginDrawing();
         ClearBackground(BLACK);
-        if (g.crtOn && g.assets.crtShader.id != 0) {
-            Vector2 sourceSize{ (float)g.vw, (float)g.vh };
+        auto setCrt = [&](float sw, float sh) {
+            Vector2 sourceSize{ sw, sh };
             Vector2 outputSize{ dst.width, dst.height };
             float strength = 1.0f;
             if (g.assets.crtSourceSizeLoc >= 0)
@@ -284,17 +322,28 @@ int main() {
             if (g.assets.crtStrengthLoc >= 0)
                 SetShaderValue(g.assets.crtShader, g.assets.crtStrengthLoc,
                                &strength, SHADER_UNIFORM_FLOAT);
+        };
+        if (g.crtOn && g.assets.crtShader.id != 0) {
+            if (!fullFrame) {
+                setCrt(256.0f, 192.0f);
+                BeginShaderMode(g.assets.crtShader);
+                DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
+                EndShaderMode();
+            }
+            setCrt((float)g.vw, (float)g.vh);
             BeginShaderMode(g.assets.crtShader);
-            DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
+            DrawTexturePro(g.uiRt.texture, srcFull, dst, { 0, 0 }, 0.0f, WHITE);
             EndShaderMode();
         } else {
-            DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
+            if (!fullFrame) DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
+            DrawTexturePro(g.uiRt.texture, srcFull, dst, { 0, 0 }, 0.0f, WHITE);
         }
         EndDrawing();
     }
 
     if (g.assets.crtShader.id != 0) UnloadShader(g.assets.crtShader);
     UnloadRenderTexture(g.rt);
+    UnloadRenderTexture(g.uiRt);
     unloadScore();
     CloseAudioDevice();
     CloseWindow();

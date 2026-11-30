@@ -346,8 +346,9 @@ static void sailClickMove() {
     int tx = (int)floorf(gSailX), ty = (int)floorf(gSailY);
     int lx = 0, ly = 0;
     if (landingNear(tx, ty, 2, lx, ly)) { sailInteract(); return; }
-    sailTargetX = (float)m.x / TILE + g.camX / TILE;
-    sailTargetY = (float)m.y / TILE + g.camY / TILE;
+    Vector2 w = getZoomedWorldMouse();
+    sailTargetX = w.x / TILE + g.camX / TILE;
+    sailTargetY = w.y / TILE + g.camY / TILE;
     // aim at the clicked tile's centre rather than its raw pixel corner
     sailTargetX = floorf(sailTargetX) + 0.5f;
     sailTargetY = floorf(sailTargetY) + 0.5f;
@@ -518,7 +519,14 @@ void sailDraw() {
                        Fade(WHITE, 0.92f));
     }
 
-    // a compass ribbon: sea does not give you landmarks, so say which way home is
+    drawClickFlash();
+    drawBlockedPulse(gSailX, gSailY);
+    // The [M] map overlay is drawn on the UI layer (see main.cpp).
+}
+
+void sailHud() {
+    // A compass ribbon: sea does not give you landmarks, so say which way
+    // home is. Screen-space, drawn on the UI layer.
     {
         float hx = -gSailX, hy = -gSailY;
         float len = sqrtf(hx * hx + hy * hy);
@@ -530,12 +538,6 @@ void sailDraw() {
         DrawCircleLines((int)cx, (int)cy, 7, Fade(Color{ 255, 226, 150, 255 }, 0.30f));
     }
 
-    drawClickFlash();
-    drawBlockedPulse(gSailX, gSailY);
-    if (g.travelMap) worldDrawOverviewMap();
-}
-
-void sailHud() {
     // The landing prompt, bottom-right like the town's interaction prompt —
     // the one piece drawHUD does not draw for MODE_SAIL.
     const char* prompt = nullptr;

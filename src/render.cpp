@@ -380,19 +380,24 @@ void drawWorld() {
 
     worldDrawOverworld();
 
-    if (!g.travelMap && !g.regionName.empty() && g.regionBannerT > 0.0f) {
-        float a = std::min(1.0f, g.regionBannerT * 1.5f);
-        Vector2 rs = measureText(g.regionName.c_str(), 8);
-        float cx = (float)g.vw * 0.5f;
-        drawWorldLabel(g.regionName.c_str(), cx, 28.0f,
-                       Fade(Color{ 255, 238, 190, 255 }, a * 0.95f), 8);
-        Color rule = Fade(Color{ 236, 214, 168, 255 }, a * 0.55f);
-        DrawRectangle((int)(cx - rs.x * 0.5f) - 26, 32, 18, 1, rule);
-        DrawRectangle((int)(cx + rs.x * 0.5f) + 8, 32, 18, 1, rule);
-    }
-
     g.camX = saveCamX;
     g.camY = saveCamY;
+}
+
+// The region name banner sits in the UI layer: the world layer is shown as a
+// center crop, so in-world drawing would land outside the visible frame.
+void drawRegionBanner() {
+    if (g.travelMap) return;
+    if (g.regionName.empty() || g.regionBannerT <= 0.0f) return;
+    float a = std::min(1.0f, g.regionBannerT * 1.5f);
+    if (4.0f - g.regionBannerT < 0.35f) a *= (4.0f - g.regionBannerT) / 0.35f;
+    Vector2 rs = measureText(g.regionName.c_str(), 8);
+    float cx = (float)g.vw * 0.5f;
+    drawWorldLabel(g.regionName.c_str(), cx, 26.0f,
+                   Fade(Color{ 255, 238, 190, 255 }, a * 0.95f), 8);
+    Color rule = Fade(Color{ 236, 214, 168, 255 }, a * 0.55f);
+    DrawRectangle((int)(cx - rs.x * 0.5f) - 26, 30, 18, 1, rule);
+    DrawRectangle((int)(cx + rs.x * 0.5f) + 8, 30, 18, 1, rule);
 }
 
 // Legacy field renderer retained only as helper references if needed

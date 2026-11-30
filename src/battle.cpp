@@ -95,8 +95,8 @@ static inline float btStageY(){ return (btTrayY() - 186.0f) * 0.55f; }
 
 static float foeScreenX(const BattleEnemy& f) { return btOx() + f.x; }
 static float foeScreenY(const BattleEnemy& f) { return btStageY() + f.y; }
-static float heroX(int i) { return btOx() + 372.0f + (g.party[i].row == 1 ? 18.0f : 0.0f) + i * 16.0f; }
-static float heroY(int i) { return btStageY() + 102.0f + i * 32.0f; }
+static float heroX(int i) { return btOx() + 336.0f + (g.party[i].row == 1 ? 34.0f : 0.0f) + i * 46.0f; }
+static float heroY(int i) { return btStageY() + 96.0f + i * 40.0f; }
 
 static int firstAliveFoe() {
     for (int i = 0; i < (int)B.foes.size(); i++) if (B.foes[i].alive) return i;
@@ -663,7 +663,7 @@ void battleUpdate(float dt) {
             }
             for (int i = 0; i < (int)B.foes.size(); i++) {
                 if (!B.foes[i].alive) continue;
-                if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 24, foeScreenY(B.foes[i]) - 44, 48, 48 })) {
+                if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 42, foeScreenY(B.foes[i]) - 78, 84, 88 })) {
                     executeHeroAttack(B.activeHero, i);
                     return;
                 }
@@ -799,13 +799,13 @@ void battleUpdate(float dt) {
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) { commitFoe(B.targetCursor); return; }
         for (int i = 0; i < (int)B.foes.size(); i++) {
             if (!B.foes[i].alive) continue;
-            if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 28, foeScreenY(B.foes[i]) - 48, 56, 54 }))
+            if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 42, foeScreenY(B.foes[i]) - 78, 84, 88 }))
                 { B.targetCursor = i; g.hotButtons++; }
         }
         if (clicked) {
             for (int i = 0; i < (int)B.foes.size(); i++) {
                 if (!B.foes[i].alive) continue;
-                if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 28, foeScreenY(B.foes[i]) - 48, 56, 54 })) {
+                if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 42, foeScreenY(B.foes[i]) - 78, 84, 88 })) {
                     commitFoe(i);
                     return;
                 }
@@ -838,13 +838,13 @@ void battleUpdate(float dt) {
         };
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) { commitAlly(B.targetCursor); return; }
         for (int i = 0; i < 3; i++) {
-            Rectangle spriteBox{ heroX(i) - 18, heroY(i) - 26, 36, 34 };
+            Rectangle spriteBox{ heroX(i) - 26, heroY(i) - 64, 52, 66 };
             Rectangle cardBox{ btOx() + 266.0f, btTrayY() + 8.0f + i * 28.0f, 236.0f, 26.0f };
             if (CheckCollisionPointRec(m, spriteBox) || CheckCollisionPointRec(m, cardBox)) { B.targetCursor = i; g.hotButtons++; }
         }
         if (clicked) {
             for (int i = 0; i < 3; i++) {
-                Rectangle spriteBox{ heroX(i) - 18, heroY(i) - 26, 36, 34 };
+                Rectangle spriteBox{ heroX(i) - 26, heroY(i) - 64, 52, 66 };
                 Rectangle cardBox{ btOx() + 266.0f, btTrayY() + 8.0f + i * 28.0f, 236.0f, 26.0f };
                 if (CheckCollisionPointRec(m, spriteBox) || CheckCollisionPointRec(m, cardBox)) {
                     commitAlly(i);
@@ -940,7 +940,7 @@ void battleDraw() {
         Texture2D& t = (g.assets.enemyBig[f.kind].id ? g.assets.enemyBig[f.kind] : g.assets.enemy[f.kind]);
         float lunge = (f.lungeT > 0) ? sinf(f.lungeT / 0.24f * 3.14159f) * 14.0f : 0.0f;
         float bob = sinf(g.totalTime * 3.2f + i * 1.3f) * 1.8f;
-        float scale = f.boss ? 0.68f : 0.56f;
+        float scale = f.boss ? 0.95f : 0.76f;
         float ex = foeScreenX(f) + lunge + sx;
         float ey = foeScreenY(f) + sy;
         DrawEllipse((int)ex, (int)ey - 2, t.width * scale * 0.34f, 4.0f, Fade(BLACK, 0.30f));
@@ -962,7 +962,7 @@ void battleDraw() {
         float lunge = (B.heroLungeT[i] > 0) ? -sinf(B.heroLungeT[i] / 0.22f * 3.14159f) * 16.0f : 0.0f;
         float hx = heroX(i) + lunge + sx;
         float hy = heroY(i) + sy;
-        DrawEllipse((int)hx, (int)hy - 1, 7.0f, 3.0f, Fade(BLACK, 0.30f));
+        DrawEllipse((int)hx, (int)hy - 1, 14.0f, 4.0f, Fade(BLACK, 0.30f));
 
         Texture2D& sheet = g.assets.heroWalk[std::max(0, std::min(2, h.klass))];
         int frame = (B.activeHero == i) ? (1 + ((int)(g.totalTime * 5.0f) & 1)) : 0;
@@ -973,15 +973,15 @@ void battleDraw() {
 
         Rectangle src{ (float)(frame * 24), 64.0f, -24.0f, 32.0f };
         if (h.ko) {
-            DrawTexturePro(sheet, src, { floorf(hx), floorf(hy - 6.0f), 24, 32 },
-                           { 12, 16 }, 90.0f, tint);
+            DrawTexturePro(sheet, src, { floorf(hx), floorf(hy - 10.0f), 48, 64 },
+                           { 24, 32 }, 90.0f, tint);
         } else {
-            DrawTexturePro(sheet, src, { floorf(hx - 12.0f), floorf(hy - 30.0f), 24, 32 },
+            DrawTexturePro(sheet, src, { floorf(hx - 24.0f), floorf(hy - 60.0f), 48, 64 },
                            { 0, 0 }, 0.0f, tint);
         }
 
         if (B.defending[i] && !h.ko)
-            DrawRing({ hx, hy - 14 }, 13, 15, 0, 360, 18, Fade(Color{ 130, 200, 255, 255 }, 0.55f));
+            DrawRing({ hx, hy - 28 }, 20, 23, 0, 360, 18, Fade(Color{ 130, 200, 255, 255 }, 0.55f));
     }
 
     // 3. FX sprites
@@ -1020,7 +1020,7 @@ void battleDraw() {
         const BattleEnemy& f = B.foes[B.targetCursor];
         if (f.alive) {
             Texture2D& t = (g.assets.enemyBig[f.kind].id ? g.assets.enemyBig[f.kind] : g.assets.enemy[f.kind]);
-            float scale = f.boss ? 0.68f : 0.56f;
+            float scale = f.boss ? 0.95f : 0.76f;
             float ex = foeScreenX(f) + sx;
             float ey = foeScreenY(f) + sy;
             float ptrBob = sinf(g.totalTime * 8.0f) * 2.0f;
@@ -1037,11 +1037,11 @@ void battleDraw() {
         float hx = heroX(i) + sx;
         float hy = heroY(i) + sy;
         if (B.activeHero == i && !h.ko) {
-            drawCursor(hx - 21.0f, hy - 20.0f, Color{ 255, 232, 120, 255 });
+            drawCursor(hx - 30.0f, hy - 74.0f, Color{ 255, 232, 120, 255 });
         }
         if (B.phase == BP_TARGET_ALLY && B.targetCursor == i) {
             float ptrBob = sinf(g.totalTime * 8.0f) * 2.0f;
-            float labelY = std::max(minMarkerY + 2.0f, hy - 46.0f + ptrBob);
+            float labelY = std::max(minMarkerY + 2.0f, hy - 76.0f + ptrBob);
             drawWorldLabel(heroName(h.klass), hx, labelY, Color{ 150, 255, 180, 255 }, 8);
             float ax = floorf(hx);
             float ay = labelY + 13.0f;

@@ -598,11 +598,8 @@ void worldDrawOverworld() {
 
     drawClickFlash();
     drawBlockedPulse();
-
-    // Pass 3: [M] Night Highway Navigation Map Overlay when toggled
-    if (g.travelMap) {
-        worldDrawOverviewMap();
-    }
+    // The [M] map overlay is drawn on the UI layer (see main.cpp): the world
+    // layer is presented zoomed, so a full-frame map drawn here would be cut.
 }
 
 void worldDrawOverviewMap() {
