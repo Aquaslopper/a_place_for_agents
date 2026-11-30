@@ -45,16 +45,15 @@ constexpr int OWS_PEAK_IN0 = OW_SLOT(4, 5);
 constexpr int OWS_PEAK_IN1 = OW_SLOT(5, 5);
 constexpr int OWS_PEAK_IN2 = OW_SLOT(6, 5);
 constexpr int OWS_PEAK_IN3 = OW_SLOT(7, 5);
+constexpr int OWS_HILL_TOP = OW_SLOT(7, 2);
 constexpr int OWS_TREE_ROUND = OW_SLOT(0, 6);
 constexpr int OWS_TREE_PINE = OW_SLOT(1, 6);
 constexpr int OWS_BUSH_FLOWER = OW_SLOT(2, 6);
 constexpr int OWS_ROCK_SMALL = OW_SLOT(3, 6);
 constexpr int OWS_CANOPY = OW_SLOT(0, 2);
 constexpr int OWS_PEAK = OW_SLOT(4, 2);
-constexpr int OWS_BOULDER = OW_SLOT(7, 2);
 
 constexpr int OWS_CANOPY_SPAN = 3;
 constexpr int OWS_PEAK_SPAN = 3;
-constexpr int OWS_BOULDER_SPAN = 3;
 
 } // namespace apfa

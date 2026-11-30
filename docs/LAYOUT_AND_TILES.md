@@ -75,23 +75,35 @@ The ground is now a real chipset map, not a painted backdrop:
 
 What the comparison shows, and what it does not:
 
-- **Fixed:** every terrain pixel is textured; forests are masses with rounded,
-  overhanging canopy edges instead of square green blobs; mountains are a ridge
-  of keyed crest cells with a boulder-field interior; lakes and sea carry a thin
-  dark rim and surf band; narrow rivers carry a wet bank only; meadows are
-  dappled by a slow tone field and dotted with trees, scrub and flowers; places
-  are drawn at 2×2-tile icon size on a cleared pad.
-- **Generator fix that came with it:** lone forest tiles and 2×2 forest dots are
-  pruned at generation time (a wooded tile needs four wooded neighbours), so
-  the canopy reads as clumps instead of confetti. `tools/verify_lufia_world.cpp`
-  still passes on all six seeds.
-- **Still open:** the canopy interior is one 3×3 motif, so a large wood repeats
-  visibly; 45° coasts and rivers are 16 px staircases; the road network is A*
-  on a four-neighbour lattice, so it makes long straight runs and right angles;
-  meadow is still more open than the reference's; buildings in town remain the
-  unresolved track described in §2. There is no full 47-tile coast autotile in
-  the source chipset, so the shore band is composed from a real 3 px waterline
-  strip rotated per side.
+- **Fixed in the second pass (2026-11-30):** mountains were upside down and
+  trees were sliced along every forest edge. Both had a specific cause.
+  1. The peak block was cut from the sheet's *isolated cone* row (cols 3-5,
+     row 12 upward), whose middle cell is empty, and interior cells were
+     flipped vertically by hash to break repetition -- a vertically flipped
+     hill is literally a hill with its ridge and shadow swapped. The block now
+     comes from the sheet's brown **mound autotile** (cols 6-8, rows 1-3) with
+     its overhang row 0 spilling into the tile above, and nothing that reads as
+     a hill is ever flipped in Y.
+  2. The alpha key listed `{99, 105, 113, 122, 124, 125}`, but 99 and 105 are
+     the sheet's dark green outline and shadow colours, not meadow. Keying them
+     punched holes through crowns and rims. The key is now exactly the meadow
+     dither `{113, 122, 124, 125}`.
+  3. Forest rims use whole tree sprites from `Exterior.png` over the canopy
+     floor instead of 3x3 edge cells cut from a seamless leaf texture, whose
+     crowns and trunks run off the cell edge and therefore always look sliced.
+- **Fixed earlier:** every terrain pixel is textured; lakes and sea carry a
+  thin dark rim, narrow rivers a wet bank only; meadows are dappled by a slow
+  tone field and dotted with trees, scrub and flowers; places are drawn at
+  2x2-tile icon size on a cleared pad; lone forest tiles and 2x2 forest dots are
+  pruned at generation time so canopy reads as clumps, and
+  `tools/verify_lufia_world.cpp` still passes on all six seeds.
+- **Still open:** 45 degree coasts and rivers are 16 px staircases (the source
+  chipset has no 47-tile coast autotile, so the shore is a real 3 px waterline
+  strip rotated per side); the road network is A* on a four-neighbour lattice
+  and makes long straight runs and right angles; the hill body is a single
+  texture with only brightness variants, so a large massif is flat inside its
+  rim; meadow is still more open than the reference's; buildings in town remain
+  the unresolved track described in section 2.
 
 `docs/overworld_before.png` is the previous renderer's frame from the old
 two-panel comparison, kept so the before/after stays checkable. Reproduce the

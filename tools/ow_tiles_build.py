@@ -41,19 +41,21 @@ TARGET = {
     "grass":  (52, 112, 46),
     "canopy": (34, 84, 36),
     "water":  (20, 46, 122),
-    "deep":   (11, 26, 92),
+    "deep":   (26, 54, 116),
     "sand":   (206, 182, 134),
     "dirt":   (150, 122, 84),
     "road":   (122, 98, 68),
     "snow":   (226, 232, 238),
     "rock":   (118, 112, 104),
-    "peak":   (150, 120, 86),
+    "peak":   (132, 100, 66),
     "snowpeak": (208, 214, 224),
 }
 
-# The flat meadow background indices of World.png.  Keying by palette index
-# (not by colour distance) gives a clean cut with no halo.
-MEADOW_INDICES = {99, 105, 113, 122, 124, 125}
+# The flat meadow background indices of World.png: the three dither greens of
+# the grass plus its highlight.  Deliberately NOT 99/105, which are the dark
+# green outline and shadow colours -- keying those punched holes through tree
+# crowns and hill rims, which is what made the woods look sliced.
+MEADOW_INDICES = {113, 122, 124, 125}
 
 # ------------------------------------------------------------------ layout
 # name -> (col, row).  Blocks (canopy/peak/boulder) are 3x3; their top-left
@@ -100,6 +102,7 @@ SLOTS = {
     "PEAK_IN1":   (5, 5),
     "PEAK_IN2":   (6, 5),
     "PEAK_IN3":   (7, 5),
+    "HILL_TOP":   (7, 2),
 
     "TREE_ROUND":  (0, 6),
     "TREE_PINE":   (1, 6),
@@ -108,10 +111,9 @@ SLOTS = {
 
     "CANOPY":  (0, 2),   # 3x3 block, top-left cell
     "PEAK":    (4, 2),   # 3x3 block, top-left cell
-    "BOULDER": (7, 2),   # 3x3 block, top-left cell
 }
 
-BLOCK_W = {"CANOPY": 3, "PEAK": 3, "BOULDER": 3}
+BLOCK_W = {"CANOPY": 3, "PEAK": 3}
 
 
 def cell(img: Image.Image, cx: int, cy: int) -> Image.Image:
@@ -170,13 +172,13 @@ def shore_band(strip: np.ndarray) -> np.ndarray:
     rgb = out[..., :3]
     lum = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
     rim = lum < 70.0
-    surf = lum > 110.0
+    surf = lum > 150.0
     mid = ~(rim | surf)
     out[..., :3][rim] = np.array([9.0, 22.0, 48.0])
     out[..., :3][mid] = np.array([26.0, 68.0, 132.0])
-    t = np.clip((lum[surf] - 110.0) / 120.0, 0.0, 1.0)[:, None]
-    low = np.array([92.0, 150.0, 198.0])
-    high = np.array([198.0, 226.0, 244.0])
+    t = np.clip((lum[surf] - 150.0) / 105.0, 0.0, 1.0)[:, None]
+    low = np.array([86.0, 132.0, 176.0])
+    high = np.array([166.0, 202.0, 226.0])
     out[..., :3][surf] = low + (high - low) * t
     return out.astype(np.uint8)
 
@@ -320,26 +322,19 @@ def build() -> None:
                         ((cx0 + c) * 16, (cy0 + r) * 16))
 
     # ---- peak block (3x3, alpha-keyed) ------------------------------------
+    # The sheet's brown mound autotile: cols 6-8, rows 1-3 are the rounded rim
+    # and body of one hill, and row 0 is its overhang (the rim spilling one row
+    # up into the tile above).  Tiling the isolated cones at cols 3-5 instead
+    # gave a grid of identical cones with a cut-square edge, which is what the
+    # first pass looked like.
     px0, py0 = SLOTS["PEAK"]
     for r in range(3):
         for c in range(3):
-            tile = src_cell(3 + c, 12 + r, key=True)
+            tile = src_cell(6 + c, 1 + r, key=True)
             arr = ramp_mean(np.array(tile.convert("RGBA")), TARGET["peak"])
             placed.add((px0 + c, py0 + r))
             atlas.paste(Image.fromarray(arr, "RGBA"),
                         ((px0 + c) * 16, (py0 + r) * 16))
-
-    # ---- boulder block (3x3, opaque rock field) ---------------------------
-    bx0, by0 = SLOTS["BOULDER"]
-    for r in range(3):
-        for c in range(3):
-            tile = src_cell(7 + c, 9 + r)
-            arr = ramp_mean(np.array(tile.convert("RGBA")), TARGET["rock"])
-            arr = clamp_lum(arr, 172)
-            arr = desaturate(arr, 0.8)
-            placed.add((bx0 + c, by0 + r))
-            atlas.paste(Image.fromarray(arr, "RGBA"),
-                        ((bx0 + c) * 16, (by0 + r) * 16))
 
     # Interior tone variants: the middle cell of each block, lifted or dropped a
     # few percent, chosen by a slow field so a large wood or massif is mottled.
@@ -358,6 +353,9 @@ def build() -> None:
             col, row = SLOTS[f"{prefix}{i}"]
             atlas.alpha_composite(Image.fromarray(arr.astype(np.uint8), "RGBA"),
                                   (col * 16, row * 16))
+
+    # ---- hill overhang (the rim spilling into the tile above) -------------
+    put("HILL_TOP", src_cell(7, 0, key=True), "peak")
 
     # ---- standing detail (Exterior objects, keyed off index 0) -------------
     put("TREE_ROUND", exterior_cell(20, 9), "canopy")
