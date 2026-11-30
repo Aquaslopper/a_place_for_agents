@@ -44,10 +44,7 @@ night highway, and the pillars in
 4. [`docs/LAYOUT_AND_TILES.md`](docs/LAYOUT_AND_TILES.md) — how tiles, buildings
    and every layout are assembled, plus the measured art gap.
 5. [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md) — the placement / collision contract.
-6. [`docs/WORKLIST.md`](docs/WORKLIST.md) — **the mandatory engineering queue.**
-   Work it top-down, one item per pass, before starting anything else. It is
-   engineering only and does not re-open the frame: the game is a Lufia II x
-   Ridge Racer mix, and that is settled.
+
 
 ## Hard rules (summary — full text in the operation)
 
