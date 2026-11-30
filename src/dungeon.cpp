@@ -67,7 +67,6 @@ struct Dungeon {
     float stepDist = 0; int stepCounter = 0;
     float encounterGrace = 0;
     float camX = 0, camY = 0;
-    int screenX = -1, screenY = -1;
     std::vector<std::pair<int, int>> path;
     bool pendingInteract = false;
     uint64_t pendingChestId = 0;
@@ -986,19 +985,17 @@ void revealDungeon() {
         }
 }
 
-void snapDungeonPage(bool transition) {
-    // Leave room for the fixed title and party HUD. A full-screen page would
-    // put the hero underneath the bottom panel when entering from the south.
-    int pageW = std::max(8, g.vw / TILE - 12) * TILE; // clear the survey at upper right
-    int pageH = std::max(6, g.vh / TILE - 9) * TILE;  // clear the party strip below
-    int pageX = (int)floorf(D.px * TILE / pageW);
-    int pageY = (int)floorf(D.py * TILE / pageH);
-    if (transition && (pageX != D.screenX || pageY != D.screenY)) {
-        g.fade = 0.55f; g.fadeDir = -1;
-    }
-    D.screenX = pageX; D.screenY = pageY;
-    D.camX = (float)(pageX * pageW - 3 * TILE);
-    D.camY = (float)(pageY * pageH - 4 * TILE);
+// The camera follows the party and is clamped to the cavern floor, exactly like
+// the town camera. No page snapping, no screen jumps, no fade between pages.
+static void centerDungeonCamera() {
+    float mapW = (float)(D.F.w * TILE);
+    float mapH = (float)(D.F.h * TILE);
+    float targetX = D.px * TILE - (float)g.vw * 0.5f;
+    float targetY = D.py * TILE - (float)g.vh * 0.5f;
+    if (mapW <= (float)g.vw) D.camX = floorf((mapW - (float)g.vw) * 0.5f);
+    else D.camX = std::max(0.0f, std::min(mapW - (float)g.vw, targetX));
+    if (mapH <= (float)g.vh) D.camY = floorf((mapH - (float)g.vh) * 0.5f);
+    else D.camY = std::max(0.0f, std::min(mapH - (float)g.vh, targetY));
 }
 
 void generateAndEnterFloor(bool fromBelow = false) {
@@ -1015,8 +1012,7 @@ void generateAndEnterFloor(bool fromBelow = false) {
     D.pendingInteract = false; D.pendingKind = 0;
     D.clickFlashT = 0;
     D.stepDist = 0;
-    // Each page shares the same connected BSP passages.
-    snapDungeonPage(false);
+    centerDungeonCamera();
 }
 
 } // namespace
@@ -1240,7 +1236,7 @@ const char* dungeonPrompt() {
 // ================================================================ update
 static void updateDungeonCamera(float dt) {
     (void)dt;
-    snapDungeonPage(true);
+    centerDungeonCamera();
 }
 
 static void dungeonStartBattle(EnemyKind primary, uint64_t monsterId = 0) {
@@ -1294,9 +1290,6 @@ static void dungeonClickMove() {
     Vector2 m = getVirtualMouse();
     if (m.x < 0 || m.x >= g.vw || m.y < 0 || m.y >= g.vh) return;
     if (!IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) return;
-    // HUD panels consume clicks instead of moving to hidden world tiles.
-    if (m.y < 27 || m.y >= g.vh - 62 ||
-        (m.x >= g.vw - D.F.w * 2 - 15 && m.y >= 47 && m.y <= 62 + D.F.h * 2)) return;
     float wx = (m.x + D.camX) / TILE;
     float wy = (m.y + D.camY) / TILE;
     int tx = (int)floorf(wx), ty = (int)floorf(wy);
@@ -1488,11 +1481,6 @@ void dungeonUpdate(float dt) {
         return;
     }
 
-    // HUD MENU chip: the pause menu's mouse-only front door
-    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        int act = hudActionAt(getVirtualMouse());
-        if (act == 2) { openPauseMenu(MODE_DUNGEON); return; }
-    }
     if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER) ||
         IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         D.path.clear();
@@ -1774,79 +1762,8 @@ void dungeonDraw() {
     }
     EndBlendMode();
 
-    // --- HUD — show cavern base name plus theme for at-a-glance variety
-    char header[128];
-    snprintf(header, sizeof(header), "%s - %s  B%d", D.name.c_str(), D.themeName.c_str(), D.floor + 1);
-    std::string hdr = fitText(header, (float)g.vw - 32.0f);
-    Vector2 tsz = measureText(hdr.c_str(), 8);
-    float tw = std::min((float)g.vw - 16.0f, std::max(170.0f, tsz.x + 24.0f));
-    drawWindow({ floorf(g.vw * 0.5f - tw * 0.5f), 5.0f, tw, 19.0f });
-    drawTextCentered(hdr.c_str(), g.vw * 0.5f, 10.0f, Color{ 255, 236, 176, 255 }, 8);
-    if (!guardianCleared() && !D.F.runes.empty()) {
-        int lit = 0;
-        for (size_t i = 0; i < D.F.runes.size(); ++i) if (D.runeMask & (1 << (int)i)) ++lit;
-        char status[64];
-        snprintf(status, sizeof(status), "RUNES %d/%d  |  %s", lit, (int)D.F.runes.size(),
-                 runesLit() ? "GUARDIAN AWAKE" : "VAULT SEALED");
-        drawWorldLabel(fitText(status, (float)g.vw - 24.0f).c_str(), g.vw * 0.5f, 28, Color{200, 226, 255, 255}, 8);
-    }
-
-    // Survey map: discovered passages persist while revisiting this cavern.
-    const int mapX = g.vw - D.F.w * 2 - 11, mapY = 58;
-    drawWindow({(float)mapX - 4, (float)mapY - 11, (float)D.F.w * 2 + 8, (float)D.F.h * 2 + 15});
-    drawText("SURVEY", (float)mapX, (float)mapY - 7, Color{176, 192, 221, 255}, 8);
-    auto found = D.explored.find(D.floor);
-    if (found != D.explored.end()) {
-        const auto& seen = found->second;
-        auto known = [&](int x, int y) {
-            return inBounds(x, y) && seen[dIdx(x, y, D.F.w)] != 0;
-        };
-        for (int y = 0; y < D.F.h; ++y)
-            for (int x = 0; x < D.F.w; ++x)
-                if (known(x, y)) DrawRectangle(mapX + x * 2, mapY + y * 2, 2, 2,
-                    cellOpen(x, y) ? Color{97, 108, 133, 255} : Color{34, 40, 61, 255});
-        auto marker = [&](int x, int y, Color color) {
-            if (known(x, y)) DrawRectangle(mapX + x * 2, mapY + y * 2, 3, 3, color);
-        };
-        marker(D.F.entryTx, D.F.entryTy, Color{112, 220, 195, 255});
-        marker(D.F.downTx, D.F.downTy, Color{125, 171, 255, 255});
-        for (const auto& chest : D.F.chests)
-            if (!g.openedChests.count(chest.id)) marker(chest.tx, chest.ty, Color{255, 211, 115, 255});
-        if (!guardianCleared()) {
-            for (size_t i = 0; i < D.F.runes.size(); ++i)
-                marker(D.F.runes[i].first, D.F.runes[i].second,
-                       (D.runeMask & (1 << (int)i)) ? Color{255, 226, 145, 255} : Color{117, 196, 255, 255});
-            marker(D.F.vaultTx, D.F.vaultTy, Color{235, 105, 105, 255});
-        }
-        marker((int)floorf(D.px), (int)floorf(D.py), WHITE);
-    }
-
-    if (g.mode == MODE_DUNGEON) {
-        // Compact 256px field vitals remain visible between encounters.
-        int left = (g.vw - 248) / 2, top = g.vh - 52;
-        drawWindow({(float)left, (float)top, 248, 28});
-        for (int i = 0; i < 3; ++i) {
-            const Hero& hero = g.party[i];
-            float x = (float)left + 4 + i * 82;
-            drawText(heroName(hero.klass), x, (float)top + 3,
-                     hero.ko ? Color{255, 127, 127, 255} : WHITE, 8);
-            if (hero.ko || hero.poisoned)
-                drawText(hero.ko ? "KO" : "PSN", x + 54, (float)top + 3,
-                         Color{224, 156, 218, 255}, 8);
-            drawBar(x, (float)top + 15, 46, 4, (float)hero.hp / std::max(1, hero.maxHp),
-                    Color{101, 214, 146, 255}, Color{22, 30, 45, 255});
-            drawBar(x + 50, (float)top + 15, 28, 4, (float)hero.mp / std::max(1, hero.maxMp),
-                    Color{111, 163, 246, 255}, Color{22, 30, 45, 255});
-        }
-        const char* hint = dungeonPrompt();
-        if (!hint) hint = "ESC: menu";
-        std::string hline = fitText(hint, (float)g.vw - 24.0f);
-        float hw = measureText(hline.c_str(), 8).x + 20.0f;
-        drawWindowBlue({ floorf(g.vw * 0.5f - hw * 0.5f), (float)g.vh - 20.0f, hw, 17.0f });
-        drawTextCentered(hline.c_str(), g.vw * 0.5f, (float)g.vh - 16.0f, Color{ 235, 242, 255, 245 }, 8);
-        drawToast();
-    }
-    hudChipsDraw();
+    // No HUD furniture on the dungeon screen: only the transient toast.
+    if (g.mode == MODE_DUNGEON) drawToast();
 }
 
 // -- theme accessors for HUD and music

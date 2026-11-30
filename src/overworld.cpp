@@ -34,8 +34,6 @@ static void overworldClickMove() {
     if (g.hotButtons > 0) return;
     Vector2 m = getVirtualMouse();
     if (m.x < 0 || m.y < 0 || m.x >= (float)g.vw || m.y >= (float)g.vh) return;
-    if (hudActionAt(m) != 0) return;                 // the HUD chips consume their own clicks
-    if (m.y < 27 || m.y >= g.vh - 40) return;        // HUD bars consume clicks
     int tx = (int)floorf((m.x + g.camX) / TILE);
     int ty = (int)floorf((m.y + g.camY) / TILE);
     int sx = (int)floorf(g.px), sy = (int)floorf(g.py);
@@ -119,13 +117,6 @@ void overworldUpdate(float dt) {
             playSoundIf(g.assets.cancel);
         }
         return;
-    }
-
-    // HUD chips: MAP toggles the parchment, MENU opens the pause menu
-    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        int act = hudActionAt(getVirtualMouse());
-        if (act == 1) { g.travelMap = true; clearWalkTargets(); playSoundIf(g.assets.cursor); return; }
-        if (act == 2) { openPauseMenu(MODE_OVERWORLD); return; }
     }
 
     // Pause menu

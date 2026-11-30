@@ -587,20 +587,6 @@ void worldDrawOverworld() {
         }
     }
 
-    // Pillar 3 — Far Field: mountain ridge silhouette & sky gradient to black along top horizon
-    if (g.assets.ridgeSky.id) {
-        float pxOff = fmodf(g.camX * 0.18f, 512.0f);
-        if (pxOff < 0.0f) pxOff += 512.0f;
-        for (int s = -1; s <= 1; ++s) {
-            float sx = -pxOff + (float)s * 512.0f;
-            if (sx + 512.0f <= 0 || sx >= (float)g.vw) continue;
-            DrawTexturePro(g.assets.ridgeSky, { 0, 52, 512, 76 },
-                           { sx, 0.0f, 512.0f, 44.0f }, { 0, 0 }, 0.0f,
-                           Fade(WHITE, 0.72f));
-        }
-        DrawRectangleGradientV(0, 32, g.vw, 24, Fade(Color{ 6, 10, 22, 255 }, 0.35f), BLANK);
-    }
-
     drawClickFlash();
     drawBlockedPulse();
 

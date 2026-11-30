@@ -488,9 +488,7 @@ static void townClickMove() {
     if (g.hotButtons > 0) return;
     Vector2 m = getVirtualMouse();
     if (m.x < 0 || m.y < 0 || m.x >= (float)g.vw || m.y >= (float)g.vh) return;
-    if (hudActionAt(m) != 0) return;
     if (!IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) return;
-    if (m.y < 27 || m.y >= g.vh - 40) return;      // HUD bars consume clicks
     const auto& t = sTown.def;
     float wx = (m.x + g.camX) / TILE, wy = (m.y + g.camY) / TILE;
     int tx = (int)floorf(wx), ty = (int)floorf(wy);
@@ -820,12 +818,6 @@ void townUpdate(float dt) {
         if (tryTownInteract()) return;
     }
 
-    // HUD chips: MENU opens the pause menu
-    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        int act = hudActionAt(getVirtualMouse());
-        if (act == 2) { openPauseMenu(MODE_TOWN); return; }
-    }
-
     // Left-click to walk / click-to-use: path there, then resolve on arrival
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) townClickMove();
     if (townResolveArrivals()) return;
@@ -986,19 +978,6 @@ void townDraw() {
     const auto& t = sTown.def;
 
     ClearBackground(Color{ 4, 6, 14, 255 });
-
-    // Far-field night mountain skyline strip above north wall & along top horizon
-    if (g.assets.ridgeSky.id) {
-        float pxOff = fmodf(g.camX * 0.22f, 512.0f);
-        if (pxOff < 0.0f) pxOff += 512.0f;
-        for (int s = -1; s <= 1; ++s) {
-            float sx = -pxOff + (float)s * 512.0f;
-            if (sx + 512.0f <= 0 || sx >= (float)g.vw) continue;
-            DrawTexturePro(g.assets.ridgeSky, { 0, 48, 512, 80 },
-                           { sx, 0.0f, 512.0f, 44.0f }, { 0, 0 }, 0.0f,
-                           Color{ 200, 212, 240, 255 });
-        }
-    }
 
     int x0 = std::max(0, (int)floorf(g.camX / TILE) - 1);
     int y0 = std::max(0, (int)floorf(g.camY / TILE) - 1);
@@ -1322,9 +1301,6 @@ void townDraw() {
                       Color{ 226, 232, 248, 255 });
         }
     }
-
-    // Top-of-frame far-field horizon fade to tie the pit lane into the night sky
-    DrawRectangleGradientV(0, 0, g.vw, 28, Fade(Color{ 4, 6, 14, 255 }, 0.42f), BLANK);
 
     drawClickFlash();
     drawBlockedPulse();

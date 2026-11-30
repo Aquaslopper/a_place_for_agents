@@ -610,12 +610,6 @@ void clearWalkTargets();          // walkQueue + hasMoveTarget + interaction tar
 // Uses g.camX/g.camY, which the sea view keeps synced to its own camera.
 void drawClickFlash();
 void drawBlockedPulse(float wx = -1.0f, float wy = -1.0f);
-// Clickable HUD chips (top-left, under the zone window): bit 1 = MAP toggle,
-// bit 2 = open pause menu, bit 4 = summon the dock ferry. Returns 0 when the
-// click lands elsewhere. MAP/FERRY only where they apply; ROOM/DUNGEON/TOWN get
-// a MENU chip alone. Draws nothing while the travel map is open.
-int  hudActionAt(Vector2 m);
-void hudChipsDraw();
 void openPauseMenu(Mode returnTo);
 void sailWhistleForDock();        // F key and the FERRY chip: pole back to the last dock
 void loadScore(const std::string& dir);
@@ -648,7 +642,6 @@ void sailEnter();                          // push off from the nearest bank
 void sailExit();                           // step ashore onto the nearest beach
 void sailUpdate(float dt);                 // movement, wake, landings, encounters
 void sailDraw();                           // the water, the boat, the shore
-void sailHud();                            // bow marker + landing prompt
 bool sailPrompt(const char** text);        // "SPACE: land at ..." style prompt
 void sailInteract();                       // land, or found a Tidewell
 bool tideTryInteract();                    // light a Tidewell the party is standing at
