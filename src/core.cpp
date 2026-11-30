@@ -398,6 +398,15 @@ static Sound loadSnd(const std::string& dir, const char* rel) {
 bool loadAllAssets() {
     std::string d = resolveAssetsDir();
     Assets& a = g.assets;
+    const std::string crtPath = d + "shaders/crt-geom-deluxe-ntsc-adaptive.fs";
+    a.crtShader = LoadShader(nullptr, crtPath.c_str());
+    if (a.crtShader.id != 0) {
+        a.crtSourceSizeLoc = GetShaderLocation(a.crtShader, "sourceSize");
+        a.crtOutputSizeLoc = GetShaderLocation(a.crtShader, "outputSize");
+        a.crtStrengthLoc = GetShaderLocation(a.crtShader, "crtStrength");
+    } else {
+        TraceLog(LOG_WARNING, "could not load CRT shader: %s", crtPath.c_str());
+    }
 
     // --- terrain
     a.landscape = loadTex(d,"tiles/landscape.png");
@@ -1108,7 +1117,7 @@ struct SaveBlob {
     int32_t questState[QUEST_COUNT], questProgress[QUEST_COUNT], questGoal[QUEST_COUNT];
     uint32_t flags;                // bit0 bossDefeated, bit1 locketFound, bit2 towerChestOpened,
                                    // bit3 startVillageSeen, bit4 musicOn, bit5 waitBattle,
-                                   // bit6 crtOn, bit7 hasBoat (older saves read as no boat),
+                                   // bit6 legacy CRT preference, bit7 hasBoat (older saves read as no boat),
                                    // bits 8-9 tideFound, bit10 waystone, bit11 frontier guardian,
                                    // bit12 regional-save marker, bit13 grandfathered far passage
     int32_t openedChestCount;
@@ -1243,7 +1252,6 @@ bool saveGame() {
     if (g.startVillageSeen) b.flags |= (1u << 3);
     if (g.musicOn)          b.flags |= (1u << 4);
     if (g.waitBattle)       b.flags |= (1u << 5);
-    if (g.crtOn)            b.flags |= (1u << 6);
     if (g.hasBoat)          b.flags |= (1u << 7);
     b.flags |= ((uint32_t)std::max(0, std::min(TIDE_ISLANDS, g.tideFound))) << 8;
     if (g.hasWaystone)      b.flags |= (1u << 10);
@@ -1462,7 +1470,6 @@ bool loadGame() {
     g.startVillageSeen = (b.flags & (1u << 3)) != 0;
     g.musicOn          = (b.flags & (1u << 4)) != 0;
     g.waitBattle       = (b.flags & (1u << 5)) != 0;
-    g.crtOn            = (b.flags & (1u << 6)) != 0;
     g.hasBoat          = (b.flags & (1u << 7)) != 0;
     g.tideFound        = std::max(0, std::min(TIDE_ISLANDS, (int)((b.flags >> 8) & 3u)));
     g.sailing          = false;

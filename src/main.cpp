@@ -1,5 +1,5 @@
-// main.cpp — window, dynamic aspect-matched virtual canvas, sharp scaling,
-// main loop, audio streams & transitions
+// main.cpp — fixed 480p 4:3 render target, CRT presentation, main loop,
+// audio streams & transitions
 #include "game.hpp"
 #include "world.hpp"
 #include "regions.hpp"
@@ -19,28 +19,13 @@
 #endif
 
 static void syncVirtualCanvas() {
-    int sw = std::max(1, GetScreenWidth());
-    int sh = std::max(1, GetScreenHeight());
-    float aspect = std::clamp((float)sw / (float)sh, 1.20f, 2.60f);
-    float baseAspect = (float)BASE_VW / (float)BASE_VH;
-
-    int targetVw = BASE_VW;
-    int targetVh = BASE_VH;
-    if (aspect >= baseAspect) {
-        targetVh = BASE_VH;
-        targetVw = std::max(BASE_VW, ((int)std::lround(BASE_VH * aspect) + 1) & ~1);
-    } else {
-        targetVw = BASE_VW;
-        targetVh = std::max(BASE_VH, ((int)std::lround(BASE_VW / aspect) + 1) & ~1);
-    }
-
-    if (g.rt.id == 0 || targetVw != g.vw || targetVh != g.vh) {
-        if (g.rt.id != 0) UnloadRenderTexture(g.rt);
-        g.vw = targetVw;
-        g.vh = targetVh;
-        g.rt = LoadRenderTexture(g.vw, g.vh);
-        SetTextureFilter(g.rt.texture, TEXTURE_FILTER_POINT);
-    }
+    if (g.rt.id != 0 && g.vw == RENDER_VW && g.vh == RENDER_VH) return;
+    if (g.rt.id != 0) UnloadRenderTexture(g.rt);
+    g.vw = RENDER_VW;
+    g.vh = RENDER_VH;
+    g.rt = LoadRenderTexture(g.vw, g.vh);
+    SetTextureFilter(g.rt.texture, TEXTURE_FILTER_POINT);
+    SetTextureWrap(g.rt.texture, TEXTURE_WRAP_CLAMP);
 }
 
 void toggleFullscreenClean() {
@@ -145,10 +130,6 @@ Rectangle getPresentationRect() {
     int sh = std::max(1, GetScreenHeight());
     int vw = std::max(1, g.vw);
     int vh = std::max(1, g.vh);
-    float rawAspect = (float)sw / (float)sh;
-    if (rawAspect >= 1.20f && rawAspect <= 2.60f) {
-        return { 0.0f, 0.0f, (float)sw, (float)sh };
-    }
     float scale = std::min((float)sw / (float)vw, (float)sh / (float)vh);
     float w = std::round((float)vw * scale);
     float h = std::round((float)vh * scale);
@@ -157,13 +138,13 @@ Rectangle getPresentationRect() {
 
 int main() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
-    InitWindow(1280, 720, "A Place for Agents — an endless field assignment");
-    SetWindowMinSize(640, 360);
+    InitWindow(960, 720, "A Place for Agents — an endless field assignment");
+    SetWindowMinSize(640, 480);
     int mon = GetCurrentMonitor();
     int mw = GetMonitorWidth(mon), mh = GetMonitorHeight(mon);
     if (mw > 0 && mh > 0) {
-        int initW = (mw >= 1440 && mh >= 840) ? 1280 : 1024;
-        int initH = (mw >= 1440 && mh >= 840) ? 720 : 576;
+        int initW = (mw >= 960 && mh >= 720) ? 960 : 640;
+        int initH = initW * 3 / 4;
         SetWindowSize(initW, initH);
         SetWindowPosition((mw - initW) / 2, (mh - initH) / 2);
     }
@@ -284,60 +265,35 @@ int main() {
         drawTransitionFx();
         EndTextureMode();
 
-        // ---- sharp integer-oversampled presentation filling the window cleanly
+        // ---- present the fixed 4:3 image directly; no extra bilinear upscale
         Rectangle dst = getPresentationRect();
-        int preScale = std::clamp((int)std::ceil(std::max(dst.width / (float)g.vw, dst.height / (float)g.vh)), 1, 4);
-        int upW = g.vw * preScale;
-        int upH = g.vh * preScale;
-        bool exactInteger = (std::abs(dst.width - (float)upW) < 0.5f && std::abs(dst.height - (float)upH) < 0.5f);
-
-        if (!exactInteger && preScale > 1) {
-            if (g.upscaleRt.id == 0 || g.upscaleRt.texture.width != upW || g.upscaleRt.texture.height != upH) {
-                if (g.upscaleRt.id != 0) UnloadRenderTexture(g.upscaleRt);
-                g.upscaleRt = LoadRenderTexture(upW, upH);
-                SetTextureFilter(g.upscaleRt.texture, TEXTURE_FILTER_BILINEAR);
-            }
-            BeginTextureMode(g.upscaleRt);
-            ClearBackground(BLACK);
-            DrawTexturePro(g.rt.texture,
-                           { 0, 0, (float)g.vw, -(float)g.vh },
-                           { 0, 0, (float)upW, (float)upH },
-                           { 0, 0 }, 0.0f, WHITE);
-            EndTextureMode();
-        }
+        Rectangle src{ 0.0f, 0.0f, (float)g.vw, -(float)g.vh };
 
         BeginDrawing();
-        ClearBackground(Color{ 6, 8, 16, 255 });
-        if (!exactInteger && preScale > 1 && g.upscaleRt.id != 0) {
-            DrawTexturePro(g.upscaleRt.texture,
-                           { 0, 0, (float)upW, -(float)upH },
-                           dst, { 0, 0 }, 0.0f, WHITE);
+        ClearBackground(BLACK);
+        if (g.crtOn && g.assets.crtShader.id != 0) {
+            Vector2 sourceSize{ (float)g.vw, (float)g.vh };
+            Vector2 outputSize{ dst.width, dst.height };
+            float strength = 1.0f;
+            if (g.assets.crtSourceSizeLoc >= 0)
+                SetShaderValue(g.assets.crtShader, g.assets.crtSourceSizeLoc,
+                               &sourceSize, SHADER_UNIFORM_VEC2);
+            if (g.assets.crtOutputSizeLoc >= 0)
+                SetShaderValue(g.assets.crtShader, g.assets.crtOutputSizeLoc,
+                               &outputSize, SHADER_UNIFORM_VEC2);
+            if (g.assets.crtStrengthLoc >= 0)
+                SetShaderValue(g.assets.crtShader, g.assets.crtStrengthLoc,
+                               &strength, SHADER_UNIFORM_FLOAT);
+            BeginShaderMode(g.assets.crtShader);
+            DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
+            EndShaderMode();
         } else {
-            DrawTexturePro(g.rt.texture,
-                           { 0, 0, (float)g.vw, -(float)g.vh },
-                           dst, { 0, 0 }, 0.0f, WHITE);
-        }
-
-        float pixelScale = dst.height / (float)g.vh;
-        if (g.crtOn && pixelScale >= 1.25f) {
-            float bandH = std::max(1.0f, pixelScale * 0.26f);
-            for (int y = 0; y < g.vh; ++y) {
-                float bandY = dst.y + (y + 0.72f) * pixelScale;
-                DrawRectangleRec({ dst.x, bandY, dst.width, bandH }, Color{ 0, 0, 0, 15 });
-            }
-            float vw = std::max(12.0f, dst.width * 0.055f);
-            float vh = std::max(10.0f, dst.height * 0.055f);
-            int x = (int)dst.x, y = (int)dst.y;
-            int w = (int)dst.width, h = (int)dst.height;
-            DrawRectangleGradientV(x, y, w, (int)vh, Color{ 0, 0, 0, 20 }, BLANK);
-            DrawRectangleGradientV(x, y + h - (int)vh, w, (int)vh, BLANK, Color{ 0, 0, 0, 20 });
-            DrawRectangleGradientH(x, y, (int)vw, h, Color{ 0, 0, 0, 16 }, BLANK);
-            DrawRectangleGradientH(x + w - (int)vw, y, (int)vw, h, BLANK, Color{ 0, 0, 0, 16 });
+            DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
         }
         EndDrawing();
     }
 
-    if (g.upscaleRt.id != 0) UnloadRenderTexture(g.upscaleRt);
+    if (g.assets.crtShader.id != 0) UnloadShader(g.assets.crtShader);
     UnloadRenderTexture(g.rt);
     unloadScore();
     CloseAudioDevice();

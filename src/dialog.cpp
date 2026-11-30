@@ -1164,7 +1164,7 @@ void drawMenuScreen() {
             g.musicOn ? "Music: ON" : "Music: OFF",
             g.waitBattle ? "Battle ATB: WAIT (menu pause)" : "Battle ATB: ACTIVE (real-time)",
             "Toggle Fullscreen (F11 / Alt+Enter)",
-            g.crtOn ? "Soft CRT: ON (scanlines)" : "Soft CRT: OFF (crisp pixels)",
+            g.crtOn ? "CRT shader: ON (NTSC / phosphor)" : "CRT shader: OFF",
             "Controls & Field Tips",
             "Sound Room (13 Tracks)",
             "Return to Title Screen",

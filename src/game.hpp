@@ -17,10 +17,12 @@
 #include <unordered_map>
 #include <algorithm>
 
-constexpr int BASE_VW = 512;     // minimum virtual framebuffer dimensions (16:9 base)
+constexpr int RENDER_VW = 640;  // fixed 480p render target
+constexpr int RENDER_VH = 480;  // 4:3 presentation
+constexpr int BASE_VW = 512;    // centered UI layout reference
 constexpr int BASE_VH = 288;
-constexpr int VRES_W = 512;      // reference 16:9 layout width
-constexpr int VRES_H = 288;      // reference 16:9 layout height
+constexpr int VRES_W = 512;     // reference UI layout width
+constexpr int VRES_H = 288;     // reference UI layout height
 constexpr int TILE = 16;
 
 // ============================================================== items
@@ -209,6 +211,10 @@ struct Assets {
     Texture2D battlefield[BI_COUNT]{}, castleBattlefield{};
     Texture2D enemy[EN_COUNT]{}, enemyBig[EN_COUNT]{};
     Texture2D icon[ICON_COUNT]{};
+    Shader crtShader{};
+    int crtSourceSizeLoc = -1;
+    int crtOutputSizeLoc = -1;
+    int crtStrengthLoc = -1;
     // ui
     Texture2D window{}, windowBody{};
     Texture2D titleBg{}, titleAtlas{}, gameoverPlate{}, dawn{}, night{};
@@ -415,9 +421,8 @@ struct Game {
     Mode mode = MODE_TITLE;
     Assets assets;
     RenderTexture2D rt{};
-    RenderTexture2D upscaleRt{};
-    int vw = BASE_VW;              // active virtual framebuffer width (>= 512)
-    int vh = BASE_VH;              // active virtual framebuffer height (>= 288)
+    int vw = RENDER_VW;
+    int vh = RENDER_VH;
     int winRestoreW = 1024;
     int winRestoreH = 576;
     int winRestoreX = 80;
@@ -546,7 +551,7 @@ struct Game {
     MusicCue audition = MUS_VILLAGE;  // sound room only; never part of a save
     bool waitBattle = true;        // true = ATB pauses in menus (WAIT), false = ACTIVE
     bool musicOn = true;
-    bool crtOn = false;            // optional, restrained CRT treatment over the pixel-perfect image
+    bool crtOn = true;             // native 4:3 CRT shader is on by default
 
     // title
     int titleIndex = 0;
