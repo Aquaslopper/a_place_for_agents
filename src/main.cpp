@@ -243,7 +243,6 @@ int main() {
             case MODE_SAIL:
                 sailDraw();
                 drawHUD();
-                sailHud();
                 drawCinemaOverlay();
                 break;
             case MODE_DIALOG:

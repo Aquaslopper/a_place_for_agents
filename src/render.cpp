@@ -314,43 +314,6 @@ static void drawLandmarkPart(const LandmarkPart& p, float nightAmt) {
     }
 }
 
-// =============================================================== click HUD chips
-// Small always-available buttons in exploration modes so the mouse can reach
-// the [M] map, the pause menu and (at sea) the dock ferry without the keyboard.
-// Layout lives in one place so drawing and hit-testing can never drift apart.
-static Rectangle hudChipRect(int slot) {
-    return { 5.0f + (float)slot * 57.0f, 29.0f, 52.0f, 16.0f };
-}
-// Bit 1 = MAP, bit 2 = menu, bit 4 = FERRY. 0 when the click is not on a chip.
-int hudActionAt(Vector2 m) {
-    if (g.travelMap) return 0;   // the parchment closes on any click instead
-    if (g.mode == MODE_OVERWORLD) {
-        if (CheckCollisionPointRec(m, hudChipRect(0))) return 1;
-        if (CheckCollisionPointRec(m, hudChipRect(1))) return 2;
-        return 0;
-    }
-    if (g.mode == MODE_SAIL) {
-        if (CheckCollisionPointRec(m, hudChipRect(0))) return 1;
-        if (CheckCollisionPointRec(m, hudChipRect(1))) return 4;
-        if (CheckCollisionPointRec(m, hudChipRect(2))) return 2;
-        return 0;
-    }
-    if (g.mode == MODE_TOWN || g.mode == MODE_ROOM || g.mode == MODE_DUNGEON) {
-        if (CheckCollisionPointRec(m, hudChipRect(0))) return 2;
-        return 0;
-    }
-    return 0;
-}
-void hudChipsDraw() {
-    if (g.travelMap) return;
-    if (g.mode != MODE_OVERWORLD && g.mode != MODE_TOWN && g.mode != MODE_SAIL
-        && g.mode != MODE_ROOM && g.mode != MODE_DUNGEON) return;
-    int slot = 0;
-    if (g.mode == MODE_OVERWORLD || g.mode == MODE_SAIL) drawButton("MAP", hudChipRect(slot++), 8);
-    if (g.mode == MODE_SAIL) drawButton("FERRY", hudChipRect(slot++), 8);
-    drawButton("MENU", hudChipRect(slot), 8);
-}
-
 void drawClickFlash() {
     if (g.clickFlashT <= 0.0f) return;
     float a = g.clickFlashT / 0.4f;
@@ -379,17 +342,6 @@ void drawWorld() {
     g.camY = roundf(g.camY - shakeY);
 
     worldDrawOverworld();
-
-    if (!g.travelMap && !g.regionName.empty() && g.regionBannerT > 0.0f) {
-        float a = std::min(1.0f, g.regionBannerT * 1.5f);
-        Vector2 rs = measureText(g.regionName.c_str(), 8);
-        float cx = (float)g.vw * 0.5f;
-        drawWorldLabel(g.regionName.c_str(), cx, 70.0f,
-                       Fade(Color{ 255, 238, 190, 255 }, a * 0.95f), 8);
-        Color rule = Fade(Color{ 236, 214, 168, 255 }, a * 0.55f);
-        DrawRectangle((int)(cx - rs.x * 0.5f) - 26, 32, 18, 1, rule);
-        DrawRectangle((int)(cx + rs.x * 0.5f) + 8, 32, 18, 1, rule);
-    }
 
     g.camX = saveCamX;
     g.camY = saveCamY;
@@ -774,163 +726,15 @@ void drawWorld() {
         drawWorldLabel("SLIME KING", sx, sy - 48.0f + bob, Color{ 255, 228, 128, 255 }, 8);
     }
 
-    // The Survey names the country underfoot; crossing into a new one raises its
-    // name briefly, the way an old map writes a region in the middle of its hills.
-    if (!g.regionName.empty() && g.regionBannerT > 0.0f) {
-        float a = std::min(1.0f, g.regionBannerT * 1.5f);
-        if (4.0f - g.regionBannerT < 0.35f) a *= (4.0f - g.regionBannerT) / 0.35f;
-        Vector2 rs = measureText(g.regionName.c_str(), 8);
-        float cx = (float)g.vw * 0.5f;
-        drawWorldLabel(g.regionName.c_str(), cx, 70.0f,
-                       Fade(Color{ 255, 238, 190, 255 }, a * 0.95f), 8);
-        // two ink rules either side, so the name reads as a map's region title
-        Color rule = Fade(Color{ 236, 214, 168, 255 }, a * 0.55f);
-        DrawRectangle((int)(cx - rs.x * 0.5f) - 26, 74, 18, 1, rule);
-        DrawRectangle((int)(cx + rs.x * 0.5f) + 8, 74, 18, 1, rule);
-    }
-
     g.camX = saveCamX;
     g.camY = saveCamY;
 }
 
 // ================================================================ HUD
+// The exploration screen carries no HUD furniture: no zone window, no gil
+// counter, no MAP/MENU chips, no quest tracker and no party strip. Only the
+// transient toast message is drawn.
 void drawHUD() {
-    // Hide the normal exploration HUD while the full-screen [M] World Map is open
-    if (g.mode == MODE_OVERWORLD && g.travelMap) {
-        drawToast();
-        return;
-    }
-
-    uint32_t seed = g.worldSeed ? g.worldSeed : 1337u;
-    bool inTownMode = (g.mode == MODE_TOWN) || (g.mode == MODE_DIALOG && g.dialogReturn == MODE_TOWN);
-    char zoneBuf[128];
-    if (inTownMode) {
-        snprintf(zoneBuf, sizeof(zoneBuf), "%s", townCurrentName());
-    } else if (g.sailing) {
-        snprintf(zoneBuf, sizeof(zoneBuf), "%s  Sea", sailZoneName());
-    } else {
-        int tx = (int)floorf(g.px), ty = (int)floorf(g.py);
-        std::string reg = apfa::owRegionTitle(seed, tx, ty);
-        int tier = apfa::owDangerTier(tx, ty);
-        if (g.onShip) snprintf(zoneBuf, sizeof(zoneBuf), "%s  Sailing", reg.c_str());
-        else snprintf(zoneBuf, sizeof(zoneBuf), "%s  T%d", reg.c_str(), tier);
-    }
-    std::string zline = fitText(zoneBuf, 148.0f);
-    Vector2 zsz = measureText(zline.c_str(), 8);
-    float zw = std::min((float)(g.vw - 10), zsz.x + 28.0f);
-    drawWindow({ 4, 4, zw, 19 });
-    DrawTriangle({ 10, 15 }, { 14, 13 }, { 14, 7 }, Color{ 250, 218, 149, 255 });
-    DrawTriangle({ 18, 11 }, { 14, 13 }, { 14, 20 }, Color{ 134, 173, 169, 255 });
-    drawText(zline.c_str(), 23, 10, Color{ 246, 238, 212, 255 }, 8);
-    hudChipsDraw();
-
-    // Subtle town arrival banner in MODE_TOWN
-    if (inTownMode && !g.regionName.empty() && g.regionBannerT > 0.0f) {
-        float a = std::min(1.0f, g.regionBannerT * 1.4f);
-        Vector2 rs = measureText(g.regionName.c_str(), 8);
-        float cx = (float)g.vw * 0.5f;
-        drawWorldLabel(g.regionName.c_str(), cx, 70.0f,
-                       Fade(Color{ 255, 238, 190, 255 }, a * 0.95f), 8);
-        Color rule = Fade(Color{ 236, 214, 168, 255 }, a * 0.55f);
-        DrawRectangle((int)(cx - rs.x * 0.5f) - 24, 74, 16, 1, rule);
-        DrawRectangle((int)(cx + rs.x * 0.5f) + 8, 74, 16, 1, rule);
-    }
-
-    char buf[64];
-    snprintf(buf, sizeof(buf), "%d", g.gil);
-    int gw = (int)measureText(buf, 8).x + 26;
-    int gx = g.vw - 4 - gw;
-    drawWindow({ (float)gx, 4, (float)gw, 19 });
-    DrawTexture(g.assets.icon[ICON_COIN], gx + 3, 5, WHITE);
-    drawText(buf, (float)gx + 21, 10, Color{ 247, 211, 135, 255 }, 8);
-
-    // During dialog, keep the bottom of the screen completely clear for the dialogue window
-    if (g.mode == MODE_DIALOG) {
-        drawToast();
-        return;
-    }
-
-    // Party strip: three 80px SNES slots (244px total) for face, name, level/status and gauges.
-    constexpr int slotW = 80;
-    constexpr int partyW = slotW * 3 + 4;
-    int by = g.vh - 33;
-    drawWindow({ 4, (float)by, (float)partyW, 30 });
-    for (int i = 0; i < 3; ++i) {
-        const Hero& h = g.party[i];
-        int x = 7 + slotW * i;
-        Texture2D f = g.assets.face[h.klass == KLASS_KNIGHT ? FACE_KNIGHT : h.klass == KLASS_MAGE ? FACE_MAGE : FACE_CLERIC];
-        if (f.id) {
-            DrawRectangle(x, by + 7, 17, 17, Color{ 10, 14, 28, 255 });
-            DrawTexturePro(f, { 0, 0, (float)f.width, (float)f.height },
-                           { (float)x + 0.5f, (float)by + 7.5f, 16, 16 }, { 0, 0 }, 0,
-                           h.ko ? Color{ 135, 135, 154, 255 } : WHITE);
-        }
-        drawText(heroName(h.klass), (float)x + 20.f, (float)by + 4.f,
-                 h.ko ? Color{ 226, 141, 139, 255 } : WHITE, 8);
-        if (h.ko) {
-            drawText("KO", (float)x + 20.f, (float)by + 15.f, Color{ 255, 110, 110, 255 }, 8);
-        } else if (h.poisoned) {
-            drawText("PSN", (float)x + 20.f, (float)by + 15.f, Color{ 205, 140, 255, 255 }, 8);
-        } else {
-            char lv[16];
-            snprintf(lv, sizeof(lv), "L%d", h.level);
-            drawText(lv, (float)x + 20.f, (float)by + 15.f, Color{ 175, 192, 232, 255 }, 8);
-        }
-        drawBar((float)x + 50.f, (float)by + 16.f, 27.f, 4.f, (float)h.hp / std::max(1, h.maxHp),
-                h.poisoned ? Color{ 187, 138, 192, 255 } : Color{ 96, 220, 120, 255 }, Color{ 20, 28, 58, 255 });
-        drawBar((float)x + 50.f, (float)by + 22.f, 27.f, 3.f, (float)h.mp / std::max(1, h.maxMp),
-                Color{ 96, 160, 255, 255 }, Color{ 20, 28, 58, 255 });
-        if (i < 2) DrawRectangle(x + slotW - 3, by + 4, 1, 22, Color{ 76, 92, 144, 200 });
-    }
-
-    // Active quest tracker (top-right, below Gil box)
-    float owX = inTownMode ? (float)g.currentTownOwTx : g.px;
-    float owY = inTownMode ? (float)g.currentTownOwTy : g.py;
-    for (int q = 0; q < QUEST_COUNT; q++) {
-        if (g.quests[q].state != QS_ACTIVE) continue;
-        std::string line = questTitle(q);
-        if (q == QUEST_SLIMES) {
-            int goal = std::max(1, g.quests[q].goal ? g.quests[q].goal : 3);
-            snprintf(buf, sizeof(buf), " (%d/%d)", std::min(goal, g.quests[q].progress), goal);
-            line += buf;
-        } else if (q == QUEST_LOCKET) {
-            auto lk = apfa::owLocketSite(seed);
-            if (g.locketFound) line += " (Return to Elmswick)";
-            else line += " [" + compassHint(owX, owY, (float)lk.tx, (float)lk.ty) + "]";
-        } else if (q == QUEST_CROWN) {
-            auto bc = apfa::owBossCastle(seed);
-            if (itemCount(IT_CROWN) > 0 || g.bossDefeated) line += " (Return to Elmswick)";
-            else line += " [" + compassHint(owX, owY, (float)bc.tx, (float)bc.ty) + "]";
-        } else if (q == QUEST_DEEP) {
-            auto cv = apfa::owStartCavern(seed);
-            if (itemCount(IT_STAR_METAL) > 0) line += " (Return to Elmswick)";
-            else line += " [" + compassHint(owX, owY, (float)cv.tx, (float)cv.ty) + "]";
-        } else if (q == QUEST_TIDE) {
-            if (g.tideFound >= TIDE_ISLANDS) line += " (Return to Elmswick)";
-            else {
-                snprintf(buf, sizeof(buf), " (%d/%d)", g.tideFound, TIDE_ISLANDS);
-                line += buf;
-            }
-        }
-        line = fitText(line, (float)g.vw - 26.0f);
-        Vector2 sz = measureText(line.c_str(), 8);
-        float qw = sz.x + 14.0f;
-        drawWindow({ g.vw - qw - 4.0f, 48.0f, qw, 18.0f });
-        drawText(line.c_str(), g.vw - qw + 1.0f, 53.0f, Color{ 255, 232, 150, 255 }, 8);
-        break;
-    }
-
-    // Interaction prompt (right of Party HUD when wide enough, otherwise cleanly above Party HUD)
-    const char* prompt = inTownMode ? townPrompt() : (g.sailing ? nullptr : interactionPrompt());
-    if (prompt) {
-        std::string pline = fitText(prompt, (float)g.vw - 30.0f);
-        Vector2 sz = measureText(pline.c_str(), 8);
-        float pw = sz.x + 16.0f;
-        float px = (float)g.vw - pw - 5.0f;
-        float py = (px > (float)(partyW + 10)) ? (float)(g.vh - 31) : (float)(by - 25);
-        drawWindowBlue({ px, py, pw, 21.0f });
-        drawTextCentered(pline.c_str(), px + pw * 0.5f, py + 7.0f, Color{ 255, 240, 200, 255 }, 8);
-    }
     drawToast();
 }
 

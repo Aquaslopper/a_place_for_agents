@@ -397,12 +397,6 @@ void roomUpdate(float dt) {
         return;
     }
 
-    // HUD MENU chip: the pause menu's mouse-only front door
-    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        int act = hudActionAt(getVirtualMouse());
-        if (act == 2) { openPauseMenu(MODE_ROOM); return; }
-    }
-
     if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER) ||
         IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         float dx = g.roomPx - r.npcX, dy = g.roomPy - r.npcY;
@@ -584,26 +578,6 @@ void roomDraw() {
         }
     }
 
-    // Room title header
-    if (g.mode != MODE_MENU) {
-        std::string title = fitText(r.title, (float)g.vw - 32.0f);
-        Vector2 tsz = measureText(title.c_str(), 8);
-        float tw = std::min((float)g.vw - 12.0f, std::max(148.0f, tsz.x + 24.0f));
-        drawWindow({ floorf(g.vw * 0.5f - tw * 0.5f), 5.0f, tw, 19.0f });
-        drawTextCentered(title.c_str(), g.vw * 0.5f, 10.0f, Color{ 255, 236, 176, 255 }, 8);
-    }
-
-    // Bottom prompt & toast ONLY when active in MODE_ROOM (never beneath MODE_DIALOG or MODE_MENU!)
-    if (g.mode == MODE_ROOM) {
-        float dx = g.roomPx - r.npcX, dy = g.roomPy - r.npcY;
-        const char* hint = (dx * dx + dy * dy < 3.0f * 3.0f)
-            ? "SPACE: talk  ESC: menu"
-            : "Rug or down  ESC: menu";
-        std::string hline = fitText(hint, (float)g.vw - 24.0f);
-        float hw = measureText(hline.c_str(), 8).x + 20.0f;
-        drawWindowBlue({ floorf(g.vw * 0.5f - hw * 0.5f), (float)g.vh - 20.0f, hw, 17.0f });
-        drawTextCentered(hline.c_str(), g.vw * 0.5f, (float)g.vh - 16.0f, Color{ 235, 242, 255, 245 }, 8);
-        drawToast();
-    }
-    hudChipsDraw();
+    // No HUD furniture on the room screen: only the transient toast.
+    if (g.mode == MODE_ROOM) drawToast();
 }

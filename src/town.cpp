@@ -488,9 +488,7 @@ static void townClickMove() {
     if (g.hotButtons > 0) return;
     Vector2 m = getVirtualMouse();
     if (m.x < 0 || m.y < 0 || m.x >= (float)g.vw || m.y >= (float)g.vh) return;
-    if (hudActionAt(m) != 0) return;
     if (!IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) return;
-    if (m.y < 27 || m.y >= g.vh - 40) return;      // HUD bars consume clicks
     const auto& t = sTown.def;
     float wx = (m.x + g.camX) / TILE, wy = (m.y + g.camY) / TILE;
     int tx = (int)floorf(wx), ty = (int)floorf(wy);
@@ -818,12 +816,6 @@ void townUpdate(float dt) {
     if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
         IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         if (tryTownInteract()) return;
-    }
-
-    // HUD chips: MENU opens the pause menu
-    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        int act = hudActionAt(getVirtualMouse());
-        if (act == 2) { openPauseMenu(MODE_TOWN); return; }
     }
 
     // Left-click to walk / click-to-use: path there, then resolve on arrival

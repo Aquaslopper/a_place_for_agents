@@ -340,9 +340,7 @@ static void sailClickMove() {
     if (g.hotButtons > 0) return;
     Vector2 m = getVirtualMouse();
     if (m.x < 0 || m.y < 0 || m.x >= (float)g.vw || m.y >= (float)g.vh) return;
-    if (hudActionAt(m) != 0) return;
     if (!IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) return;
-    if (m.y < 27 || m.y >= g.vh - 40) return;      // HUD bars consume clicks
     int tx = (int)floorf(gSailX), ty = (int)floorf(gSailY);
     int lx = 0, ly = 0;
     if (landingNear(tx, ty, 2, lx, ly)) { sailInteract(); return; }
@@ -385,14 +383,6 @@ void sailUpdate(float dt) {
             playSoundIf(g.assets.cancel);
         }
         return;
-    }
-
-    // HUD chips: MAP opens the sea chart, FERRY hails the dock, MENU the pause menu
-    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        int act = hudActionAt(getVirtualMouse());
-        if (act == 1) { g.travelMap = true; playSoundIf(g.assets.cursor); return; }
-        if (act == 4) { sailWhistleForDock(); return; }
-        if (act == 2) { openPauseMenu(MODE_SAIL); return; }
     }
 
     // Left-click on the water: set a course / step ashore
@@ -531,20 +521,4 @@ void sailDraw() {
     drawClickFlash();
     drawBlockedPulse(gSailX, gSailY);
     if (g.travelMap) worldDrawOverviewMap();
-}
-
-void sailHud() {
-    // The landing prompt, bottom-right like the town's interaction prompt —
-    // the one piece drawHUD does not draw for MODE_SAIL.
-    const char* prompt = nullptr;
-    if (sailPrompt(&prompt) && prompt) {
-        std::string pline = fitText(prompt, (float)g.vw - 30.0f);
-        Vector2 sz = measureText(pline.c_str(), 8);
-        float pw = sz.x + 16.0f;
-        float px = std::max(4.0f, (float)g.vw - pw - 5.0f);
-        float by = (float)g.vh - 33.0f;
-        float py = by - 25.0f;
-        drawWindowBlue({ px, py, pw, 21.0f });
-        drawTextCentered(pline.c_str(), px + pw * 0.5f, py + 7.0f, Color{ 214, 236, 244, 255 }, 8);
-    }
 }
