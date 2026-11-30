@@ -62,6 +62,17 @@ def main() -> int:
         if rc != 0:
             return rc
 
+        ids_bin = Path(temp) / "verify_save_ids"
+        ids_cmd = compiler + common_flags + [
+            str(root / "tools" / "verify_save_ids.cpp"),
+            "-o", str(ids_bin),
+        ]
+        print("Building save-id verifier:", " ".join(shlex.quote(part) for part in ids_cmd))
+        subprocess.run(ids_cmd, cwd=root, check=True)
+        rc = subprocess.run([str(ids_bin)], cwd=root, check=False).returncode
+        if rc != 0:
+            return rc
+
         map_bin = Path(temp) / "verify_world"
         map_cmd = compiler + common_flags + [
             str(root / "src" / "map.cpp"),

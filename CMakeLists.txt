@@ -95,6 +95,17 @@ if (APFA_BUILD_TESTS)
     endif()
     add_test(NAME bench_world_gen COMMAND bench_world_gen)
 
+    add_executable(verify_save_ids
+        tools/verify_save_ids.cpp
+    )
+    target_include_directories(verify_save_ids PRIVATE src)
+    if (MSVC)
+        target_compile_options(verify_save_ids PRIVATE /W3 /utf-8)
+    else()
+        target_compile_options(verify_save_ids PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME verify_save_ids COMMAND verify_save_ids)
+
     add_executable(verify_world
         tools/verify_world.cpp
         src/map.cpp
