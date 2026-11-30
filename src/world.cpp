@@ -609,9 +609,9 @@ void worldDrawOverviewMap() {
     uint32_t seed = activeSeed();
     const int mapCols = 112;
     const int mapRows = 64;
-    const int cellPx = 3;
-    const int mapW = mapCols * cellPx; // 336
-    const int mapH = mapRows * cellPx; // 192
+    const int cellPx = 2;
+    const int mapW = mapCols * cellPx; // 224
+    const int mapH = mapRows * cellPx; // 128
     const float panelW = (float)mapW + 24.0f;
     const float panelH = (float)mapH + 54.0f;
     const float px0 = floorf(((float)g.vw - panelW) * 0.5f);
@@ -619,7 +619,7 @@ void worldDrawOverviewMap() {
 
     DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.55f));
     drawWindow({ px0, py0, panelW, panelH }, true);
-    drawTextCentered(g.sailing ? "SEA CHART   [M / ESC / click to close]" : "WORLD MAP   [M / ESC / click to close]",
+    drawTextCentered(g.sailing ? "SEA CHART  [M / ESC]" : "WORLD MAP  [M / ESC]",
                      px0 + panelW * 0.5f, py0 + 7.0f, Color{ 255, 232, 150, 255 }, 8);
 
     const float ox = px0 + 12.0f;
@@ -693,9 +693,9 @@ void worldDrawOverviewMap() {
         drawText(label, lx + 9.0f, ly, Color{ 235, 232, 215, 255 }, 8);
         lx += 9.0f + measureText(label, 8).x + 16.0f;
     };
-    legendItem(Color{ 255, 224, 96, 255 }, "Paddock / Pit");
-    legendItem(Color{ 235, 92, 92, 255 }, "Garage / Corner");
-    legendItem(WHITE, "Machine");
+    legendItem(Color{ 255, 224, 96, 255 }, "Pit");
+    legendItem(Color{ 235, 92, 92, 255 }, "Dungeon");
+    legendItem(WHITE, "You");
 
     std::string reg = apfa::owRegionTitle(seed, centerTx, centerTy);
     float ly2 = ly + 13.0f;

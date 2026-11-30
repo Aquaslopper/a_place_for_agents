@@ -17,12 +17,12 @@
 #include <unordered_map>
 #include <algorithm>
 
-constexpr int RENDER_VW = 640;  // fixed 480p render target
-constexpr int RENDER_VH = 480;  // 4:3 presentation
-constexpr int BASE_VW = 512;    // centered UI layout reference
-constexpr int BASE_VH = 288;
-constexpr int VRES_W = 512;     // reference UI layout width
-constexpr int VRES_H = 288;     // reference UI layout height
+constexpr int RENDER_VW = 256;  // native SNES framebuffer width
+constexpr int RENDER_VH = 224;  // native SNES framebuffer height (shown 4:3)
+constexpr int BASE_VW = 256;    // UI layout reference == the framebuffer
+constexpr int BASE_VH = 224;
+constexpr int VRES_W = 256;     // UI layout width
+constexpr int VRES_H = 224;     // UI layout height
 constexpr int TILE = 16;
 
 // ============================================================== items
@@ -668,6 +668,8 @@ void drawPixelPanel(Rectangle r, bool selected);
 void drawText(const char* text, float x, float y, Color c, int size = 8);
 void drawTextCentered(const char* text, float cx, float y, Color c, int size = 8);
 void drawTextWrapped(const char* text, float x, float y, float maxW, float lineH, Color c, int size = 8);
+// Truncate an 8px UI line with "..." so it never bleeds outside its panel.
+std::string fitText(const std::string& text, float maxW);
 void drawWorldLabel(const char* text, float cx, float y, Color c, int size = 8);
 Vector2 measureText(const char* text, int size = 8);
 void drawBar(float x, float y, float w, float h, float frac, Color fill, Color back);

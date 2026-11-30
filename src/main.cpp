@@ -1,5 +1,5 @@
-// main.cpp — fixed 480p 4:3 render target, CRT presentation, main loop,
-// audio streams & transitions
+// main.cpp — native 256x224 SNES render target shown at 4:3, CRT presentation,
+// main loop, audio streams & transitions
 #include "game.hpp"
 #include "world.hpp"
 #include "regions.hpp"
@@ -69,9 +69,9 @@ static void titleUpdate(float dt) {
         return;
     }
     Vector2 m = getVirtualMouse();
-    float menuTop = std::floor(g.vh * 0.5f - 28.0f);
+    const float menuTop = 112.0f;
     for (int i = 0; i < 3; i++) {
-        Rectangle box{ std::floor(g.vw * 0.5f - 88.0f), menuTop + i * 24.0f, 176.0f, 20.0f };
+        Rectangle box{ std::floor(g.vw * 0.5f - 72.0f), menuTop + i * 21.0f, 144.0f, 18.0f };
         if (CheckCollisionPointRec(m, box)) {
             g.titleIndex = i;
             if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
@@ -128,12 +128,19 @@ static void gameOverUpdate() {
 Rectangle getPresentationRect() {
     int sw = std::max(1, GetScreenWidth());
     int sh = std::max(1, GetScreenHeight());
-    int vw = std::max(1, g.vw);
-    int vh = std::max(1, g.vh);
-    float scale = std::min((float)sw / (float)vw, (float)sh / (float)vh);
-    float w = std::round((float)vw * scale);
-    float h = std::round((float)vh * scale);
-    return { std::floor((sw - w) * 0.5f), std::floor((sh - h) * 0.5f), w, h };
+    // The SNES framebuffer is 256x224 with non-square pixels; the hardware
+    // showed it on a 4:3 screen by stretching horizontally. Present the whole
+    // image at 4:3 (letterboxing only when the window is taller than 4:3).
+    const float kAspect = 4.0f / 3.0f;
+    float w = (float)sw;
+    float h = w / kAspect;
+    if (h > (float)sh) {
+        h = (float)sh;
+        w = h * kAspect;
+    }
+    w = std::round(w);
+    h = std::round(h);
+    return { std::floor(((float)sw - w) * 0.5f), std::floor(((float)sh - h) * 0.5f), w, h };
 }
 
 int main() {

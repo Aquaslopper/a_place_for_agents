@@ -540,12 +540,13 @@ void sailHud() {
     // the one piece drawHUD does not draw for MODE_SAIL.
     const char* prompt = nullptr;
     if (sailPrompt(&prompt) && prompt) {
-        Vector2 sz = measureText(prompt, 8);
+        std::string pline = fitText(prompt, (float)g.vw - 30.0f);
+        Vector2 sz = measureText(pline.c_str(), 8);
         float pw = sz.x + 16.0f;
-        float px = (float)g.vw - pw - 5.0f;
-        float by = (float)g.vh - 36.0f;
-        float py = (px > 354.0f) ? (float)g.vh - 31.0f : by - 25.0f;
+        float px = std::max(4.0f, (float)g.vw - pw - 5.0f);
+        float by = (float)g.vh - 33.0f;
+        float py = by - 25.0f;
         drawWindowBlue({ px, py, pw, 21.0f });
-        drawTextCentered(prompt, px + pw * 0.5f, py + 7.0f, Color{ 214, 236, 244, 255 }, 8);
+        drawTextCentered(pline.c_str(), px + pw * 0.5f, py + 7.0f, Color{ 214, 236, 244, 255 }, 8);
     }
 }

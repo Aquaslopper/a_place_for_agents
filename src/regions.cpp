@@ -268,6 +268,6 @@ void drawTravelMap() {
     else DrawCircle((int)p.x, (int)p.y, 3, WHITE);
 
     drawWorldLabel(regionNameAt(g.px, g.py), g.vw * 0.5f, 29, Color{255, 235, 184, 255}, 8);
-    drawWindowBlue({(float)g.vw - 122, 49, 117, 19});
-    drawText("M: CLOSE VIEW", (float)g.vw - 116, 55, Color{226, 236, 255, 255}, 8);
+    drawWindowBlue({(float)g.vw - 92, 49, 87, 17});
+    drawText("M: CLOSE", (float)g.vw - 86, 54, Color{226, 236, 255, 255}, 8);
 }
