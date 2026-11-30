@@ -93,11 +93,33 @@ bool owIsSettlement(OwSiteType t);
 bool owIsDungeonSite(OwSiteType t);
 
 // Site lookup — every 24x24 macro-cell deterministically owns sites.
+//
+// The blocking queries below generate any missing continent synchronously
+// (100+ ms each). Gameplay code that runs inside a frame — dialogue, prompts,
+// encounter checks — must use the Cached variants instead: they never
+// generate, and report via `complete` whether every needed continent was
+// already resident. Callers degrade gracefully on an incomplete answer
+// (generic dialogue line, skipped prompt) and kick owPrefetchAround so the
+// next query is complete. Determinism is unaffected: a continent is a pure
+// function of (seed, rx, ry) whenever it is built.
 void owSitesInCell(std::uint32_t seed, int cellX, int cellY, std::vector<OwSiteInfo>& out);
 void owSitesInRect(std::uint32_t seed, int x0, int y0, int x1, int y1, std::vector<OwSiteInfo>& out);
 bool owSiteAtTile(std::uint32_t seed, int tx, int ty, OwSiteInfo& out);
 bool owNearestSite(std::uint32_t seed, int tx, int ty, int maxDist, OwSiteInfo& out,
                    bool settlementsOnly = false, bool dungeonsOnly = false);
+
+// Non-blocking site queries: consult only resident continents.
+bool owSitesInRectCached(std::uint32_t seed, int x0, int y0, int x1, int y1,
+                         std::vector<OwSiteInfo>& out, bool* complete = nullptr);
+bool owNearestSiteCached(std::uint32_t seed, int tx, int ty, int maxDist, OwSiteInfo& out,
+                         bool settlementsOnly = false, bool dungeonsOnly = false,
+                         bool* complete = nullptr);
+
+// Background prefetch: queue the continents around (tx, ty) for the worker
+// thread so walking toward a border (or a town door) warms the cache before
+// the frame that needs it. Cheap to call every frame; no-ops when warm.
+void owPrefetchAround(std::uint32_t seed, int tx, int ty, int radiusTiles = 320);
+bool owRegionCached(std::uint32_t seed, int rx, int ry);
 
 // Region & site metadata
 std::string owSettlementName(std::uint32_t seed, int tx, int ty, OwSiteType type, OwClimate climate);

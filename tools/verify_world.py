@@ -40,12 +40,26 @@ def main() -> int:
             str(root / "src" / "overworld_gen.cpp"),
             str(root / "src" / "town_gen.cpp"),
             str(root / "tools" / "verify_lufia_world.cpp"),
+            "-pthread",
             "-o", str(lufia_bin),
         ]
         print("Building Lufia overworld & town verifier:", " ".join(shlex.quote(part) for part in lufia_cmd))
         subprocess.run(lufia_cmd, cwd=root, check=True)
         rc = subprocess.run([str(lufia_bin)], cwd=root, check=False).returncode
         if rc != 0 or args.skip_map:
+            return rc
+
+        bench_bin = Path(temp) / "bench_world_gen"
+        bench_cmd = compiler + common_flags + [
+            str(root / "src" / "overworld_gen.cpp"),
+            str(root / "tools" / "bench_world_gen.cpp"),
+            "-pthread",
+            "-o", str(bench_bin),
+        ]
+        print("Building world-gen benchmark:", " ".join(shlex.quote(part) for part in bench_cmd))
+        subprocess.run(bench_cmd, cwd=root, check=True)
+        rc = subprocess.run([str(bench_bin)], cwd=root, check=False).returncode
+        if rc != 0:
             return rc
 
         map_bin = Path(temp) / "verify_world"
