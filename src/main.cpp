@@ -138,13 +138,13 @@ Rectangle getPresentationRect() {
 
 int main() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
-    InitWindow(960, 720, "A Place for Agents — an endless field assignment");
-    SetWindowMinSize(640, 480);
+    InitWindow(960, 540, "A Place for Agents — an endless field assignment");
+    SetWindowMinSize(640, 360);
     int mon = GetCurrentMonitor();
     int mw = GetMonitorWidth(mon), mh = GetMonitorHeight(mon);
     if (mw > 0 && mh > 0) {
-        int initW = (mw >= 960 && mh >= 720) ? 960 : 640;
-        int initH = initW * 3 / 4;
+        int initW = (mw >= 960 && mh >= 540) ? 960 : 640;
+        int initH = initW * 9 / 16;
         SetWindowSize(initW, initH);
         SetWindowPosition((mw - initW) / 2, (mh - initH) / 2);
     }
