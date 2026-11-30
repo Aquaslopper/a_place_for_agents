@@ -1085,12 +1085,14 @@ void drawGameOverScreen() {
     else ClearBackground(Color{ 14, 6, 10, 255 });
     DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 14, 4, 8, 255 }, 0.52f));
     float cy = floorf(g.vh * 0.5f - 46.0f);
-    drawTextCentered("LAP TERMINATED", g.vw * 0.5f + 2, cy + 2, Color{ 16, 4, 8, 255 }, 24);
-    drawTextCentered("LAP TERMINATED", g.vw * 0.5f,     cy,     Color{ 255, 196, 196, 255 }, 24);
-    drawTextCentered("spun out before the Last Corner", g.vw * 0.5f, cy + 36, Color{ 230, 220, 230, 230 }, 8);
-    if (fmodf(g.totalTime * 2.0f, 2.0f) < 1.2f)
-        drawTextCentered("SPACE or CLICK: return to paddock grid", g.vw * 0.5f, (float)g.vh - 48.0f,
-                         Color{ 255, 236, 176, 255 }, 8);
+    drawTextCentered("PARTY DEFEATED", g.vw * 0.5f + 2, cy + 2, Color{ 16, 4, 8, 255 }, 24);
+    drawTextCentered("PARTY DEFEATED", g.vw * 0.5f,     cy,     Color{ 255, 196, 196, 255 }, 24);
+    drawTextCentered("Elmswick's rescue crew can bring everyone home.",
+                     g.vw * 0.5f, cy + 36, Color{ 230, 220, 230, 230 }, 8);
+    drawTextCentered("SPACE / ENTER / CLICK: recover at Elmswick (costs gil)",
+                     g.vw * 0.5f, (float)g.vh - 48.0f, Color{ 255, 236, 176, 255 }, 8);
+    drawTextCentered("ESC: return to title", g.vw * 0.5f, (float)g.vh - 34.0f,
+                     Color{ 202, 210, 232, 230 }, 8);
 }
 
 // ================================================================ intro
