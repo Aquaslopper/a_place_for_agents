@@ -67,7 +67,6 @@ struct Dungeon {
     float stepDist = 0; int stepCounter = 0;
     float encounterGrace = 0;
     float camX = 0, camY = 0;
-    int screenX = -1, screenY = -1;
     std::vector<std::pair<int, int>> path;
     bool pendingInteract = false;
     uint64_t pendingChestId = 0;
@@ -986,19 +985,17 @@ void revealDungeon() {
         }
 }
 
-void snapDungeonPage(bool transition) {
-    // Leave room for the fixed title and party HUD. A full-screen page would
-    // put the hero underneath the bottom panel when entering from the south.
-    int pageW = std::max(8, g.vw / TILE - 12) * TILE; // clear the survey at upper right
-    int pageH = std::max(6, g.vh / TILE - 9) * TILE;  // clear the party strip below
-    int pageX = (int)floorf(D.px * TILE / pageW);
-    int pageY = (int)floorf(D.py * TILE / pageH);
-    if (transition && (pageX != D.screenX || pageY != D.screenY)) {
-        g.fade = 0.55f; g.fadeDir = -1;
-    }
-    D.screenX = pageX; D.screenY = pageY;
-    D.camX = (float)(pageX * pageW - 3 * TILE);
-    D.camY = (float)(pageY * pageH - 4 * TILE);
+// The camera follows the party and is clamped to the cavern floor, exactly like
+// the town camera. No page snapping, no screen jumps, no fade between pages.
+static void centerDungeonCamera() {
+    float mapW = (float)(D.F.w * TILE);
+    float mapH = (float)(D.F.h * TILE);
+    float targetX = D.px * TILE - (float)g.vw * 0.5f;
+    float targetY = D.py * TILE - (float)g.vh * 0.5f;
+    if (mapW <= (float)g.vw) D.camX = floorf((mapW - (float)g.vw) * 0.5f);
+    else D.camX = std::max(0.0f, std::min(mapW - (float)g.vw, targetX));
+    if (mapH <= (float)g.vh) D.camY = floorf((mapH - (float)g.vh) * 0.5f);
+    else D.camY = std::max(0.0f, std::min(mapH - (float)g.vh, targetY));
 }
 
 void generateAndEnterFloor(bool fromBelow = false) {
@@ -1015,8 +1012,7 @@ void generateAndEnterFloor(bool fromBelow = false) {
     D.pendingInteract = false; D.pendingKind = 0;
     D.clickFlashT = 0;
     D.stepDist = 0;
-    // Each page shares the same connected BSP passages.
-    snapDungeonPage(false);
+    centerDungeonCamera();
 }
 
 } // namespace
@@ -1240,7 +1236,7 @@ const char* dungeonPrompt() {
 // ================================================================ update
 static void updateDungeonCamera(float dt) {
     (void)dt;
-    snapDungeonPage(true);
+    centerDungeonCamera();
 }
 
 static void dungeonStartBattle(EnemyKind primary, uint64_t monsterId = 0) {
