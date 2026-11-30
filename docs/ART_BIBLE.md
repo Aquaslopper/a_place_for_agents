@@ -18,7 +18,7 @@ Building facades may be assembled from tiles.
 
 ## 1. Grid & scale
 
-- Tile = **16×16 px**. The game renders to a fixed **640×480 4:3** framebuffer;
+- Tile = **16×16 px**. The game renders to a fixed **512×384 4:3** framebuffer;
   the 512×288 UI layout is centered inside it. SNES-era, foot-anchored sprites.
 - Building sprites are **transparent, foot-anchored, native-size**. At runtime,
   derive image bounds from the texture itself; **never scale a sprite to fit a

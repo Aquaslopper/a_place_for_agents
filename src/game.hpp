@@ -17,8 +17,8 @@
 #include <unordered_map>
 #include <algorithm>
 
-constexpr int RENDER_VW = 640;  // fixed 480p render target
-constexpr int RENDER_VH = 480;  // 4:3 presentation
+constexpr int RENDER_VW = 512;  // fixed 384p render target
+constexpr int RENDER_VH = 384;  // 4:3 presentation
 constexpr int BASE_VW = 512;    // centered UI layout reference
 constexpr int BASE_VH = 288;
 constexpr int VRES_W = 512;     // reference UI layout width

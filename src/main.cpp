@@ -1,4 +1,4 @@
-// main.cpp — fixed 480p 4:3 render target, CRT presentation, main loop,
+// main.cpp — fixed 384p 4:3 render target, CRT presentation, main loop,
 // audio streams & transitions
 #include "game.hpp"
 #include "world.hpp"
@@ -24,7 +24,9 @@ static void syncVirtualCanvas() {
     g.vw = RENDER_VW;
     g.vh = RENDER_VH;
     g.rt = LoadRenderTexture(g.vw, g.vh);
-    SetTextureFilter(g.rt.texture, TEXTURE_FILTER_POINT);
+    SetTextureFilter(g.rt.texture,
+                     g.crtOn && g.assets.crtShader.id != 0 ? TEXTURE_FILTER_BILINEAR
+                                                           : TEXTURE_FILTER_POINT);
     SetTextureWrap(g.rt.texture, TEXTURE_WRAP_CLAMP);
 }
 
@@ -265,7 +267,7 @@ int main() {
         drawTransitionFx();
         EndTextureMode();
 
-        // ---- present the fixed 4:3 image directly; no extra bilinear upscale
+        // ---- present the fixed 4:3 image directly without an upscale target
         Rectangle dst = getPresentationRect();
         Rectangle src{ 0.0f, 0.0f, (float)g.vw, -(float)g.vh };
 

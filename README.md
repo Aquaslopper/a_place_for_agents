@@ -84,14 +84,15 @@ night highway, and the pillars in
 
 ## Display
 
-The game renders at a fixed **640×480 (4:3)** and is presented through a 4:3
+The game renders at a fixed **512×384 (4:3)** and is presented through a 4:3
 viewport in both windowed and borderless fullscreen modes. The default window is
 960×720; **F11** or **Alt+Enter** toggles borderless fullscreen. On widescreen
 displays the image fills the available height and keeps its 4:3 shape instead
 of stretching the game to 16:9; only left/right pillar space remains, with no
 top/bottom bars or inset frame. The built-in GLSL CRT pass is enabled by
 default, with restrained adaptive NTSC colour bleed, soft scanlines, a fine
-phosphor mask and subtle geometry; it can be switched off from Options. Raylib
+phosphor mask and subtle geometry. CRT mode uses bilinear reconstruction for a
+softer 384p image; switching it off restores point sampling. Raylib
 cannot load RetroArch's Slang
 `crt-geom-deluxe-ntsc-adaptive.slangp` directly, so the runtime shader is a
 native GLSL port of its look rather than the original multipass preset.

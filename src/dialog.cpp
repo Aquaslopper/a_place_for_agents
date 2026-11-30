@@ -752,6 +752,9 @@ void menuUpdate(float dt) {
                 playSoundIf(g.assets.confirm);
             } else if (idx == 5) {
                 g.crtOn = !g.crtOn;
+                SetTextureFilter(g.rt.texture,
+                                 g.crtOn && g.assets.crtShader.id != 0 ? TEXTURE_FILTER_BILINEAR
+                                                                       : TEXTURE_FILTER_POINT);
                 playSoundIf(g.assets.confirm);
             } else if (idx == 6) {
                 gShowControlsModal = true;
