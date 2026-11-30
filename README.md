@@ -44,6 +44,10 @@ night highway, and the pillars in
 4. [`docs/LAYOUT_AND_TILES.md`](docs/LAYOUT_AND_TILES.md) — how tiles, buildings
    and every layout are assembled, plus the measured art gap.
 5. [`docs/ART_BIBLE.md`](docs/ART_BIBLE.md) — the placement / collision contract.
+6. [`docs/WORKLIST.md`](docs/WORKLIST.md) — **the mandatory engineering queue.**
+   Work it top-down, one item per pass, before starting anything else. It is
+   engineering only and does not re-open the frame: the game is a Lufia II x
+   Ridge Racer mix, and that is settled.
 
 ## Hard rules (summary — full text in the operation)
 
@@ -118,6 +122,8 @@ python3 tools/link_check.py
 - `reference/lufia2/` — the visual target (reference only; never ship its pixels).
 - `reference/asset_packs/` — previews of approved source packs.
 - `docs/` — mission, rules, layout/tile guidance, contract.
+- `docs/WORKLIST.md` — the mandatory engineering queue (bugs, tests, CI,
+  licensing, DX) every agent works top-down, with acceptance criteria per item.
 - `tools/verify_world.py` (`verify_lufia_world.cpp`, `verify_world.cpp`) — headless
   overworld, town, and map reachability/determinism verifiers;
   `tools/link_check.py` — full TU compile & symbol-link verifier without a GPU.
