@@ -111,9 +111,32 @@ static void introUpdate(float dt) {
 }
 
 static void gameOverUpdate() {
-    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_ESCAPE)
-        || IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+    if (IsKeyPressed(KEY_ESCAPE)) {
         returnToTitle();
+        return;
+    }
+    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) ||
+        IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        // A wipeout should cost the player something, not erase an unsaved run.
+        // Elmswick is the guaranteed safe checkpoint and the recovery fee scales
+        // with the purse without ever making a fresh party pay more than 10 gil.
+        const int purse = std::max(0, g.gil);
+        const int recoveryFee = std::min(purse, std::max(10, purse / 10));
+        g.gil = purse - recoveryFee;
+        for (Hero& hero : g.party) {
+            hero.ko = false;
+            hero.poisoned = false;
+            hero.hp = hero.maxHp;
+            hero.mp = hero.maxMp;
+        }
+        g.onShip = false;
+        g.sailing = false;
+        g.travelMap = false;
+        g.stepDist = 0.0f;
+        g.encounterGrace = 4.0f;
+        clearWalkTargets();
+        townEnterAtCoords(0, 0, 2);
+        pushToast("Rescued to Elmswick. Recovery cost: " + std::to_string(recoveryFee) + " gil.");
     }
 }
 

@@ -114,6 +114,8 @@ static int aliveHeroCount() {
 void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fieldMonsterId,
                  bool isBoss, GuardianReward guardianReward) {
     B = BattleState{};
+    const std::vector<EnemyKind> safeKinds = kinds.empty()
+        ? std::vector<EnemyKind>{ EN_SLIME } : kinds;
     B.fieldMonsterId = fieldMonsterId;
     B.zoneLevel = std::max(1, zoneLevel);
     B.isBoss = isBoss;
@@ -123,9 +125,9 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
     gPendingSpellIdx = -1;
     gPendingItem = -1;
 
-    int count = std::max(1, std::min(4, (int)kinds.size()));
+    int count = std::max(1, std::min(4, (int)safeKinds.size()));
     for (int i = 0; i < count; i++) {
-        EnemyKind k = kinds[i];
+        EnemyKind k = safeKinds[i];
         const EnemyDef& d = enemyDef(k);
         if (k == EN_SLIME_KING) B.isBoss = true;
         bool guardian = isBoss && i == 0 && k != EN_SLIME_KING;
@@ -162,9 +164,9 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
         B.heroLungeT[i] = 0;
     }
 
-    if (B.isBoss && kinds[0] == EN_SLIME_KING) setBanner("The Slime King blocks the gate!", 2.2f);
-    else if (B.isBoss) setBanner(std::string("The vault guardian: ") + enemyDef(kinds[0]).name + "!", 2.2f);
-    else if (count == 1) setBanner(std::string("A wild ") + enemyDef(kinds[0]).name + " draws near!", 1.8f);
+    if (B.isBoss && safeKinds[0] == EN_SLIME_KING) setBanner("The Slime King blocks the gate!", 2.2f);
+    else if (B.isBoss) setBanner(std::string("The vault guardian: ") + enemyDef(safeKinds[0]).name + "!", 2.2f);
+    else if (count == 1) setBanner(std::string("A wild ") + enemyDef(safeKinds[0]).name + " draws near!", 1.8f);
     else setBanner("A band of monsters attacks!", 1.8f);
 
     g.battleReturn = (g.mode == MODE_DUNGEON) ? MODE_DUNGEON

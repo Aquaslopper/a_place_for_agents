@@ -481,7 +481,7 @@ void worldDrawOverworld() {
     std::vector<OwDraw> list;
     list.reserve(sites.size() + 1);
     for (int i = 0; i < (int)sites.size(); ++i)
-        list.push_back({ (float)(sites[i].ty + 1) * TILE - 1.0f, 0, i });
+        list.push_back({ (float)(sites[i].ty + 1) * TILE, 0, i });
     list.push_back({ (g.py + 0.35f) * TILE, 1, 0 });
 
     std::stable_sort(list.begin(), list.end(),
@@ -493,7 +493,7 @@ void worldDrawOverworld() {
             Texture2D* tex = siteIconTexture(s);
             if (!tex || tex->id == 0) continue;
             float cx = ((float)s.tx + 0.5f) * TILE - g.camX;
-            float fy = ((float)s.ty + 0.92f) * TILE - g.camY;
+            float fy = ((float)s.ty + 1.0f) * TILE - g.camY;
             // Warm sodium flood pool under paddock/checkpoint sites at night
             DrawCircleGradient((int)cx, (int)(fy - 6.0f), 18.0f,
                                Fade(Color{ 255, 174, 76, 255 }, 0.24f), BLANK);
