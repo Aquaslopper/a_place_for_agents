@@ -901,6 +901,16 @@ void drawHUD() {
             auto bc = apfa::owBossCastle(seed);
             if (itemCount(IT_CROWN) > 0 || g.bossDefeated) line += " (Return to Elmswick)";
             else line += " [" + compassHint(owX, owY, (float)bc.tx, (float)bc.ty) + "]";
+        } else if (q == QUEST_DEEP) {
+            auto cv = apfa::owStartCavern(seed);
+            if (itemCount(IT_STAR_METAL) > 0) line += " (Return to Elmswick)";
+            else line += " [" + compassHint(owX, owY, (float)cv.tx, (float)cv.ty) + "]";
+        } else if (q == QUEST_TIDE) {
+            if (g.tideFound >= TIDE_ISLANDS) line += " (Return to Elmswick)";
+            else {
+                snprintf(buf, sizeof(buf), " (%d/%d)", g.tideFound, TIDE_ISLANDS);
+                line += buf;
+            }
         }
         line = fitText(line, (float)g.vw - 26.0f);
         Vector2 sz = measureText(line.c_str(), 8);

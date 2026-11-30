@@ -703,14 +703,15 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
     if (t.tier != TIER_HAMLET)
         addNpc(TNPC_GUARD, mainX + 2, t.h - 3, 2, -1, "Town Watch");
 
-    // Elder / Mayor in the town square
-    addNpc(TNPC_ELDER, mainX + 1, mainY, 0, t.isStartTown ? 0 : -1,
+    // Elder / Mayor in the town square (QuestId: 0=SLIMES, 1=LOCKET, 2=CROWN, 3=DEEP, 4=TIDE)
+    addNpc(TNPC_ELDER, mainX + 1, mainY, 0, t.isStartTown ? 2 : -1,
            t.isStartTown ? "Elder Rowan" : ("Mayor of " + t.name));
 
     if (t.isStartTown) {
         // Core Elmswick story NPCs!
-        addNpc(TNPC_FARMER,   12, southLaneY - 1, 3, 1, "Farmer Hale");
-        addNpc(TNPC_VILLAGER, mainX - 2, mainY + 1, 1, 2, "Maren");
+        addNpc(TNPC_FARMER,   12, southLaneY - 1, 3, 0, "Farmer Hale");
+        addNpc(TNPC_VILLAGER, mainX - 2, mainY + 1, 1, 1, "Maren");
+        addNpc(TNPC_VILLAGER, mainX + 9, mainY - 2, 5, 3, "Nell");
         addNpc(TNPC_FERRYMAN, mainX + 2, t.h - 5, 4, 4, "Ferryman Bel");
         addNpc(TNPC_CHILD,    mainX - 5, mainY + 1, 6, -1, "Pip");
         addNpc(TNPC_MERCHANT, mainX + 5, mainY,     4, -1, "Peddler");

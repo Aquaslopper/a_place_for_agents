@@ -359,11 +359,9 @@ static void sailClickMove() {
 
 // ================================================================ update
 void sailUpdate(float dt) {
-    gAnimTime += dt;
     g.totalTime += dt;
     g.runTime += dt;
     g.surfT += dt;
-    if (g.toastT > 0) g.toastT = std::max(0.0f, g.toastT - dt);
     if (g.blockedFx > 0) g.blockedFx = std::max(0.0f, g.blockedFx - dt * 2.0f);
     if (g.interactT > 0) g.interactT = std::max(0.0f, g.interactT - dt);
     if (g.shakeT > 0) g.shakeT = std::max(0.0f, g.shakeT - dt);

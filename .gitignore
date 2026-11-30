@@ -1,0 +1,41 @@
+# Build directories
+/build/
+/build-*/
+/out/
+/cmake-build-*/
+/_deps/
+
+# Compiled artifacts & executables
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+/APlaceForAgents
+/APlaceForAgents-Linux.zip
+/APlaceForAgents-Windows.zip
+
+# Local game saves & debug captures
+*.sav
+/frames/
+
+# Python & tooling caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+
+# Editor & OS files
+.vscode/
+.idea/
+.cache/
+compile_commands.json
+.DS_Store
+Thumbs.db
+*~
+*.swp

@@ -198,11 +198,11 @@ static void talkToTownNpc(LiveTownNpc& n) {
             if (g.quests[QUEST_CROWN].state == QS_DONE) {
                 lines.push_back({ FACE_ELDER, "Chief Rowan",
                     "The midnight mountain pass is wide open again. Keep the boost singing through the Last Corner!" });
-            } else if (g.bossDefeated && itemCount(IT_CROWN) > 0) {
+            } else if (g.bossDefeated || itemCount(IT_CROWN) > 0) {
                 lines.push_back({ FACE_ELDER, "Chief Rowan",
                     "You outdrifted the Works Phantom at Elm Works Garage! Elmswick Paddock owes your crew the season!" });
                 act = DLG_CROWN_REWARD;
-            } else if (g.quests[QUEST_CROWN].state == QS_UNKNOWN) {
+            } else if (g.quests[QUEST_CROWN].state <= QS_OFFERED) {
                 lines.push_back({ FACE_ELDER, "Chief Rowan",
                     "Welcome to Elmswick Paddock. Roll out any gate onto the night mountain highway. North-east waits Elm Works Garage, where the Works Phantom holds the Crown." });
                 lines.push_back({ FACE_ELDER, "Chief Rowan",
@@ -226,11 +226,11 @@ static void talkToTownNpc(LiveTownNpc& n) {
             if (q.state == QS_DONE) {
                 lines.push_back({ FACE_VILLAGER1, "Tech Hale",
                     "The paddock shoulder is spotless and the tarmac's grippy! Roll east or south down the mountain anytime." });
-            } else if (q.state == QS_ACTIVE && (q.progress >= 6 || g.slimesSlain >= 6)) {
+            } else if (q.state != QS_DONE && (q.progress >= 6 || g.slimesSlain >= 6)) {
                 lines.push_back({ FACE_VILLAGER1, "Tech Hale",
                     "You swept six hazards clean off the apron! Here's your track-marshal payout." });
                 act = DLG_FINISH_QUEST_SLIMES;
-            } else if (q.state == QS_UNKNOWN) {
+            } else if (q.state <= QS_OFFERED) {
                 lines.push_back({ FACE_VILLAGER1, "Tech Hale",
                     "Street hazards off the paddock shoulder have been shredding our soft-compound tires! Clear 6 out on the highway and I'll pay out." });
                 act = DLG_START_QUEST_SLIMES;
@@ -254,7 +254,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
                 lines.push_back({ FACE_WOMAN, "Maren",
                     "You took the Last Corner flat and brought back Tamsin's split-time token — here's your crew bonus!" });
                 act = DLG_FINISH_QUEST_LOCKET;
-            } else if (q.state == QS_UNKNOWN) {
+            } else if (q.state <= QS_OFFERED) {
                 lines.push_back({ FACE_WOMAN, "Maren",
                     "I dropped my sister Tamsin's split-time token out at the Last Corner, south-west of Elmswick Paddock. Could you run down and recover it?" });
                 act = DLG_START_QUEST_LOCKET;
@@ -266,8 +266,37 @@ static void talkToTownNpc(LiveTownNpc& n) {
             startDialog(lines, act);
             return;
         }
+        if (n.spec.archetype == apfa::TNPC_VILLAGER && n.spec.questId == QUEST_DEEP) {
+            auto& q = g.quests[QUEST_DEEP];
+            if (q.state == QS_DONE) {
+                lines.push_back({ FACE_VILLAGER2, "Nell",
+                    "That Star Metal forged clean! Bram's Works Garage has the deep-forged alloy tier unlocked on the counter now." });
+            } else if (itemCount(IT_STAR_METAL) > 0) {
+                lines.push_back({ FACE_VILLAGER2, "Nell",
+                    "Real Star Metal straight from Hollow Tunnel's deep vault! Bram's forge is hot — take your cut and check our upgraded stock inside!" });
+                act = DLG_FINISH_QUEST_DEEP;
+            } else if (q.state <= QS_OFFERED) {
+                lines.push_back({ FACE_VILLAGER2, "Nell",
+                    "Bram's Works Garage needs Star Metal from the deepest vault of Hollow Tunnel, north-west of Elmswick Paddock. Bring an ingot and we'll open our custom alloy stock!" });
+                act = DLG_START_QUEST_DEEP;
+            } else {
+                auto cave = apfa::owStartCavern(g.worldSeed);
+                char buf[200];
+                std::snprintf(buf, sizeof(buf),
+                    "Star Metal rests in the deepest vault of Hollow Tunnel, %s of Elmswick Paddock.",
+                    compassDir(cave.tx, cave.ty).c_str());
+                lines.push_back({ FACE_VILLAGER2, "Nell", buf });
+            }
+            g.dialogReturn = MODE_TOWN;
+            startDialog(lines, act);
+            return;
+        }
         if (n.spec.archetype == apfa::TNPC_FERRYMAN) {
-            if (g.hasBoat) {
+            if (g.quests[QUEST_TIDE].state != QS_DONE && g.tideFound >= TIDE_ISLANDS) {
+                lines.push_back({ FACE_RANGER, "Skipper Bel",
+                    "All three bay checkpoints are lit bright across the water! Take this harbour prize for running the full circuit." });
+                act = DLG_SAIL_TIDE;
+            } else if (g.hasBoat) {
                 char buf[220];
                 std::snprintf(buf, sizeof(buf),
                     "Harbor launch is fuelled and yours! On the coastal highway, roll onto any harbor ramp to cross the bay. Checkpoints tagged: %d / 3.",
@@ -612,6 +641,11 @@ int townDangerTier() {
     return sTown.active ? sTown.def.dangerTier : 1;
 }
 
+void townResetRuntime() {
+    sTown.active = false;
+    sTown.npcs.clear();
+}
+
 void townRebuildRuntime(int owTx, int owTy) {
     apfa::TownDef def = apfa::townGenerateFromCoords(g.worldSeed, owTx, owTy);
     sTown.def = std::move(def);
@@ -687,6 +721,8 @@ void townEnterAtCoords(int owTx, int owTy, int enterDir) {
 void townExitToOverworld(int exitDir) {
     int owTx = sTown.active ? sTown.def.owTx : g.currentTownOwTx;
     int owTy = sTown.active ? sTown.def.owTy : g.currentTownOwTy;
+    sTown.active = false;
+    g.villageLoaded = false;
 
     // Step 1 tile outside the town icon in the gate's exit direction if walkable,
     // otherwise stand on the town icon with generous re-entry debounce.
@@ -1244,6 +1280,36 @@ void townDraw() {
             DrawEllipse((int)cx, (int)fy - 2, 5.5f, 2.5f, Fade(BLACK, 0.32f));
             drawCharT(sheet, n.facing, frame, cx, fy, n.facing == 2 && n.sideFlip,
                       Color{ 214, 222, 242, 255 });
+            if (t.isStartTown && n.spec.questId >= 0) {
+                char qm = 0;
+                int qid = n.spec.questId;
+                if (qid == QUEST_SLIMES) {
+                    if (g.quests[QUEST_SLIMES].state <= QS_OFFERED) qm = '!';
+                    else if (g.quests[QUEST_SLIMES].state == QS_ACTIVE &&
+                             (g.quests[QUEST_SLIMES].progress >= 6 || g.slimesSlain >= 6)) qm = '?';
+                } else if (qid == QUEST_LOCKET) {
+                    if (g.quests[QUEST_LOCKET].state <= QS_OFFERED) qm = '!';
+                    else if (g.quests[QUEST_LOCKET].state != QS_DONE &&
+                             (g.locketFound || itemCount(IT_LOCKET) > 0)) qm = '?';
+                } else if (qid == QUEST_CROWN) {
+                    if (g.quests[QUEST_CROWN].state <= QS_OFFERED) qm = '!';
+                    else if (g.quests[QUEST_CROWN].state != QS_DONE &&
+                             (itemCount(IT_CROWN) > 0 || g.bossDefeated)) qm = '?';
+                } else if (qid == QUEST_DEEP) {
+                    if (g.quests[QUEST_DEEP].state <= QS_OFFERED) qm = '!';
+                    else if (g.quests[QUEST_DEEP].state != QS_DONE &&
+                             itemCount(IT_STAR_METAL) > 0) qm = '?';
+                } else if (qid == QUEST_TIDE) {
+                    if (!g.hasBoat && g.gil >= 40) qm = '!';
+                    else if (g.quests[QUEST_TIDE].state != QS_DONE && g.tideFound >= TIDE_ISLANDS) qm = '?';
+                }
+                if (qm) {
+                    char mbuf[2] = { qm, 0 };
+                    float bob = sinf(g.totalTime * 3.5f + (float)it.idx) * 1.5f;
+                    Color mc = (qm == '?') ? Color{ 130, 245, 165, 255 } : Color{ 255, 228, 120, 255 };
+                    drawWorldLabel(mbuf, cx, fy - 39.0f + bob, mc, 8);
+                }
+            }
         } else {
             int klass = std::max(0, std::min(2, g.party[0].klass));
             Texture2D& sheet = g.assets.heroWalk[klass];

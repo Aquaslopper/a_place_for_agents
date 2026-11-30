@@ -486,7 +486,7 @@ struct Game {
     bool sailing = false;          // true while the party is afloat
     float boatTrail = 0;           // seconds since the last landing (for the wake)
     int tideFound = 0;             // islands' Tidewells found, 0..3 (quest progress)
-    int tideMask = 0;              // bit i = isle i's Tidewell has been lit (not saved: rebuildable)
+    int tideMask = 0;              // bit i = isle i's Tidewell has been lit (flags bits 14..16)
     float surfT = 0;               // animation clock for the shoreline
 
     // chests & world flags
@@ -741,6 +741,7 @@ const char* townPrompt();
 const char* townCurrentName();
 bool townActive();
 int  townDangerTier();
+void townResetRuntime();
 void townRebuildRuntime(int owTx, int owTy); // restore town geometry after loadGame()
 
 // dungeon.cpp — procedurally generated cavern dungeons
@@ -751,6 +752,7 @@ void dungeonUpdate(float dt);
 void dungeonDraw();
 const char* dungeonPrompt();          // bottom interaction hint, or nullptr
 bool dungeonActive();                 // true while MODE_DUNGEON state is live
+void dungeonResetRuntime();
 void dungeonLeaveToOverworld();       // climb out (restores field position)
 int dungeonTheme();                   // TH_* or -1 when not in a dungeon
 const char* dungeonThemeName();       // e.g. "Mossy Warren" for HUD
