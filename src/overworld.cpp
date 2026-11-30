@@ -96,6 +96,11 @@ static bool canMoveToOw(float x, float y, bool& wouldBoardShip, bool& wouldDisem
 }
 
 void overworldUpdate(float dt) {
+    // Warm the neighbourhood on the worker thread while the player walks,
+    // so crossing a continent border (or entering a town near one) finds
+    // its continents resident instead of generating them inside the frame.
+    apfa::owPrefetchAround(g.worldSeed ? g.worldSeed : 1337u,
+                           (int)floorf(g.px), (int)floorf(g.py));
     g.totalTime += dt;
     g.runTime += dt;
     if (g.owSiteDebounce > 0.0f) g.owSiteDebounce -= dt;

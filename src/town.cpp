@@ -318,11 +318,16 @@ static void talkToTownNpc(LiveTownNpc& n) {
 
     // ---- Procedural Pit Outpost NPCs (geography-aware crew dialogue) --------
     if (n.spec.archetype == apfa::TNPC_ELDER) {
+        // Dialogue must never generate a continent inside the frame: a cold
+        // 61x61 rect straddling four continents cost ~700 ms. Cached queries
+        // answer from resident continents only; an incomplete answer falls
+        // back to the generic line below, and the prefetch warms the next talk.
         apfa::OwSiteInfo nearDun, nearTown;
-        bool hasD = apfa::owNearestSite(g.worldSeed, t.owTx, t.owTy, 26, nearDun, false, true);
+        bool hasD = apfa::owNearestSiteCached(g.worldSeed, t.owTx, t.owTy, 26, nearDun, false, true);
         bool hasT = false;
         std::vector<apfa::OwSiteInfo> nearby;
-        apfa::owSitesInRect(g.worldSeed, t.owTx - 30, t.owTy - 30, t.owTx + 30, t.owTy + 30, nearby);
+        apfa::owSitesInRectCached(g.worldSeed, t.owTx - 30, t.owTy - 30, t.owTx + 30, t.owTy + 30, nearby);
+        apfa::owPrefetchAround(g.worldSeed, t.owTx, t.owTy);
         int bestD2 = 999999;
         for (const auto& s : nearby) {
             if (!apfa::owIsSettlement(s.type)) continue;
@@ -412,7 +417,7 @@ static bool useTownProp(const apfa::TownProp& p) {
     if (p.kind == apfa::TP_NOTICEBOARD) {
         apfa::OwSiteInfo nearDun;
         std::string body = "Race Control Board — " + sTown.def.name + ": ";
-        if (apfa::owNearestSite(g.worldSeed, sTown.def.owTx, sTown.def.owTy, 26, nearDun, false, true)) {
+        if (apfa::owNearestSiteCached(g.worldSeed, sTown.def.owTx, sTown.def.owTy, 26, nearDun, false, true)) {
             body += "Caution near " + nearDun.name + " to the " +
                     compassDir(nearDun.tx - sTown.def.owTx, nearDun.ty - sTown.def.owTy) + ". ";
         }
@@ -666,6 +671,7 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
     g.onShip = false;
     g.travelMap = false;
 
+    apfa::owPrefetchAround(g.worldSeed, site.tx, site.ty);
     sTown.def = apfa::townGenerate(g.worldSeed, site);
     sTown.active = true;
     sTown.gateDebounce = 0.65f;

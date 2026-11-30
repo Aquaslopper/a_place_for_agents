@@ -6,6 +6,7 @@
 #include "atlas.hpp"
 #include "regions.hpp"
 #include "map.hpp"
+#include "save_ids.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -1109,9 +1110,17 @@ bool applyConsumable(int itemId, int heroIdx) {
 }
 
 // ================================================================ save / load
+// Inline capacity of the blob's id arrays. Since SAVE_VERSION 9 the
+// complete lists live in a trailing variable-length section (save_ids.hpp)
+// that grows with the run; the blob keeps its first SAVE_MAX_IDS ids so it
+// stays self-consistent for readers that ignore the trailing section.
 constexpr int SAVE_MAX_IDS = 256;
 // Version 6 layout: adds active map mode (Overworld vs Town), active town
 // overworld coordinates, overworld return coords, and ship state.
+// Version 9 layout: identical blob; a variable-length id section follows
+// the blob (before the map-session bytes) carrying the complete
+// opened-chest / defeated-monster lists. Version 8 saves have no section
+// and load from the inline arrays exactly as before.
 struct SaveBlob {
     uint32_t magic;
     uint32_t version;
@@ -1204,8 +1213,9 @@ static_assert(sizeof(SaveBlobV5::HS) == sizeof(SaveBlob::HS), "hero rows must no
 static_assert(sizeof(SaveBlobV5) != sizeof(SaveBlob), "old and new saves must not collide");
 static_assert(sizeof(SaveBlobV5Full) != sizeof(SaveBlob), "v5 and v6 saves must not collide");
 
-static const uint32_t SAVE_MAGIC = 0x41504641; 
-static const uint32_t SAVE_VERSION = 8;
+static const uint32_t SAVE_MAGIC = 0x41504641;
+static const uint32_t SAVE_VERSION = 9;
+static const uint32_t SAVE_VERSION_PRE_IDS = 8;  // last version without the id section
 
 template <typename T>
 static uint32_t blobChecksumOf(const T& b) {
@@ -1322,9 +1332,21 @@ bool saveGame() {
     std::vector<uint8_t> mapBytes;
     apfa::mapSessionSaveSerialize(ms, mapBytes);
 
-    std::vector<uint8_t> out(sizeof(b) + mapBytes.size());
+    // Complete id lists in the trailing section (W-03): the blob's inline
+    // arrays above hold only the first SAVE_MAX_IDS ids, so without this
+    // section every id past the cap would be dropped on save.
+    std::vector<uint8_t> idBytes;
+    bool idsTruncated = false;
+    apfa::saveIdsSerialize(g.openedChests, g.defeatedMonsters, idBytes, &idsTruncated);
+    if (idsTruncated)
+        TraceLog(LOG_WARNING, "save: id list hit the %u cap; excess ids were not saved",
+                 apfa::SAVE_IDS_MAX);
+
+    std::vector<uint8_t> out(sizeof(b) + idBytes.size() + mapBytes.size());
     memcpy(out.data(), &b, sizeof(b));
-    if (!mapBytes.empty()) memcpy(out.data() + sizeof(b), mapBytes.data(), mapBytes.size());
+    if (!idBytes.empty()) memcpy(out.data() + sizeof(b), idBytes.data(), idBytes.size());
+    if (!mapBytes.empty())
+        memcpy(out.data() + sizeof(b) + idBytes.size(), mapBytes.data(), mapBytes.size());
 
     bool ok = SaveFileData(saveFilePath().c_str(), out.data(), (int)out.size());
     if (ok) g.saveExists = true;
@@ -1341,14 +1363,34 @@ bool loadGame() {
     bool hasMapSession = false;
     bool fromLegacy = false;
     bool worldRedrawn = false;
+    // Complete id lists from the trailing section (v9+). When present and
+    // valid they are authoritative; otherwise the blob's inline arrays are
+    // used (v8 and older saves, or a damaged section — logged below).
+    std::unordered_set<uint64_t> trailingChests, trailingMonsters;
+    bool hasTrailingIds = false;
     if (size >= (int)sizeof(SaveBlob)) {
         memcpy(&b, data, sizeof(b));
-        if (size > (int)sizeof(SaveBlob)) {
-            std::vector<uint8_t> mapBytes(data + sizeof(SaveBlob), data + size);
+        const uint8_t* rest = data + sizeof(SaveBlob);
+        std::size_t restSize = static_cast<std::size_t>(size) - sizeof(SaveBlob);
+        if (b.version == SAVE_VERSION && restSize > 0) {
+            std::size_t consumed = 0;
+            if (apfa::saveIdsDeserialize(rest, restSize, trailingChests, trailingMonsters,
+                                         &consumed)) {
+                hasTrailingIds = true;
+                rest += consumed;
+                restSize -= consumed;
+            } else {
+                TraceLog(LOG_ERROR, "save: id section is damaged; loading the inline "
+                                    "id lists (first %d each) instead", SAVE_MAX_IDS);
+            }
+        }
+        if (restSize > 0) {
+            std::vector<uint8_t> mapBytes(rest, rest + restSize);
             hasMapSession = apfa::mapSessionSaveDeserialize(mapBytes, ms);
         }
         UnloadFileData(data);
-        if (b.magic != SAVE_MAGIC || b.version != SAVE_VERSION ||
+        if (b.magic != SAVE_MAGIC ||
+            (b.version != SAVE_VERSION && b.version != SAVE_VERSION_PRE_IDS) ||
             blobChecksum(b) != b.checksum)
             return false;
     } else if (size == (int)sizeof(SaveBlobV5Full)) {
@@ -1511,13 +1553,18 @@ bool loadGame() {
         if (oldCountry >= 2 && !g.bossDefeated) g.legacyFarPass = true;
     }
 
-    g.openedChests.clear();
-    int oc = std::max(0, std::min(SAVE_MAX_IDS, (int)b.openedChestCount));
-    for (int i = 0; i < oc; i++) g.openedChests.insert(b.openedChests[i]);
+    if (hasTrailingIds) {
+        g.openedChests = trailingChests;
+        g.defeatedMonsters = trailingMonsters;
+    } else {
+        g.openedChests.clear();
+        int oc = std::max(0, std::min(SAVE_MAX_IDS, (int)b.openedChestCount));
+        for (int i = 0; i < oc; i++) g.openedChests.insert(b.openedChests[i]);
 
-    g.defeatedMonsters.clear();
-    int dm = std::max(0, std::min(SAVE_MAX_IDS, (int)b.defeatedMonsterCount));
-    for (int i = 0; i < dm; i++) g.defeatedMonsters.insert(b.defeatedMonsters[i]);
+        g.defeatedMonsters.clear();
+        int dm = std::max(0, std::min(SAVE_MAX_IDS, (int)b.defeatedMonsterCount));
+        for (int i = 0; i < dm; i++) g.defeatedMonsters.insert(b.defeatedMonsters[i]);
+    }
 
     townResetRuntime();
     dungeonResetRuntime();

@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -459,6 +460,62 @@ int main() {
             return 1;
         }
         std::printf("PASS performance: cold continent generated in %lld ms\n", (long long)dt);
+    }
+
+    // ---------------------------------------------------------------- 7b
+    // W-01: the town-entry site query (61x61 rect straddling four
+    // continents) must never generate inside a frame. The cached query on
+    // a cold cache is instant and reports incomplete; after prefetch the
+    // blocking query is warm and both agree. See tools/bench_world_gen.cpp.
+    {
+        const std::uint32_t seed = 424242u;  // untouched by earlier sections
+        std::vector<apfa::OwSiteInfo> cold;
+        bool complete = true;
+        auto t0 = std::chrono::steady_clock::now();
+        apfa::owSitesInRectCached(seed, 160 - 30, 160 - 30, 160 + 30, 160 + 30, cold, &complete);
+        auto coldMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now() - t0)
+                          .count();
+        if (complete) {
+            std::fprintf(stderr, "FAIL performance: cold cached query claimed completeness\n");
+            return 1;
+        }
+        if (coldMs > 50) {
+            std::fprintf(stderr, "FAIL performance: cold cached query took %lld ms\n",
+                         (long long)coldMs);
+            return 1;
+        }
+        apfa::owPrefetchAround(seed, 160, 160);
+        bool warm = false;
+        for (int i = 0; i < 400 && !warm; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            warm = apfa::owRegionCached(seed, 0, 0) && apfa::owRegionCached(seed, 1, 0) &&
+                   apfa::owRegionCached(seed, 0, 1) && apfa::owRegionCached(seed, 1, 1);
+        }
+        if (!warm) {
+            std::fprintf(stderr, "FAIL performance: prefetch did not warm 4 continents\n");
+            return 1;
+        }
+        std::vector<apfa::OwSiteInfo> blocking, cached;
+        auto t1 = std::chrono::steady_clock::now();
+        apfa::owSitesInRect(seed, 160 - 30, 160 - 30, 160 + 30, 160 + 30, blocking);
+        auto warmMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::steady_clock::now() - t1)
+                          .count();
+        bool all = false;
+        apfa::owSitesInRectCached(seed, 160 - 30, 160 - 30, 160 + 30, 160 + 30, cached, &all);
+        if (!all || cached.size() != blocking.size()) {
+            std::fprintf(stderr, "FAIL performance: cached/warm site mismatch\n");
+            return 1;
+        }
+        if (warmMs > 50) {
+            std::fprintf(stderr, "FAIL performance: warm 61x61 query took %lld ms\n",
+                         (long long)warmMs);
+            return 1;
+        }
+        std::printf("PASS performance: cold cached 61x61 in %lld ms (incomplete), "
+                    "warm blocking query in %lld ms\n",
+                    (long long)coldMs, (long long)warmMs);
     }
 
     std::printf("PASS Lufia II world: procedural continents, walkable roads, boat-only isles\n");

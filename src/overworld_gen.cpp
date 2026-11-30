@@ -31,14 +31,19 @@
 #include <array>
 #include <cmath>
 #include <climits>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <chrono>
+#include <deque>
 #include <memory>
+#include <mutex>
 #include <queue>
 #include <string>
+#include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -1462,7 +1467,7 @@ RoadPath routeRoad(const Region& R, int ax, int ay, int bx, int by, bool allowSe
     if (roadCost(R, bx, by, allowSea) >= 1200) return path;
 
     static const int TURN_PENALTY = 2;
-    static RouteScratch scratch;
+    static thread_local RouteScratch scratch;
     const std::size_t states = static_cast<std::size_t>(N) * 5;
     scratch.reset(states);
     const std::uint32_t gen = scratch.gen;
@@ -1744,8 +1749,9 @@ namespace {
 
 struct RegionCache {
     std::uint32_t seed = 0xFFFFFFFFu;
-    std::unordered_map<std::uint64_t, std::unique_ptr<Region>> regions;
+    std::unordered_map<std::uint64_t, std::shared_ptr<Region>> regions;
     std::vector<std::uint64_t> order;      // LRU, oldest first
+    std::mutex mutex;
 };
 
 std::uint64_t packRegion(int rx, int ry) {
@@ -1753,8 +1759,13 @@ std::uint64_t packRegion(int rx, int ry) {
            static_cast<std::uint32_t>(ry);
 }
 
+// Namespace-scope (not function-local) so destruction order is declaration
+// order: gPrefetchShutdown (declared after the worker machinery below)
+// joins the worker before this cache is destroyed.
+RegionCache gRegionCache;
 RegionCache& cacheFor(std::uint32_t seed) {
-    static RegionCache cache;
+    RegionCache& cache = gRegionCache;
+    std::lock_guard<std::mutex> lock(cache.mutex);
     if (cache.seed != seed) {
         cache.seed = seed;
         cache.regions.clear();
@@ -1765,24 +1776,18 @@ RegionCache& cacheFor(std::uint32_t seed) {
 
 void buildRegion(Region& R, std::uint32_t seed, int rx, int ry);
 
-Region& getRegion(std::uint32_t seed, int rx, int ry) {
+// Insert a freshly built continent. Returns the resident copy: if another
+// thread (or a synchronous fallback) already inserted the same key, that
+// copy wins and the duplicate is discarded. Building is deterministic, so
+// either copy describes the same world. Caller must not hold cache.mutex.
+std::shared_ptr<const Region> insertRegion(std::uint32_t seed,
+                                           std::shared_ptr<Region> region) {
     RegionCache& c = cacheFor(seed);
-    std::uint64_t key = packRegion(rx, ry);
+    const std::uint64_t key = packRegion(region->rx, region->ry);
+    std::lock_guard<std::mutex> lock(c.mutex);
+    if (c.seed != seed) return region;  // seed moved on; do not pollute the new cache
     auto it = c.regions.find(key);
-    if (it != c.regions.end()) {
-        if (!c.order.empty() && c.order.back() != key) {
-            auto oit = std::find(c.order.begin(), c.order.end(), key);
-            if (oit != c.order.end()) {
-                c.order.erase(oit);
-                c.order.push_back(key);
-            }
-        }
-        return *it->second;
-    }
-
-    auto region = std::make_unique<Region>();
-    buildRegion(*region, seed, rx, ry);
-
+    if (it != c.regions.end()) return it->second;
     // Keep the 16 most recently used continents (enough for a full 3x3
     // neighborhood plus headroom without thrashing). Rebuilding is
     // deterministic, so eviction never changes the world.
@@ -1791,11 +1796,141 @@ Region& getRegion(std::uint32_t seed, int rx, int ry) {
         c.order.erase(c.order.begin());
         c.regions.erase(old);
     }
-    Region& ref = *region;
-    c.regions[key] = std::move(region);
+    c.regions[key] = region;
     c.order.push_back(key);
-    return ref;
+    return region;
 }
+
+// Resident copy without generating, or nullptr. Marks the key most-recently
+// used. The shared_ptr keeps the continent alive even if a later insert
+// evicts it, so callers can hold the result across further cache traffic.
+std::shared_ptr<const Region> findRegion(std::uint32_t seed, int rx, int ry) {
+    RegionCache& c = cacheFor(seed);
+    const std::uint64_t key = packRegion(rx, ry);
+    std::lock_guard<std::mutex> lock(c.mutex);
+    if (c.seed != seed) return nullptr;
+    auto it = c.regions.find(key);
+    if (it == c.regions.end()) return nullptr;
+    if (!c.order.empty() && c.order.back() != key) {
+        auto oit = std::find(c.order.begin(), c.order.end(), key);
+        if (oit != c.order.end()) {
+            c.order.erase(oit);
+            c.order.push_back(key);
+        }
+    }
+    return it->second;
+}
+
+std::shared_ptr<const Region> getRegion(std::uint32_t seed, int rx, int ry) {
+    if (auto hit = findRegion(seed, rx, ry)) return hit;
+    // Cold miss: build outside the lock (a continent costs 100+ ms; holding
+    // the mutex across it would stall every other query and the worker).
+    auto region = std::make_shared<Region>();
+    buildRegion(*region, seed, rx, ry);
+    return insertRegion(seed, std::move(region));
+}
+
+// ------------------------------------------------------------ prefetch worker
+// Continents are built on a worker thread while the player walks, so the
+// frame that first needs a continent finds it resident. The worker only
+// ever inserts through insertRegion; synchronous queries remain the
+// correctness fallback for teleports and loads.
+struct PrefetchQueue {
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::deque<std::uint64_t> keys;          // packRegion(rx, ry)
+    std::unordered_set<std::uint64_t> queued;
+    std::uint32_t seed = 0xFFFFFFFFu;
+    bool stop = false;
+    std::thread worker;
+};
+
+// Namespace-scope (not function-local) so destruction order is declaration
+// order: gPrefetchShutdown below joins the worker before this is destroyed.
+PrefetchQueue gPrefetchQueue;
+PrefetchQueue& prefetchQueue() { return gPrefetchQueue; }
+
+void prefetchWorkerMain() {
+    for (;;) {
+        std::uint64_t key = 0;
+        std::uint32_t seed = 0;
+        {
+            PrefetchQueue& q = prefetchQueue();
+            std::unique_lock<std::mutex> lock(q.mutex);
+            q.wake.wait(lock, [&] { return q.stop || !q.keys.empty(); });
+            if (q.stop && q.keys.empty()) return;
+            key = q.keys.front();
+            q.keys.pop_front();
+            q.queued.erase(key);
+            seed = q.seed;
+        }
+        const int rx = static_cast<int>(static_cast<std::uint32_t>(key >> 32));
+        const int ry = static_cast<int>(static_cast<std::uint32_t>(key & 0xFFFFFFFFu));
+        if (findRegion(seed, rx, ry)) continue;
+        auto region = std::make_shared<Region>();
+        buildRegion(*region, seed, rx, ry);
+        insertRegion(seed, std::move(region));
+    }
+}
+
+void ensurePrefetchWorker() {
+    PrefetchQueue& q = prefetchQueue();
+    std::lock_guard<std::mutex> lock(q.mutex);
+    if (!q.worker.joinable()) {
+        q.stop = false;
+        q.worker = std::thread(prefetchWorkerMain);
+    }
+}
+
+struct PrefetchShutdown {
+    ~PrefetchShutdown() {
+        PrefetchQueue& q = prefetchQueue();
+        {
+            std::lock_guard<std::mutex> lock(q.mutex);
+            q.stop = true;
+        }
+        q.wake.notify_all();
+        if (q.worker.joinable()) q.worker.join();
+    }
+};
+PrefetchShutdown gPrefetchShutdown;
+
+} // namespace
+
+bool owRegionCached(std::uint32_t seed, int rx, int ry) {
+    return findRegion(seed, rx, ry) != nullptr;
+}
+
+void owPrefetchAround(std::uint32_t seed, int tx, int ty, int radiusTiles) {
+    const int rx = floorDiv(tx + HALF, REGION);
+    const int ry = floorDiv(ty + HALF, REGION);
+    const int ring = std::max(0, radiusTiles / REGION);
+    PrefetchQueue& q = prefetchQueue();
+    {
+        std::lock_guard<std::mutex> lock(q.mutex);
+        if (q.seed != seed) {
+            q.seed = seed;
+            q.keys.clear();
+            q.queued.clear();
+        }
+    }
+    ensurePrefetchWorker();
+    for (int dy = -ring; dy <= ring; ++dy) {
+        for (int dx = -ring; dx <= ring; ++dx) {
+            const int nrx = rx + dx, nry = ry + dy;
+            if (findRegion(seed, nrx, nry)) continue;
+            const std::uint64_t key = packRegion(nrx, nry);
+            {
+                std::lock_guard<std::mutex> lock(q.mutex);
+                if (q.seed != seed) return;  // seed changed mid-scan; next frame re-queues
+                if (q.queued.insert(key).second) q.keys.push_back(key);
+            }
+        }
+    }
+    q.wake.notify_all();
+}
+
+namespace {
 
 void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
     R.rx = rx;
@@ -2131,12 +2266,12 @@ OwCellTile owSampleTile(std::uint32_t seed, int tx, int ty) {
     int ry = floorDiv(ty + HALF, REGION);
     int lx = tx - rx * REGION;
     int ly = ty - ry * REGION;
-    const Region& R = getRegion(seed, rx, ry);
+    auto R = getRegion(seed, rx, ry);
 
     OwCellTile t;
     int id = ridx(lx, ly);
-    t.kind = static_cast<OwTileKind>(R.kind[id]);
-    t.hasRoad = R.road[id] != 0;
+    t.kind = static_cast<OwTileKind>(R->kind[id]);
+    t.hasRoad = R->road[id] != 0;
     t.variant = static_cast<std::uint8_t>(owHash2(tx, ty, seed ^ 0x9933u) & 7u);
     return t;
 }
@@ -2164,8 +2299,8 @@ void owSitesInRect(std::uint32_t seed, int x0, int y0, int x1, int y1, std::vect
 
     for (int ry = ry0; ry <= ry1; ++ry) {
         for (int rx = rx0; rx <= rx1; ++rx) {
-            const Region& R = getRegion(seed, rx, ry);
-            for (const auto& s : R.sites) {
+            auto R = getRegion(seed, rx, ry);
+            for (const auto& s : R->sites) {
                 if (s.tx >= x0 - pad && s.tx <= x1 + pad &&
                     s.ty >= y0 - pad && s.ty <= y1 + pad)
                     out.push_back(s);
@@ -2174,11 +2309,41 @@ void owSitesInRect(std::uint32_t seed, int x0, int y0, int x1, int y1, std::vect
     }
 }
 
+bool owSitesInRectCached(std::uint32_t seed, int x0, int y0, int x1, int y1,
+                         std::vector<OwSiteInfo>& out, bool* complete) {
+    out.clear();
+    if (complete) *complete = true;
+    if (x0 > x1) std::swap(x0, x1);
+    if (y0 > y1) std::swap(y0, y1);
+    const int pad = 3;
+
+    int rx0 = floorDiv(x0 - pad + HALF, REGION);
+    int rx1 = floorDiv(x1 + pad + HALF, REGION);
+    int ry0 = floorDiv(y0 - pad + HALF, REGION);
+    int ry1 = floorDiv(y1 + pad + HALF, REGION);
+
+    for (int ry = ry0; ry <= ry1; ++ry) {
+        for (int rx = rx0; rx <= rx1; ++rx) {
+            auto R = findRegion(seed, rx, ry);
+            if (!R) {
+                if (complete) *complete = false;
+                continue;
+            }
+            for (const auto& s : R->sites) {
+                if (s.tx >= x0 - pad && s.tx <= x1 + pad &&
+                    s.ty >= y0 - pad && s.ty <= y1 + pad)
+                    out.push_back(s);
+            }
+        }
+    }
+    return complete ? *complete : true;
+}
+
 bool owSiteAtTile(std::uint32_t seed, int tx, int ty, OwSiteInfo& out) {
     int rx = floorDiv(tx + HALF, REGION);
     int ry = floorDiv(ty + HALF, REGION);
-    const Region& R = getRegion(seed, rx, ry);
-    for (const auto& s : R.sites) {
+    auto R = getRegion(seed, rx, ry);
+    for (const auto& s : R->sites) {
         if (s.tx == tx && s.ty == ty) {
             out = s;
             return true;
@@ -2191,6 +2356,29 @@ bool owNearestSite(std::uint32_t seed, int tx, int ty, int maxDist, OwSiteInfo& 
                    bool settlementsOnly, bool dungeonsOnly) {
     std::vector<OwSiteInfo> list;
     owSitesInRect(seed, tx - maxDist, ty - maxDist, tx + maxDist, ty + maxDist, list);
+    int bestD2 = maxDist * maxDist + 1;
+    bool found = false;
+    for (const auto& s : list) {
+        if (settlementsOnly && !owIsSettlement(s.type)) continue;
+        if (dungeonsOnly && !owIsDungeonSite(s.type)) continue;
+        int dx = s.tx - tx, dy = s.ty - ty;
+        int d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) {
+            bestD2 = d2;
+            out = s;
+            found = true;
+        }
+    }
+    return found;
+}
+
+bool owNearestSiteCached(std::uint32_t seed, int tx, int ty, int maxDist, OwSiteInfo& out,
+                         bool settlementsOnly, bool dungeonsOnly, bool* complete) {
+    std::vector<OwSiteInfo> list;
+    bool all = true;
+    owSitesInRectCached(seed, tx - maxDist, ty - maxDist, tx + maxDist, ty + maxDist,
+                        list, &all);
+    if (complete) *complete = all;
     int bestD2 = maxDist * maxDist + 1;
     bool found = false;
     for (const auto& s : list) {
@@ -2259,26 +2447,26 @@ std::string owRegionTitle(std::uint32_t seed, int tx, int ty) {
     if (std::abs(tx) <= 18 && std::abs(ty) <= 16) return "Elmswick Vale";
     int rx = floorDiv(tx + HALF, REGION);
     int ry = floorDiv(ty + HALF, REGION);
-    const Region& R = getRegion(seed, rx, ry);
-    if (R.provinces.empty()) return R.name;
+    auto R = getRegion(seed, rx, ry);
+    if (R->provinces.empty()) return R->name;
     int lx = tx - rx * REGION, ly = ty - ry * REGION;
     int best = 0;
     int bestD = INT_MAX;
-    for (int i = 0; i < static_cast<int>(R.provinces.size()); ++i) {
-        int dx = R.provinces[i].x - lx, dy = R.provinces[i].y - ly;
+    for (int i = 0; i < static_cast<int>(R->provinces.size()); ++i) {
+        int dx = R->provinces[i].x - lx, dy = R->provinces[i].y - ly;
         int d = dx * dx + dy * dy;
         if (d < bestD) {
             bestD = d;
             best = i;
         }
     }
-    return R.provinces[best].name;
+    return R->provinces[best].name;
 }
 
 std::string owContinentName(std::uint32_t seed, int tx, int ty) {
     int rx = floorDiv(tx + HALF, REGION);
     int ry = floorDiv(ty + HALF, REGION);
-    return getRegion(seed, rx, ry).name;
+    return getRegion(seed, rx, ry)->name;
 }
 
 int owDangerTier(int tx, int ty) {
