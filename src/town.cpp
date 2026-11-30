@@ -979,19 +979,6 @@ void townDraw() {
 
     ClearBackground(Color{ 4, 6, 14, 255 });
 
-    // Far-field night mountain skyline strip above north wall & along top horizon
-    if (g.assets.ridgeSky.id) {
-        float pxOff = fmodf(g.camX * 0.22f, 512.0f);
-        if (pxOff < 0.0f) pxOff += 512.0f;
-        for (int s = -1; s <= 1; ++s) {
-            float sx = -pxOff + (float)s * 512.0f;
-            if (sx + 512.0f <= 0 || sx >= (float)g.vw) continue;
-            DrawTexturePro(g.assets.ridgeSky, { 0, 48, 512, 80 },
-                           { sx, 0.0f, 512.0f, 44.0f }, { 0, 0 }, 0.0f,
-                           Color{ 200, 212, 240, 255 });
-        }
-    }
-
     int x0 = std::max(0, (int)floorf(g.camX / TILE) - 1);
     int y0 = std::max(0, (int)floorf(g.camY / TILE) - 1);
     int x1 = std::min(t.w - 1, (int)ceilf((g.camX + (float)g.vw) / TILE) + 1);
@@ -1314,9 +1301,6 @@ void townDraw() {
                       Color{ 226, 232, 248, 255 });
         }
     }
-
-    // Top-of-frame far-field horizon fade to tie the pit lane into the night sky
-    DrawRectangleGradientV(0, 0, g.vw, 28, Fade(Color{ 4, 6, 14, 255 }, 0.42f), BLANK);
 
     drawClickFlash();
     drawBlockedPulse();
