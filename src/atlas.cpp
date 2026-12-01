@@ -903,14 +903,52 @@ void atlasJournalDraw(float ox, float oy) {
     drawPixelPanel({ px - 2, py - 2, pw + 4, ph + 4 }, Color{ 20, 26, 46, 255 },
                    Color{ 70, 88, 140, 220 });
 
+    // The party cannot move while the Survey is open, so the 3k-cell sketch,
+    // the site list and the heading are built once per open, not every frame.
+    struct SurveyCache {
+        uint32_t seed = 0;
+        int originX = 0, originY = 0;
+        std::vector<std::uint8_t> kind;   // OwTileKind per cell
+        std::vector<std::uint8_t> road;
+        std::vector<apfa::OwSiteInfo> sites;
+        std::string cont, prov;
+        bool contNamed = false, provNamed = false;
+        bool valid = false;
+    };
+    static SurveyCache scache;
+    if (!scache.valid || scache.seed != seed ||
+        scache.originX != originX || scache.originY != originY) {
+        scache.valid = true;
+        scache.seed = seed;
+        scache.originX = originX;
+        scache.originY = originY;
+        scache.kind.resize((size_t)BW * BH);
+        scache.road.resize((size_t)BW * BH);
+        for (int by = 0; by < BH; ++by)
+            for (int bx = 0; bx < BW; ++bx) {
+                int tx = originX + bx * TILES_PER_BLOCK + TILES_PER_BLOCK / 2;
+                int ty = originY + by * TILES_PER_BLOCK + TILES_PER_BLOCK / 2;
+                auto cell = apfa::owSampleTile(seed, tx, ty);
+                scache.kind[(size_t)by * BW + bx] = (std::uint8_t)cell.kind;
+                scache.road[(size_t)by * BW + bx] = cell.hasRoad ? 1 : 0;
+            }
+        scache.sites.clear();
+        apfa::owSitesInRectCached(seed, originX - 8, originY - 8,
+                                  originX + spanX + 8, originY + spanY + 8, scache.sites);
+        scache.contNamed = apfa::owContinentNameCached(seed, (int)partyX, (int)partyY, scache.cont);
+        scache.provNamed = apfa::owRegionTitleCached(seed, (int)partyX, (int)partyY, scache.prov);
+    }
+    if (!scache.contNamed)
+        scache.contNamed = apfa::owContinentNameCached(seed, (int)partyX, (int)partyY, scache.cont);
+    if (!scache.provNamed)
+        scache.provNamed = apfa::owRegionTitleCached(seed, (int)partyX, (int)partyY, scache.prov);
+
     auto water = [](apfa::OwTileKind k) { return k == apfa::OWT_SEA || k == apfa::OWT_DEEP_SEA; };
     for (int by = 0; by < BH; ++by)
         for (int bx = 0; bx < BW; ++bx) {
-            int tx = originX + bx * TILES_PER_BLOCK + TILES_PER_BLOCK / 2;
-            int ty = originY + by * TILES_PER_BLOCK + TILES_PER_BLOCK / 2;
-            auto cell = apfa::owSampleTile(seed, tx, ty);
+            auto kind = (apfa::OwTileKind)scache.kind[(size_t)by * BW + bx];
             Color c{ 88, 134, 84, 255 };
-            switch (cell.kind) {
+            switch (kind) {
                 case apfa::OWT_DEEP_SEA:      c = Color{ 30, 58, 104, 255 }; break;
                 case apfa::OWT_SEA:           c = Color{ 52, 100, 156, 255 }; break;
                 case apfa::OWT_GRASS:         c = Color{ 88, 134, 84, 255 }; break;
@@ -928,7 +966,8 @@ void atlasJournalDraw(float ox, float oy) {
                 case apfa::OWT_PASS_V:        c = Color{ 156, 132, 96, 255 }; break;
                 default: break;
             }
-            if (cell.hasRoad && !water(cell.kind)) c = Color{ 214, 186, 138, 255 };
+            if (scache.road[(size_t)by * BW + bx] && !water(kind))
+                c = Color{ 214, 186, 138, 255 };
             DrawRectangle(static_cast<int>(px + bx * BLOCK), static_cast<int>(py + by * BLOCK),
                           BLOCK, BLOCK, c);
         }
@@ -942,9 +981,7 @@ void atlasJournalDraw(float ox, float oy) {
 
     // The way the party came in: site markers, nearest first, story sites named
     // first. Only a handful get names, or the sketch turns into a word cloud.
-    std::vector<apfa::OwSiteInfo> sites;
-    apfa::owSitesInRect(seed, originX - 8, originY - 8,
-                        originX + spanX + 8, originY + spanY + 8, sites);
+    const std::vector<apfa::OwSiteInfo>& sites = scache.sites;
     std::vector<std::pair<int, const apfa::OwSiteInfo*>> ordered;
     ordered.reserve(sites.size());
     for (const auto& s : sites) {
@@ -995,9 +1032,12 @@ void atlasJournalDraw(float ox, float oy) {
                   Color{ 255, 228, 132, 255 });
 
     // Heading: the continent, the province underfoot, and a compass.
-    std::string cont = apfa::owContinentName(seed, static_cast<int>(partyX), static_cast<int>(partyY));
-    std::string prov = apfa::owRegionTitle(seed, static_cast<int>(partyX), static_cast<int>(partyY));
-    Vector2 cw = measureText(cont.c_str(), 8);
-    drawText(cont.c_str(), px + pw - cw.x, py - 12.0f, Color{ 186, 214, 255, 255 }, 8);
-    drawText(prov.c_str(), px + 4.0f, py + ph + 3.0f, Color{ 226, 212, 178, 255 }, 8);
+    if (scache.contNamed) {
+        Vector2 cw = measureText(scache.cont.c_str(), 8);
+        drawText(scache.cont.c_str(), px + pw - cw.x, py - 12.0f,
+                 Color{ 186, 214, 255, 255 }, 8);
+    }
+    if (scache.provNamed)
+        drawText(scache.prov.c_str(), px + 4.0f, py + ph + 3.0f,
+                 Color{ 226, 212, 178, 255 }, 8);
 }

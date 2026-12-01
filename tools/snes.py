@@ -1,4 +1,4 @@
-"""snes.py — tiny pixel-art toolkit used by gen_assets.py.
+"""snes.py — tiny pixel-art toolkit used by tools/rtp_sheet.py.
 
 Everything here exists to get closer to the SNES look:
   * hue-shifted shading ramps (shadows go cool/purple, highlights go warm)

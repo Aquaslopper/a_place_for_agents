@@ -758,6 +758,9 @@ void townExitToOverworld(int exitDir) {
     g.fade = 0.85f;
     g.fadeDir = -1;
     overworldSnapCamera();
+    // Warm the neighbourhood on the worker while the fade covers the cut, so
+    // the first walkable frames out of the gate never build a continent.
+    apfa::owPrefetchAround(g.worldSeed, destTx, destTy);
     playSoundIf(g.assets.door);
 }
 

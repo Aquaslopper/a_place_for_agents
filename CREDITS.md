@@ -62,10 +62,11 @@ The additional `cave_floor_*`, `cave_rock_*` tiles and `cave_stalagmite*`,
 native-resolution crops of the SNES-retro `ChipSet/retro_Dungeon.png`
 (originally cropped from Jason Perry's CC0 `ChipSet/Dungeon.png`; the 10.3
 retro pass re-sourced them to the retro sheet at the same cells), extracted
-by `build_cave_art()` in `tools/import_openrtp.py`. Existing OpenRTP art is
-preserved. The sea tiles (`water_0/1`, `deep_water`) are a repository
+from that sheet in an earlier pass (the extraction recipe has since been
+removed; the vendored source stays under `assets/source/openrtp/`). Existing
+OpenRTP art is preserved. The shipped sea tile (`water_0`) is a repository
 composition in the same dialect (ordered dither + crest dashes on the
-ART_BIBLE 2.4 water ramps, `tools/landscape_art.sea_frame`) — CC0.
+ART_BIBLE 2.4 water ramps) — CC0.
 
 
 ## Overworld source sheets (gathered for the Lufia 2-style world map)

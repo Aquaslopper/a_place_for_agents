@@ -275,6 +275,9 @@ void worldReturnToOverworld() {
     g.fade = 0.85f;
     g.fadeDir = -1;
     overworldSnapCamera();
+    // Warm the neighbourhood on the worker while the fade covers the cut, so
+    // the first frame back on the world map does not build a continent.
+    apfa::owPrefetchAround(activeSeed(), (int)floorf(g.px), (int)floorf(g.py));
 }
 
 // ================================================================ Lufia II Overworld Renderer
@@ -479,8 +482,10 @@ void worldDrawOverworld() {
     worldDrawGroundTiles(x0, y0, x1, y1);
 
     // Pass 2: Y-Sorted Miniature Site Icons + The Machine / Ferry
+    // Cached variant: never builds a continent mid-frame; an icon that misses
+    // a not-yet-resident continent appears the frame the prefetch lands.
     std::vector<apfa::OwSiteInfo> sites;
-    apfa::owSitesInRect(activeSeed(), x0 - 2, y0 - 2, x1 + 2, y1 + 2, sites);
+    apfa::owSitesInRectCached(activeSeed(), x0 - 2, y0 - 2, x1 + 2, y1 + 2, sites);
 
     struct OwDraw { float sortY; int kind; int idx; };
     std::vector<OwDraw> list;
@@ -622,11 +627,48 @@ void worldDrawOverviewMap() {
     const int startTx = centerTx - mapCols / 2;
     const int startTy = centerTy - mapRows / 2;
 
+    // The window cannot move while the map is open (input only closes it), so
+    // the 7k-tile raster, the site list and the region label are built once
+    // per open instead of every frame.
+    struct OverviewCache {
+        uint32_t seed = 0;
+        int startTx = 0, startTy = 0;
+        std::vector<std::uint8_t> kind;   // OwTileKind per cell
+        std::vector<std::uint8_t> road;
+        std::vector<apfa::OwSiteInfo> sites;
+        std::string region;
+        bool regionNamed = false;
+        bool valid = false;
+    };
+    static OverviewCache cache;
+    if (!cache.valid || cache.seed != seed ||
+        cache.startTx != startTx || cache.startTy != startTy) {
+        cache.valid = true;
+        cache.seed = seed;
+        cache.startTx = startTx;
+        cache.startTy = startTy;
+        cache.kind.resize((size_t)mapCols * mapRows);
+        cache.road.resize((size_t)mapCols * mapRows);
+        for (int r = 0; r < mapRows; ++r) {
+            for (int c = 0; c < mapCols; ++c) {
+                auto cell = apfa::owSampleTile(seed, startTx + c, startTy + r);
+                cache.kind[(size_t)r * mapCols + c] = (std::uint8_t)cell.kind;
+                cache.road[(size_t)r * mapCols + c] = cell.hasRoad ? 1 : 0;
+            }
+        }
+        cache.sites.clear();
+        apfa::owSitesInRectCached(seed, startTx, startTy,
+                                  startTx + mapCols - 1, startTy + mapRows - 1, cache.sites);
+        cache.regionNamed = apfa::owRegionTitleCached(seed, centerTx, centerTy, cache.region);
+    }
+    if (!cache.regionNamed)
+        cache.regionNamed = apfa::owRegionTitleCached(seed, centerTx, centerTy, cache.region);
+
     for (int r = 0; r < mapRows; ++r) {
         for (int c = 0; c < mapCols; ++c) {
-            auto cell = apfa::owSampleTile(seed, startTx + c, startTy + r);
+            auto kind = (apfa::OwTileKind)cache.kind[(size_t)r * mapCols + c];
             Color col{ 18, 28, 22, 255 };
-            switch (cell.kind) {
+            switch (kind) {
                 case apfa::OWT_DEEP_SEA:      col = Color{ 8, 16, 36, 255 }; break;
                 case apfa::OWT_SEA:           col = Color{ 16, 36, 68, 255 }; break;
                 case apfa::OWT_GRASS:         col = Color{ 18, 32, 24, 255 }; break;
@@ -644,15 +686,14 @@ void worldDrawOverviewMap() {
                 case apfa::OWT_PASS_V:        col = Color{ 96, 102, 118, 255 }; break;
                 default: break;
             }
-            if (cell.hasRoad && !apfa::owIsWater(cell.kind))
+            if (cache.road[(size_t)r * mapCols + c] && !apfa::owIsWater(kind))
                 col = Color{ 56, 62, 78, 255 };
             DrawRectangle((int)(ox + c * cellPx), (int)(oy + r * cellPx), cellPx, cellPx, col);
         }
     }
 
     // Draw sites on the overview map
-    std::vector<apfa::OwSiteInfo> sites;
-    apfa::owSitesInRect(seed, startTx, startTy, startTx + mapCols - 1, startTy + mapRows - 1, sites);
+    const std::vector<apfa::OwSiteInfo>& sites = cache.sites;
     for (const auto& s : sites) {
         if (s.tx < startTx || s.tx >= startTx + mapCols || s.ty < startTy || s.ty >= startTy + mapRows) continue;
         int sx = (int)(ox + (s.tx - startTx) * cellPx + 1);
@@ -688,10 +729,12 @@ void worldDrawOverviewMap() {
     legendItem(Color{ 235, 92, 92, 255 }, "Dungeon");
     legendItem(WHITE, "You");
 
-    std::string reg = apfa::owRegionTitle(seed, centerTx, centerTy);
-    float ly2 = ly + 13.0f;
-    drawText(reg.c_str(), ox + (float)mapW - measureText(reg.c_str(), 8).x - 2, ly2,
-             Color{ 180, 220, 255, 255 }, 8);
+    if (cache.regionNamed) {
+        float ly2 = ly + 13.0f;
+        drawText(cache.region.c_str(),
+                 ox + (float)mapW - measureText(cache.region.c_str(), 8).x - 2, ly2,
+                 Color{ 180, 220, 255, 255 }, 8);
+    }
 }
 
 // ================================================================ Legacy compat helpers

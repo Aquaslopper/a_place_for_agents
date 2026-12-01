@@ -7,6 +7,7 @@
 #include "regions.hpp"
 #include "map.hpp"
 #include "save_ids.hpp"
+#include "cinema.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -336,40 +337,13 @@ void playSoundIf(Sound& s) {
 }
 
 
-static void parkSavedParty() {
-    if (!g.sailing) return;
-    g.sailing = false;
-    g.mode = MODE_OVERWORLD;
-    int lx = 0, ly = 0;
-    if (tideIslandCount() > 0) {
-        float best = 1e9f;
-        for (int i = 0; i < tideIslandCount(); i++) {
-            float dx = tideIslandWellX(i) - gSailX, dy = tideIslandWellY(i) - gSailY;
-            float dd = dx * dx + dy * dy;
-            if (dd < best) { best = dd; lx = (int)floorf(tideIslandWellX(i)); ly = (int)floorf(tideIslandWellY(i)); }
-        }
-    }
-    if (lx == 0 && ly == 0) {
-        // home landing: a few steps north of the millpond's bank
-        lx = (int)floorf(g.px); ly = (int)floorf(g.py);
-    }
-    int wx = 0, wy = 0;
-    bool found = false;
-    for (int r = 0; r <= 6 && !found; r++) {
-        for (int dy = -r; dy <= r && !found; dy++) for (int dx = -r; dx <= r; dx++) {
-            if (std::max(abs(dx), abs(dy)) != r) continue;
-            if (cellWalkable(lx + dx, ly + dy)) { wx = lx + dx; wy = ly + dy; found = true; break; }
-        }
-    }
-    if (found) { g.px = wx + 0.5f; g.py = wy + 0.5f; }
-}
-
 void returnToTitle() {
     g.mode = MODE_TITLE;
     g.menuPage = 0;
     g.titleIndex = 0;
     g.fade = 1.0f;
     g.fadeDir = -1;
+    cinemaClear();
     refreshSaveExists();
 }
 
@@ -737,11 +711,6 @@ bool loadAllAssets() {
 }
 
 // ================================================================ ui helpers
-static Color lerpCol(Color a, Color b, float t) {
-    auto c = [&](unsigned char x, unsigned char y) { return (unsigned char)(x + (y - x) * t); };
-    return { c(a.r, b.r), c(a.g, b.g), c(a.b, b.b), c(a.a, b.a) };
-}
-
 void drawWindow(Rectangle r, bool dimInside) {
     int rx = (int)floorf(r.x), ry = (int)floorf(r.y);
     int rw = (int)roundf(r.width), rh = (int)roundf(r.height);
@@ -1637,6 +1606,7 @@ void newGameState(uint32_t seed) {
     dungeonResetRuntime();
     worldInit(g.worldSeed);
     atlasResetRegion();
+    cinemaClear();
     g.px = 0.5f; g.py = 1.5f;
     g.owReturnX = 0.5f; g.owReturnY = 0.5f;
     g.currentTownOwTx = 0; g.currentTownOwTy = 0;

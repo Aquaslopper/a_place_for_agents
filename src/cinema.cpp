@@ -8,7 +8,6 @@
 #include "cinema.hpp"
 #include "regions.hpp"
 #include "world.hpp"
-#include "pieces.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -110,19 +109,25 @@ void cinemaUpdate(float dt) {
 
     // The shot owns the camera while it establishes, so setting camX/camY here
     // is authoritative; overworldUpdate skips its own smoothing in that window.
+    // Only the open world follows g.camX/camY — towns, dungeons and rooms own
+    // their cameras — so elsewhere the shot plays out without steering one.
     if (gShot.stage == SHOT_ESTABLISH) {
         float u = easeOut(gShot.t / ESTABLISH_TIME);
-        float targetX = 0.0f, targetY = 0.0f;
-        pieceOriginPixels(g.px, g.py, (float)g.vw, (float)g.vh, targetX, targetY);
-        g.camX = targetX + gShot.panX * (1.0f - u);
-        g.camY = targetY + gShot.panY * (1.0f - u);
+        float targetX = g.px * TILE - (float)g.vw * 0.5f;
+        float targetY = g.py * TILE - (float)g.vh * 0.5f;
+        if (g.mode == MODE_OVERWORLD) {
+            g.camX = targetX + gShot.panX * (1.0f - u);
+            g.camY = targetY + gShot.panY * (1.0f - u);
+        }
         bool skip = gShot.t > SKIP_AFTER &&
                     (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_ESCAPE) ||
                      IsMouseButtonPressed(MOUSE_LEFT_BUTTON) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON));
         if (skip) gShot.t = ESTABLISH_TIME;
         if (gShot.t >= ESTABLISH_TIME) {
-            g.camX = targetX;
-            g.camY = targetY;
+            if (g.mode == MODE_OVERWORLD) {
+                g.camX = targetX;
+                g.camY = targetY;
+            }
             gShot.t = 0.0f;
             gShot.stage = gShot.hasPlate ? SHOT_PLATE_IN : SHOT_NONE;
         }
