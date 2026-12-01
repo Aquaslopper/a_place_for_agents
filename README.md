@@ -119,8 +119,6 @@ python3 tools/link_check.py
 - `reference/lufia2/` — the visual target (reference only; never ship its pixels).
 - `reference/asset_packs/` — previews of approved source packs.
 - `docs/` — mission, rules, layout/tile guidance, contract.
-- `docs/WORKLIST.md` — the mandatory engineering queue (bugs, tests, CI,
-  licensing, DX) every agent works top-down, with acceptance criteria per item.
 - `tools/verify_world.py` (`verify_lufia_world.cpp`, `verify_world.cpp`) — headless
   overworld, town, and map reachability/determinism verifiers;
   `tools/link_check.py` — full TU compile & symbol-link verifier without a GPU.

@@ -205,6 +205,11 @@ int main() {
             case MODE_GAMEOVER:  gameOverUpdate(); break;
         }
 
+        // Arrival plates & establishing shots advance in every mode (a no-op
+        // while no shot is running). Without this tick the cinema state machine
+        // never leaves its first beat and plates never appear.
+        cinemaUpdate(dt);
+
         updateScore(dt);
 
         // Pointing-hand cursor whenever a drawButton is hovered (layout runs a

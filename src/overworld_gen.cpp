@@ -2352,6 +2352,24 @@ bool owSiteAtTile(std::uint32_t seed, int tx, int ty, OwSiteInfo& out) {
     return false;
 }
 
+bool owSiteAtTileCached(std::uint32_t seed, int tx, int ty, OwSiteInfo& out, bool* complete) {
+    if (complete) *complete = true;
+    int rx = floorDiv(tx + HALF, REGION);
+    int ry = floorDiv(ty + HALF, REGION);
+    auto R = findRegion(seed, rx, ry);
+    if (!R) {
+        if (complete) *complete = false;
+        return false;
+    }
+    for (const auto& s : R->sites) {
+        if (s.tx == tx && s.ty == ty) {
+            out = s;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool owNearestSite(std::uint32_t seed, int tx, int ty, int maxDist, OwSiteInfo& out,
                    bool settlementsOnly, bool dungeonsOnly) {
     std::vector<OwSiteInfo> list;
@@ -2443,11 +2461,11 @@ std::string owSettlementName(std::uint32_t seed, int tx, int ty, OwSiteType type
     }
 }
 
-std::string owRegionTitle(std::uint32_t seed, int tx, int ty) {
-    if (std::abs(tx) <= 18 && std::abs(ty) <= 16) return "Elmswick Vale";
-    int rx = floorDiv(tx + HALF, REGION);
-    int ry = floorDiv(ty + HALF, REGION);
-    auto R = getRegion(seed, rx, ry);
+namespace {
+// The province underfoot, or the continent name when it has none. Shared by
+// the blocking and cached owRegionTitle variants so they can never drift.
+std::string provinceTitleFor(const std::shared_ptr<const Region>& R,
+                             int tx, int ty, int rx, int ry) {
     if (R->provinces.empty()) return R->name;
     int lx = tx - rx * REGION, ly = ty - ry * REGION;
     int best = 0;
@@ -2462,11 +2480,38 @@ std::string owRegionTitle(std::uint32_t seed, int tx, int ty) {
     }
     return R->provinces[best].name;
 }
+} // namespace
+
+std::string owRegionTitle(std::uint32_t seed, int tx, int ty) {
+    if (std::abs(tx) <= 18 && std::abs(ty) <= 16) return "Elmswick Vale";
+    int rx = floorDiv(tx + HALF, REGION);
+    int ry = floorDiv(ty + HALF, REGION);
+    return provinceTitleFor(getRegion(seed, rx, ry), tx, ty, rx, ry);
+}
+
+bool owRegionTitleCached(std::uint32_t seed, int tx, int ty, std::string& out) {
+    if (std::abs(tx) <= 18 && std::abs(ty) <= 16) { out = "Elmswick Vale"; return true; }
+    int rx = floorDiv(tx + HALF, REGION);
+    int ry = floorDiv(ty + HALF, REGION);
+    auto R = findRegion(seed, rx, ry);
+    if (!R) return false;
+    out = provinceTitleFor(R, tx, ty, rx, ry);
+    return true;
+}
 
 std::string owContinentName(std::uint32_t seed, int tx, int ty) {
     int rx = floorDiv(tx + HALF, REGION);
     int ry = floorDiv(ty + HALF, REGION);
     return getRegion(seed, rx, ry)->name;
+}
+
+bool owContinentNameCached(std::uint32_t seed, int tx, int ty, std::string& out) {
+    int rx = floorDiv(tx + HALF, REGION);
+    int ry = floorDiv(ty + HALF, REGION);
+    auto R = findRegion(seed, rx, ry);
+    if (!R) return false;
+    out = R->name;
+    return true;
 }
 
 int owDangerTier(int tx, int ty) {

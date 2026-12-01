@@ -4,6 +4,7 @@
 #include "world.hpp"
 #include "overworld_gen.hpp"
 #include "battle.hpp"
+#include "cinema.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -221,9 +222,12 @@ void overworldUpdate(float dt) {
                 g.owLastSiteTy = INT_MIN;
             }
 
-            // Update region banner when entering a new land
-            std::string reg = apfa::owRegionTitle(g.worldSeed ? g.worldSeed : 1337u, curTx, curTy);
-            if (reg != g.regionName) {
+            // Update region banner when entering a new land. Frame code must
+            // never build a continent (overworld_gen.hpp): if this one is not
+            // resident yet the banner waits for the prefetch worker.
+            std::string reg;
+            if (apfa::owRegionTitleCached(g.worldSeed ? g.worldSeed : 1337u, curTx, curTy, reg) &&
+                reg != g.regionName) {
                 g.regionName = reg;
                 g.regionBannerT = 2.4f;
             }
@@ -232,7 +236,9 @@ void overworldUpdate(float dt) {
             if (g.owSiteDebounce <= 0.0f &&
                 (curTx != g.owLastSiteTx || curTy != g.owLastSiteTy)) {
                 apfa::OwSiteInfo s;
-                if (apfa::owSiteAtTile(g.worldSeed ? g.worldSeed : 1337u, curTx, curTy, s)) {
+                bool resident = true;
+                if (apfa::owSiteAtTileCached(g.worldSeed ? g.worldSeed : 1337u,
+                                             curTx, curTy, s, &resident) && resident) {
                     float cx = (float)s.tx + 0.5f, cy = (float)s.ty + 0.5f;
                     if (hypotf(g.px - cx, g.py - cy) < 0.36f) {
                         if (worldEnterSiteAt(curTx, curTy)) return;
@@ -242,9 +248,13 @@ void overworldUpdate(float dt) {
 
             // Step-based wild encounters (never within 2 tiles of any settlement!)
             apfa::OwSiteInfo nearTown;
-            bool safeNearTown = apfa::owNearestSite(g.worldSeed ? g.worldSeed : 1337u,
-                                                    curTx, curTy, 2, nearTown, true, false);
-            if (!safeNearTown && g.encounterGrace <= 0.0f) {
+            bool sitesComplete = true;
+            bool safeNearTown = apfa::owNearestSiteCached(g.worldSeed ? g.worldSeed : 1337u,
+                                                          curTx, curTy, 2, nearTown,
+                                                          true, false, &sitesComplete);
+            // Incomplete answer (continent still generating): skip this frame's
+            // roll rather than blocking; the prefetch is already running.
+            if (sitesComplete && !safeNearTown && g.encounterGrace <= 0.0f) {
                 auto cell = apfa::owSampleTile(g.worldSeed ? g.worldSeed : 1337u, curTx, curTy);
                 float rateMul = cell.hasRoad ? 0.45f
                               : (cell.kind == apfa::OWT_FOREST_LEAF || cell.kind == apfa::OWT_FOREST_PINE ||
@@ -286,10 +296,13 @@ void overworldUpdate(float dt) {
         pathStuckT = 0.0f;
     }
 
-    // Smooth camera follow
-    float targetX = g.px * TILE - (float)g.vw * 0.5f;
-    float targetY = g.py * TILE - (float)g.vh * 0.5f;
-    float k = std::min(1.0f, dt * 11.0f);
-    g.camX += (targetX - g.camX) * k;
-    g.camY += (targetY - g.camY) * k;
+    // Smooth camera follow — an establishing shot owns the camera while it
+    // glides, so the follow easing waits for it (cinema.cpp drives the pan).
+    if (!cinemaOwnsCamera()) {
+        float targetX = g.px * TILE - (float)g.vw * 0.5f;
+        float targetY = g.py * TILE - (float)g.vh * 0.5f;
+        float k = std::min(1.0f, dt * 11.0f);
+        g.camX += (targetX - g.camX) * k;
+        g.camY += (targetY - g.camY) * k;
+    }
 }

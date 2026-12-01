@@ -114,6 +114,15 @@ bool owSitesInRectCached(std::uint32_t seed, int x0, int y0, int x1, int y1,
 bool owNearestSiteCached(std::uint32_t seed, int tx, int ty, int maxDist, OwSiteInfo& out,
                          bool settlementsOnly = false, bool dungeonsOnly = false,
                          bool* complete = nullptr);
+// Non-blocking per-tile / per-title lookups for frame-path code: they never
+// generate. owSiteAtTileCached reports via `complete` whether the continent
+// was resident; owRegionTitleCached / owContinentNameCached return false (and
+// leave `out` untouched) when it was not, so callers skip the frame's banner
+// instead of building a continent mid-frame.
+bool owSiteAtTileCached(std::uint32_t seed, int tx, int ty, OwSiteInfo& out,
+                        bool* complete = nullptr);
+bool owRegionTitleCached(std::uint32_t seed, int tx, int ty, std::string& out);
+bool owContinentNameCached(std::uint32_t seed, int tx, int ty, std::string& out);
 
 // Background prefetch: queue the continents around (tx, ty) for the worker
 // thread so walking toward a border (or a town door) warms the cache before

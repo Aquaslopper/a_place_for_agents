@@ -35,6 +35,11 @@ jobs:
         run: |
           cp CREDITS.md README.md build/bin/
           rm -rf build/bin/assets/source
+          # The 13 music .ogg files are in-tree fallbacks; the drift_*.wav
+          # cues always ship and load first, so the oggs are dead weight here.
+          for t in battle boss chapel dunes fen field gameover hearth pass title victory village wood; do
+            rm -f "build/bin/assets/audio/$t.ogg"
+          done
           cd build/bin
           zip -r "$GITHUB_WORKSPACE/APlaceForAgents-Linux.zip" APlaceForAgents assets CREDITS.md README.md
       - uses: actions/upload-artifact@v4
@@ -64,6 +69,10 @@ jobs:
           if [ -d "build/bin/Release" ]; then BIN_DIR="build/bin/Release"; fi
           cp CREDITS.md README.md "$BIN_DIR/"
           rm -rf "$BIN_DIR/assets/source"
+          # In-tree music .ogg fallbacks; the shipped drift_*.wav cues load first.
+          for t in battle boss chapel dunes fen field gameover hearth pass title victory village wood; do
+            rm -f "$BIN_DIR/assets/audio/$t.ogg"
+          done
           cd "$BIN_DIR"
           7z a "$GITHUB_WORKSPACE/APlaceForAgents-Windows.zip" APlaceForAgents.exe assets CREDITS.md README.md
       - uses: actions/upload-artifact@v4
