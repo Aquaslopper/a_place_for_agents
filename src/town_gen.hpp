@@ -20,15 +20,17 @@ enum TownTier : std::uint8_t {
 enum TownTileKind : std::uint8_t {
     TT_GRASS = 0,
     TT_GRASS_DARK,
-    TT_ROAD,
-    TT_COBBLE,
-    TT_COURT,
-    TT_SOIL,
+    TT_ROAD,        // main paved street
+    TT_COBBLE,      // plaza / paved apron
+    TT_COURT,       // cut-stone civic court
+    TT_SOIL,        // tilled garden plot
     TT_WATER,
     TT_BRIDGE,
     TT_WALL_TOP,
     TT_WALL_FACE,
-    TT_GATE_FLOOR
+    TT_GATE_FLOOR,
+    TT_DIRT,        // packed-earth lane and doorstep path
+    TT_QUAY         // canal masonry bank
 };
 
 // Building kinds align with legacy Building::kind (0..4 houses, 5 shop, 6 inn,
@@ -54,7 +56,6 @@ enum TownPropKind : std::uint8_t {
     TP_SIGN_INN,
     TP_SIGN_WEAPON,
     TP_SIGN_ARMOR,
-    TP_SIGN_TANKARD,
     TP_BANNER_VERT,
     TP_BANNER_SHORT,
     TP_MARKET_FLOWERS_RED,
@@ -80,7 +81,26 @@ enum TownPropKind : std::uint8_t {
     TP_CONE,
     TP_BARRIER,
     TP_TIRES,
-    TP_PITBARREL
+    TP_PITBARREL,
+    // Village furniture and greenery.
+    TP_LANTERN,
+    TP_STUMP,
+    TP_WILLOW,
+    TP_DEADTREE,
+    TP_YUCCA,
+    TP_REEDS,
+    TP_MUSHROOM,
+    TP_URN,
+    TP_POTTED,
+    TP_MAILBOX,
+    TP_SIGNPOST,
+    TP_MONUMENT,
+    TP_PILLAR,
+    TP_FENCE_GATE,
+    TP_TOWER,
+    TP_GATE,
+    TP_KEG,
+    TP_BOULDER
 };
 
 struct TownBuilding {
@@ -164,6 +184,8 @@ struct TownDef {
 
     int spawnTx = 0;
     int spawnTy = 0;
+    int plazaTx = 0;    // plaza centre tile (landmark for NPC placement)
+    int plazaTy = 0;
 };
 
 TownTier townTierForSite(OwSiteType type);
