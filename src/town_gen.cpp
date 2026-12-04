@@ -72,7 +72,7 @@ std::string buildingLabel(TownBuildingKind k, const std::string& townName, bool 
         case TB_SMITHY: return isStartTown ? "Bram's Works Garage" : (townName + " Tuning Bay");
         case TB_TEMPLE: return isStartTown ? "Last Corner Shrine" : (townName + " Timing Shrine");
         case TB_MANOR:  return isStartTown ? "Race Control Hall" : (townName + " Stewards Hall");
-        case TB_CASTLE: return townName + " Works HQ";
+        case TB_CASTLE: return isStartTown ? "Elmswick Royal Keep" : (townName + " Royal Keep");
         default: {
             static const char* kCottage[5] = {
                 "Crew Quarters A", "Tire Tech Bay", "Telemetry Room",
@@ -248,7 +248,8 @@ TownTileKind townTileAt(const TownDef& t, int tx, int ty) {
 bool townCellWalkable(const TownDef& t, int tx, int ty) {
     if (!townInBounds(t, tx, ty)) return false;
     TownTileKind k = townTileAt(t, tx, ty);
-    if (k == TT_WALL_TOP || k == TT_WALL_FACE || k == TT_WATER || k == TT_LEDGE) return false;
+    if (k == TT_WALL_TOP || k == TT_WALL_FACE || k == TT_WATER || k == TT_LEDGE ||
+        k == TT_CASTLE_WALL || k == TT_CASTLE_ROOF || k == TT_WATERFALL) return false;
     if (occupiedByBuilding(t, tx, ty)) return false;
     for (const auto& p : t.props) {
         if (p.solid && p.tx == tx && p.ty == ty) return false;
@@ -277,19 +278,751 @@ int townDoorAt(const TownDef& t, int tx, int ty) {
     return -1;
 }
 
+static bool isChokepointTile(TownTileKind k) {
+    return k == TT_BRIDGE || k == TT_STAIRS || k == TT_CASTLE_ARCH || k == TT_GATE_FLOOR;
+}
+
+// Verify every gate, building door, and chest stays reachable from spawn when all placed
+// NPCs (plus optional extra tile (extraX, extraY)) are treated as solid obstacles.
+static bool townAllTargetsReachableWithNpcs(const TownDef& t, int extraX = -1, int extraY = -1,
+                                            std::string* reason = nullptr) {
+    const std::size_t N = static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h);
+    std::vector<std::uint8_t> blocked(N, 0);
+    for (const auto& n : t.npcs) {
+        if (townInBounds(t, n.tx, n.ty))
+            blocked[static_cast<std::size_t>(n.ty) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(n.tx)] = 1;
+    }
+    if (townInBounds(t, extraX, extraY))
+        blocked[static_cast<std::size_t>(extraY) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(extraX)] = 1;
+
+    if (!townInBounds(t, t.spawnTx, t.spawnTy)) return false;
+    std::size_t sIdx = static_cast<std::size_t>(t.spawnTy) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(t.spawnTx);
+    if (blocked[sIdx] || !townCellWalkable(t, t.spawnTx, t.spawnTy)) {
+        if (reason) *reason = "NPC blocks spawn tile";
+        return false;
+    }
+
+    std::vector<std::uint8_t> vis(N, 0);
+    std::queue<std::pair<int, int>> q;
+    vis[sIdx] = 1;
+    q.push({t.spawnTx, t.spawnTy});
+    static const int kDx[4] = { 1, -1, 0, 0 };
+    static const int kDy[4] = { 0, 0, 1, -1 };
+    while (!q.empty()) {
+        auto [x, y] = q.front();
+        q.pop();
+        for (int d = 0; d < 4; ++d) {
+            int nx = x + kDx[d], ny = y + kDy[d];
+            if (!townInBounds(t, nx, ny)) continue;
+            std::size_t idx = static_cast<std::size_t>(ny) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(nx);
+            if (vis[idx] || blocked[idx] || !townCellWalkable(t, nx, ny)) continue;
+            vis[idx] = 1;
+            q.push({nx, ny});
+        }
+    }
+    auto canReach = [&](int x, int y) {
+        return townInBounds(t, x, y) &&
+               vis[static_cast<std::size_t>(y) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(x)] != 0;
+    };
+    for (const auto& g : t.gates) {
+        if (!canReach(g.tx, g.ty) && !canReach(g.spawnTx, g.spawnTy)) {
+            if (reason) *reason = "NPC blocks gate dir " + std::to_string(g.dir);
+            return false;
+        }
+    }
+    for (const auto& b : t.buildings) {
+        if (!canReach(b.doorTx, b.doorTy)) {
+            if (reason) *reason = "NPC blocks building door: " + b.label;
+            return false;
+        }
+    }
+    for (const auto& c : t.chests) {
+        if (!canReach(c.tx, c.ty)) {
+            if (reason) *reason = "NPC blocks chest at (" + std::to_string(c.tx) + "," + std::to_string(c.ty) + ")";
+            return false;
+        }
+    }
+    return true;
+}
+
+// Place an NPC on the nearest spawn-reachable tile that NEVER stands on a bridge/stair/gate/arch/door,
+// avoids narrow 1-tile corridors and choke approaches, and preserves BFS reachability to every door,
+// gate, and chest with all NPCs treated as solid obstacles!
+static void addNpcNonBlocking(TownDef& t, const std::vector<std::uint8_t>& spawnVis,
+                              TownNpcArchetype arch, int tx, int ty, int spriteVar,
+                              int questId, const std::string& name) {
+    auto freeCell = [&](int x, int y) {
+        if (!townCellWalkable(t, x, y)) return false;
+        for (const auto& ex : t.npcs) if (ex.tx == x && ex.ty == y) return false;
+        return true;
+    };
+    auto tryFind = [&](bool strict, int maxR, int& outX, int& outY) -> bool {
+        for (int r = 0; r <= maxR; ++r) {
+            for (int dy = -r; dy <= r; ++dy) {
+                for (int dx = -r; dx <= r; ++dx) {
+                    if (std::max(std::abs(dx), std::abs(dy)) != r) continue;
+                    int nx = tx + dx, ny = ty + dy;
+                    if (!townInBounds(t, nx, ny)) continue;
+                    if (!spawnVis[static_cast<std::size_t>(ny) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(nx)]) continue;
+                    if (nx == t.spawnTx && ny == t.spawnTy) continue;
+                    if (isChokepointTile(townTileAt(t, nx, ny))) continue;
+                    if (townDoorAt(t, nx, ny) >= 0 || townGateAt(t, nx, ny) >= 0) continue;
+                    bool clash = false;
+                    for (const auto& ex : t.npcs)
+                        if (ex.tx == nx && ex.ty == ny) { clash = true; break; }
+                    for (const auto& ch : t.chests)
+                        if (ch.tx == nx && ch.ty == ny) { clash = true; break; }
+                    if (clash) continue;
+                    if (strict) {
+                        // Never plug right beside a bridge/stair/arch/door/gate or pinch a 1-tile lane
+                        static const int kDx[4] = { 1, -1, 0, 0 };
+                        static const int kDy[4] = { 0, 0, 1, -1 };
+                        bool adjChoke = false;
+                        for (int d = 0; d < 4; ++d) {
+                            int ax = nx + kDx[d], ay = ny + kDy[d];
+                            if (!townInBounds(t, ax, ay)) continue;
+                            if (isChokepointTile(townTileAt(t, ax, ay)) ||
+                                townDoorAt(t, ax, ay) >= 0 ||
+                                townGateAt(t, ax, ay) >= 0) {
+                                adjChoke = true; break;
+                            }
+                        }
+                        if (adjChoke) continue;
+                        bool wL = freeCell(nx - 1, ny), wR = freeCell(nx + 1, ny);
+                        bool wU = freeCell(nx, ny - 1), wD = freeCell(nx, ny + 1);
+                        if ((!wL && !wR) || (!wU && !wD)) continue;
+                    }
+                    if (!townAllTargetsReachableWithNpcs(t, nx, ny)) continue;
+                    outX = nx; outY = ny;
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
+    int bx = tx, by = ty;
+    if (!tryFind(true, 7, bx, by) && !tryFind(false, 9, bx, by)) return;
+    TownNpcSpec n;
+    n.id = (static_cast<std::uint64_t>(t.townSeed) << 32) | static_cast<std::uint64_t>(t.npcs.size() + 1);
+    n.archetype = arch;
+    n.tx = bx;
+    n.ty = by;
+    n.spriteVariant = spriteVar;
+    n.questId = questId;
+    n.name = name;
+    t.npcs.push_back(n);
+}
+
+// =========================================================================
+// Lufia II Parcelyte-inspired Royal Castle Citadel & Grand Capital City
+// (68x54 compact SNES scale — 25 enterable buildings across a 3-tier walled
+// castle precinct with twin animated waterfalls & reflecting pool, round &
+// crimson-spire turrets, 2-tile castle moat canal + 3 arched stone bridges,
+// West Botanical Park, East Royal Orchard, Fountain Market Square, and 4
+// tight staggered residential/guild quarters inside a carved pine forest!)
+// =========================================================================
+static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) {
+    t.w = 68;
+    t.h = 54;
+    t.tier = TIER_CITY;
+    t.layoutStyle = 12; // TL_ROYAL_CITADEL
+    t.borderStyle = (t.climate == OWC_SAND) ? 3 : 0;
+    if (t.isStartTown) {
+        t.roofPalette = 0; // Warm Parcelyte terracotta-brick & crimson roofs!
+    } else if (t.climate == OWC_SNOW) {
+        t.roofPalette = (rng.range(0, 1) == 0) ? 1 : 3;
+    } else if (t.climate == OWC_SAND) {
+        t.roofPalette = (rng.range(0, 1) == 0) ? 4 : 0;
+    } else {
+        static const std::uint8_t kPal[4] = { 0, 1, 2, 0 };
+        t.roofPalette = kPal[rng.range(0, 3)];
+    }
+
+    t.tiles.assign(static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h), TT_GRASS);
+    t.tileVar.resize(static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h));
+    for (int y = 0; y < t.h; ++y)
+        for (int x = 0; x < t.w; ++x)
+            t.tileVar[static_cast<std::size_t>(y) * t.w + x] =
+                static_cast<std::uint8_t>(owHash2(x, y, t.townSeed ^ 0xCA571Eu) & 7u);
+
+    const int mainX = 33;       // 2-tile royal spine: cols 33, 34
+    const int mainY = 38;       // lower city E-W grand boulevard: rows 38, 39
+    const int canalY = 28;      // 2-tile castle moat canal: rows 28, 29
+    const int southLaneY = 49;  // lower residential terrace lane
+    const std::uint8_t gmask = static_cast<std::uint8_t>(site.gateMask | 0x04u);
+
+    // 1. Outer non-walkable treeline perimeter
+    for (int x = 0; x < t.w; ++x) {
+        setTile(t, x, 0, TT_WALL_TOP);
+        setTile(t, x, 1, TT_WALL_FACE);
+        setTile(t, x, t.h - 1, TT_WALL_FACE);
+    }
+    for (int y = 1; y < t.h; ++y) {
+        setTile(t, 0, y, TT_WALL_FACE);
+        setTile(t, t.w - 1, y, TT_WALL_FACE);
+    }
+
+    // 2. Multi-Tiered Parcelyte Castle Citadel Precinct (x = 16..51, y = 4..26)
+    const int cX0 = 16, cX1 = 51, cY0 = 4, cY1 = 26;
+    // Blue-slate royal flagstone court across entire castle interior
+    fillRect(t, cX0 + 1, cY0 + 1, cX1 - 1, cY1 - 1, TT_COURT);
+    // Outer north/south/west/east crenellated castle curtain walls
+    fillRect(t, cX0, cY0, cX1, cY0, TT_CASTLE_WALL);
+    fillRect(t, cX0, cY1, cX1, cY1, TT_CASTLE_WALL);
+    fillRect(t, cX0, cY0, cX0, cY1, TT_CASTLE_WALL);
+    fillRect(t, cX1, cY0, cX1, cY1, TT_CASTLE_WALL);
+    // Crimson-shingled inner north parapet eave flanking the summit keep!
+    fillRect(t, cX0 + 1, cY0 + 1, 25, cY0 + 1, TT_CASTLE_ROOF);
+    fillRect(t, 42, cY0 + 1, cX1 - 1, cY0 + 1, TT_CASTLE_ROOF);
+    // Double-stepped dramatic inner side buttress wings (image-7.png outer flank depth!)
+    fillRect(t, cX0 + 1, 13, cX0 + 1, 21, TT_CASTLE_WALL);
+    fillRect(t, cX1 - 1, 13, cX1 - 1, 21, TT_CASTLE_WALL);
+    fillRect(t, cX0 + 1, 12, cX0 + 1, 12, TT_CASTLE_ROOF);
+    fillRect(t, cX1 - 1, 12, cX1 - 1, 12, TT_CASTLE_ROOF);
+
+    // Tier 3 -> Tier 2 Waterfall Terrace Retaining Wall (y = 13..14)
+    fillRect(t, cX0 + 1, 13, cX1 - 1, 13, TT_CASTLE_ROOF);
+    fillRect(t, cX0 + 1, 14, cX1 - 1, 14, TT_CASTLE_WALL);
+    // Twin wide chiseled blue-stone staircases ascending to the Royal Keep summit!
+    fillRect(t, 26, 13, 27, 14, TT_STAIRS);
+    fillRect(t, 40, 13, 41, 14, TT_STAIRS);
+    // Iconic Parcelyte Twin Animated Waterfalls & Sapphire Reflecting Basin (x=30..37, y=13..16)!
+    fillRect(t, 30, 13, 37, 14, TT_CASTLE_WALL);
+    fillRect(t, 31, 13, 31, 14, TT_WATERFALL);
+    fillRect(t, 36, 13, 36, 14, TT_WATERFALL);
+    fillRect(t, 30, 15, 37, 16, TT_WATER);
+
+    // Tier 2 -> Tier 1 Inner Gatehouse Rampart (y = 21..22)
+    fillRect(t, cX0 + 1, 21, cX1 - 1, 21, TT_CASTLE_ROOF);
+    fillRect(t, cX0 + 1, 22, cX1 - 1, 22, TT_CASTLE_WALL);
+    // Open Inner Castle Archway (walkable!)
+    fillRect(t, mainX, 21, mainX + 1, 22, TT_CASTLE_ARCH);
+    setTile(t, mainX, 23, TT_STAIRS);
+    setTile(t, mainX + 1, 23, TT_STAIRS);
+
+    // Outer South Castle Grand Gatehouse Archway (y = 26, walkable!)
+    fillRect(t, mainX, cY1, mainX + 1, cY1, TT_CASTLE_ARCH);
+    // Approach steps leading straight off the royal moat bridge
+    fillRect(t, mainX - 1, cY1 + 1, mainX + 2, cY1 + 1, TT_COURT);
+
+    // Castle Cylindrical Round Turrets (var 0 = flat crenellated battlement, var 1 = crimson conical spire!)
+    auto addTurret = [&](int tx, int ty, std::uint8_t var) {
+        addPropSafe(t, TP_TURRET, tx, ty, false, var);
+    };
+    // Outer 4 grand corner bastions + mid-flank watchtowers
+    addTurret(cX0, cY0, 0);     addTurret(cX1, cY0, 0);
+    addTurret(cX0, 13,  0);     addTurret(cX1, 13,  0);
+    addTurret(cX0, 21,  1);     addTurret(cX1, 21,  1);
+    addTurret(cX0, cY1, 0);     addTurret(cX1, cY1, 0);
+    // Upper keep parapet conical spires
+    addTurret(26,  cY0, 1);     addTurret(41,  cY0, 1);
+    addTurret(28,  14,  1);     addTurret(39,  14,  1);
+    // Inner gatehouse flanking battlement towers
+    addTurret(31,  22,  0);     addTurret(36,  22,  0);
+    addTurret(23,  22,  0);     addTurret(44,  22,  0);
+    // Grand South Gatehouse flanking crimson conical-spire towers (Parcelyte signature!)
+    addTurret(31,  cY1, 1);     addTurret(36,  cY1, 1);
+    addTurret(23,  cY1, 0);     addTurret(44,  cY1, 0);
+
+    // Royal heraldic crimson banners, statues, torches & courtyard flowerbeds inside the castle!
+    addPropSafe(t, TP_BANNER_VERT, 33, 14, false);
+    addPropSafe(t, TP_BANNER_VERT, 34, 14, false);
+    addPropSafe(t, TP_BANNER_VERT, 29, 22, false);
+    addPropSafe(t, TP_BANNER_VERT, 38, 22, false);
+    addPropSafe(t, TP_BANNER_SHORT, 29, cY1, false);
+    addPropSafe(t, TP_BANNER_SHORT, 38, cY1, false);
+    addPropSafe(t, TP_STATUE, 29, 17, true);
+    addPropSafe(t, TP_STATUE, 38, 17, true);
+    addPropSafe(t, TP_STATUE, 27, 24, true);
+    addPropSafe(t, TP_STATUE, 40, 24, true);
+    addPropSafe(t, TP_FLOWERBED, 24, 18, false);
+    addPropSafe(t, TP_FLOWERBED, 43, 18, false);
+    addPropSafe(t, TP_FLOWERBED, 22, 24, false);
+    addPropSafe(t, TP_FLOWERBED, 45, 24, false);
+    addPropSafe(t, TP_HEDGE_FLOWER, 20, 24, true);
+    addPropSafe(t, TP_HEDGE_FLOWER, 47, 24, true);
+    addPropSafe(t, TP_TORCH, 32, 25, false);
+    addPropSafe(t, TP_TORCH, 35, 25, false);
+    addPropSafe(t, TP_TORCH, 25, 15, false);
+    addPropSafe(t, TP_TORCH, 42, 15, false);
+    addPropSafe(t, TP_BENCH, 25, 19, true);
+    addPropSafe(t, TP_BENCH, 42, 19, true);
+
+    // 3. Castle Moat Canal (y = 28..29) + Stone Quays + 3 Arched Bridges!
+    fillRect(t, 1, canalY, t.w - 2, canalY + 1, TT_WATER);
+    fillRect(t, 3, canalY - 1, t.w - 4, canalY - 1, TT_COBBLE);
+    fillRect(t, 3, canalY + 2, t.w - 4, canalY + 2, TT_COBBLE);
+    // West Park Bridge (10..11), Grand Royal Bridge (33..34), East Orchard Bridge (56..57)
+    fillRect(t, 10, canalY, 11, canalY + 1, TT_BRIDGE);
+    fillRect(t, mainX, canalY, mainX + 1, canalY + 1, TT_BRIDGE);
+    fillRect(t, 56, canalY, 57, canalY + 1, TT_BRIDGE);
+    addPropSafe(t, TP_TORCH, mainX - 1, canalY - 1, false);
+    addPropSafe(t, TP_TORCH, mainX + 2, canalY - 1, false);
+    addPropSafe(t, TP_TORCH, mainX - 1, canalY + 2, false);
+    addPropSafe(t, TP_TORCH, mainX + 2, canalY + 2, false);
+    addPropSafe(t, TP_STATUE, mainX - 2, canalY + 2, true);
+    addPropSafe(t, TP_STATUE, mainX + 3, canalY + 2, true);
+
+    // 4. Lower City Streets, Grand Fountain Market Plaza & Scenic Castle Park Walks!
+    // Royal N-S causeway from Castle Gate straight to South City Gate
+    fillRect(t, mainX, canalY + 2, mainX + 1, t.h - 2, TT_COBBLE);
+    // Main E-W boulevard (extends to outer edge only where gate is open!)
+    int ewX0 = (gmask & 0x08u) ? 1 : 6;
+    int ewX1 = (gmask & 0x02u) ? (t.w - 2) : (t.w - 7);
+    fillRect(t, ewX0, mainY, ewX1, mainY + 1, TT_COBBLE);
+    // Grand Central Fountain & Market Plaza (x=28..39, y=36..41)
+    fillRect(t, 28, 36, 39, 41, TT_COURT);
+    fillRect(t, 29, 37, 38, 40, TT_COBBLE);
+    // Inner south residential terrace street
+    fillRect(t, 10, southLaneY, t.w - 11, southLaneY, TT_COBBLE);
+    // Vertical quarter side avenues linking bridges down to lower city
+    fillRect(t, 10, canalY + 2, 11, mainY, TT_COBBLE);
+    fillRect(t, 56, canalY + 2, 57, mainY, TT_COBBLE);
+    fillRect(t, 19, mainY + 1, 19, southLaneY, TT_COBBLE);
+    fillRect(t, 48, mainY + 1, 48, southLaneY, TT_COBBLE);
+
+    // Lower city stepped retaining wall accents (TT_LEDGE + TT_STAIRS at y=40 on flanks!)
+    for (int x = 7; x <= 26; ++x) {
+        if (x == 19 || x == 12 || x == 13) setTile(t, x, 40, TT_STAIRS);
+        else if (townTileAt(t, x, 40) == TT_GRASS) setTile(t, x, 40, TT_LEDGE);
+    }
+    for (int x = 41; x <= 60; ++x) {
+        if (x == 48 || x == 54 || x == 55) setTile(t, x, 40, TT_STAIRS);
+        else if (townTileAt(t, x, 40) == TT_GRASS) setTile(t, x, 40, TT_LEDGE);
+    }
+
+    // Scenic North Rampart Forest Walk connecting North Gate cleanly around the unbroken castle keep!
+    if (gmask & 0x01u) {
+        fillRect(t, 13, 2, 54, 2, TT_ROAD);
+        fillRect(t, mainX, 2, mainX + 1, 3, TT_COBBLE);
+    }
+    // West Botanical Park curving stroll path & duck pond (x = 4..14, y = 4..27)
+    fillRect(t, 13, 2, 13, 27, TT_ROAD);
+    fillRect(t, 10, 21, 13, 21, TT_ROAD);
+    fillRect(t, 10, 21, 11, 27, TT_COBBLE);
+    fillRect(t, 6, 13, 9, 17, TT_WATER);
+    setTile(t, 6, 13, TT_GRASS); setTile(t, 9, 17, TT_GRASS); // softly rounded pond
+    fillRect(t, 7, 15, 8, 15, TT_BRIDGE);
+    fillRect(t, 5, 15, 6, 15, TT_ROAD);
+    fillRect(t, 9, 15, 12, 15, TT_ROAD);
+    addPropSafe(t, TP_BENCH, 7, 12, true);
+    addPropSafe(t, TP_BENCH, 8, 18, true);
+    addPropSafe(t, TP_FLOWERBED, 6, 12, false);
+    addPropSafe(t, TP_FLOWERBED, 9, 12, false);
+    addPropSafe(t, TP_HEDGE_FLOWER, 5, 18, true);
+    addPropSafe(t, TP_HEDGE_FLOWER, 10, 18, true);
+    addPropSafe(t, TP_WELL, 11, 11, true, 0); // cozy shaded park well
+
+    // East Royal Orchard & Botanical Garden (x = 53..63, y = 4..27)
+    fillRect(t, 54, 2, 54, 27, TT_ROAD);
+    fillRect(t, 54, 21, 57, 21, TT_ROAD);
+    fillRect(t, 56, 21, 57, 27, TT_COBBLE);
+    fillRect(t, 57, 13, 61, 17, TT_COURT);
+    addPropSafe(t, TP_WELL, 59, 15, true, 2); // sparkling Tidewell spring basin!
+    addPropSafe(t, TP_FLOWERBED, 57, 13, false);
+    addPropSafe(t, TP_FLOWERBED, 61, 13, false);
+    addPropSafe(t, TP_FLOWERBED, 57, 17, false);
+    addPropSafe(t, TP_FLOWERBED, 61, 17, false);
+    addPropSafe(t, TP_BENCH, 59, 12, true);
+    addPropSafe(t, TP_BENCH, 59, 18, true);
+    fillRect(t, 55, 15, 56, 15, TT_ROAD);
+    // Royal kitchen turnip orchard tucked north of the spring
+    fillRect(t, 57, 8, 61, 10, TT_SOIL);
+    for (int fx = 57; fx <= 61; ++fx) addPropSafe(t, TP_FENCE_H, fx, 7, true);
+
+    // 5. Open Cardinal City Gates (South ALWAYS open!)
+    if (gmask & 0x04u) {
+        setTile(t, mainX, t.h - 1, TT_GATE_FLOOR);
+        setTile(t, mainX + 1, t.h - 1, TT_GATE_FLOOR);
+        t.gates.push_back(TownGate{2, mainX, t.h - 1, mainX, t.h - 3});
+        addPropSafe(t, TP_GATE_POST, mainX - 1, t.h - 2, false);
+        addPropSafe(t, TP_GATE_POST, mainX + 2, t.h - 2, false);
+    }
+    if (gmask & 0x01u) {
+        setTile(t, mainX, 0, TT_GATE_FLOOR);
+        setTile(t, mainX + 1, 0, TT_GATE_FLOOR);
+        setTile(t, mainX, 1, TT_GATE_FLOOR);
+        setTile(t, mainX + 1, 1, TT_GATE_FLOOR);
+        t.gates.push_back(TownGate{0, mainX, 0, mainX, 2});
+        addPropSafe(t, TP_GATE_POST, mainX - 1, 2, false);
+        addPropSafe(t, TP_GATE_POST, mainX + 2, 2, false);
+    }
+    if (gmask & 0x08u) {
+        setTile(t, 0, mainY, TT_GATE_FLOOR);
+        setTile(t, 0, mainY + 1, TT_GATE_FLOOR);
+        t.gates.push_back(TownGate{3, 0, mainY, 2, mainY});
+        addPropSafe(t, TP_GATE_POST, 1, mainY - 1, false);
+        addPropSafe(t, TP_GATE_POST, 1, mainY + 2, false);
+    }
+    if (gmask & 0x02u) {
+        setTile(t, t.w - 1, mainY, TT_GATE_FLOOR);
+        setTile(t, t.w - 1, mainY + 1, TT_GATE_FLOOR);
+        t.gates.push_back(TownGate{1, t.w - 1, mainY, t.w - 3, mainY});
+        addPropSafe(t, TP_GATE_POST, t.w - 2, mainY - 1, false);
+        addPropSafe(t, TP_GATE_POST, t.w - 2, mainY + 2, false);
+    }
+
+    t.spawnTx = mainX;
+    t.spawnTy = t.h - 3;
+
+    // 6. Grand Fountain Market Square Centerpiece (centered sparkling plaza!)
+    addPropSafe(t, TP_WELL, 33, 38, true, 1); // sparkling tiered limestone fountain!
+    addPropSafe(t, TP_NOTICEBOARD, 37, 37, true);
+    addPropSafe(t, TP_STATUE, 30, 37, true);
+    addPropSafe(t, TP_TORCH, 29, 36, false);
+    addPropSafe(t, TP_TORCH, 38, 36, false);
+    addPropSafe(t, TP_TORCH, 29, 41, false);
+    addPropSafe(t, TP_TORCH, 38, 41, false);
+    addPropSafe(t, TP_FLOWERBED, 28, 37, false);
+    addPropSafe(t, TP_FLOWERBED, 39, 37, false);
+    addPropSafe(t, TP_FLOWERBED, 28, 40, false);
+    addPropSafe(t, TP_FLOWERBED, 39, 40, false);
+    addPropSafe(t, TP_BENCH, 31, 36, true);
+    addPropSafe(t, TP_BENCH, 36, 36, true);
+    addPropSafe(t, TP_MARKET_FLOWERS_RED,    30, 41, true);
+    addPropSafe(t, TP_MARKET_SACKS,          31, 41, true);
+    addPropSafe(t, TP_MARKET_FLOWERS_ORANGE, 37, 41, true);
+    addPropSafe(t, TP_BARREL,                36, 41, true);
+
+    // 7. Place 25 Tightly Clustered Enterable Buildings (5 inside Castle + 2 Park + 18 Lower City!)
+    int houseCounter = 0;
+    auto pickH = [&](int defIdx) -> TownBuildingKind {
+        int idx = t.isStartTown ? (defIdx % 5) : rng.range(0, 4);
+        return static_cast<TownBuildingKind>(TB_HOUSE0 + idx);
+    };
+    auto placeCityBld = [&](int centerX, int baseTy, TownBuildingKind kind, int laneY, const char* customLabel = nullptr) {
+        auto [fw, fh] = footprintForKind(kind);
+        int leftX = centerX - fw / 2;
+        LotSlot slot{ leftX, fw, baseTy, baseTy < mainY, fw };
+        placeBuildingInLot(t, slot, kind, laneY, houseCounter, t.isStartTown);
+        if (customLabel && !t.buildings.empty())
+            t.buildings.back().label = customLabel;
+        // Connect doorstep smoothly horizontally if sitting in a lower staggered pocket
+        const auto& pb = t.buildings.back();
+        int targetY = laneY;
+        int y0 = std::min(pb.doorTy, targetY), y1 = std::max(pb.doorTy, targetY);
+        for (int y = y0; y <= y1; ++y) {
+            TownTileKind cur = townTileAt(t, pb.doorTx, y);
+            if (cur == TT_LEDGE) setTile(t, pb.doorTx, y, TT_STAIRS);
+            else if (cur == TT_GRASS || cur == TT_GRASS_DARK) setTile(t, pb.doorTx, y, TT_COBBLE);
+        }
+    };
+
+    // --- CASTLE PRECINCT (5 enterable buildings!) ---
+    // Shift summit buildings to ty=10 (door at y=11) so BOTH y=11 and y=12 form an open
+    // 2-tile-deep panoramic promenade above the twin waterfalls (never a 1-tile pinch!).
+    placeCityBld(33, 10, TB_CASTLE, 12,
+                 t.isStartTown ? "Elmswick Royal Keep" : nullptr);
+    placeCityBld(22, 10, TB_MANOR, 12,
+                 t.isStartTown ? "Royal Archive & Council" : nullptr);
+    placeCityBld(45, 10, TB_TEMPLE, 12,
+                 t.isStartTown ? "Cathedral of the Dawn" : nullptr);
+    placeCityBld(21, 19, pickH(0), 20, "West Knight Barracks");
+    placeCityBld(46, 19, pickH(1), 20, "East Royal Armory");
+
+    // Re-stamp castle blue-slate courtyard pads, Tier 3->2 twin waterfall wall, AND Tier 2->1
+    // crimson parapet roof cleanly so placeBuildingInLot's cobble apron never cuts into ramparts!
+    for (int cx = cX0 + 2; cx <= cX1 - 2; ++cx) {
+        if (townTileAt(t, cx, 11) == TT_COBBLE) setTile(t, cx, 11, TT_COURT);
+        if (townTileAt(t, cx, 12) == TT_COBBLE) setTile(t, cx, 12, TT_COURT);
+        if (townTileAt(t, cx, 20) == TT_COBBLE) setTile(t, cx, 20, TT_COURT);
+    }
+    fillRect(t, cX0 + 1, 13, cX1 - 1, 13, TT_CASTLE_ROOF);
+    fillRect(t, cX0 + 1, 14, cX1 - 1, 14, TT_CASTLE_WALL);
+    fillRect(t, 26, 13, 27, 14, TT_STAIRS);
+    fillRect(t, 40, 13, 41, 14, TT_STAIRS);
+    fillRect(t, 30, 13, 37, 14, TT_CASTLE_WALL);
+    fillRect(t, 31, 13, 31, 14, TT_WATERFALL);
+    fillRect(t, 36, 13, 36, 14, TT_WATERFALL);
+    fillRect(t, 30, 15, 37, 16, TT_WATER);
+    fillRect(t, cX0 + 1, 21, cX1 - 1, 21, TT_CASTLE_ROOF);
+    fillRect(t, mainX, 21, mainX + 1, 22, TT_CASTLE_ARCH);
+    // Keep keep-front statues symmetric flanking the keep towers (y=10) leaving y=11..12 wide open!
+    t.props.erase(std::remove_if(t.props.begin(), t.props.end(), [&](const TownProp& p) {
+        if ((p.ty == 11 || p.ty == 12) && p.kind == TP_STATUE && (p.tx == 31 || p.tx == 35)) return true;
+        if (p.ty == 20 && (p.tx == 21 || p.tx == 46) && p.solid) return true;
+        return false;
+    }), t.props.end());
+    addPropSafe(t, TP_STATUE, 29, 10, true);
+    addPropSafe(t, TP_STATUE, 37, 10, true);
+
+    // --- SIDE ROYAL PARK COTTAGES (2 enterable buildings!) ---
+    placeCityBld(7,  24, pickH(2), 27, "Park Keeper's Cottage");
+    placeCityBld(60, 24, pickH(3), 27, "Royal Gardener's House");
+
+    // --- LOWER CITY UPPER ROW (8 staggered buildings south of canal!) ---
+    TownBuildingKind nwCivicA = TB_INN, nwCivicB = TB_SHOP, neCivic = TB_SMITHY;
+    if (!t.isStartTown && rng.range(0, 1) == 0) {
+        std::swap(nwCivicA, neCivic);
+    }
+    placeCityBld(6,  35, pickH(4), mainY);
+    placeCityBld(16, 34, nwCivicA, mainY);
+    placeCityBld(22, 35, nwCivicB, mainY);
+    placeCityBld(27, 34, pickH(0), mainY);
+
+    placeCityBld(40, 34, pickH(1), mainY);
+    placeCityBld(45, 35, neCivic,  mainY);
+    placeCityBld(51, 34, pickH(2), mainY);
+    placeCityBld(61, 35, pickH(3), mainY);
+
+    // --- LOWER CITY SW & SE TERRACE QUARTERS (10 tight staggered buildings + 0-gap pairs!) ---
+    int stag = t.isStartTown ? 0 : rng.range(-1, 1);
+    placeCityBld(10, 44,          pickH(0), southLaneY);
+    placeCityBld(14, 43,          pickH(1), southLaneY); // paired 0-gap!
+    placeCityBld(23, 44 + (stag>0?0:-1), pickH(2), southLaneY);
+    placeCityBld(15, 48,          pickH(3), southLaneY);
+    placeCityBld(26, 48,          pickH(4), southLaneY);
+
+    placeCityBld(44, 43 + (stag<0?0:1), pickH(4), southLaneY);
+    placeCityBld(53, 44,          pickH(0), southLaneY);
+    placeCityBld(57, 43,          pickH(1), southLaneY); // paired 0-gap!
+    placeCityBld(41, 48,          pickH(2), southLaneY);
+    placeCityBld(52, 48,          pickH(3), southLaneY);
+
+    // Cozy SW turnip garden + campfire nook & SE bustling open-air market bazaar
+    fillRect(t, 6, 46, 9, 48, TT_SOIL);
+    for (int fx = 6; fx <= 9; ++fx) addPropSafe(t, TP_FENCE_H, fx, 45, true);
+    addPropSafe(t, TP_CAMPFIRE, 29, 46, true);
+    addPropSafe(t, TP_BENCH, 28, 47, false);
+
+    fillRect(t, 56, 46, 61, 48, TT_COBBLE);
+    addPropSafe(t, TP_MARKET_FLOWERS_RED,    57, 46, true);
+    addPropSafe(t, TP_MARKET_FLOWERS_ORANGE, 59, 46, true);
+    addPropSafe(t, TP_MARKET_SACKS,          61, 46, true);
+    addPropSafe(t, TP_BARREL, 57, 48, true);
+    addPropSafe(t, TP_CRATE,  60, 48, true);
+
+    // 8. Lush Organic Carved Woodland Corners & Perimeter Treeline (non-cubic jewel in the vale!)
+    TownPropKind edgeTree = (t.climate == OWC_SNOW) ? TP_PINE : TP_TREE;
+    auto isNearGate = [&](int x, int y) {
+        for (const auto& g : t.gates) {
+            if (g.dir == 0 && y <= 2 && x >= g.tx - 1 && x <= g.tx + 2) return true;
+            if (g.dir == 2 && y >= t.h - 2 && x >= g.tx - 1 && x <= g.tx + 2) return true;
+            if (g.dir == 3 && x <= 2 && y >= g.ty - 1 && y <= g.ty + 2) return true;
+            if (g.dir == 1 && x >= t.w - 3 && y >= g.ty - 1 && y <= g.ty + 2) return true;
+        }
+        if (y == canalY || y == canalY + 1) return true;
+        return false;
+    };
+    for (int x = 0; x < t.w; ++x) {
+        if (!isNearGate(x, 1)) {
+            std::uint32_t bh = owHash2(x, 1, t.townSeed ^ 0xB07u);
+            addPropSafe(t, ((bh & 1u) && t.climate != OWC_SAND) ? TP_PINE : edgeTree, x, 1, false, (std::uint8_t)(bh % 3u));
+        }
+        if (!isNearGate(x, t.h - 1)) {
+            std::uint32_t bh = owHash2(x, t.h - 1, t.townSeed ^ 0xB08u);
+            addPropSafe(t, ((bh & 1u) && t.climate != OWC_SAND) ? TP_PINE : edgeTree, x, t.h - 1, false, (std::uint8_t)(bh % 3u));
+        }
+    }
+    for (int y = 2; y < t.h - 1; ++y) {
+        if (!isNearGate(0, y)) {
+            std::uint32_t bh = owHash2(0, y, t.townSeed ^ 0xB09u);
+            addPropSafe(t, ((bh & 1u) && t.climate != OWC_SAND) ? TP_PINE : edgeTree, 0, y, false, (std::uint8_t)(bh % 3u));
+        }
+        if (!isNearGate(t.w - 1, y)) {
+            std::uint32_t bh = owHash2(t.w - 1, y, t.townSeed ^ 0xB0Au);
+            addPropSafe(t, ((bh & 1u) && t.climate != OWC_SAND) ? TP_PINE : edgeTree, t.w - 1, y, false, (std::uint8_t)(bh % 3u));
+        }
+    }
+
+    // Thick organic pine/oak groves carving the 4 outer capital corners + framing the castle flanks!
+    for (int y = 2; y < t.h - 1; ++y) {
+        for (int x = 1; x < t.w - 1; ++x) {
+            if (x >= cX0 - 1 && x <= cX1 + 1 && y >= cY0 - 1 && y <= cY1 + 1) continue;
+            if (townTileAt(t, x, y) != TT_GRASS || !townCellWalkable(t, x, y)) continue;
+            if (isNearGate(x, y)) continue;
+            bool nearBld = false;
+            for (const auto& b : t.buildings) {
+                int bL = b.tx - b.w / 2;
+                if (x >= bL - 1 && x <= bL + b.w && y >= b.ty - b.h - 1 && y <= b.doorTy + 1) {
+                    nearBld = true; break;
+                }
+            }
+            if (nearBld) continue;
+            int dL = x - 1, dR = (t.w - 2) - x, dT = y - 2, dB = (t.h - 2) - y;
+            int jit = (int)(owHash2(x / 2, y / 2, t.townSeed ^ 0xC17Au) % 3u) - 1;
+            bool grove = (dL + dT < 13 + jit) || (dR + dT < 13 + jit) ||
+                         (dL + dB < 10 + jit) || (dR + dB < 10 + jit) ||
+                         (dL <= 2 && y < 27 && ((y + jit) % 2 == 0 || dL <= 1)) ||
+                         (dR <= 2 && y < 27 && ((y + jit) % 2 == 0 || dR <= 1)) ||
+                         (y == 51 && (dL < 22 || dR < 22));
+            if (!grove) continue;
+            setTile(t, x, y, TT_GRASS_DARK);
+            std::uint32_t ch = owHash2(x, y, t.townSeed ^ 0xF07Eu);
+            if (t.climate == OWC_SAND) {
+                if (((x + y) & 1) == 0) addPropSafe(t, (ch & 2u) ? TP_ROCK : TP_BUSH, x, y, true, (std::uint8_t)(ch % 3u));
+            } else {
+                addPropSafe(t, (ch & 1u) ? TP_PINE : edgeTree, x, y, true, (std::uint8_t)(ch % 3u));
+            }
+        }
+    }
+
+    // Scattered park shade trees & meadow islands inside open park turf
+    static const int kParkTrees[8][2] = {
+        {4, 10}, {11, 7}, {4, 19}, {14, 9},
+        {55, 6}, {63, 11}, {63, 19}, {54, 18}
+    };
+    for (int i = 0; i < 8; ++i) {
+        int px = kParkTrees[i][0], py = kParkTrees[i][1];
+        if (townTileAt(t, px, py) == TT_GRASS && townCellWalkable(t, px, py))
+            addPropSafe(t, (i & 1) ? TP_PINE : edgeTree, px, py, true, (std::uint8_t)(i % 3));
+    }
+
+    // 9. Belt-and-suspenders BFS reachability verification & auto-repair
+    auto clearSolidAt = [&](int tx, int ty) {
+        t.props.erase(std::remove_if(t.props.begin(), t.props.end(),
+            [&](const TownProp& p) { return p.solid && p.tx == tx && p.ty == ty; }),
+            t.props.end());
+    };
+    auto openTile = [&](int tx, int ty) {
+        if (!townInBounds(t, tx, ty) || occupiedByBuilding(t, tx, ty)) return;
+        clearSolidAt(tx, ty);
+        TownTileKind k = townTileAt(t, tx, ty);
+        if (k == TT_WATER) setTile(t, tx, ty, TT_BRIDGE);
+        else if (k == TT_LEDGE) setTile(t, tx, ty, TT_STAIRS);
+        else if (k == TT_CASTLE_WALL || k == TT_CASTLE_ROOF) setTile(t, tx, ty, TT_CASTLE_ARCH);
+        else if (k == TT_WALL_TOP || k == TT_WALL_FACE) setTile(t, tx, ty, TT_COBBLE);
+        else if (k == TT_GRASS || k == TT_GRASS_DARK) setTile(t, tx, ty, TT_COBBLE);
+    };
+    std::vector<std::uint8_t> spawnVis(static_cast<std::size_t>(t.w) * t.h, 0);
+    auto rebuildVis = [&]() {
+        std::fill(spawnVis.begin(), spawnVis.end(), 0);
+        std::queue<std::pair<int, int>> q;
+        if (townCellWalkable(t, t.spawnTx, t.spawnTy)) {
+            spawnVis[static_cast<std::size_t>(t.spawnTy) * t.w + t.spawnTx] = 1;
+            q.push({t.spawnTx, t.spawnTy});
+        }
+        static const int dx4[4] = { 1, -1, 0, 0 }, dy4[4] = { 0, 0, 1, -1 };
+        while (!q.empty()) {
+            auto [bx, by] = q.front(); q.pop();
+            for (int d = 0; d < 4; ++d) {
+                int nx = bx + dx4[d], ny = by + dy4[d];
+                if (!townInBounds(t, nx, ny)) continue;
+                std::size_t i = static_cast<std::size_t>(ny) * t.w + nx;
+                if (spawnVis[i] || !townCellWalkable(t, nx, ny)) continue;
+                spawnVis[i] = 1;
+                q.push({nx, ny});
+            }
+        }
+    };
+    clearSolidAt(t.spawnTx, t.spawnTy);
+    rebuildVis();
+    auto ensureReach = [&](int gx, int gy) {
+        if (!townInBounds(t, gx, gy)) return;
+        clearSolidAt(gx, gy);
+        if (!townCellWalkable(t, gx, gy)) openTile(gx, gy);
+        if (spawnVis[static_cast<std::size_t>(gy) * t.w + gx]) return;
+        const std::size_t N = static_cast<std::size_t>(t.w) * t.h;
+        std::vector<int> prev(N, -1);
+        std::queue<int> q;
+        int start = gy * t.w + gx;
+        prev[start] = start; q.push(start);
+        int hit = -1;
+        static const int dx4[4] = { 1, -1, 0, 0 }, dy4[4] = { 0, 0, 1, -1 };
+        while (!q.empty()) {
+            int cur = q.front(); q.pop();
+            if (spawnVis[cur]) { hit = cur; break; }
+            int cx = cur % t.w, cy = cur / t.w;
+            for (int d = 0; d < 4; ++d) {
+                int nx = cx + dx4[d], ny = cy + dy4[d];
+                if ((nx < 1 || ny < 2 || nx >= t.w - 1 || ny >= t.h - 1) &&
+                    !(townInBounds(t, nx, ny) && townTileAt(t, nx, ny) == TT_GATE_FLOOR)) continue;
+                int ni = ny * t.w + nx;
+                if (prev[ni] >= 0 || occupiedByBuilding(t, nx, ny)) continue;
+                prev[ni] = cur; q.push(ni);
+            }
+        }
+        if (hit >= 0) {
+            for (int p = hit; p != start; p = prev[p]) openTile(p % t.w, p / t.w);
+            openTile(gx, gy);
+            rebuildVis();
+        }
+    };
+    for (const auto& b : t.buildings) ensureReach(b.doorTx, b.doorTy);
+    for (const auto& g : t.gates)     ensureReach(g.tx, g.ty);
+    auto isReach = [&](int x, int y) {
+        return townInBounds(t, x, y) && spawnVis[static_cast<std::size_t>(y) * t.w + x] != 0;
+    };
+
+    // 10. 4 Hidden Royal Capital Chests (Castle Bailey, West Park, East Orchard, SE Alley!)
+    static const int kChestSpots[4][2] = {
+        { 18, 24 }, // Castle Lower Bailey bastion corner
+        { 5,  16 }, // West Botanical Park pond nook
+        { 62, 15 }, // East Royal Orchard spring alcove
+        { 49, 12 }, // Castle Upper Keep East corner terrace
+    };
+    for (int ci = 0; ci < 4; ++ci) {
+        int tx = kChestSpots[ci][0], ty = kChestSpots[ci][1];
+        if (!isReach(tx, ty) || townDoorAt(t, tx, ty) >= 0) continue;
+        TownChest ch;
+        ch.id = (static_cast<std::uint64_t>(t.townSeed) << 32) ^ (0x54E57000u + static_cast<std::uint64_t>(ci));
+        ch.tx = tx; ch.ty = ty;
+        if (ci == 0)      { ch.gil = 120 + t.dangerTier * 20; }
+        else if (ci == 1) { ch.item = 0; ch.amount = 2; } // Potions
+        else if (ci == 2) { ch.item = 2; ch.amount = 1; } // Ether / Tonic
+        else              { ch.gil = 200 + t.dangerTier * 30; }
+        t.chests.push_back(ch);
+    }
+
+    // 11. Living Royal Capital NPCs (Story anchors + Castle Guards + Nobles + Townfolk!)
+    auto addNpc = [&](TownNpcArchetype arch, int tx, int ty, int sprVar, int questId, const std::string& name) {
+        addNpcNonBlocking(t, spawnVis, arch, tx, ty, sprVar, questId, name);
+    };
+
+    // South city gate guards + Castle gatehouse & upper terrace royal knights!
+    addNpc(TNPC_GUARD, mainX - 1, t.h - 3, 2, -1, "Gate Guard");
+    addNpc(TNPC_GUARD, mainX + 2, t.h - 3, 2, -1, "City Watch");
+    addNpc(TNPC_GUARD, 31, 24, 2, -1, "Royal Guard");
+    addNpc(TNPC_GUARD, 36, 24, 2, -1, "Royal Guard");
+    addNpc(TNPC_GUARD, 31, 18, 2, -1, "Palace Knight");
+    addNpc(TNPC_GUARD, 38, 10, 2, -1, "Captain Vane");
+    // Castle nobles & scholars strolling the waterfall terrace
+    addNpc(TNPC_VILLAGER, 26, 17, 5, -1, "Lady Isolde");
+    addNpc(TNPC_VILLAGER, 41, 17, 1, -1, "Royal Scribe");
+    addNpc(TNPC_VILLAGER, 9,  16, 3, -1, "Park Botanist");
+    addNpc(TNPC_FARMER,   58, 11, 3, -1, "Royal Gardener");
+    // Plaza Elder & story NPCs!
+    addNpc(TNPC_ELDER, mainX + 1, mainY, 0, t.isStartTown ? 2 : -1,
+           t.isStartTown ? "Elder Rowan" : ("Lord Mayor of " + t.name));
+    if (t.isStartTown) {
+        addNpc(TNPC_FARMER,   11, 47,        3, 0, "Farmer Hale");
+        addNpc(TNPC_VILLAGER, mainX - 2, mainY + 1, 1, 1, "Maren");
+        addNpc(TNPC_VILLAGER, 42, mainY - 1, 5, 3, "Nell");
+        addNpc(TNPC_FERRYMAN, mainX + 2, t.h - 5, 4, 4, "Ferryman Bel");
+        addNpc(TNPC_CHILD,    mainX - 4, mainY, 6, -1, "Pip");
+        addNpc(TNPC_MERCHANT, mainX + 5, mainY, 4, -1, "Peddler");
+    } else {
+        addNpc(TNPC_MERCHANT, mainX - 4, mainY + 1, 4, -1, "Market Vendor");
+        addNpc(TNPC_MERCHANT, 58, 47, 4, -1, "Silk Merchant");
+        addNpc(TNPC_VILLAGER, 22, mainY + 1, 1, -1, "Sera");
+        addNpc(TNPC_VILLAGER, 46, mainY + 1, 5, -1, "Corin");
+        addNpc(TNPC_CHILD,    mainX - 3, southLaneY, 6, -1, "Toby");
+    }
+    addNpc(TNPC_ANIMAL, mainX + 3, mainY + 2, rng.range(0, 2), -1, "Royal Hound");
+    addNpc(TNPC_ANIMAL, 11, 16, rng.range(0, 2), -1, "Park Cat");
+}
+
 TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
     TownDef t;
     t.worldSeed = worldSeed;
     t.owTx = site.tx;
     t.owTy = site.ty;
     t.townSeed = owHash2(site.tx, site.ty, worldSeed ^ 0x70A470A4u);
-    t.tier = site.isStartTown ? TIER_TOWN : townTierForSite(site.type);
+    t.tier = site.isStartTown ? TIER_CITY : townTierForSite(site.type);
     t.climate = site.climate;
     t.isStartTown = site.isStartTown;
     t.dangerTier = owDangerTier(site.tx, site.ty);
     t.name = site.name.empty() ? owSettlementName(worldSeed, site.tx, site.ty, site.type, site.climate) : site.name;
 
     Rng rng(t.townSeed);
+
+    // Elmswick (start capital!) & ~40% of world TIER_CITY capitals use the grand
+    // Parcelyte-style multi-tiered Royal Castle Citadel + 25-building city!
+    if (t.isStartTown || (t.tier == TIER_CITY && (rng.range(0, 4) < 2))) {
+        buildRoyalCitadelCity(t, site, rng);
+        return t;
+    }
 
     // 1. Dimensions, layout archetype & primary axes per tier
     //    Compact classic Lufia II SNES proportions: tight alleys, rich multi-tier clusters,
@@ -1761,42 +2494,16 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         t.chests.push_back(ch);
     }
 
-    // 10. Populate Living Town NPCs
+    // 10. Populate Living Town NPCs (strictly non-blocking: never plugs bridges, stairs, gates, or doors!)
     auto addNpc = [&](TownNpcArchetype arch, int tx, int ty, int spriteVar, int questId, const std::string& name) {
-        // Find nearest spawn-reachable non-door tile within radius 4
-        int bestX = tx, bestY = ty;
-        bool ok = false;
-        for (int r = 0; r <= 4 && !ok; ++r) {
-            for (int dy = -r; dy <= r && !ok; ++dy) {
-                for (int dx = -r; dx <= r && !ok; ++dx) {
-                    int nx = tx + dx, ny = ty + dy;
-                    if (!isSpawnReach(nx, ny)) continue;
-                    if (townDoorAt(t, nx, ny) >= 0) continue;
-                    if (townGateAt(t, nx, ny) >= 0) continue;
-                    bool clash = false;
-                    for (const auto& ex : t.npcs)
-                        if (ex.tx == nx && ex.ty == ny) { clash = true; break; }
-                    if (clash) continue;
-                    bestX = nx; bestY = ny; ok = true;
-                }
-            }
-        }
-        if (!ok) return;
-        TownNpcSpec n;
-        n.id = (static_cast<std::uint64_t>(t.townSeed) << 32) | static_cast<std::uint64_t>(t.npcs.size() + 1);
-        n.archetype = arch;
-        n.tx = bestX;
-        n.ty = bestY;
-        n.spriteVariant = spriteVar;
-        n.questId = questId;
-        n.name = name;
-        t.npcs.push_back(n);
+        addNpcNonBlocking(t, spawnVis, arch, tx, ty, spriteVar, questId, name);
     };
 
-    // South gate guard
-    addNpc(TNPC_GUARD, mainX - 1, t.h - 3, 2, -1, "Gate Guard");
+    // South gate guard (on walled moat towns, post guards cleanly inside the bastion bridgehead!)
+    int guardY = (layout == TL_MOAT_BASTION) ? std::max(mainY + 2, t.h - 7) : (t.h - 3);
+    addNpc(TNPC_GUARD, mainX - 2, guardY, 2, -1, "Gate Guard");
     if (t.tier != TIER_HAMLET)
-        addNpc(TNPC_GUARD, mainX + 2, t.h - 3, 2, -1, "Town Watch");
+        addNpc(TNPC_GUARD, mainX + 3, guardY, 2, -1, "Town Watch");
 
     // Elder / Mayor in the town square (QuestId: 0=SLIMES, 1=LOCKET, 2=CROWN, 3=DEEP, 4=TIDE)
     addNpc(TNPC_ELDER, mainX + 1, mainY, 0, t.isStartTown ? 2 : -1,
@@ -1832,7 +2539,7 @@ TownDef townGenerateFromCoords(std::uint32_t worldSeed, int owTx, int owTy) {
     if (owSiteAtTile(worldSeed, owTx, owTy, site) && owIsSettlement(site.type)) {
         return townGenerate(worldSeed, site);
     }
-    site.type = OWS_TOWN;
+    site.type = (owTx == 0 && owTy == 0) ? OWS_CITY : OWS_TOWN;
     site.tx = owTx;
     site.ty = owTy;
     site.gateMask = 0x0F;
@@ -1918,10 +2625,14 @@ bool townVerify(const TownDef& t, std::string* reason) {
             return fail("building door unreachable: " + b.label);
     }
 
-    // Every NPC spawn must be reachable
+    // Every NPC spawn must be reachable and never occupy a bridge, stair, gate, arch, or doorway
     for (const auto& n : t.npcs) {
         if (!reachable(n.tx, n.ty))
             return fail("NPC unreachable: " + n.name);
+        if (isChokepointTile(townTileAt(t, n.tx, n.ty)))
+            return fail("NPC occupies chokepoint tile: " + n.name);
+        if (townDoorAt(t, n.tx, n.ty) >= 0)
+            return fail("NPC occupies building door: " + n.name);
     }
 
     // Every town chest must be reachable
@@ -1929,6 +2640,11 @@ bool townVerify(const TownDef& t, std::string* reason) {
         if (!reachable(c.tx, c.ty))
             return fail("town chest unreachable at (" + std::to_string(c.tx) + "," + std::to_string(c.ty) + ")");
     }
+
+    // Verify all gates, building doors, and chests remain reachable even with ALL NPCs solid!
+    std::string npcErr;
+    if (!townAllTargetsReachableWithNpcs(t, -1, -1, &npcErr))
+        return fail(npcErr);
 
     return true;
 }

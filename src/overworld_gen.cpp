@@ -1154,10 +1154,10 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
         return false;
     };
 
-    // Elmswick: the origin anchor (the runtime starts here), on the vale floor.
+    // Elmswick: the royal castle-city origin anchor (the runtime starts here), on the vale floor.
     {
         SitePlan p;
-        p.type = OWS_TOWN;
+        p.type = OWS_CITY;
         p.climate = OWC_TEMPERATE;
         p.x = townX;
         p.y = townY;
@@ -2735,7 +2735,7 @@ int owDangerTier(int tx, int ty) {
 
 OwSiteInfo owStartTown(std::uint32_t seed) {
     OwSiteInfo s;
-    s.type = OWS_TOWN;
+    s.type = OWS_CITY;
     s.climate = OWC_TEMPERATE;
     s.tx = 0;
     s.ty = 0;
