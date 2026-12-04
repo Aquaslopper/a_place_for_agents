@@ -168,7 +168,7 @@ const char* worldSitePrompt(int tx, int ty) {
     const char* verb = "Enter";
     if (s.tideIslandIdx >= 0) verb = "Inspect";
     else if (s.isLocketSite && !g.locketFound) verb = "Search";
-    sPromptBuf = std::string("[Z / Click] ") + verb + " " + s.name;
+    sPromptBuf = std::string(verb) + " " + s.name;
     return sPromptBuf.c_str();
 }
 
@@ -569,7 +569,7 @@ void worldDrawOverworld() {
 
             float pdx = g.px - ((float)s.tx + 0.5f);
             float pdy = g.py - ((float)s.ty + 0.5f);
-            if (pdx * pdx + pdy * pdy < 3.6f * 3.6f) {
+            if (pdx * pdx + pdy * pdy < 5.5f * 5.5f) {
                 drawWorldLabel(s.name.c_str(), cx, fy - (float)tex->height - 10.0f,
                                apfa::owIsSettlement(s.type) ? Color{ 255, 240, 175, 255 }
                                                             : Color{ 255, 195, 165, 255 }, 8);
@@ -580,9 +580,14 @@ void worldDrawOverworld() {
             if (g.onShip && g.assets.boat.id != 0) {
                 float bob = sinf(g.totalTime * 3.4f) * 1.4f;
                 DrawEllipse((int)cx, (int)(fy + 1), 9.0f, 3.5f, Fade(Color{ 180, 225, 255, 255 }, 0.40f));
-                int row = (g.facing == 0) ? 0 : (g.facing == 1 ? 3 : (g.sideFlip ? 1 : 2));
-                int frame = g.moving ? (((int)(g.walkAnimT * 5.0f)) % 3) : 1;
-                Rectangle src{ (float)(frame * 24), (float)(row * 32), 24, 32 };
+                // boat.png is a 3-row (72x96) sheet: row 0 = South, row 1 = North, row 2 = East (flip X for West).
+                int maxCols = std::max(1, g.assets.boat.width / 24);
+                int maxRows = std::max(1, g.assets.boat.height / 32);
+                int row = (g.facing == 0) ? 0 : (g.facing == 1 ? 1 : 2);
+                row = std::max(0, std::min(maxRows - 1, row));
+                int frame = g.moving ? (((int)(g.walkAnimT * 5.0f)) % maxCols) : std::min(1, maxCols - 1);
+                Rectangle src{ (float)(frame * 24), (float)(row * 32), 24.0f, 32.0f };
+                if (g.facing == 2 && g.sideFlip) src.width = -24.0f;
                 Rectangle dst{ floorf(cx - 11.0f), floorf(fy - 25.0f + bob), 22.0f, 28.0f };
                 DrawTexturePro(g.assets.boat, src, dst, { 0, 0 }, 0.0f, Color{ 214, 224, 242, 255 });
             } else {
@@ -655,13 +660,13 @@ void worldDrawOverviewMap() {
 
     DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.55f));
     drawWindow({ px0, py0, panelW, panelH }, true);
-    drawTextCentered(g.sailing ? "SEA CHART  [M / ESC]" : "WORLD MAP  [M / ESC]",
+    drawTextCentered(g.onShip ? "SEA CHART" : "WORLD MAP",
                      px0 + panelW * 0.5f, py0 + 7.0f, Color{ 255, 232, 150, 255 }, 8);
 
     const float ox = px0 + 12.0f;
     const float oy = py0 + 21.0f;
-    const float wxPos = g.sailing ? gSailX : g.px;
-    const float wyPos = g.sailing ? gSailY : g.py;
+    const float wxPos = g.px;
+    const float wyPos = g.py;
     const int centerTx = (int)floorf(wxPos);
     const int centerTy = (int)floorf(wyPos);
     const int startTx = centerTx - mapCols / 2;
@@ -765,7 +770,7 @@ void worldDrawOverviewMap() {
         drawText(label, lx + 9.0f, ly, Color{ 235, 232, 215, 255 }, 8);
         lx += 9.0f + measureText(label, 8).x + 16.0f;
     };
-    legendItem(Color{ 255, 224, 96, 255 }, "Pit");
+    legendItem(Color{ 255, 224, 96, 255 }, "Town");
     legendItem(Color{ 235, 92, 92, 255 }, "Dungeon");
     legendItem(WHITE, "You");
 
@@ -816,11 +821,6 @@ bool worldNearSpecialSite(int tx, int ty) {
 
 int worldTrailAt(int tx, int ty) {
     return apfa::owSampleTile(activeSeed(), tx, ty).hasRoad ? 1 : 0;
-}
-
-Landmark northRoadCavern() {
-    auto c = apfa::owStartCavern(activeSeed());
-    return Landmark{ LK_CAVERN, c.tx, c.ty, c.seed };
 }
 
 std::string compassHint(float fromX, float fromY, float toX, float toY) {

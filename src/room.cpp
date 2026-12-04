@@ -409,7 +409,7 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         // ============================================================
         initGrid(21, 14, WS_CREAM_BRICK, FS_PARQUET, FS_PLANK, false);
         room.kind = ROOM_SHOP;
-        room.title = v.startVillage ? "Mira's Sundries" : (vname + " Sundries");
+        room.title = v.startVillage ? "Mira's Pit Parts" : (vname + " Sundries");
         g.roomNpcSprite = NS_MERCHANT;
         g.roomNpcFace = FACE_SHOPKEEPER;
         g.roomNpcName = v.startVillage ? "Mira the Trader" : "Village Trader";
@@ -549,10 +549,10 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         // ============================================================
         initGrid(21, 15, WS_CREAM_BRICK, FS_WARM_STONE, FS_MARBLE, true);
         room.kind = ROOM_TEMPLE;
-        room.title = v.startVillage ? "Chapel of the Meadow" : (vname + " Chapel");
+        room.title = v.startVillage ? "Elmswick Sanctuary" : (vname + " Sanctuary");
         g.roomNpcSprite = NS_PRIEST;
         g.roomNpcFace = FACE_ELDER;
-        g.roomNpcName = v.startVillage ? "Father Osric" : "Shrine Keeper";
+        g.roomNpcName = v.startVillage ? "Brother Osric" : "Sanctuary Keeper";
 
         // Narrow raised marble chancel apse in the north
         planFillFloor(sPlan, 5, 3, 15, 5, IC_FLOOR_ALT);
@@ -761,10 +761,10 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         // ============================================================
         initGrid(21, 14, WS_PURPLE_STONE, FS_WOOD_PANEL, FS_PARQUET, true);
         room.kind = ROOM_HOUSE;
-        room.title = v.startVillage ? "Elder's Hall" : (vname + " Manor");
+        room.title = v.startVillage ? "Paddock Control" : (vname + " Manor");
         g.roomNpcSprite = NS_ELDER;
         g.roomNpcFace = FACE_ELDER;
-        g.roomNpcName = v.startVillage ? "Elder Maren" : "Town Elder";
+        g.roomNpcName = v.startVillage ? "Chief Rowan" : "Town Elder";
 
         planFillFloor(sPlan, 2, 4, 18, 10, IC_FLOOR);
         planFillFloor(sPlan, 6, 3, 14, 4, IC_FLOOR_ALT); // north study bay
@@ -815,10 +815,10 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         // ============================================================
         initGrid(19, 13, WS_DARK_STONE, FS_SLATE, FS_COBBLE, true);
         room.kind = ROOM_FORGE;
-        room.title = v.startVillage ? "Ironheart Forge" : (vname + " Smithy");
-        g.roomNpcSprite = NS_GUARD;
-        g.roomNpcFace = FACE_KNIGHT;
-        g.roomNpcName = v.startVillage ? "Nell the Smith" : "Master Smith";
+        room.title = v.startVillage ? "Bram's Works Garage" : (vname + " Smithy");
+        g.roomNpcSprite = NS_SMITH;
+        g.roomNpcFace = FACE_SMITH;
+        g.roomNpcName = v.startVillage ? "Bram the Mechanic" : "Master Smith";
 
         // Main anvil workshop + recessed north hearth bay + east quench nook
         planFillFloor(sPlan, 2, 4, 16, 9, IC_FLOOR);
@@ -1125,7 +1125,7 @@ void enterBuilding(int buildingIndex) {
     g.roomClickExit = false;
 
     if (g.village.startVillage) {
-        g.shopTitle = "Mira's Sundries";
+        g.shopTitle = "Mira's Pit Parts";
         g.innTitle  = "The Sleeping Stag";
     } else {
         g.shopTitle = g.village.name + " Sundries";
@@ -1151,10 +1151,9 @@ void exitRoom() {
         int dty = buildingDoorTy(b);
         float ex = (float)dtx + 0.5f;
         float ey = (float)dty + 0.72f;
-        if (!townActive() && positionBlocked(ex, ey, 0.28f)) {
-            int ox = dtx, oy = dty + 1;
-            nearestWalkable(dtx, dty, ox, oy);
-            ex = ox + 0.5f; ey = oy + 0.5f;
+        if (!townActive()) {
+            ex = g.owReturnX;
+            ey = g.owReturnY;
         }
         g.px = ex;
         g.py = ey;
@@ -1183,32 +1182,37 @@ static void talkToKeeper() {
         lines.push_back({ g.roomNpcFace, g.roomNpcName, buf });
         act = DLG_INN;
     } else if (g.room.kind == ROOM_TEMPLE) {
-        lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The Light asks nothing but a moment of stillness.\"" });
+        lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Catch your breath and steady your hands. Let me tend your wounds.\"" });
         act = DLG_TEMPLE;
     } else if (g.roomNpcFace == FACE_ELDER && g.villageLoaded && g.village.startVillage) {
+        uint32_t sd = g.worldSeed ? g.worldSeed : 1337u;
         if (g.quests[QUEST_CROWN].state == QS_DONE) {
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The Crown gleams once more in Elmswick. The road beyond is yours.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The Crown gleams once more in Elmswick. The whole circuit is yours.\"" });
             if (!g.frontierGuardian) {
-                auto fc = apfa::owFrontierCavern(g.worldSeed ? g.worldSeed : 1337u);
+                auto fc = apfa::owFrontierCavern(sd);
                 std::string fhint = compassHint((float)g.currentTownOwTx, (float)g.currentTownOwTy,
                                                 (float)fc.tx, (float)fc.ty);
                 lines.push_back({ g.roomNpcFace, g.roomNpcName,
-                    "\"Beyond the castle, head " + fhint + " to " + fc.name + " — a frontier guardian waits in its vault.\"" });
+                    "\"If your crew wants a real test, head " + fhint + " to " + fc.name + " — a frontier guardian waits in its vault.\"" });
             } else
                 lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The far cavern's guardian has fallen, and our maps have grown.\"" });
         } else if (itemCount(IT_CROWN) > 0 || g.bossDefeated) {
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"You reclaimed the Crown of Elm from the Works Garage! Take this Dragon Scale chassis plate and 500 gil!\"" });
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Beyond the garage, run the mountain highway through the far pass to the guardian tunnel.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"You reclaimed the Crown of the Works from Elm Works Garage! Take this Dragon Scale plate and 500 gil!\"" });
             act = DLG_CROWN_REWARD;
         } else if (g.quests[QUEST_CROWN].state == QS_ACTIVE) {
-            auto bc = apfa::owBossCastle(g.worldSeed ? g.worldSeed : 1337u);
+            auto bc = apfa::owBossCastle(sd);
             std::string hint = compassHint((float)g.currentTownOwTx, (float)g.currentTownOwTy,
                                            (float)bc.tx, (float)bc.ty);
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Exit any pit gate onto the Mountain Highway and run " + hint + " to Elm Works Garage.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Exit any paddock gate onto the highway and run " + hint + " to Elm Works Garage.\"" });
         } else {
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The rival Works Phantom locked down Elm Works Garage up the North Highway — with our Crown trophy inside.\"" });
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"First clear Hollow Tunnel west of the paddock to trip the mountain pass transponders.\"" });
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Beat the garage boss and the highway past the Last Corner opens too.\"" });
+            auto bc = apfa::owBossCastle(sd);
+            auto sc = apfa::owStartCavern(sd);
+            std::string bhint = compassHint((float)g.currentTownOwTx, (float)g.currentTownOwTy,
+                                            (float)bc.tx, (float)bc.ty);
+            std::string shint = compassHint((float)g.currentTownOwTx, (float)g.currentTownOwTy,
+                                            (float)sc.tx, (float)sc.ty);
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The rival Works Phantom seized Elm Works Garage to the " + bhint + " — with our Crown trophy inside.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Check Hollow Tunnel " + shint + " of the paddock first to reunite with Iris and tune up your crew.\"" });
             act = DLG_START_QUEST_CROWN;
         }
     } else {
@@ -1217,7 +1221,7 @@ static void talkToKeeper() {
             "\"Fresh rye loaves right out of the iron stove — pack rations before Millbrook Hairpin!\"",
             "\"I charted three new caves within two screens of the south gate just this morning.\"",
             "\"A sprig of meadow sage keeps your head clear inside the deep damp shrines.\"",
-            "\"Old Maren keeps every sector split up in the Elder's Hall overlooking the square.\""
+            "\"Chief Rowan keeps every sector split up in Paddock Control overlooking the square.\""
         };
         int idx = (g.room.buildingIndex >= 0) ? (g.room.buildingIndex % 5) : 0;
         lines.push_back({ g.roomNpcFace, g.roomNpcName, kHomeLines[idx] });

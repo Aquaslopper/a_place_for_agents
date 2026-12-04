@@ -6,7 +6,6 @@
 #include "game.hpp"
 #include "world.hpp"
 #include "overworld_gen.hpp"
-#include "regions.hpp"
 #include "battle.hpp"
 #include <cstdio>
 
@@ -1707,7 +1706,6 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     auto fc = apfa::owFrontierCavern(g.worldSeed ? g.worldSeed : 1337u);
     D.frontierCavern = (!startCavern && siteTx == fc.tx && siteTy == fc.ty);
     g.onShip = false;
-    g.sailing = false;
     D.seed = g.worldSeed ^ hash2i(siteTx, siteTy, 0xD0A6Eu) ^ (startCavern ? 0x57ACu : 0u);
     static const EnemyKind nearGuardians[] = {EN_WOLF, EN_GOBLIN, EN_BANDIT, EN_PORCUPINE, EN_ZOMBIE, EN_CINDER_IMP};
     static const EnemyKind midGuardians[]  = {EN_ORC, EN_GHOST, EN_REAPER, EN_HARPY, EN_BURROWER, EN_SHADOW_WOLF};
@@ -1789,6 +1787,11 @@ void dungeonResetRuntime() {
     D = Dungeon{};
 }
 
+void dungeonAfterBattle() {
+    D.stepDist = 0.0f;
+    D.encounterGrace = 4.0f;
+}
+
 void dungeonLeaveToOverworld() { exitDungeon(); }
 
 // ================================================================ interaction
@@ -1810,8 +1813,12 @@ static void giveChestLoot(const DunChest& c) {
                 g.quests[QUEST_DEEP].progress = 1;
                 playSoundIf(g.assets.levelup);
                 std::vector<DialogLine> lines;
-                lines.push_back({ FACE_MAGE, "Iris", "Cold to the touch — and it hums like a struck bell." });
-                lines.push_back({ FACE_CLERIC, "Pip", "Star Metal! Nell at the forge will want to see this." });
+                if (heroJoined(1))
+                    lines.push_back({ FACE_MAGE, "Iris", "Cold to the touch — and it hums like a struck bell." });
+                if (heroJoined(2))
+                    lines.push_back({ FACE_CLERIC, "Pip", "Star Metal! Nell and Bram at the garage will want to see this." });
+                else
+                    lines.push_back({ FACE_KNIGHT, "Aldric", "Star Metal. Nell at Bram's Works Garage will want to see this." });
                 startDialog(lines);
             } else {
                 playSoundIf(g.assets.treasure);
@@ -1910,27 +1917,27 @@ const char* dungeonPrompt() {
         for (size_t i = 0; i < D.F.runes.size(); ++i) {
             float dx = D.F.runes[i].first + 0.5f - D.px, dy = D.F.runes[i].second + 0.5f - D.py;
             if (dx * dx + dy * dy < 1.4f * 1.4f)
-                return (D.runeMask & (1 << (int)i)) ? "SPACE/Click: inspect the lit rune" : "SPACE/Click: awaken the rune";
+                return (D.runeMask & (1 << (int)i)) ? "Inspect the lit rune" : "Awaken the rune";
         }
     }
     for (const auto& c : D.F.chests) {
         float dx = (c.tx + 0.5f) - D.px, dy = (c.ty + 0.5f) - D.py;
         if (dx * dx + dy * dy < 1.7f * 1.7f && !g.openedChests.count(c.id)) {
             if (c.id == D.F.vaultId && !guardianCleared())
-                return runesLit() ? "SPACE/Click: challenge the guardian" : "SPACE/Click: inspect the sealed vault";
-            return "SPACE/Click: open chest";
+                return runesLit() ? "Challenge the guardian" : "Inspect the sealed vault";
+            return "Open chest";
         }
     }
     if (D.F.downTx >= 0) {
         float dx = (D.F.downTx + 0.5f) - D.px, dy = (D.F.downTy + 0.5f) - D.py;
-        if (dx * dx + dy * dy < 1.3f * 1.3f) return "SPACE/Click: descend deeper";
+        if (dx * dx + dy * dy < 1.3f * 1.3f) return "Descend deeper";
     }
     {
         float dx = (D.F.entryTx + 0.5f) - D.px, dy = (D.F.entryTy + 0.5f) - D.py;
         if (dx * dx + dy * dy < 1.3f * 1.3f)
-            return D.floor == 0 ? "SPACE/Click: climb back to daylight" : "SPACE/Click: climb up";
+            return D.floor == 0 ? "Climb back to daylight" : "Climb up";
     }
-    snprintf(buf, sizeof(buf), "B%d  |  WASD move  |  SPACE inspect  |  ESC menu", D.floor + 1);
+    snprintf(buf, sizeof(buf), "B%d", D.floor + 1);
     return buf;
 }
 
@@ -2152,15 +2159,15 @@ void dungeonUpdate(float dt) {
         }
     }
 
-    // step encounters (the floor bites back)
+    // step encounters (light random pressure alongside visible roaming mobs)
     if (D.moving) {
         D.stepDist += dt * 4.4f;
         if (D.encounterGrace > 0) D.encounterGrace = std::max(0.0f, D.encounterGrace - dt);
-        else if (g.encounterGrace <= 0 && D.stepDist >= 5.0f) {
-            D.stepDist -= 5.0f;
+        else if (g.encounterGrace <= 0 && D.stepDist >= 9.0f) {
+            D.stepDist -= 9.0f;
             D.stepCounter++;
             int zl = D.zoneBase + D.floor * 2;
-            float chance = std::min(0.15f, 0.065f + 0.006f * (float)zl);
+            float chance = std::min(0.08f, 0.035f + 0.003f * (float)zl);
             float roll = hashf(D.stepCounter * 17, (int)(D.px + D.py) * 19 + g.defeatedCount * 7,
                                D.seed ^ 0x3ec1u);
             if (roll < chance) {
@@ -2171,7 +2178,6 @@ void dungeonUpdate(float dt) {
         }
     } else {
         D.stepDist = std::max(0.0f, D.stepDist - dt * 2.0f);
-        if (D.encounterGrace > 0) D.encounterGrace = std::max(0.0f, D.encounterGrace - dt * 0.4f);
     }
 
     if (g.mode != MODE_DUNGEON) return;

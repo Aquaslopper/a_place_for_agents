@@ -114,7 +114,7 @@ void resolveDialogAction(DialogAction a) {
                 h.ko = false; h.poisoned = false;
             }
             playSoundIf(g.assets.heal);
-            pushToast("The Light restores the party completely.");
+            pushToast("The crew is restored to full strength.");
             break;
         case DLG_START_QUEST_SLIMES:
             questSetState(QUEST_SLIMES, QS_ACTIVE);
@@ -150,11 +150,6 @@ void resolveDialogAction(DialogAction a) {
             g.quests[QUEST_CROWN].progress = g.bossDefeated ? 1 : 0;
             playSoundIf(g.assets.confirm);
             pushToast(std::string("Quest started: ") + questTitle(QUEST_CROWN));
-            break;
-        case DLG_GIVE_KEY:
-            addItem(IT_RUSTY_KEY, 1, true);
-            playSoundIf(g.assets.treasure);
-            pushToast("Received Rusty Key!");
             break;
         case DLG_BOSS_SLIME_KING: {
             int zl = std::max(4, apfa::owDangerTier((int)floorf(g.px), (int)floorf(g.py)) * 2);
@@ -213,10 +208,19 @@ void resolveDialogAction(DialogAction a) {
                 g.quests[QUEST_TIDE].goal = TIDE_ISLANDS;
             }
             playSoundIf(g.assets.treasure);
-            pushToast("Boat hired! Walk onto any coastline on the World Map to sail.");
+            pushToast("Launch hired! Step onto any coastline on the World Map to sail.");
+            uint32_t sd = g.worldSeed ? g.worldSeed : 1337u;
+            int nextIsle = 0;
+            for (int i = 0; i < TIDE_ISLANDS; ++i) {
+                if (!(g.tideMask & (1 << i))) { nextIsle = i; break; }
+            }
+            auto ti = apfa::owTideIsland(sd, nextIsle);
+            float ox = townActive() ? (float)g.currentTownOwTx : g.px;
+            float oy = townActive() ? (float)g.currentTownOwTy : g.py;
+            std::string dir = compassHint(ox, oy, (float)ti.tx, (float)ti.ty);
             std::vector<DialogLine> after;
-            after.push_back({ -1, "", "Bel takes the coins, spits on the rope, and nods toward the southern sea." });
-            after.push_back({ -1, "", "\"She's yours! Step off any shore on the World Map to board and sail for the Tidewell Isles.\"" });
+            after.push_back({ -1, "", "Bel pockets the coins, tosses you the ignition lanyard, and points out toward the open water." });
+            after.push_back({ -1, "", "\"She's yours! Step off any shore on the World Map to launch. First Tidewell (" + ti.name + ") lies " + dir + ".\"" });
             startDialog(after);
             break;
         }
@@ -1106,10 +1110,6 @@ static void drawShopPage() {
         int id = (g.shopTab == 0) ? stock[g.shopIndex] : owned[g.shopIndex];
         drawTextWrapped(itemDef(id).desc, 12, 182, 232, 9, Color{ 225, 235, 255, 255 }, 8);
     }
-    const char* shopHint = (g.shopTab == 0)
-        ? "Click item to inspect, BUY or SPACE"
-        : "Click item to inspect, SELL or SPACE";
-    drawText(shopHint, 12, 207, Color{ 150, 168, 208, 225 }, 8);
     drawToast();
 }
 
@@ -1177,7 +1177,6 @@ static void drawHeroPicker(const char* title, int sel) {
                  h.ko ? Color{ 240, 120, 120, 255 } : Color{ 175, 220, 190, 255 }, 8);
         drawText(fitText(mbuf, 48.0f).c_str(), r.x + 106, r.y + 12, Color{ 165, 205, 255, 255 }, 8);
     }
-    drawTextCentered("SPACE / ESC to choose", 128, 156, Color{ 180, 195, 230, 255 }, 8);
 }
 
 void drawMenuScreen() {
@@ -1384,7 +1383,6 @@ void drawMenuScreen() {
             drawBar(card.x + 36, card.y + 50, 132, 4, (float)h.mp / std::max(1, h.maxMp),
                     Color{ 96, 160, 255, 255 }, Color{ 24, 34, 70, 255 });
         }
-        drawText("SPACE: switch row", MENU_IN_X, MENU_FOOT_Y, Color{ 170, 185, 225, 230 }, 8);
     }
 
     // ---- Page 1: Items
@@ -1420,7 +1418,6 @@ void drawMenuScreen() {
                 drawTextWrapped(itemDef(items[g.menuIndex]).desc, d.x + 1, d.y + 2,
                                 d.width - 2, 9, Color{ 225, 235, 255, 255 }, 8);
         }
-        drawText("SPACE use, L/R tab", MENU_IN_X, MENU_FOOT_Y, Color{ 170, 185, 225, 230 }, 8);
         if (g.menuItem >= 0) {
             std::string t = std::string("Use ") + itemDef(g.menuItem).name + " on:";
             drawHeroPicker(t.c_str(), g.menuUseHero);
@@ -1483,7 +1480,6 @@ void drawMenuScreen() {
             drawText(fitText(note.c_str(), MENU_IN_W).c_str(),
                      MENU_IN_X, 179, Color{ 204, 222, 250, 230 }, 8);
         }
-        drawText("A/D hero SPACE equip", MENU_IN_X, MENU_FOOT_Y, Color{ 170, 185, 225, 230 }, 8);
 
         if (g.equipIndex >= 0) {
             auto cands = equippableForSlot(g.equipSlot);
@@ -1551,8 +1547,10 @@ void drawMenuScreen() {
 
         std::string prog;
         uint32_t seed = g.worldSeed ? g.worldSeed : 1337u;
-        float owX = townActive() ? (float)g.currentTownOwTx : g.px;
-        float owY = townActive() ? (float)g.currentTownOwTy : g.py;
+        float owX = townActive() ? (float)g.currentTownOwTx
+                  : (dungeonActive() ? g.owReturnX : g.px);
+        float owY = townActive() ? (float)g.currentTownOwTy
+                  : (dungeonActive() ? g.owReturnY : g.py);
         if (q == QUEST_SLIMES && st == QS_ACTIVE)
             prog = "Progress " + std::to_string(std::min(6, g.slimesSlain)) + "/6";
         else if (q == QUEST_LOCKET && st == QS_ACTIVE) {
@@ -1569,9 +1567,21 @@ void drawMenuScreen() {
             prog = (itemCount(IT_STAR_METAL) > 0 || g.quests[QUEST_DEEP].progress > 0)
                  ? "Return to Nell at the forge"
                  : "Hollow Tunnel: " + compassHint(owX, owY, (float)sc.tx, (float)sc.ty);
-        } else if (q == QUEST_TIDE && st == QS_ACTIVE)
-            prog = "Tidewells " + std::to_string(g.tideFound) + "/" + std::to_string(TIDE_ISLANDS)
-                 + (g.hasBoat ? " - launch" : " - see Bel");
+        } else if (q == QUEST_TIDE && st == QS_ACTIVE) {
+            if (g.tideFound >= TIDE_ISLANDS) {
+                prog = "All 3 lit - return to Skipper Bel";
+            } else if (!g.hasBoat) {
+                prog = "Tidewells " + std::to_string(g.tideFound) + "/" + std::to_string(TIDE_ISLANDS) + " - see Bel";
+            } else {
+                int nextIsle = 0;
+                for (int i = 0; i < TIDE_ISLANDS; ++i) {
+                    if (!(g.tideMask & (1 << i))) { nextIsle = i; break; }
+                }
+                auto ti = apfa::owTideIsland(seed, nextIsle);
+                prog = "Tidewells " + std::to_string(g.tideFound) + "/" + std::to_string(TIDE_ISLANDS)
+                     + " - Next: " + compassHint(owX, owY, (float)ti.tx, (float)ti.ty);
+            }
+        }
         if (!prog.empty())
             drawText(fitText(prog, d.width - 8).c_str(), d.x + 4, d.y + 74,
                      Color{ 155, 235, 185, 255 }, 8);
@@ -1639,8 +1649,6 @@ void drawMenuScreen() {
             };
             for (int i = 0; i < 10; i++)
                 drawText(help[i], 12, 28 + i * 14, Color{ 225, 235, 255, 255 }, 8);
-            drawTextCentered("SPACE or CLICK to close", g.vw * 0.5f, 194,
-                             Color{ 255, 232, 150, 255 }, 8);
         }
     }
 

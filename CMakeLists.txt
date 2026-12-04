@@ -32,11 +32,8 @@ add_executable(aplaceforagents WIN32
     src/town.cpp
     src/world.cpp
     src/field.cpp
-    src/regions.cpp
     src/atlas.cpp
     src/cinema.cpp
-    src/pieces.cpp
-    src/sail.cpp
     src/overworld.cpp
     src/render.cpp
     src/dialog.cpp
