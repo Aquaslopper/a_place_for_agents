@@ -251,7 +251,9 @@ struct Assets {
     Texture2D titleBg{}, titleAtlas{}, gameoverPlate{}, dawn{}, night{};
     // fx
     Texture2D fxSlash{}, fxSpark{}, fxSparkle{}, fxImpact{}, fxPoof{}, fxFireball{}, fxArrow{};
-    Font font8{}, font16{}, font24{}, font32{};
+    // Native 1:1 disassembled Departure Mono bitmap atlas (16x8 grid of 7x11px cells, SIL OFL 1.1)
+    Texture2D fontAtlas{};
+    Font fontFallback{};
     Sound cursor{}, confirm{}, cancel{}, sword{}, hit{}, spell{}, heal{}, coin{},
           potion{}, door{}, encounter{}, levelup{}, flee{}, chime{}, treasure{};
     Music score[MUS_COUNT]{};

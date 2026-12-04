@@ -569,19 +569,39 @@ static void drawSoundRoom() {
         DrawRectangleRec(r, sel ? Color{ 64, 80, 122, 255 } : Color{ 26, 37, 74, 230 });
         if (sel) DrawRectangle((int)r.x, (int)r.y, 2, (int)r.height, Color{ 245, 210, 136, 255 });
         drawText(n, r.x + 4, r.y + 4, Color{ 205, 186, 142, 255 }, 8);
-        drawText(fitText(cueTitle((MusicCue)i), 84.0f).c_str(), r.x + 22, r.y + 4,
+        drawText(fitText(cueTitle((MusicCue)i), r.width - 23.0f).c_str(), r.x + 21, r.y + 4,
                  sel ? WHITE : Color{ 195, 208, 232, 255 }, 8);
     }
+    static const char* const cueStyles[MUS_COUNT] = {
+        "92 BPM - F Lydian - RPG",
+        "112 BPM - Cmaj9 - Bossa",
+        "126 BPM - G/Bb - Adventure",
+        "80 BPM - D Dor - Lo-Fi",
+        "74 BPM - Cm11 - Lo-Fi Dub",
+        "106 BPM - 3/4 - Waltz",
+        "116 BPM - G Phryg - Jazz",
+        "72 BPM - Fmaj9 - Jazz Trio",
+        "68 BPM - Eb/Cm - Organ",
+        "138 BPM - Am - Jazz-Fusion",
+        "150 BPM - Dm - Boss Metal",
+        "128 BPM - Bbmaj9 - Fanfare",
+        "64 BPM - Am9 - Rhodes"
+    };
     Music m = g.assets.score[g.audition];
     bool valid = IsMusicValid(m) && m.stream.buffer;
     float time = valid ? GetMusicTimePlayed(m) : 0.f, len = valid ? GetMusicTimeLength(m) : 0.f;
     char info[96];
-    snprintf(info, sizeof(info), "%s  %d:%02d / %d:%02d", cueTitle(g.audition),
-             (int)time / 60, (int)time % 60, (int)len / 60, (int)len % 60);
-    drawText(fitText(!valid ? "No audio device or stream" : g.musicOn ? info : "Music is off in Options",
-                     232.0f).c_str(), 12, 150, WHITE, 8);
-    drawBar(12, 162, 232, 4, len > 0 ? time / len : 0, Color{ 223, 189, 123, 255 }, Color{ 38, 51, 84, 255 });
-    drawText("Arrows or click to listen", 12, 174, Color{ 185, 201, 224, 255 }, 8);
+    if (valid && g.musicOn)
+        snprintf(info, sizeof(info), "%s  %d:%02d / %d:%02d", cueTitle(g.audition),
+                 (int)time / 60, (int)time % 60, (int)len / 60, (int)len % 60);
+    else if (!g.musicOn)
+        snprintf(info, sizeof(info), "%s (Music off)", cueTitle(g.audition));
+    else
+        snprintf(info, sizeof(info), "%s", cueTitle(g.audition));
+    drawText(fitText(info, 232.0f).c_str(), 12, 149, Color{ 255, 236, 176, 255 }, 8);
+    drawBar(12, 161, 232, 4, len > 0 ? time / len : 0, Color{ 223, 189, 123, 255 }, Color{ 38, 51, 84, 255 });
+    const char* styleTxt = (g.audition >= 0 && g.audition < MUS_COUNT) ? cueStyles[g.audition] : "";
+    drawText(fitText(styleTxt, 172.0f).c_str(), 12, 174, Color{ 164, 206, 242, 255 }, 8);
     drawButton("Back", soundBackRect(), 8, false);
 }
 

@@ -780,20 +780,12 @@ bool loadAllAssets() {
     a.fxFireball = loadTex(d, "fx/fireball.png");
     a.fxArrow = loadTex(d, "fx/arrow.png", false);
 
-    // --- fonts
-    std::string fp = d + "fonts/PressStart2P-Regular.ttf";
-    if (FileExists(fp.c_str())) {
-        a.font8  = LoadFontEx(fp.c_str(), 8, nullptr, 0);
-        a.font16 = LoadFontEx(fp.c_str(), 16, nullptr, 0);
-        a.font24 = LoadFontEx(fp.c_str(), 24, nullptr, 0);
-        a.font32 = LoadFontEx(fp.c_str(), 32, nullptr, 0);
-        SetTextureFilter(a.font8.texture, TEXTURE_FILTER_POINT);
-        SetTextureFilter(a.font16.texture, TEXTURE_FILTER_POINT);
-        SetTextureFilter(a.font24.texture, TEXTURE_FILTER_POINT);
-        SetTextureFilter(a.font32.texture, TEXTURE_FILTER_POINT);
-    } else {
-        a.font8 = a.font16 = a.font24 = a.font32 = GetFontDefault();
+    // --- fonts (1:1 pixel-snapped Departure Mono v1.500 bitmap atlas, rebuilt via fontTools)
+    a.fontAtlas = loadTex(d, "fonts/departure_mono_snes.png", false);
+    if (a.fontAtlas.id) {
+        SetTextureFilter(a.fontAtlas, TEXTURE_FILTER_POINT);
     }
+    a.fontFallback = GetFontDefault();
 
     // --- audio
     a.cursor    = loadSnd(d, "audio/cursor.ogg");
@@ -963,30 +955,150 @@ void openPauseMenu(Mode returnTo) {
     playSoundIf(g.assets.confirm);
 }
 
+// Departure Mono v1.500 exact native pixel cell metrics (unit=50, UPM=550 -> 11px em)
+static constexpr int DM_CELL_W    = 7;   // 350/50 = 7px monospace advance
+static constexpr int DM_CELL_H    = 11;  // y in [-100, +450] / 50 = 11px total height
+static constexpr int DM_CAP_TOP   = 1;   // row 1 = cap top (A-Z occupies exact 8px: rows 1..8)
+static constexpr int DM_GRID_COLS = 16;
+
+static int fontScaleForSize(int size) {
+    if (size >= 29) return 4;
+    if (size >= 21) return 3;
+    if (size >= 13) return 2;
+    return 1;
+}
+
+static unsigned int nextUtf8Codepoint(const char*& p) {
+    unsigned char b0 = (unsigned char)*p++;
+    if (b0 < 0x80) return b0;
+    if ((b0 & 0xE0) == 0xC0 && p[0]) {
+        unsigned char b1 = (unsigned char)*p++;
+        return ((b0 & 0x1Fu) << 6) | (b1 & 0x3Fu);
+    }
+    if ((b0 & 0xF0) == 0xE0 && p[0] && p[1]) {
+        unsigned char b1 = (unsigned char)*p++;
+        unsigned char b2 = (unsigned char)*p++;
+        return ((b0 & 0x0Fu) << 12) | ((b1 & 0x3Fu) << 6) | (b2 & 0x3Fu);
+    }
+    if ((b0 & 0xF8) == 0xF0 && p[0] && p[1] && p[2]) {
+        unsigned char b1 = (unsigned char)*p++;
+        unsigned char b2 = (unsigned char)*p++;
+        unsigned char b3 = (unsigned char)*p++;
+        return ((b0 & 0x07u) << 18) | ((b1 & 0x3Fu) << 12) | ((b2 & 0x3Fu) << 6) | (b3 & 0x3Fu);
+    }
+    return '?';
+}
+
+static int departureSlotForCodepoint(unsigned int cp) {
+    if (cp >= 32 && cp <= 126) return (int)(cp - 32);
+    switch (cp) {
+        case 0x2014: return 95;  // —
+        case 0x2013: return 96;  // –
+        case 0x00D7: return 97;  // ×
+        case 0x00B1: return 98;  // ±
+        case 0x2192: return 99;  // →
+        case 0x2190: return 100; // ←
+        case 0x2191: return 101; // ↑
+        case 0x2193: return 102; // ↓
+        case 0x2022: return 103; // •
+        case 0x2026: return 104; // …
+        case 0x2605: return 105; // ★
+        case 0x2665: return 106; // ♥
+        case 0x25C6: return 107; // ◆
+        case 0x25B2: return 108; // ▲
+        case 0x25BC: return 109; // ▼
+        case 0x00B0: return 110; // °
+        case 0x00E9: return 111; // é
+        default:     return (int)('?' - 32);
+    }
+}
+
 Vector2 measureText(const char* text, int size) {
     if (!text || !text[0]) return { 0.0f, (float)size };
-    Font f = (size >= 32) ? g.assets.font32 : (size >= 24 ? g.assets.font24 : (size >= 16 ? g.assets.font16 : g.assets.font8));
-    return MeasureTextEx(f, text, (float)size, 1.0f);
+    if (!g.assets.fontAtlas.id) {
+        return MeasureTextEx(g.assets.fontFallback, text, (float)size, 1.0f);
+    }
+    int sc = fontScaleForSize(size);
+    int maxChars = 0, curChars = 0, lines = 1;
+    const char* p = text;
+    while (*p) {
+        unsigned int cp = nextUtf8Codepoint(p);
+        if (cp == '\n') {
+            if (curChars > maxChars) maxChars = curChars;
+            curChars = 0;
+            lines++;
+        } else {
+            curChars++;
+        }
+    }
+    if (curChars > maxChars) maxChars = curChars;
+    // Trim 1px trailing sidebearing for tight optical centering
+    float w = (maxChars > 0) ? (float)(maxChars * DM_CELL_W * sc - sc) : 0.0f;
+    float h = (float)(lines * 8 * sc);
+    return { w, h };
 }
 
 std::string fitText(const std::string& text, float maxW) {
     if (text.empty()) return text;
     if (measureText(text.c_str(), 8).x <= maxW) return text;
     std::string t = text;
-    while (!t.empty() && measureText((t + "...").c_str(), 8).x > maxW) t.pop_back();
+    while (!t.empty() && measureText((t + "...").c_str(), 8).x > maxW) {
+        // Pop full UTF-8 character safely
+        t.pop_back();
+        while (!t.empty() && ((unsigned char)t.back() & 0xC0) == 0x80) t.pop_back();
+    }
     return t + "...";
 }
 
 static void drawLine(const char* s, float x, float y, Color c, int size) {
     if (!s || !s[0]) return;
-    Font f = (size >= 32) ? g.assets.font32 : (size >= 24 ? g.assets.font24 : (size >= 16 ? g.assets.font16 : g.assets.font8));
-    float px = floorf(x);
-    float py = floorf(y);
-    if ((int)c.r + (int)c.g + (int)c.b >= 45 && c.a > 24) {
-        unsigned char sa = (unsigned char)((int)c.a * 230 / 255);
-        DrawTextEx(f, s, { px + 1.0f, py + 1.0f }, (float)size, 1.0f, Color{ 6, 8, 18, sa });
+    int px = (int)floorf(x);
+    int py = (int)floorf(y);
+    bool shadow = ((int)c.r + (int)c.g + (int)c.b >= 45 && c.a > 24);
+    unsigned char sa = (unsigned char)((int)c.a * 230 / 255);
+    Color scCol{ 6, 8, 18, sa };
+
+    if (!g.assets.fontAtlas.id) {
+        if (shadow) DrawTextEx(g.assets.fontFallback, s, { (float)(px + 1), (float)(py + 1) }, (float)size, 1.0f, scCol);
+        DrawTextEx(g.assets.fontFallback, s, { (float)px, (float)py }, (float)size, 1.0f, c);
+        return;
     }
-    DrawTextEx(f, s, { px, py }, (float)size, 1.0f, c);
+
+    int sc = fontScaleForSize(size);
+    float dw = (float)(DM_CELL_W * sc);
+    float dh = (float)(DM_CELL_H * sc);
+    int adv = DM_CELL_W * sc;
+    int topOff = DM_CAP_TOP * sc;
+    int lineStep = 10 * sc;
+
+    auto drawPass = [&](int ox, int oy, Color tint) {
+        int cx = ox;
+        int cy = oy - topOff;
+        const char* p = s;
+        while (*p) {
+            unsigned int cp = nextUtf8Codepoint(p);
+            if (cp == '\n') {
+                cx = ox;
+                cy += lineStep;
+                continue;
+            }
+            if (cp != ' ') {
+                int slot = departureSlotForCodepoint(cp);
+                Rectangle src{
+                    (float)((slot % DM_GRID_COLS) * DM_CELL_W),
+                    (float)((slot / DM_GRID_COLS) * DM_CELL_H),
+                    (float)DM_CELL_W,
+                    (float)DM_CELL_H
+                };
+                Rectangle dst{ (float)cx, (float)cy, dw, dh };
+                DrawTexturePro(g.assets.fontAtlas, src, dst, { 0.0f, 0.0f }, 0.0f, tint);
+            }
+            cx += adv;
+        }
+    };
+
+    if (shadow) drawPass(px + 1, py + 1, scCol);
+    drawPass(px, py, c);
 }
 
 void drawText(const char* text, float x, float y, Color c, int size) {
