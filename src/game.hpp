@@ -110,6 +110,10 @@ const char* klassName(int klass);
 const char* heroName(int klass);
 int  levelUpCheck(Hero& h);
 int  partyLevel();
+bool heroJoined(int idx);
+int  partyCount();
+int  nextJoinedHero(int cur, int dir);
+void recruitHero(int idx);
 bool equipHeroItem(int heroIdx, int slot, int itemId);
 bool unequipHeroSlot(int heroIdx, int slot);
 
@@ -446,7 +450,8 @@ enum DialogAction {
     DLG_START_QUEST_CROWN, DLG_GIVE_KEY, DLG_HEAL, DLG_CROWN_REWARD,
     DLG_BOSS_SLIME_KING, DLG_SAVE_TIP,
     DLG_START_QUEST_DEEP, DLG_FINISH_QUEST_DEEP,
-    DLG_BUY_BOAT, DLG_SAIL_TIDE
+    DLG_BUY_BOAT, DLG_SAIL_TIDE,
+    DLG_RECRUIT_PIP, DLG_RECRUIT_IRIS
 };
 void startDialog(const std::vector<DialogLine>& lines, DialogAction action = DLG_NONE);
 
@@ -469,6 +474,8 @@ struct Game {
 
     // party & inventory
     Hero party[3];
+    uint8_t partyMask = 0x7u;      // bit0 Aldric (always 1), bit1 Iris, bit2 Pip
+    bool prologueSeen = false;     // true once Elmswick Act 1 opening beat has fired
     int gil = 0;
     int inventory[IT_COUNT]{};
     int defeatedCount = 0;

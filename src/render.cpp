@@ -981,12 +981,12 @@ void drawIntroScreen() {
 
     const char* lines[] = {
         "Every highway turns back.",
-        "Elmswick stages the crew.",
-        "Aldric holds the line.",
-        "Iris reads the wet tarmac.",
-        "Pip brings the chassis home.",
-        "One more lap before dawn.",
-        "Take the Last Corner flat.",
+        "The Crown of the Works is gone.",
+        "Aldric rolls into Elmswick solo,",
+        "half a tank and one bronze blade.",
+        "Find Pip in the paddock square.",
+        "Catch Iris inside Hollow Tunnel.",
+        "Assemble the crew. Take it flat!",
     };
     float drift = std::min(14.0f, g.introT * 4.0f);
     float startY = floorf(g.vh * 0.5f - 62.0f - drift);

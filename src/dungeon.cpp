@@ -1746,6 +1746,26 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     g.fade = 1.0f; g.fadeDir = -1;
     g.encounterGrace = 3.0f;
     playSoundIf(g.assets.door);
+
+    // Act 1 recruitment: Iris greets the party inside Hollow Tunnel!
+    if (startCavern && !heroJoined(1)) {
+        std::vector<DialogLine> iris;
+        iris.push_back({ FACE_MAGE, "Iris",
+            "Hey! Watch the apex -- wait, Aldric?!" });
+        iris.push_back({ FACE_MAGE, "Iris",
+            "I chased a transponder ping in here, spun dodging two grumpy slimes, and lost my favorite coffee thermos." });
+        if (heroJoined(2)) {
+            iris.push_back({ FACE_MAGE, "Iris",
+                "And you brought Pip! Nice! Aim my Fire and Spark spells at enemy WEAK! tags -- foes fold fast when you hit their weak spot." });
+        } else {
+            iris.push_back({ FACE_MAGE, "Iris",
+                "Wait, where's Pip? Still polishing his tonic cooler in Elmswick square? Swing by for him too -- meanwhile my Fire & Spark melt WEAK! foes!" });
+        }
+        iris.push_back({ FACE_MAGE, "Iris",
+            "Consider your turbo-tactician officially back on the crew. Let's roll!" });
+        g.dialogReturn = MODE_DUNGEON;
+        startDialog(iris, DLG_RECRUIT_IRIS);
+    }
 }
 
 void exitDungeon() {

@@ -170,10 +170,55 @@ const char* heroName(int klass) {
         default:           return "Hero";
     }
 }
+bool heroJoined(int idx) {
+    if (idx < 0 || idx >= 3) return false;
+    return (g.partyMask & (uint8_t)(1u << idx)) != 0;
+}
+int partyCount() {
+    int n = 0;
+    for (int i = 0; i < 3; ++i) if (heroJoined(i)) ++n;
+    return std::max(1, n);
+}
+int nextJoinedHero(int cur, int dir) {
+    int step = (dir < 0) ? 2 : 1;
+    int c = (cur < 0 || cur >= 3) ? 0 : cur;
+    for (int k = 0; k < 3; ++k) {
+        c = (c + step) % 3;
+        if (heroJoined(c)) return c;
+    }
+    return 0;
+}
+void recruitHero(int idx) {
+    if (idx < 0 || idx >= 3) return;
+    g.partyMask |= (uint8_t)(1u << idx) | 0x1u;
+    Hero& h = g.party[idx];
+    // Catch up newly joined crewmates to Aldric's level using standard class growth
+    // so exploring solo/duo first never leaves them hopelessly underleveled.
+    int targetLv = std::max(1, g.party[0].level);
+    while (h.level < targetLv) {
+        h.level++;
+        if (h.klass == KLASS_KNIGHT) {
+            h.maxHp += 9 + h.level; h.maxMp += 2; h.atk += 3; h.def += 3; h.spd += 1; h.mag += 1;
+        } else if (h.klass == KLASS_MAGE) {
+            h.maxHp += 5; h.maxMp += 5 + h.level / 2; h.atk += 1; h.def += 1; h.spd += 1; h.mag += 4;
+        } else {
+            h.maxHp += 6; h.maxMp += 4 + h.level / 3; h.atk += 2; h.def += 2; h.spd += 2; h.mag += 3;
+        }
+    }
+    h.xp = std::min(h.xp, std::max(0, xpToNext(h) - 1));
+    h.hp = h.maxHp;
+    h.mp = h.maxMp;
+    h.ko = false;
+    h.poisoned = false;
+}
 int partyLevel() {
-    int sum = 0;
-    for (auto& h : g.party) sum += h.level;
-    return std::max(1, sum / 3);
+    int sum = 0, cnt = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (!heroJoined(i)) continue;
+        sum += g.party[i].level;
+        ++cnt;
+    }
+    return std::max(1, cnt > 0 ? sum / cnt : 1);
 }
 int levelUpCheck(Hero& h) {
     int gained = 0;
@@ -348,11 +393,11 @@ static const char* QUEST_TITLES[QUEST_COUNT] = {
     "Harbor Sprint",
 };
 static const char* QUEST_GOALS[QUEST_COUNT] = {
-    "Clear 6 street hazards off the paddock shoulder for Chief Hedrick.",
-    "Recover Tamsin's split-time token at the Last Corner SW of Elmswick Paddock.",
+    "Clear 6 street hazards off the paddock shoulder for Tech Hale in Elmswick.",
+    "Recover Tamsin's split-time token at the Last Corner SW of Elmswick for Maren.",
     "Find the pass transponder in Hollow Tunnel; beat the Works Phantom and reclaim the Crown.",
-    "Recover cold Star Alloy from a mountain tunnel's deepest vault.",
-    "Hire Bel's harbor launch, tag the three island checkpoints, and return to pit lane.",
+    "Recover Star Metal from Hollow Tunnel's deepest vault for Nell & Bram's Works Garage.",
+    "Hire Skipper Bel's harbor launch, tag the three island checkpoints, and return to Elmswick.",
 };
 const char* questTitle(int id) {
     if (id < 0 || id >= QUEST_COUNT) return "";
@@ -1552,6 +1597,9 @@ bool saveGame() {
     b.flags |= ((uint32_t)(g.tideMask & 0x7)) << 14;
     if (!g.crtOn)           b.flags |= (1u << 17);
     b.flags |= (1u << 18);          // tideMask bits 14-16 are authoritative
+    b.flags |= ((uint32_t)((g.partyMask | 0x1u) & 0x7u)) << 19;
+    b.flags |= (1u << 22);          // partyMask bits 19-21 are authoritative
+    if (g.prologueSeen)     b.flags |= (1u << 23);
 
     int oc = 0;
     for (uint64_t id : g.openedChests) {
@@ -1865,6 +1913,14 @@ bool loadGame() {
     } else {
         g.tideMask = (1 << g.tideFound) - 1;
     }
+    if (b.flags & (1u << 22)) {
+        g.partyMask    = (uint8_t)(((b.flags >> 19) & 0x7u) | 0x1u);
+        g.prologueSeen = (b.flags & (1u << 23)) != 0;
+    } else {
+        // Older saves predate Act 1 crew recruitment: keep all 3 heroes active.
+        g.partyMask    = 0x7u;
+        g.prologueSeen = true;
+    }
     g.sailing          = false;
     g.travelMap        = false;
     g.travelContext    = -1;
@@ -1977,7 +2033,7 @@ void newGameState(uint32_t seed) {
     g.defeatedCount = 0;
     g.slimesSlain = 0;
     memset(g.inventory, 0, sizeof(g.inventory));
-    g.inventory[IT_POTION] = 3;
+    g.inventory[IT_POTION] = 4;
     g.inventory[IT_ETHER] = 1;
     g.inventory[IT_ANTIDOTE] = 1;
     g.inventory[IT_PHOENIX] = 1;
@@ -1987,6 +2043,8 @@ void newGameState(uint32_t seed) {
         { KLASS_CLERIC, 1, 0, 32, 16, 32, 16,  7, 6,  9, 6, -1,              -1, -1, -1, false, 1, false },
     };
     memcpy(g.party, base, sizeof(base));
+    g.partyMask = 0x1u;            // Start solo as Aldric; meet Pip in Elmswick & Iris in Hollow Tunnel
+    g.prologueSeen = false;
     for (int q = 0; q < QUEST_COUNT; q++) { g.quests[q] = Quest{}; }
     g.quests[QUEST_SLIMES] = { QS_OFFERED, 0, 6 };
     g.quests[QUEST_LOCKET] = { QS_OFFERED, 0, 1 };

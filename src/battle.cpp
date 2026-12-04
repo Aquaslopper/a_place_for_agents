@@ -172,8 +172,24 @@ static Rectangle foeHitRect(const BattleEnemy& f, float pad = 5.0f) {
     float h = std::max(28.0f, dh + pad * 2.0f);
     return { foeScreenX(f) - w * 0.5f, foeScreenY(f) - h + pad, w, h };
 }
-static float heroX(int i) { return btOx() + 194.0f + (g.party[i].row == 1 ? 10.0f : 0.0f) + i * 14.0f; }
-static float heroY(int i) { return 88.0f + i * 24.0f; }
+static int heroVisualSlot(int i) {
+    int slot = 0;
+    for (int k = 0; k < i; ++k) if (heroJoined(k)) ++slot;
+    return slot;
+}
+static float heroX(int i) {
+    int n = partyCount();
+    int s = heroVisualSlot(i);
+    float base = (n == 1) ? 206.0f : (n == 2 ? 200.0f : 194.0f);
+    return btOx() + base + (g.party[i].row == 1 ? 10.0f : 0.0f) + s * 14.0f;
+}
+static float heroY(int i) {
+    int n = partyCount();
+    int s = heroVisualSlot(i);
+    if (n == 1) return 112.0f;
+    if (n == 2) return 98.0f + s * 28.0f;
+    return 88.0f + s * 24.0f;
+}
 
 static int firstAliveFoe() {
     for (int i = 0; i < (int)B.foes.size(); i++) if (B.foes[i].alive) return i;
@@ -184,7 +200,7 @@ static int aliveFoeCount() {
     return n;
 }
 static int aliveHeroCount() {
-    int n = 0; for (int i = 0; i < 3; i++) if (!g.party[i].ko) n++;
+    int n = 0; for (int i = 0; i < 3; i++) if (heroJoined(i) && !g.party[i].ko) n++;
     return n;
 }
 
@@ -202,7 +218,13 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
     gPendingSpellIdx = -1;
     gPendingItem = -1;
 
+    const int crewSize = partyCount();
     int count = std::max(1, std::min(4, (int)safeKinds.size()));
+    // Scale wild non-boss formations gently while recruiting the Act 1 crew
+    if (!isBoss && safeKinds[0] != EN_SLIME_KING) {
+        if (crewSize == 1) count = 1;
+        else if (crewSize == 2) count = std::min(count, 2);
+    }
     for (int i = 0; i < count; i++) {
         EnemyKind k = safeKinds[i];
         const EnemyDef& d = enemyDef(k);
@@ -217,6 +239,10 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
         float atkScale = std::max(0.78f, 1.0f + delta * 0.055f);
         float defScale = std::max(0.78f, 1.0f + delta * 0.045f);
         float rewScale = std::max(0.80f, 1.0f + delta * 0.07f);
+        if (!B.isBoss && !guardian) {
+            if (crewSize == 1) { hpScale *= 0.80f; atkScale *= 0.78f; }
+            else if (crewSize == 2) { hpScale *= 0.90f; atkScale *= 0.88f; }
+        }
         if (k == EN_SLIME_KING) {
             int bossDelta = std::max(0, std::min(10, B.zoneLevel - 6));
             hpScale  = 1.0f + bossDelta * 0.06f;
@@ -267,7 +293,7 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
     }
 
     for (int i = 0; i < 3; i++) {
-        B.atb[i] = g.party[i].ko ? 0.0f : (0.28f + i * 0.14f);
+        B.atb[i] = (!heroJoined(i) || g.party[i].ko) ? 0.0f : (0.28f + heroVisualSlot(i) * 0.14f);
         B.defending[i] = false;
         B.heroHitT[i] = 0;
         B.heroLungeT[i] = 0;
@@ -404,6 +430,7 @@ static void checkBattleEnd() {
             B.rewards.push_back("Frontier guardian felled! Elixir found.");
         }
         for (int i = 0; i < 3; i++) {
+            if (!heroJoined(i)) continue;
             Hero& h = g.party[i];
             int share = h.ko ? std::max(1, B.xpGain / 4) : B.xpGain;
             h.xp += share;
@@ -432,7 +459,7 @@ static void runEnemyTurn(int fi) {
     f.lungeT = 0.24f;
 
     std::vector<int> targets;
-    for (int i = 0; i < 3; i++) if (!g.party[i].ko) targets.push_back(i);
+    for (int i = 0; i < 3; i++) if (heroJoined(i) && !g.party[i].ko) targets.push_back(i);
     if (targets.empty()) return;
 
     // Slime King special: Royal Quake AoE
@@ -605,7 +632,7 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
     int amt = sp.power + heroMag(h) * 2;
     if (sp.aoe) {
         for (int i = 0; i < 3; i++) {
-            if (g.party[i].ko) continue;
+            if (!heroJoined(i) || g.party[i].ko) continue;
             g.party[i].hp = std::min(g.party[i].maxHp, g.party[i].hp + amt);
             spawnFx(FX_SPARKLE, heroX(i), heroY(i) - 10);
             spawnFloater("+" + std::to_string(amt), heroX(i), heroY(i) - 20, Color{ 110, 255, 140, 255 });
@@ -724,6 +751,7 @@ void battleUpdate(float dt) {
                                      B.phase == BP_TARGET_ALLY);
     if (!pauseAtb) {
         for (int i = 0; i < 3; i++) {
+            if (!heroJoined(i)) continue;
             Hero& h = g.party[i];
             if (h.ko || i == B.activeHero) continue;
             B.atb[i] = std::min(1.0f, B.atb[i] + dt * (0.14f + heroSpd(h) * 0.014f));
@@ -742,7 +770,7 @@ void battleUpdate(float dt) {
     // Ready hero opens command tray
     if (B.phase == BP_ACTIVE) {
         for (int i = 0; i < 3; i++) {
-            if (!g.party[i].ko && B.atb[i] >= 1.0f) {
+            if (heroJoined(i) && !g.party[i].ko && B.atb[i] >= 1.0f) {
                 B.activeHero = i;
                 B.defending[i] = false;
                 if (g.party[i].poisoned) {
@@ -859,7 +887,7 @@ void battleUpdate(float dt) {
                 } else {
                     B.targetCursor = B.activeHero;
                     if (strcmp(sp.name, "Revive") == 0) {
-                        for (int k = 0; k < 3; k++) if (g.party[k].ko) { B.targetCursor = k; break; }
+                        for (int k = 0; k < 3; k++) if (heroJoined(k) && g.party[k].ko) { B.targetCursor = k; break; }
                     }
                     B.phase = BP_TARGET_ALLY;
                     playSoundIf(g.assets.confirm);
@@ -916,7 +944,7 @@ void battleUpdate(float dt) {
             }
             B.targetCursor = B.activeHero;
             if (gPendingItem == IT_PHOENIX || gPendingItem == IT_STAR_ELIXIR || gPendingItem == IT_ELIXIR) {
-                for (int k = 0; k < 3; k++) if (g.party[k].ko) { B.targetCursor = k; break; }
+                for (int k = 0; k < 3; k++) if (heroJoined(k) && g.party[k].ko) { B.targetCursor = k; break; }
             }
             B.phase = BP_TARGET_ALLY;
             playSoundIf(g.assets.confirm);
@@ -992,13 +1020,15 @@ void battleUpdate(float dt) {
             playSoundIf(g.assets.cancel);
             return;
         }
+        if (!heroJoined(B.targetCursor)) B.targetCursor = 0;
         if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_LEFT)) {
-            B.targetCursor = (B.targetCursor + 2) % 3; playSoundIf(g.assets.cursor);
+            B.targetCursor = nextJoinedHero(B.targetCursor, -1); playSoundIf(g.assets.cursor);
         }
         if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || IsKeyPressed(KEY_RIGHT)) {
-            B.targetCursor = (B.targetCursor + 1) % 3; playSoundIf(g.assets.cursor);
+            B.targetCursor = nextJoinedHero(B.targetCursor, 1); playSoundIf(g.assets.cursor);
         }
         auto commitAlly = [&](int ti) {
+            if (!heroJoined(ti)) return;
             if (gPendingSpellIdx >= 0) {
                 SpellList sl = spellsFor(g.party[B.activeHero].klass, g.party[B.activeHero].level);
                 if (gPendingSpellIdx < sl.count) { executeHeroHealSpell(B.activeHero, sl.spells[gPendingSpellIdx], ti); return; }
@@ -1007,14 +1037,18 @@ void battleUpdate(float dt) {
         };
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) { commitAlly(B.targetCursor); return; }
         for (int i = 0; i < 3; i++) {
+            if (!heroJoined(i)) continue;
+            int vs = heroVisualSlot(i);
             Rectangle spriteBox{ heroX(i) - 18, heroY(i) - 26, 36, 34 };
-            Rectangle cardBox{ 84.0f, btTrayY() + 5.0f + i * 19.0f, 166.0f, 17.0f };
+            Rectangle cardBox{ 84.0f, btTrayY() + 5.0f + vs * 19.0f, 166.0f, 17.0f };
             if (CheckCollisionPointRec(m, spriteBox) || CheckCollisionPointRec(m, cardBox)) { B.targetCursor = i; g.hotButtons++; }
         }
         if (clicked) {
             for (int i = 0; i < 3; i++) {
+                if (!heroJoined(i)) continue;
+                int vs = heroVisualSlot(i);
                 Rectangle spriteBox{ heroX(i) - 18, heroY(i) - 26, 36, 34 };
-                Rectangle cardBox{ 84.0f, btTrayY() + 5.0f + i * 19.0f, 166.0f, 17.0f };
+                Rectangle cardBox{ 84.0f, btTrayY() + 5.0f + vs * 19.0f, 166.0f, 17.0f };
                 if (CheckCollisionPointRec(m, spriteBox) || CheckCollisionPointRec(m, cardBox)) {
                     commitAlly(i);
                     return;
@@ -1339,6 +1373,7 @@ void battleDraw() {
 
     // 2. Heroes (right side, facing left)
     for (int i = 0; i < 3; i++) {
+        if (!heroJoined(i)) continue;
         const Hero& h = g.party[i];
         float lunge = (B.heroLungeT[i] > 0) ? -sinf(B.heroLungeT[i] / 0.22f * 3.14159f) * 16.0f : 0.0f;
         float hx = heroX(i) + lunge + sx;
@@ -1430,6 +1465,7 @@ void battleDraw() {
         }
     }
     for (int i = 0; i < 3; i++) {
+        if (!heroJoined(i)) continue;
         const Hero& h = g.party[i];
         if (h.ko && B.phase != BP_TARGET_ALLY) continue;
         float hx = heroX(i) + sx;
@@ -1543,9 +1579,12 @@ void battleDraw() {
 
     // Party status: golden active glow, name, status tag, MP, HP, slim HP bar, ATB gauge.
     drawWindow({ 80, trayY + 2, 174, 62 });
+    const int joinedTotal = partyCount();
     for (int i = 0; i < 3; i++) {
+        if (!heroJoined(i)) continue;
         const Hero& h = g.party[i];
-        float y = trayY + 5.0f + i * 19.0f;
+        int vs = heroVisualSlot(i);
+        float y = trayY + 5.0f + vs * 19.0f;
         bool act = (B.activeHero == i);
         bool allySel = (B.phase == BP_TARGET_ALLY && B.targetCursor == i);
         if (act || allySel) {
@@ -1555,7 +1594,7 @@ void battleDraw() {
             drawPixelPanel({ 84, y - 1, 166, 18 },
                            allySel ? Color{ 32, 86, 102, 240 } : Color{ 38, 62, 134, 240 },
                            border);
-        } else if (i < 2) {
+        } else if (vs < joinedTotal - 1) {
             DrawLine(86, (int)(y + 17), 247, (int)(y + 17), Color{ 30, 42, 92, 180 });
         }
         Color nc = h.ko ? Color{ 230, 108, 108, 255 }
