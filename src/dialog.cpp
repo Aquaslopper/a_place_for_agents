@@ -120,7 +120,7 @@ void resolveDialogAction(DialogAction a) {
             questSetState(QUEST_SLIMES, QS_ACTIVE);
             g.quests[QUEST_SLIMES].progress = std::min(6, g.slimesSlain);
             playSoundIf(g.assets.confirm);
-            pushToast("Quest started: Turnip Trouble");
+            pushToast(std::string("Quest started: ") + questTitle(QUEST_SLIMES));
             break;
         case DLG_FINISH_QUEST_SLIMES:
             questSetState(QUEST_SLIMES, QS_DONE);
@@ -134,7 +134,7 @@ void resolveDialogAction(DialogAction a) {
             questSetState(QUEST_LOCKET, QS_ACTIVE);
             g.quests[QUEST_LOCKET].progress = g.locketFound ? 1 : 0;
             playSoundIf(g.assets.confirm);
-            pushToast("Quest started: The Lost Locket");
+            pushToast(std::string("Quest started: ") + questTitle(QUEST_LOCKET));
             break;
         case DLG_FINISH_QUEST_LOCKET:
             questSetState(QUEST_LOCKET, QS_DONE);
@@ -149,7 +149,7 @@ void resolveDialogAction(DialogAction a) {
             questSetState(QUEST_CROWN, QS_ACTIVE);
             g.quests[QUEST_CROWN].progress = g.bossDefeated ? 1 : 0;
             playSoundIf(g.assets.confirm);
-            pushToast("Quest started: The Crown of Elm");
+            pushToast(std::string("Quest started: ") + questTitle(QUEST_CROWN));
             break;
         case DLG_GIVE_KEY:
             addItem(IT_RUSTY_KEY, 1, true);
@@ -177,7 +177,27 @@ void resolveDialogAction(DialogAction a) {
             questSetState(QUEST_DEEP, QS_ACTIVE);
             g.quests[QUEST_DEEP].progress = itemCount(IT_STAR_METAL) > 0 ? 1 : 0;
             playSoundIf(g.assets.confirm);
-            pushToast("Quest started: Ember of the Deep");
+            pushToast(std::string("Quest started: ") + questTitle(QUEST_DEEP));
+            break;
+        case DLG_RECRUIT_PIP:
+            if (!heroJoined(2)) {
+                recruitHero(2);
+                addItem(IT_POTION, 2, true);
+                playSoundIf(g.assets.levelup);
+                pushToast(partyCount() == 3
+                    ? "Pip joined! (+2 Potion) Full crew assembled!"
+                    : "Pip (Cleric) joined the crew! +2 Potion.");
+            }
+            break;
+        case DLG_RECRUIT_IRIS:
+            if (!heroJoined(1)) {
+                recruitHero(1);
+                addItem(IT_ETHER, 2, true);
+                playSoundIf(g.assets.levelup);
+                pushToast(partyCount() == 3
+                    ? "Iris joined! (+2 Ether) Full crew assembled!"
+                    : "Iris (Mage) joined the crew! +2 Ether.");
+            }
             break;
         case DLG_BUY_BOAT: {
             const int BOAT_PRICE = 40;
@@ -707,19 +727,19 @@ void menuUpdate(float dt) {
 
     // ---- Page 8: Character Status & Level / XP sheet
     if (g.menuPage == 8) {
-        g.equipHero = std::max(0, std::min(2, g.equipHero));
+        if (!heroJoined(g.equipHero)) g.equipHero = 0;
         if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) {
-            g.equipHero = (g.equipHero + 2) % 3;
+            g.equipHero = nextJoinedHero(g.equipHero, -1);
             playSoundIf(g.assets.cursor);
         }
         if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) ||
             IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) {
-            g.equipHero = (g.equipHero + 1) % 3;
+            g.equipHero = nextJoinedHero(g.equipHero, 1);
             playSoundIf(g.assets.cursor);
         }
         if (clicked) {
             for (int i = 0; i < 3; i++) {
-                if (CheckCollisionPointRec(m, equipHeroRect(i))) {
+                if (heroJoined(i) && CheckCollisionPointRec(m, equipHeroRect(i))) {
                     g.equipHero = i;
                     playSoundIf(g.assets.cursor);
                     break;
@@ -731,15 +751,18 @@ void menuUpdate(float dt) {
 
     // ---- Page 0: Party
     if (g.menuPage == 0) {
-        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.menuIndex = (g.menuIndex + 2) % 3; playSoundIf(g.assets.cursor); }
-        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.menuIndex = (g.menuIndex + 1) % 3; playSoundIf(g.assets.cursor); }
+        if (!heroJoined(g.menuIndex)) g.menuIndex = 0;
+        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.menuIndex = nextJoinedHero(g.menuIndex, -1); playSoundIf(g.assets.cursor); }
+        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.menuIndex = nextJoinedHero(g.menuIndex, 1); playSoundIf(g.assets.cursor); }
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) {
-            g.party[g.menuIndex].row = 1 - g.party[g.menuIndex].row;
-            playSoundIf(g.assets.confirm);
+            if (heroJoined(g.menuIndex)) {
+                g.party[g.menuIndex].row = 1 - g.party[g.menuIndex].row;
+                playSoundIf(g.assets.confirm);
+            }
         }
         if (clicked) {
             for (int i = 0; i < 3; i++) {
-                if (CheckCollisionPointRec(m, partyCardRect(i))) {
+                if (heroJoined(i) && CheckCollisionPointRec(m, partyCardRect(i))) {
                     g.menuIndex = i;
                     g.party[i].row = 1 - g.party[i].row;
                     playSoundIf(g.assets.confirm);
@@ -781,11 +804,12 @@ void menuUpdate(float dt) {
                 }
             }
         } else {
+            if (!heroJoined(g.menuUseHero)) g.menuUseHero = 0;
             if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_LEFT)) {
-                g.menuUseHero = (g.menuUseHero + 2) % 3; playSoundIf(g.assets.cursor);
+                g.menuUseHero = nextJoinedHero(g.menuUseHero, -1); playSoundIf(g.assets.cursor);
             }
             if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) || IsKeyPressed(KEY_RIGHT)) {
-                g.menuUseHero = (g.menuUseHero + 1) % 3; playSoundIf(g.assets.cursor);
+                g.menuUseHero = nextJoinedHero(g.menuUseHero, 1); playSoundIf(g.assets.cursor);
             }
             if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) {
                 if (applyConsumable(g.menuItem, g.menuUseHero)) {
@@ -797,8 +821,10 @@ void menuUpdate(float dt) {
                 }
             }
             if (clicked) {
+                int row = 0;
                 for (int i = 0; i < 3; i++) {
-                    if (CheckCollisionPointRec(m, heroPickerRow(i))) {
+                    if (!heroJoined(i)) continue;
+                    if (CheckCollisionPointRec(m, heroPickerRow(row++))) {
                         g.menuUseHero = i;
                         if (applyConsumable(g.menuItem, i)) {
                             playSoundIf(g.assets.heal);
@@ -818,21 +844,21 @@ void menuUpdate(float dt) {
 
     // ---- Page 2: Equip (4 slots: Weapon, Shield, Armor, Accessory)
     if (g.menuPage == 2) {
-        g.equipHero = std::max(0, std::min(2, g.equipHero));
+        if (!heroJoined(g.equipHero)) g.equipHero = 0;
         g.equipSlot = std::max(0, std::min(3, g.equipSlot));
 
         if (g.equipIndex < 0) {
             if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.equipSlot = (g.equipSlot + 3) % 4; playSoundIf(g.assets.cursor); }
             if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.equipSlot = (g.equipSlot + 1) % 4; playSoundIf(g.assets.cursor); }
-            if (IsKeyPressed(KEY_A)) { g.equipHero = (g.equipHero + 2) % 3; playSoundIf(g.assets.cursor); }
-            if (IsKeyPressed(KEY_D)) { g.equipHero = (g.equipHero + 1) % 3; playSoundIf(g.assets.cursor); }
+            if (IsKeyPressed(KEY_A)) { g.equipHero = nextJoinedHero(g.equipHero, -1); playSoundIf(g.assets.cursor); }
+            if (IsKeyPressed(KEY_D)) { g.equipHero = nextJoinedHero(g.equipHero, 1); playSoundIf(g.assets.cursor); }
             if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) {
                 g.equipIndex = 0;
                 playSoundIf(g.assets.confirm);
             }
             if (clicked) {
                 for (int i = 0; i < 3; i++) {
-                    if (CheckCollisionPointRec(m, equipHeroRect(i))) {
+                    if (heroJoined(i) && CheckCollisionPointRec(m, equipHeroRect(i))) {
                         g.equipHero = i; playSoundIf(g.assets.cursor); return;
                     }
                 }
@@ -1100,10 +1126,12 @@ static void drawInnPage() {
     drawTextCentered(buf, 128, 70, Color{ 200, 214, 240, 255 }, 8);
     drawTextCentered("HP and MP restored.", 128, 82, Color{ 185, 205, 240, 255 }, 8);
 
-    // Three compact hero cards: name / HP / MP, no collision at any digit count.
+    // Compact hero cards for joined crew members: name / HP / MP
+    int innRow = 0;
     for (int i = 0; i < 3; i++) {
+        if (!heroJoined(i)) continue;
         const Hero& h = g.party[i];
-        Rectangle card = innCardRect(i);
+        Rectangle card = innCardRect(innRow++);
         drawPixelPanel(card, Color{ 20, 30, 68, 225 }, Color{ 84, 104, 162, 200 });
         drawText(heroName(h.klass), card.x + 4, card.y + 3,
                  h.ko ? Color{ 240, 130, 130, 255 } : Color{ 255, 236, 176, 255 }, 8);
@@ -1131,9 +1159,11 @@ static void drawHeroPicker(const char* title, int sel) {
     DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.52f));
     drawWindow({ 44, 46, 168, 132 });
     drawTextCentered(fitText(title, 152.0f).c_str(), 128, 54, Color{ 255, 232, 150, 255 }, 8);
+    int pickRow = 0;
     for (int i = 0; i < 3; i++) {
+        if (!heroJoined(i)) continue;
         const Hero& h = g.party[i];
-        Rectangle r = heroPickerRow(i);
+        Rectangle r = heroPickerRow(pickRow++);
         bool s = (i == sel);
         drawPixelPanel(r, s ? Color{ 56, 86, 164, 255 } : Color{ 24, 34, 72, 255 },
                           s ? Color{ 255, 232, 150, 255 } : Color{ 90, 110, 160, 255 });
@@ -1176,13 +1206,19 @@ void drawMenuScreen() {
 
     // ---- Page 8: Character Stat Sheet (level, XP to next level, stats, gear, skills)
     if (g.menuPage == 8) {
-        g.equipHero = std::max(0, std::min(2, g.equipHero));
+        if (!heroJoined(g.equipHero)) g.equipHero = 0;
         for (int i = 0; i < 3; i++) {
             Rectangle r = equipHeroRect(i);
-            bool sel = (i == g.equipHero);
-            drawPixelPanel(r, sel);
-            drawTextCentered(heroName(g.party[i].klass), r.x + r.width * 0.5f, r.y + 4,
-                             sel ? Color{ 255, 236, 176, 255 } : WHITE, 8);
+            bool joined = heroJoined(i);
+            bool sel = joined && (i == g.equipHero);
+            if (joined) {
+                drawPixelPanel(r, sel);
+                drawTextCentered(heroName(g.party[i].klass), r.x + r.width * 0.5f, r.y + 4,
+                                 sel ? Color{ 255, 236, 176, 255 } : WHITE, 8);
+            } else {
+                drawPixelPanel(r, Color{ 16, 22, 48, 175 }, Color{ 56, 68, 108, 160 });
+                drawTextCentered("---", r.x + r.width * 0.5f, r.y + 4, Color{ 110, 122, 158, 180 }, 8);
+            }
         }
         const Hero& h = g.party[g.equipHero];
 
@@ -1305,9 +1341,21 @@ void drawMenuScreen() {
 
     // ---- Page 0: Party
     else if (g.menuPage == 0) {
+        if (!heroJoined(g.menuIndex)) g.menuIndex = 0;
         for (int i = 0; i < 3; i++) {
-            const Hero& h = g.party[i];
             Rectangle card = partyCardRect(i);
+            if (!heroJoined(i)) {
+                drawPixelPanel(card, Color{ 16, 22, 50, 175 }, Color{ 62, 76, 118, 170 });
+                const char* who = (i == 1) ? "Iris  (Mage)" : "Pip  (Cleric)";
+                const char* where = (i == 1)
+                    ? "Scouting Hollow Tunnel"
+                    : "Waiting in Elmswick sq.";
+                drawText(who, card.x + 10, card.y + 12, Color{ 148, 162, 200, 215 }, 8);
+                drawText("NOT YET IN CREW", card.x + 10, card.y + 24, Color{ 216, 186, 108, 195 }, 8);
+                drawText(where, card.x + 10, card.y + 38, Color{ 130, 152, 196, 215 }, 8);
+                continue;
+            }
+            const Hero& h = g.party[i];
             bool sel = (i == g.menuIndex);
             drawPixelPanel(card, sel ? Color{ 34, 52, 114, 245 } : Color{ 22, 32, 74, 215 },
                              sel ? Color{ 255, 232, 150, 255 } : Color{ 80, 100, 155, 220 });
@@ -1381,14 +1429,20 @@ void drawMenuScreen() {
 
     // ---- Page 2: Equip (4 dedicated slots: Weapon, Shield, Armor, Accessory)
     else if (g.menuPage == 2) {
-        g.equipHero = std::max(0, std::min(2, g.equipHero));
+        if (!heroJoined(g.equipHero)) g.equipHero = 0;
         g.equipSlot = std::max(0, std::min(3, g.equipSlot));
         for (int i = 0; i < 3; i++) {
             Rectangle r = equipHeroRect(i);
-            bool sel = (i == g.equipHero);
-            drawPixelPanel(r, sel);
-            drawTextCentered(heroName(g.party[i].klass), r.x + r.width * 0.5f, r.y + 4,
-                             sel ? Color{ 255, 236, 176, 255 } : WHITE, 8);
+            bool joined = heroJoined(i);
+            bool sel = joined && (i == g.equipHero);
+            if (joined) {
+                drawPixelPanel(r, sel);
+                drawTextCentered(heroName(g.party[i].klass), r.x + r.width * 0.5f, r.y + 4,
+                                 sel ? Color{ 255, 236, 176, 255 } : WHITE, 8);
+            } else {
+                drawPixelPanel(r, Color{ 16, 22, 48, 175 }, Color{ 56, 68, 108, 160 });
+                drawTextCentered("---", r.x + r.width * 0.5f, r.y + 4, Color{ 110, 122, 158, 180 }, 8);
+            }
         }
         const Hero& h = g.party[g.equipHero];
         char stats[64];
@@ -1504,7 +1558,7 @@ void drawMenuScreen() {
         else if (q == QUEST_LOCKET && st == QS_ACTIVE) {
             auto lk = apfa::owLocketSite(seed);
             prog = g.locketFound ? "Return to Maren in Elmswick"
-                                 : "Locket: " + compassHint(owX, owY, (float)lk.tx, (float)lk.ty);
+                                 : "Token: " + compassHint(owX, owY, (float)lk.tx, (float)lk.ty);
         } else if (q == QUEST_CROWN && st == QS_ACTIVE) {
             auto bc2 = apfa::owBossCastle(seed);
             prog = (itemCount(IT_CROWN) > 0 || g.bossDefeated)
@@ -1519,10 +1573,23 @@ void drawMenuScreen() {
             prog = "Tidewells " + std::to_string(g.tideFound) + "/" + std::to_string(TIDE_ISLANDS)
                  + (g.hasBoat ? " - launch" : " - see Bel");
         if (!prog.empty())
-            drawText(fitText(prog, d.width - 8).c_str(), d.x + 4, d.y + 82,
+            drawText(fitText(prog, d.width - 8).c_str(), d.x + 4, d.y + 74,
                      Color{ 155, 235, 185, 255 }, 8);
         if (st == QS_DONE)
-            drawText("Errand complete.", d.x + 4, d.y + 82, Color{ 155, 235, 185, 255 }, 8);
+            drawText("Errand complete.", d.x + 4, d.y + 74, Color{ 155, 235, 185, 255 }, 8);
+
+        // Act 1 crew recruitment progress note
+        std::string crewNote;
+        if (!heroJoined(2)) {
+            crewNote = "Crew " + std::to_string(partyCount()) + "/3: Find Pip in Elmswick";
+        } else if (!heroJoined(1)) {
+            auto sc = apfa::owStartCavern(seed);
+            crewNote = "Crew " + std::to_string(partyCount()) + "/3: Iris at Tunnel (" + compassHint(owX, owY, (float)sc.tx, (float)sc.ty) + ")";
+        } else {
+            crewNote = "Crew 3/3: Ready for Route 765!";
+        }
+        drawText(fitText(crewNote, d.width - 8).c_str(), d.x + 4, d.y + 86,
+                 partyCount() == 3 ? Color{ 148, 235, 175, 240 } : Color{ 255, 224, 120, 245 }, 8);
 
         char stat[64];
         int mins = (int)(g.runTime / 60.0f), secs = (int)g.runTime % 60;

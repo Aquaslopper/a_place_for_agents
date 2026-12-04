@@ -28,6 +28,7 @@ struct LiveTownNpc {
     bool moving = false;
     int npcSprite = NS_VILLAGER0;
     int faceId = FACE_VILLAGER0;
+    int heroKlassSprite = -1;       // >= 0 draws g.assets.heroWalk[heroKlassSprite] (e.g. Pip before joining)
 };
 
 struct TownState {
@@ -122,6 +123,57 @@ static void populateTownNpcs(const apfa::TownDef& t) {
         mapNpcVisuals(sp, ln.npcSprite, ln.faceId);
         sTown.npcs.push_back(ln);
     }
+
+    // Act 1 recruitment: place Pip right near Elmswick's welcoming south approach square
+    // until he joins the crew (guaranteed walkable, non-chokepoint, never blocking gates).
+    if (t.isStartTown && !heroJoined(2)) {
+        int anchorX = t.spawnTx, anchorY = t.spawnTy;
+        for (const auto& gt : t.gates) {
+            if (gt.dir == 2) { anchorX = gt.spawnTx + 2; anchorY = gt.spawnTy - 4; break; }
+        }
+        int bestX = -1, bestY = -1;
+        auto tileFree = [&](int tx, int ty) {
+            if (!apfa::townInBounds(t, tx, ty) || !apfa::townCellWalkable(t, tx, ty)) return false;
+            // Require open plaza/road clearance around Pip so he never pinches a lane
+            int openN = 0;
+            static const int kdx[4] = { 1, -1, 0, 0 }, kdy[4] = { 0, 0, 1, -1 };
+            for (int d = 0; d < 4; ++d)
+                if (apfa::townInBounds(t, tx + kdx[d], ty + kdy[d]) &&
+                    apfa::townCellWalkable(t, tx + kdx[d], ty + kdy[d])) ++openN;
+            if (openN < 4) return false;
+            for (const auto& b : t.buildings)
+                if (abs(tx - b.doorTx) <= 1 && abs(ty - b.doorTy) <= 1) return false;
+            for (const auto& e : sTown.npcs)
+                if (abs(tx - e.spec.tx) <= 1 && abs(ty - e.spec.ty) <= 1) return false;
+            return true;
+        };
+        for (int rad = 0; rad <= 10 && bestX < 0; ++rad) {
+            for (int dy = -rad; dy <= rad && bestX < 0; ++dy) {
+                for (int dx = -rad; dx <= rad && bestX < 0; ++dx) {
+                    if (abs(dx) != rad && abs(dy) != rad) continue;
+                    int tx = anchorX + dx, ty = anchorY + dy;
+                    if (tileFree(tx, ty)) { bestX = tx; bestY = ty; }
+                }
+            }
+        }
+        if (bestX >= 0) {
+            LiveTownNpc pip;
+            pip.spec.id = 0x76500002ull;
+            pip.spec.archetype = apfa::TNPC_VILLAGER;
+            pip.spec.tx = bestX;
+            pip.spec.ty = bestY;
+            pip.spec.questId = -1;
+            pip.spec.name = "Pip";
+            pip.x = (float)bestX + 0.5f;
+            pip.y = (float)bestY + 0.5f;
+            pip.homeX = pip.x;
+            pip.homeY = pip.y;
+            pip.facing = 0;
+            pip.faceId = FACE_CLERIC;
+            pip.heroKlassSprite = KLASS_CLERIC;
+            sTown.npcs.push_back(pip);
+        }
+    }
 }
 
 static void snapTownCamera() {
@@ -197,6 +249,28 @@ static void talkToTownNpc(LiveTownNpc& n) {
 
     // ---- Elmswick Paddock crew & story NPCs ----------------------------------
     if (t.isStartTown) {
+        if (n.heroKlassSprite == KLASS_CLERIC && !heroJoined(2)) {
+            auto cave = apfa::owStartCavern(g.worldSeed);
+            lines.push_back({ FACE_CLERIC, "Pip",
+                "Aldric! Over here! I was blessing the spare tires and icing down the healing tonics." });
+            lines.push_back({ FACE_CLERIC, "Pip",
+                "Heard someone swiped the Crown of the Works! No way am I letting you solo Route 765 without a pit medic." });
+            lines.push_back({ FACE_CLERIC, "Pip",
+                "Tuck me in the BACK row if fights get spicy (Menu -> Party), and I'll keep us patched up with Heal!" });
+            if (!heroJoined(1)) {
+                char buf[220];
+                std::snprintf(buf, sizeof(buf),
+                    "Oh -- Iris already floored it %s toward Hollow Tunnel chasing a transponder ping. Let's catch her before she cooks her radiator!",
+                    compassDir(cave.tx, cave.ty).c_str());
+                lines.push_back({ FACE_CLERIC, "Pip", buf });
+            } else {
+                lines.push_back({ FACE_CLERIC, "Pip",
+                    "Wait, you ALREADY grabbed Iris from Hollow Tunnel?! Okay, full crew reunited -- slide over, I call shotgun!" });
+            }
+            g.dialogReturn = MODE_TOWN;
+            startDialog(lines, DLG_RECRUIT_PIP);
+            return;
+        }
         if (n.spec.archetype == apfa::TNPC_ELDER) {
             if (g.quests[QUEST_CROWN].state == QS_DONE) {
                 lines.push_back({ FACE_ELDER, "Chief Rowan",
@@ -207,17 +281,39 @@ static void talkToTownNpc(LiveTownNpc& n) {
                 act = DLG_CROWN_REWARD;
             } else if (g.quests[QUEST_CROWN].state <= QS_OFFERED) {
                 lines.push_back({ FACE_ELDER, "Chief Rowan",
-                    "Welcome to Elmswick Paddock. Roll out any gate onto the night mountain highway. North-east waits Elm Works Garage, where the Works Phantom holds the Crown." });
-                lines.push_back({ FACE_ELDER, "Chief Rowan",
-                    "Tune up at Mira's Pit Parts and Bram's Works Garage first, and shake down your chassis through Hollow Tunnel to the north-west!" });
+                    "Welcome to Elmswick Paddock, Aldric! The Works Phantom made off with the Crown of the Works up at Elm Works Garage." });
+                if (!heroJoined(2)) {
+                    lines.push_back({ FACE_ELDER, "Chief Rowan",
+                        "Don't roll out solo! Pick up Pip down by the south square first, then head to Hollow Tunnel where Iris went scouting." });
+                } else if (!heroJoined(1)) {
+                    auto cave = apfa::owStartCavern(g.worldSeed);
+                    char buf[220];
+                    std::snprintf(buf, sizeof(buf),
+                        "Glad Pip's got your back! Iris blasted off %s to Hollow Tunnel -- team up with her and snag the pass transponder inside.",
+                        compassDir(cave.tx, cave.ty).c_str());
+                    lines.push_back({ FACE_ELDER, "Chief Rowan", buf });
+                } else {
+                    lines.push_back({ FACE_ELDER, "Chief Rowan",
+                        "Whole three-seat crew back together! Tune up at Mira's Pit Parts and Bram's Works Garage, then take Elm Works Garage flat!" });
+                }
                 act = DLG_START_QUEST_CROWN;
             } else {
                 auto castle = apfa::owBossCastle(g.worldSeed);
                 auto cave = apfa::owStartCavern(g.worldSeed);
                 char buf[220];
-                std::snprintf(buf, sizeof(buf),
-                    "Elm Works Garage waits to the %s on the night highway. Hollow Tunnel sits %s if you need track practice first.",
-                    compassDir(castle.tx, castle.ty).c_str(), compassDir(cave.tx, cave.ty).c_str());
+                if (!heroJoined(2)) {
+                    std::snprintf(buf, sizeof(buf),
+                        "Pip is waiting near the south square with his healer kit. Grab him before rolling %s to Hollow Tunnel!",
+                        compassDir(cave.tx, cave.ty).c_str());
+                } else if (!heroJoined(1)) {
+                    std::snprintf(buf, sizeof(buf),
+                        "Iris is still scouting inside Hollow Tunnel to the %s. Meet her there, then Elm Works Garage waits %s.",
+                        compassDir(cave.tx, cave.ty).c_str(), compassDir(castle.tx, castle.ty).c_str());
+                } else {
+                    std::snprintf(buf, sizeof(buf),
+                        "Elm Works Garage waits to the %s on the night highway. Hollow Tunnel sits %s if you need track practice first.",
+                        compassDir(castle.tx, castle.ty).c_str(), compassDir(cave.tx, cave.ty).c_str());
+                }
                 lines.push_back({ FACE_ELDER, "Chief Rowan", buf });
             }
             g.dialogReturn = MODE_TOWN;
@@ -741,6 +837,20 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
     g.fadeDir = -1;
     snapTownCamera();
     playSoundIf(g.assets.door);
+
+    // Lighthearted Act 1 opening beat on first arrival in Elmswick
+    if (sTown.def.isStartTown && !g.prologueSeen) {
+        g.prologueSeen = true;
+        std::vector<DialogLine> intro;
+        intro.push_back({ FACE_KNIGHT, "Aldric",
+            "Elmswick Paddock... made it in on half a tank and a single bronze blade!" });
+        intro.push_back({ FACE_KNIGHT, "Aldric",
+            "First lap: find Pip just ahead in the square, then say hi to Chief Rowan before cruising Route 765." });
+        intro.push_back({ -1, "PIT RADIO",
+            "WASD / Arrows / Click to move  |  SPACE to talk  |  ESC / TAB for Menu & Stat." });
+        g.dialogReturn = MODE_TOWN;
+        startDialog(intro, DLG_NONE);
+    }
 }
 
 void townEnterAtCoords(int owTx, int owTy, int enterDir) {
@@ -988,9 +1098,19 @@ void townUpdate(float dt) {
         }
     }
 
-    // Gentle living stroll AI for townsfolk (skip Guards & Ferryman who hold their posts)
+    // Remove Pip's waiting sprite from Elmswick as soon as he joins the party
+    if (sTown.def.isStartTown && heroJoined(2)) {
+        for (size_t i = 0; i < sTown.npcs.size(); ) {
+            if (sTown.npcs[i].heroKlassSprite == KLASS_CLERIC)
+                sTown.npcs.erase(sTown.npcs.begin() + (std::ptrdiff_t)i);
+            else ++i;
+        }
+    }
+
+    // Gentle living stroll AI for townsfolk (skip Guards, Ferryman & waiting crew)
     for (auto& n : sTown.npcs) {
-        if (n.spec.archetype == apfa::TNPC_GUARD || n.spec.archetype == apfa::TNPC_FERRYMAN) continue;
+        if (n.spec.archetype == apfa::TNPC_GUARD || n.spec.archetype == apfa::TNPC_FERRYMAN
+            || n.heroKlassSprite >= 0) continue;
         n.thinkT -= dt;
         if (n.thinkT <= 0.0f) {
             uint32_t h = apfa::owHash2((int)(g.totalTime * 10.0f) + n.spec.tx, n.spec.ty, sTown.def.townSeed);
@@ -1766,12 +1886,18 @@ void townDraw() {
             texFootT(tex, cx, fy, chrTint);
         } else if (it.kind == 3) {
             const auto& n = sTown.npcs[it.idx];
-            Texture2D& sheet = g.assets.npc[std::max(0, std::min((int)NS_KIND_COUNT - 1, n.npcSprite))];
+            Texture2D& sheet = (n.heroKlassSprite >= 0 && n.heroKlassSprite < 3)
+                ? g.assets.heroWalk[n.heroKlassSprite]
+                : g.assets.npc[std::max(0, std::min((int)NS_KIND_COUNT - 1, n.npcSprite))];
             int frame = n.moving ? (1 + ((int)(n.animT * 6.0f) & 1)) : 0;
             float cx = floorf(n.x * TILE) - camXi;
             float fy = floorf((n.y + 0.35f) * TILE) - camYi;
             DrawEllipse((int)cx, (int)fy - 2, 5.5f, 2.5f, Fade(BLACK, 0.32f));
             drawCharT(sheet, n.facing, frame, cx, fy, n.facing == 2 && n.sideFlip, chrTint);
+            if (n.heroKlassSprite >= 0) {
+                float bob = sinf(g.totalTime * 4.2f) * 1.6f;
+                drawWorldLabel("PIP!", cx, fy - 39.0f + bob, Color{ 255, 234, 124, 255 }, 8);
+            }
             if (t.isStartTown && n.spec.questId >= 0) {
                 char qm = 0;
                 int qid = n.spec.questId;
