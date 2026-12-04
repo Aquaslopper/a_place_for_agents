@@ -140,26 +140,26 @@ static void foeDrawSize(const BattleEnemy& f, float& outW, float& outH) {
         case EN_DREAD_KNIGHT: targetH = 40.0f; break;
         case EN_GOLEM:
         case EN_FROST_GOLEM:
-        case EN_MAGMA_GOLEM:  targetH = 42.0f; break;
+        case EN_MAGMA_GOLEM:  targetH = 46.0f; break;
         case EN_DRAKE:
         case EN_WYVERN:
         case EN_NAGA:
         case EN_SERPENT:
-        case EN_NIGHT_RIDER:  targetH = 44.0f; break;
-        // Towering boss / endgame fiends (~46-66px tall)
-        case EN_SLIME_KING:   targetH = 46.0f; break;
+        case EN_NIGHT_RIDER:  targetH = 50.0f; break;
+        // Towering boss / endgame fiends (~52-72px tall, Lufia II centerpiece presence!)
+        case EN_SLIME_KING:   targetH = 52.0f; break;
         case EN_ARCHFIEND:
-        case EN_DEATH_FIEND:  targetH = 54.0f; break;
-        case EN_FLAME_DRAGON: targetH = 58.0f; break;
-        case EN_DEMON_LORD:   targetH = 64.0f; break;
-        default:              targetH = 32.0f; break;
+        case EN_DEATH_FIEND:  targetH = 60.0f; break;
+        case EN_FLAME_DRAGON: targetH = 66.0f; break;
+        case EN_DEMON_LORD:   targetH = 72.0f; break;
+        default:              targetH = 34.0f; break;
     }
     if (f.boss && f.kind != EN_SLIME_KING && f.kind != EN_DEMON_LORD && f.kind != EN_FLAME_DRAGON) {
-        targetH = std::min((float)t.height, std::max(targetH * 1.24f, 46.0f));
+        targetH = std::min((float)t.height, std::max(targetH * 1.28f, 52.0f));
     }
-    float scale = std::min(1.0f, targetH / (float)t.height);
-    // Keep very wide quadrupeds/fliers sleek so 3-4 foe formations never crowd on 256px wide frame
-    float maxW = f.boss ? 58.0f : 38.0f;
+    float scale = std::min(1.15f, targetH / (float)t.height);
+    // Keep wide quadrupeds/fliers clean while letting dragons & bosses command the arena!
+    float maxW = f.boss ? 68.0f : 44.0f;
     if ((float)t.width * scale > maxW) scale = maxW / (float)t.width;
     outW = std::max(14.0f, roundf((float)t.width * scale));
     outH = std::max(14.0f, roundf((float)t.height * scale));
@@ -1504,9 +1504,9 @@ void battleDraw() {
             DrawRectangle((int)r.x, (int)r.y, (int)r.width, (int)r.height, Color{ 48, 78, 158, 255 });
             DrawRectangle((int)r.x, (int)r.y, 2, (int)r.height, Color{ 255, 224, 118, 255 });
         }
-        Color c = dis ? Color{ 124, 126, 152, 210 }
-                : (B.phase == BP_COMMAND ? (sel ? Color{ 255, 238, 176, 255 } : Color{ 238, 242, 255, 255 })
-                                         : Color{ 158, 168, 204, 215 });
+        Color c = dis ? Color{ 138, 142, 168, 220 }
+                : (B.phase == BP_COMMAND ? (sel ? Color{ 255, 242, 178, 255 } : Color{ 246, 248, 255, 255 })
+                                         : Color{ 196, 206, 236, 238 });
         if (sel) drawCursor(r.x + 3, r.y + 1, Color{ 255, 232, 124, 255 });
         Texture2D& ic = g.assets.icon[cmdIcons[i]];
         if (ic.id) {
@@ -1632,8 +1632,28 @@ void battleDraw() {
                 Color{ 98, 176, 255, 255 }, Color{ 16, 24, 52, 255 });
         bool ready = (!h.ko && B.atb[i] >= 1.0f);
         drawBar(210, y + 11, 36, 4, h.ko ? 0.0f : B.atb[i],
-                ready ? Color{ 255, 226, 98, 255 } : Color{ 140, 206, 255, 255 },
+                ready ? Color{ 255, 226, 98, 255 } : Color{ 118, 216, 255, 255 },
                 Color{ 16, 24, 52, 255 });
+    }
+    // When running solo or duo (1-2 joined heroes), balance the right status panel with compact
+    // active-unit tactical readouts (LV / IP-NITRO overdrive bar / weapon crest) instead of void space!
+    if (joinedTotal < 3) {
+        const Hero& lead = g.party[B.activeHero >= 0 ? B.activeHero : 0];
+        float footY = trayY + 5.0f + joinedTotal * 19.0f + 2.0f;
+        DrawLine(86, (int)(footY - 2), 247, (int)(footY - 2), Color{ 44, 62, 122, 190 });
+        char stats[48];
+        snprintf(stats, sizeof(stats), "LV%-2d  GIL %d", lead.level, g.gil);
+        drawText(stats, 88, footY + 1, Color{ 255, 226, 148, 240 }, 8);
+        float nitroPct = std::min(1.0f, 0.25f + (B.isBoss ? 0.45f : 0.20f) +
+                                        0.35f * (1.0f - (float)lead.hp / std::max(1, lead.maxHp)));
+        drawText("IP/N2O", 88, footY + 12, Color{ 102, 234, 255, 248 }, 8);
+        drawBar(134, footY + 14, 74, 4, nitroPct,
+                Color{ 64, 224, 255, 255 }, Color{ 14, 24, 54, 255 });
+        drawText(B.isBoss ? "BOSS!" : "READY", 214, footY + 12,
+                 B.isBoss ? Color{ 255, 138, 118, 255 } : Color{ 138, 248, 178, 245 }, 8);
+        if (joinedTotal == 1) {
+            drawText("ROUTE 765 * CLASSIC ATB", 88, footY + 25, Color{ 144, 166, 218, 200 }, 8);
+        }
     }
 
     // Victory / Fled summary modal

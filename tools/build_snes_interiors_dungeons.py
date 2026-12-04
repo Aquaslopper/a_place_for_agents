@@ -77,6 +77,26 @@ def main() -> None:
 
     # --- Dungeon.png ---
     dung = load_keyed_rm2k(CHIP / "Dungeon.png")
+    # Upgrade cols 15..17, rows 7..8 (cavern north vertical cliff wall) with crisp
+    # jagged cool charcoal-slate rock from Luis Zuno (@ansimuz) Tiny RPG Mountain (Public Domain)
+    # so natural caves match Lufia II Secret Skills Cave dramatic slate-wall vs dark-earth contrast!
+    mt_path = ROOT / "assets" / "source" / "ansimuz_mountain" / "tileset.png"
+    if mt_path.exists():
+        mt = np.array(Image.open(mt_path).convert("RGBA"), dtype=np.uint8)
+        # Compose 3 varied seamless 16x32 vertical craggy rock-strata columns from the
+        # sculpted vertical cliff strips (x=160..192 and x=288..304, y=60..92 — zero stair/door notches!)
+        c_ab = mt[60:92, 160:192].copy()
+        c_c  = mt[60:92, 288:304].copy()
+        cliff = np.concatenate([c_ab, c_c], axis=1)
+        if cliff.shape == (32, 48, 4) and (cliff[..., 3] > 200).mean() > 0.98:
+            # Shift gently to rich Lufia II cool blue-charcoal slate with crisp mossy-stone facets
+            cf = cliff[..., :3].astype(np.float32)
+            cf[..., 0] = np.clip(cf[..., 0] * 0.86 + 6, 0, 255)
+            cf[..., 1] = np.clip(cf[..., 1] * 0.90 + 8, 0, 255)
+            cf[..., 2] = np.clip(cf[..., 2] * 1.16 + 18, 0, 255)
+            cliff[..., :3] = cf.astype(np.uint8)
+            cliff[..., 3] = 255
+            dung[7 * 16:9 * 16, 15 * 16:18 * 16] = cliff
     # Seamless pure-void fill inside all 4 dungeon ceiling-rim autotile blocks
     harmonize_void_block(dung, 6, 8)   # brown rocky cavern ceiling rim
     harmonize_void_block(dung, 9, 8)   # warm earth-brick ceiling rim

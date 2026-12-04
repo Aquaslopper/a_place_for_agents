@@ -1653,15 +1653,46 @@ void townDraw() {
                 }
             }
 
-            // Clean stone canal quay edge along northern bank of water tiles
+            // Authentic Lufia II stone masonry canal embankment wall + lapping water crest foam!
             if (tk == apfa::TT_WATER) {
-                if (y > 0 && sampleAt(x, y - 1) != apfa::TT_WATER && sampleAt(x, y - 1) != apfa::TT_BRIDGE) {
-                    DrawRectangle((int)sx, (int)sy, 16, 3, Color{ 118, 110, 96, 215 });
-                    DrawRectangle((int)sx, (int)sy + 3, 16, 2, Color{ 28, 56, 98, 130 });
+                int ix = (int)sx, iy = (int)sy;
+                bool landN = (y > 0 && sampleAt(x, y - 1) != apfa::TT_WATER && sampleAt(x, y - 1) != apfa::TT_BRIDGE);
+                bool bridgeN = (y > 0 && sampleAt(x, y - 1) == apfa::TT_BRIDGE);
+                bool landS = (y + 1 < t.h && sampleAt(x, y + 1) != apfa::TT_WATER && sampleAt(x, y + 1) != apfa::TT_BRIDGE);
+                bool landW = (x > 0 && sampleAt(x - 1, y) != apfa::TT_WATER && sampleAt(x - 1, y) != apfa::TT_BRIDGE);
+                bool landE = (x + 1 < t.w && sampleAt(x + 1, y) != apfa::TT_WATER && sampleAt(x + 1, y) != apfa::TT_BRIDGE);
+                if (landN) {
+                    // Dressed sandstone/slate vertical canal drop wall (7px deep 3/4 elevation!)
+                    DrawRectangle(ix, iy, 16, 1, Color{ 196, 186, 164, 240 });
+                    DrawRectangle(ix, iy + 1, 16, 4, Color{ 126, 118, 102, 250 });
+                    DrawRectangle(ix, iy + 3, 16, 1, Color{ 74, 68, 60, 220 });
+                    DrawRectangle(ix + ((x & 1) ? 4 : 9), iy + 1, 1, 2, Color{ 74, 68, 60, 210 });
+                    DrawRectangle(ix + ((x & 1) ? 12 : 3), iy + 4, 1, 2, Color{ 74, 68, 60, 210 });
+                    DrawRectangle(ix, iy + 5, 16, 2, Color{ 68, 66, 62, 245 });
+                    // Deep dark bank reflection + delicate sparkling white waterline foam
+                    DrawRectangle(ix, iy + 7, 16, 3, Color{ 14, 34, 72, 165 });
+                    if (((x + (int)(g.totalTime * 2.0f)) & 1) == 0)
+                        DrawRectangle(ix + 2, iy + 7, 5, 1, Color{ 198, 232, 255, 160 });
+                    else
+                        DrawRectangle(ix + 8, iy + 7, 6, 1, Color{ 198, 232, 255, 145 });
+                } else if (bridgeN) {
+                    // Crisp dark shadow cast on water right under arched bridge span
+                    DrawRectangle(ix, iy, 16, 4, Color{ 10, 22, 52, 175 });
+                }
+                if (landW) {
+                    DrawRectangle(ix, iy, 2, 16, Color{ 118, 112, 98, 230 });
+                    DrawRectangle(ix + 2, iy, 2, 16, Color{ 16, 38, 78, 130 });
+                }
+                if (landE) {
+                    DrawRectangle(ix + 14, iy, 2, 16, Color{ 148, 140, 122, 220 });
+                }
+                if (landS) {
+                    DrawRectangle(ix, iy + 14, 16, 2, Color{ 168, 158, 136, 220 });
+                    DrawRectangle(ix, iy + 13, 16, 1, Color{ 194, 228, 252, 115 });
                 }
                 float wave = sinf(g.totalTime * 2.4f + (float)x * 0.9f + (float)y * 1.3f);
-                if (wave > 0.42f)
-                    DrawRectangle((int)sx + 3, (int)sy + 7 + (x & 3), 6, 1, Fade(Color{ 210, 236, 255, 255 }, 0.52f));
+                if (wave > 0.36f && (!landN || (x & 1)))
+                    DrawRectangle(ix + 3, iy + (landN ? 11 : 7) + (x & 3), 6, 1, Fade(Color{ 214, 238, 255, 255 }, 0.56f));
             }
             if (tk == apfa::TT_SOIL && g.assets.turnips.id != 0) {
                 DrawTexturePro(g.assets.turnips,
@@ -1687,6 +1718,49 @@ void townDraw() {
                                   Fade(Color{ 255, 224, 146, 255 }, pulse * 0.50f));
                 }
             }
+        }
+    }
+
+    // 1b. Dedicated Ground-Layer Directional SNES Cast Shadow Pass (light from NW -> shadow SE/E!)
+    //     Drawn BEFORE buildings & sprites so shadows ground every roof, turret & pine naturally
+    //     onto turf & cobbles without ever darkening a neighbor's facade or head!
+    const Color kCastSh{ 14, 22, 26, 108 };
+    const Color kCastSoft{ 14, 22, 26, 62 };
+    for (const auto& b : t.buildings) {
+        Texture2D* tex = nullptr;
+        switch (b.kind) {
+            case apfa::TB_SHOP:   tex = &g.assets.shop; break;
+            case apfa::TB_INN:    tex = &g.assets.inn; break;
+            case apfa::TB_TEMPLE: tex = &g.assets.temple; break;
+            case apfa::TB_MANOR:  tex = &g.assets.manor; break;
+            case apfa::TB_CASTLE:
+                tex = ((g.assets.castleRoyal.id != 0) &&
+                       (t.isStartTown || t.roofPalette == 0 || t.roofPalette == 4))
+                    ? &g.assets.castleRoyal : &g.assets.castle;
+                break;
+            case apfa::TB_SMITHY: tex = &g.assets.smithy; break;
+            default: tex = &g.assets.house[std::max(0, std::min(4, (int)b.kind))]; break;
+        }
+        if (!tex || tex->id == 0) continue;
+        float cx = floorf(((float)b.tx + 0.5f) * TILE) - camXi;
+        float fy = (float)((b.ty + 1) * TILE) - camYi;
+        float halfW = (float)tex->width * 0.5f;
+        int shH = (int)((float)tex->height * 0.46f);
+        // Ground contact band along southern plinth + diagonal east cast silhouette
+        DrawRectangle((int)(cx - halfW + 4.0f), (int)(fy - 2.0f), tex->width + 6, 7, kCastSh);
+        DrawRectangle((int)(cx - halfW + 7.0f), (int)(fy + 5.0f), tex->width + 4, 3, kCastSoft);
+        DrawRectangle((int)(cx + halfW - 1.0f), (int)(fy - shH), 9, shH + 5, kCastSh);
+        DrawRectangle((int)(cx + halfW + 8.0f), (int)(fy - shH + 6), 4, std::max(0, shH - 2), kCastSoft);
+    }
+    for (const auto& p : t.props) {
+        if (p.kind != apfa::TP_TREE && p.kind != apfa::TP_PINE && p.kind != apfa::TP_TURRET) continue;
+        float cx = floorf(((float)p.tx + 0.5f) * TILE) - camXi;
+        float fy = (float)((p.ty + 1) * TILE) - camYi;
+        if (p.kind == apfa::TP_TURRET) {
+            DrawRectangle((int)cx + 6, (int)fy - 22, 9, 25, kCastSh);
+            DrawEllipse((int)(cx + 4.0f), (int)fy + 1, 14.0f, 4.5f, kCastSh);
+        } else {
+            DrawEllipse((int)(cx + 5.0f), (int)fy - 1, 16.0f, 5.5f, kCastSh);
         }
     }
 
@@ -1740,13 +1814,6 @@ void townDraw() {
             if (!tex || tex->id == 0) continue;
             float cx = floorf(((float)b.tx + 0.5f) * TILE) - camXi;
             float fy = (float)((b.ty + 1) * TILE) - camYi;
-            // Authentic SNES ground ambient occlusion & east-side diagonal cast drop shadow!
-            float halfW = (float)tex->width * 0.5f;
-            DrawRectangle((int)(cx - halfW + 3.0f), (int)(fy - 2.0f),
-                          tex->width, 5, Fade(Color{ 14, 24, 34, 255 }, 0.34f));
-            DrawRectangle((int)(cx + halfW - 1.0f), (int)(fy - (float)tex->height * 0.52f),
-                          5, (int)((float)tex->height * 0.52f) + 3,
-                          Fade(Color{ 14, 24, 34, 255 }, 0.26f));
             // Subtle per-town Lufia II architectural palette modulation (distinct regional identity:
             // terracotta Elcid, slate-blue moat town, indigo hill-town, spruce alpine, warm ochre!)
             static const Color kRoofTints[5] = {
@@ -1818,16 +1885,21 @@ void townDraw() {
                 if (carTex.id == 0) continue;
                 float cx = floorf(((float)p.tx + 0.5f) * TILE) - camXi;
                 float fy = floorf(((float)p.ty + 0.5f) * TILE) - camYi;
-                float rw = (float)carTex.width;   // native pixel-snapped 20x34!
+                float rw = (float)carTex.width;   // exact 1:1 native 16x28 SNES pixel art!
                 float rh = (float)carTex.height;
                 float sw = rot ? rh : rw;
                 float sh = rot ? rw : rh;
-                DrawEllipse((int)(cx + 1.0f), (int)(fy + sh * 0.36f), sw * 0.44f, 3.5f,
-                            Fade(Color{ 10, 16, 26, 255 }, 0.46f));
+                DrawEllipse((int)(cx + 3.0f), (int)(fy + sh * 0.38f), sw * 0.48f, 4.0f,
+                            Fade(Color{ 10, 16, 26, 255 }, 0.52f));
                 DrawTexturePro(carTex, { 0, 0, rw, rh },
-                               { cx, fy - 2.0f, rw * 0.85f, rh * 0.85f },
-                               { rw * 0.425f, rh * 0.425f },
-                               rot ? 90.0f : 0.0f, Color{ 244, 246, 252, 255 });
+                               { cx, fy - 1.0f, rw, rh },
+                               { rw * 0.5f, rh * 0.5f },
+                               rot ? 90.0f : 0.0f, Color{ 242, 244, 250, 255 });
+                // Subtle warm headlamp glint on nose + crisp electric NITRO blue badge glow on parked GT
+                if ((p.variant % 4) == 0) {
+                    DrawCircleGradient((int)(cx + (rot ? 13.0f : 0.0f)), (int)(fy + (rot ? -1.0f : -14.0f)),
+                                       10.0f, Fade(Color{ 255, 238, 174, 255 }, 0.18f), BLANK);
+                }
                 continue;
             }
             if (!tex || tex->id == 0) continue;
@@ -1937,6 +2009,24 @@ void townDraw() {
             if (g.interactT > 0.0f) fy -= sinf((0.22f - g.interactT) * 14.0f) * 2.0f;
             DrawEllipse((int)cx, (int)fy - 2, 6.0f, 3.0f, Fade(BLACK, 0.34f));
             drawCharT(sheet, g.facing, frame, cx, fy, g.facing == 2 && g.sideFlip, chrTint);
+        }
+    }
+
+    // High-altitude soaring SNES Lufia patrol airship gliding across capital/city skies!
+    if ((t.tier == apfa::TIER_CITY || t.isStartTown) && g.assets.airship.id != 0) {
+        float span = (float)(t.w * TILE) + 120.0f;
+        float ax = fmodf(g.totalTime * 18.0f + 560.0f, span) - 60.0f - camXi;
+        float ay = 262.0f + sinf(g.totalTime * 1.3f) * 6.0f - camYi;
+        int aframe = ((int)(g.totalTime * 8.0f)) % 3;
+        if (ax > -48.0f && ax < (float)g.vw + 48.0f && ay > -48.0f && ay < (float)g.vh + 48.0f) {
+            // Grounded distant cloud shadow below the soaring hull
+            DrawEllipse((int)(ax + 12.0f), (int)(ay + 36.0f), 14.0f, 5.0f, Fade(Color{ 10, 16, 28, 255 }, 0.28f));
+            // Subtle electric-cyan rotor aura linking Lufia sky-tech with Route 765 NITRO energy!
+            DrawCircleGradient((int)ax, (int)(ay + 4.0f), 14.0f, Fade(Color{ 86, 232, 255, 255 }, 0.16f), BLANK);
+            DrawTexturePro(g.assets.airship,
+                           { (float)(aframe * 24), 32.0f, 24.0f, 32.0f },
+                           { floorf(ax - 12.0f), floorf(ay - 16.0f), 24.0f, 32.0f },
+                           { 0, 0 }, 0.0f, WHITE);
         }
     }
 

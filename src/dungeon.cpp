@@ -1452,8 +1452,12 @@ void generateFloor() {
                 }
             }
         };
-        if ((D.theme == TH_SANCTUM || D.theme == TH_CRYPT || D.theme == TH_HEATH ||
-             layout == DL_SUITE_WARREN || layout == DL_GRAND_HALL) && !rooms.empty()) {
+        // Keep ornate crimson palace carpets strictly inside architectural masonry dungeons
+        // (sanctums, crypts, stone fortresses) — never slap red ballroom carpet on muddy cave floors!
+        bool isMasonryDungeon = (D.theme == TH_SANCTUM || D.theme == TH_CRYPT || D.theme == TH_HEATH ||
+                                 D.theme == TH_AMBER || D.theme == TH_CRYSTAL);
+        if ((D.theme == TH_SANCTUM || D.theme == TH_CRYPT ||
+             (isMasonryDungeon && (layout == DL_SUITE_WARREN || layout == DL_GRAND_HALL))) && !rooms.empty()) {
             // Grand Lufia II crimson gold-trimmed runner carpets inside central throne naves!
             const Room& mainR = rooms[0];
             int mcx, mcy; roomCenter(mainR, mcx, mcy);
@@ -1565,9 +1569,11 @@ void generateFloor() {
                 }
             }
         }
-        paintCarpet(F.entryTx, F.entryTy, 1, 1);
-        if (F.downTx >= 0) paintCarpet(F.downTx, F.downTy, 1, 1);
-        if (F.vaultTx >= 0) paintCarpet(F.vaultTx, F.vaultTy, 2, 2);
+        if (isMasonryDungeon) {
+            paintCarpet(F.entryTx, F.entryTy, 1, 1);
+            if (F.downTx >= 0) paintCarpet(F.downTx, F.downTy, 1, 1);
+            if (F.vaultTx >= 0) paintCarpet(F.vaultTx, F.vaultTy, 2, 2);
+        }
 
         // 5. Promote 2 rows of vertical 3/4 SNES perspective walls directly north of open floor or pools!
         auto isOpenOrPool = [&](int x, int y) {
@@ -2257,11 +2263,12 @@ struct DunBiomeAtlas {
 static DunBiomeAtlas biomeAtlasFor(int theme) {
     switch (theme) {
         case TH_MOSSY:
+            // High-contrast Lufia II cavern separation: rich dark earthen floor vs cool sculpted blue-charcoal cliff walls!
             return { 6, 8, 15, 7, 0, 12, 3, 4, 0, true,  false,
-                     Color{226,236,214,255}, Color{226,232,216,255}, Color{215,222,204,255} };
+                     Color{168,154,132,255}, Color{224,232,248,255}, Color{196,204,222,255} };
         case TH_ROOTED:
             return { 6, 8, 15, 7, 0, 12, 3, 4, 0, true,  false,
-                     Color{242,222,198,255}, Color{234,214,192,255}, Color{220,202,184,255} };
+                     Color{184,158,130,255}, Color{220,218,224,255}, Color{196,192,198,255} };
         case TH_AMBER:
             return { 9, 8, 12, 3, 0, 8, 3, 4, 1, false, false,
                      Color{246,214,168,255}, Color{248,208,162,255}, Color{234,200,156,255} };
@@ -2270,7 +2277,7 @@ static DunBiomeAtlas biomeAtlasFor(int theme) {
                      Color{188,228,208,255}, Color{198,228,214,255}, Color{188,216,208,255} };
         case TH_HEATH:
             return { 6, 8, 15, 7, 6, 4, 3, 4, 0, false, false,
-                     Color{224,220,206,255}, Color{216,218,214,255}, Color{208,210,206,255} };
+                     Color{186,184,174,255}, Color{222,228,242,255}, Color{198,204,218,255} };
         case TH_FROST:
             return { 6, 12, 12, 12, 6, 0, 3, 4, 0, false, false,
                      Color{226,240,255,255}, Color{228,242,255,255}, Color{210,232,255,255} };
@@ -2288,7 +2295,7 @@ static DunBiomeAtlas biomeAtlasFor(int theme) {
                      Color{174,124,120,255}, Color{196,128,118,255}, Color{154,116,120,255} };
         case TH_MINE:
             return { 9, 8, 15, 7, 0, 12, 3, 4, 0, false, false,
-                     Color{228,204,172,255}, Color{226,198,162,255}, Color{212,184,148,255} };
+                     Color{188,162,130,255}, Color{218,212,206,255}, Color{192,184,176,255} };
         case TH_CRYPT:
         default:
             return { 9, 12, 21, 0, 6, 4, 3, 4, 2, false, true,
@@ -2387,12 +2394,16 @@ void dungeonDraw() {
                 if (s == DS_NONE && D.theme == TH_SANCTUM && ((tx % 4 == 0) && (ty % 4 == 0))) {
                     DrawTexturePro(sheet, { 19 * 16.0f, 3 * 16.0f, 16.0f, 16.0f },
                                    { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, Fade(ba.floorTint, 0.85f));
-                } else if (s == DS_NONE && (th % 19u) == 0u &&
-                           (D.theme == TH_MOSSY || D.theme == TH_ROOTED || D.theme == TH_MIRE || D.theme == TH_HEATH || D.theme == TH_CRYPT)) {
-                    int dc = (D.theme == TH_CRYPT) ? 19 : (22 + (int)(th & 1u));
-                    int dr = 3;
-                    DrawTexturePro(sheet, { dc * 16.0f, dr * 16.0f, 16.0f, 16.0f },
+                } else if (s == DS_NONE && (th % 17u) == 0u && D.theme == TH_CRYPT) {
+                    DrawTexturePro(sheet, { 19 * 16.0f, 3 * 16.0f, 16.0f, 16.0f },
                                    { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, Fade(ba.floorTint, 0.35f));
+                } else if (s == DS_NONE && (th % 13u) == 0u &&
+                           (D.theme == TH_MOSSY || D.theme == TH_ROOTED || D.theme == TH_MINE || D.theme == TH_HEATH)) {
+                    // Crisp tiny scattered cave pebbles (replaces blurry 35%-alpha square tile smudge!)
+                    int px = (int)sx + 2 + (int)((th >> 3) % 10u);
+                    int py = (int)sy + 2 + (int)((th >> 7) % 10u);
+                    DrawRectangle(px, py + 1, 3, 2, Color{ 28, 24, 22, 140 });
+                    DrawRectangle(px, py, 2, 1, Color{ 126, 122, 118, 165 });
                 }
 
                 // 47-mask verdant moss bed overlay
@@ -2475,9 +2486,13 @@ void dungeonDraw() {
                     DrawTexturePro(sheet, { waterFrame * 16.0f, 4 * 16.0f, 16.0f, 16.0f },
                                    { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, Color{ 222, 236, 255, 255 });
                     if (!isH(tx, ty - 1)) DrawRectangle((int)sx, (int)sy, TILE, 3, Color{ 16, 42, 82, 210 });
-                    if (!isH(tx, ty + 1)) DrawRectangle((int)sx, (int)sy + TILE - 2, TILE, 2, Color{ 102, 166, 224, 150 });
-                    if (!isH(tx - 1, ty)) DrawRectangle((int)sx, (int)sy, 2, TILE, Color{ 16, 42, 82, 190 });
-                    if (!isH(tx + 1, ty)) DrawRectangle((int)sx + TILE - 2, (int)sy, 2, TILE, Color{ 16, 42, 82, 190 });
+                    // Natural dark-stone shoreline curb (no harsh bright cyan box seam!)
+                    if (!isH(tx, ty + 1)) {
+                        DrawRectangle((int)sx, (int)sy + TILE - 2, TILE, 2, Color{ 44, 54, 72, 215 });
+                        DrawRectangle((int)sx, (int)sy + TILE - 3, TILE, 1, Color{ 140, 194, 232, 125 });
+                    }
+                    if (!isH(tx - 1, ty)) DrawRectangle((int)sx, (int)sy, 2, TILE, Color{ 14, 30, 58, 220 });
+                    if (!isH(tx + 1, ty)) DrawRectangle((int)sx + TILE - 2, (int)sy, 2, TILE, Color{ 14, 30, 58, 210 });
                 } else if (ba.hazardKind == 1) {
                     // 47-mask glowing molten lava autotile (cols 3..5, rows 8..11)!
                     float pulse = 0.92f + 0.08f * sinf(g.totalTime * 3.8f + (float)(tx + ty));

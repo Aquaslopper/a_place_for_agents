@@ -830,43 +830,70 @@ void drawDialogBox() {
 
 // ================================================================ title
 void drawTitleScreen() {
-    ClearBackground(Color{ 4, 6, 14, 255 });
-    if (g.assets.night.id) drawBackdropCover(g.assets.night);
+    ClearBackground(Color{ 10, 14, 38, 255 });
 
     // Three planes on the title frame:
-    // Far field: night sky gradient to black + silhouetted mountain ridge
-    DrawRectangleGradientV(0, 0, g.vw, g.vh / 2, Color{ 4, 6, 14, 235 }, BLANK);
+    // Far field: full 256x192 ordered-dither SNES twilight sky (harvest moon, twinkling starfield,
+    // violet-to-amber sunset clouds, sculpted mountain ridges, distant royal castle & pine treeline!)
     if (g.assets.ridgeSky.id) {
-        DrawTexturePro(g.assets.ridgeSky, { 0, 24, 512, 104 },
-                       { 0.0f, (float)g.vh - 112.0f, (float)g.vw, 86.0f }, { 0, 0 }, 0.0f, WHITE);
+        DrawTexturePro(g.assets.ridgeSky,
+                       { 0, 0, (float)g.assets.ridgeSky.width, (float)g.assets.ridgeSky.height },
+                       { 0.0f, 0.0f, (float)g.vw, (float)g.vh - 32.0f },
+                       { 0, 0 }, 0.0f, WHITE);
+    } else if (g.assets.night.id) {
+        drawBackdropCover(g.assets.night);
     }
 
-    // Sodium horizon glow & twinkling stars above the mountain peaks
-    DrawCircleGradient(g.vw / 2, g.vh - 30, 110.0f, Fade(Color{ 255, 162, 54, 255 }, 0.16f), BLANK);
-    for (int i = 0; i < 18; i++) {
+    // Gentle twinkling star pulse above the mountain ridge
+    for (int i = 0; i < 16; i++) {
         float sx = hashf(i, 3, 0x77aaU) * g.vw;
-        float sy = hashf(i, 7, 0x99bbU) * (g.vh * 0.46f);
-        float tw = 0.5f + 0.5f * sinf(g.titleT * 2.2f + (float)i * 1.9f);
-        if (tw > 0.50f) DrawRectangle((int)sx, (int)sy, 1, 1, Fade(Color{ 230, 238, 255, 255 }, tw * 0.85f));
+        float sy = hashf(i, 7, 0x99bbU) * (g.vh * 0.42f);
+        float tw = 0.5f + 0.5f * sinf(g.titleT * 2.6f + (float)i * 1.9f);
+        if (tw > 0.62f) DrawRectangle((int)sx, (int)sy, 1, 1, Fade(Color{ 255, 248, 224, 255 }, tw * 0.90f));
     }
+
+    // Lufia sky fleet: animated 16-bit soaring brass hover-airship & distant white zeppelin
+    // drifting gracefully across the moonlit twilight sky above the royal fortress!
+    {
+        int af = ((int)(g.titleT * 7.5f)) % 3;
+        if (g.assets.airshipZeppelin.id) {
+            float zx = floorf((float)g.vw + 28.0f - fmodf(g.titleT * 8.5f + 240.0f, (float)g.vw + 56.0f));
+            float zy = floorf(70.0f + sinf(g.titleT * 1.1f) * 2.0f);
+            DrawTexturePro(g.assets.airshipZeppelin,
+                           { (float)(af * 24), 96.0f, 24.0f, 32.0f },
+                           { zx, zy, 24.0f, 32.0f }, { 0, 0 }, 0.0f, Color{ 222, 226, 250, 240 });
+        }
+        if (g.assets.airship.id) {
+            float ax = floorf(fmodf(g.titleT * 14.0f + 196.0f, (float)g.vw + 60.0f) - 30.0f);
+            float ay = floorf(104.0f + cosf(g.titleT * 1.5f) * 2.0f);
+            DrawCircleGradient((int)(ax + 12.0f), (int)(ay + 22.0f), 14.0f,
+                               Fade(Color{ 76, 232, 255, 255 }, 0.24f), BLANK);
+            DrawTexturePro(g.assets.airship,
+                           { (float)(af * 24), 32.0f, 24.0f, 32.0f },
+                           { ax, ay, 24.0f, 32.0f }, { 0, 0 }, 0.0f, Color{ 252, 244, 238, 255 });
+        }
+    }
+
+    // Subtle dark halo behind stacked wordmark so gold letters pop with 100% arcade legibility
+    DrawCircleGradient(g.vw / 2, 42, 92.0f, Fade(Color{ 8, 10, 28, 255 }, 0.44f), BLANK);
 
     // The wordmark is stacked so it stays inside the 256px SNES frame.
     float bob = sinf(g.titleT * 1.6f) * 1.0f;
-    float logoY = floorf(18.0f + bob);
+    float logoY = floorf(14.0f + bob);
     const char* l1 = "A PLACE FOR";
     const char* l2 = "AGENTS";
     drawTextCentered(l1, g.vw * 0.5f + 2, logoY + 2, Color{ 8, 10, 20, 255 }, 16);
     drawTextCentered(l1, g.vw * 0.5f + 1, logoY + 1, Color{ 195, 62, 48, 255 }, 16);
-    drawTextCentered(l1, g.vw * 0.5f,     logoY,     Color{ 255, 232, 156, 255 }, 16);
+    drawTextCentered(l1, g.vw * 0.5f,     logoY,     Color{ 255, 236, 162, 255 }, 16);
     drawTextCentered(l2, g.vw * 0.5f + 2, logoY + 20, Color{ 8, 10, 20, 255 }, 16);
     drawTextCentered(l2, g.vw * 0.5f + 1, logoY + 19, Color{ 195, 62, 48, 255 }, 16);
-    drawTextCentered(l2, g.vw * 0.5f,     logoY + 18, Color{ 255, 232, 156, 255 }, 16);
-    drawTextCentered("MIDNIGHT ROUTE 765", g.vw * 0.5f, logoY + 41,
-                     Color{ 214, 228, 255, 248 }, 8);
-    drawTextCentered("the last corner", g.vw * 0.5f, logoY + 51,
-                     Color{ 255, 198, 128, 230 }, 8);
+    drawTextCentered(l2, g.vw * 0.5f,     logoY + 18, Color{ 255, 236, 162, 255 }, 16);
+    drawTextCentered("MIDNIGHT ROUTE 765", g.vw * 0.5f + 1, logoY + 41, Color{ 8, 10, 24, 230 }, 8);
+    drawTextCentered("MIDNIGHT ROUTE 765", g.vw * 0.5f,     logoY + 40, Color{ 126, 238, 255, 255 }, 8);
+    drawTextCentered("AIRSHIPS * CASTLES * NITRO", g.vw * 0.5f + 1, logoY + 51, Color{ 8, 10, 24, 220 }, 8);
+    drawTextCentered("AIRSHIPS * CASTLES * NITRO", g.vw * 0.5f,     logoY + 50, Color{ 255, 208, 134, 248 }, 8);
 
-    float menuTop = floorf(88.0f);
+    float menuTop = floorf(84.0f);
     const char* opts[3] = { "START RUN", "CONTINUE LAP", "QUIT" };
     for (int i = 0; i < 3; i++) {
         bool sel = (g.titleIndex == i);
@@ -911,17 +938,24 @@ void drawTitleScreen() {
     }
 
     // Wet slate-blue multi-lane midnight asphalt straight with scrolling dashed lane stripes
-    DrawRectangle(0, (int)roadY, g.vw, 22, Color{ 26, 30, 44, 255 });
-    DrawRectangle(0, (int)roadY + 1, g.vw, 2, Color{ 44, 52, 74, 255 });
+    DrawRectangle(0, (int)roadY, g.vw, 22, Color{ 20, 24, 38, 255 });
+    DrawRectangle(0, (int)roadY + 1, g.vw, 2, Color{ 44, 52, 78, 255 });
+    // Subtle shimmering wet-asphalt horizontal grain
+    for (int ry = 3; ry < 19; ry += 3)
+        DrawRectangle(0, (int)roadY + ry, g.vw, 1, Color{ 28, 34, 54, 150 });
     int dashShift = ((int)(g.titleT * 64.0f)) & 31;
     for (int x = -32; x < g.vw + 32; x += 32)
-        DrawRectangle(x - dashShift, (int)roadY + 10, 14, 1, Color{ 246, 198, 92, 215 });
+        DrawRectangle(x - dashShift, (int)roadY + 10, 14, 1, Color{ 248, 204, 96, 225 });
     for (int x = 0; x < g.vw; x += 8) {
         bool alt = ((x / 8) & 1) != 0;
-        DrawRectangle(x, (int)roadY + 20, 8, 2, alt ? Color{ 236, 234, 226, 255 } : Color{ 208, 46, 42, 255 });
+        DrawRectangle(x, (int)roadY + 20, 8, 2, alt ? Color{ 238, 236, 228, 255 } : Color{ 214, 46, 42, 255 });
     }
-    for (int lx = 29; lx < g.vw; lx += 68)
-        DrawCircleGradient(lx, (int)roadY + 10, 26.0f, Fade(Color{ 255, 178, 72, 255 }, 0.20f), BLANK);
+    // Warm sodium lamp pools + soft liquid rain-slick specular sheen on the midnight asphalt
+    for (int lx = 29; lx < g.vw; lx += 68) {
+        DrawCircleGradient(lx, (int)roadY + 10, 30.0f, Fade(Color{ 255, 182, 74, 255 }, 0.25f), BLANK);
+        DrawEllipse(lx, (int)roadY + 6, 12.0f, 2.0f, Fade(Color{ 255, 214, 124, 255 }, 0.16f));
+        DrawEllipse(lx, (int)roadY + 14, 15.0f, 2.0f, Fade(Color{ 255, 200, 102, 255 }, 0.13f));
+    }
 
     // Native 1:1 CC0 side-view pixel-art Ridge Racer sports cars streaking across both lanes!
     {
@@ -937,11 +971,18 @@ void drawTitleScreen() {
             float cy = floorf(laneY[i]);
             float cw = (float)ct.width;
             float ch = (float)ct.height;
-            // Subtle warm headlight beam & twin crimson taillight streaks
-            DrawCircleGradient((int)(cx + cw + 12.0f), (int)(cy + ch - 4.0f),
-                               16.0f, Fade(Color{ 255, 240, 180, 255 }, 0.26f), BLANK);
-            DrawRectangle((int)(cx - 12.0f), (int)(cy + ch - 6.0f), 12, 2,
-                          Fade(Color{ 255, 48, 38, 255 }, 0.52f));
+            // Warm headlight beam, twin crimson brake trails & electric-cyan NITRO flame burst!
+            DrawCircleGradient((int)(cx + cw + 14.0f), (int)(cy + ch - 4.0f),
+                               18.0f, Fade(Color{ 255, 244, 186, 255 }, 0.34f), BLANK);
+            DrawRectangle((int)(cx - 18.0f), (int)(cy + ch - 6.0f), 18, 2,
+                          Fade(Color{ 255, 48, 38, 255 }, 0.58f));
+            if (i == 2 || i == 1) {
+                int nLen = (i == 2) ? 16 : 10;
+                DrawRectangle((int)(cx - nLen), (int)(cy + ch - 4.0f), nLen, 2,
+                              Fade(Color{ 58, 226, 255, 255 }, 0.78f));
+                DrawRectangle((int)(cx - 5), (int)(cy + ch - 4.0f), 5, 1,
+                              Color{ 218, 252, 255, 240 });
+            }
             DrawEllipse((int)(cx + cw * 0.5f), (int)(cy + ch), cw * 0.46f, 2.0f,
                         Fade(BLACK, 0.52f));
             DrawTexturePro(ct, { 0, 0, cw, ch }, { cx, cy, cw, ch }, { 0, 0 }, 0.0f, WHITE);
@@ -974,8 +1015,9 @@ void drawGameOverScreen() {
 void drawIntroScreen() {
     ClearBackground(Color{ 4, 6, 14, 255 });
     if (g.assets.ridgeSky.id) {
-        DrawTexturePro(g.assets.ridgeSky, { 0, 0, 512, 128 },
-                       { 0.0f, 0.0f, (float)g.vw, (float)g.vh * 0.65f }, { 0, 0 }, 0.0f, WHITE);
+        DrawTexturePro(g.assets.ridgeSky,
+                       { 0, 0, (float)g.assets.ridgeSky.width, (float)g.assets.ridgeSky.height },
+                       { 0.0f, 0.0f, (float)g.vw, (float)g.vh * 0.78f }, { 0, 0 }, 0.0f, WHITE);
     }
     DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 4, 8, 20, 255 }, 0.62f));
 

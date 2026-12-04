@@ -143,8 +143,12 @@ def main() -> None:
     ans = load_rgba("ansimuz_town/transparent-bg-tiles.png")
     ext = load_rgba("openrtp/ChipSet/Exterior.png")
     rext = load_rgba("openrtp/ChipSet/retro_Exterior.png")
+    inter = load_rgba("openrtp/ChipSet/Interior.png")
+    world_cs = load_rgba("openrtp/ChipSet/World.png")
     obj1 = load_rgba("openrtp/CharSet/Object1.png")
     armm = load_rgba("overworld/armm1998_zelda_like/Overworld.png")
+    # Crisp bright Lufia II half-timber cream plaster wall (OpenRTP Interior.png, CC0)
+    int_plaster = crop(inter, (14 * 16, 2 * 16, 18 * 16, 4 * 16))
 
     # ---- Modular Ansimuz CC0 SNES architectural components ----
     a_roof_l = crop(ans, (144, 16, 160, 48))         # 16x32 left edge
@@ -196,10 +200,11 @@ def main() -> None:
     banner_red = crop(ext, (29 * 16, 5 * 16, 30 * 16, 7 * 16), True)
     banner_short = crop(ext, (28 * 16, 6 * 16, 29 * 16, 7 * 16), True)
 
-    sign_inn = crop(rext, (23 * 16, 14 * 16, 24 * 16, 15 * 16), True)
-    sign_shop = crop(rext, (23 * 16, 15 * 16, 24 * 16, 16 * 16), True)
-    sign_wpn = crop(rext, (22 * 16, 14 * 16, 23 * 16, 15 * 16), True)
-    sign_cross = crop(rext, (23 * 16, 13 * 16, 24 * 16, 14 * 16), True)
+    # Crisp high-contrast CC0 gold-pictogram hanging trade signs from OpenRTP World.png
+    sign_wpn = crop(world_cs, (27 * 16, 4 * 16, 28 * 16, 5 * 16), True)   # crossed swords
+    sign_shop = crop(world_cs, (29 * 16, 4 * 16, 30 * 16, 5 * 16), True)  # potion/item pouch
+    sign_inn = crop(world_cs, (27 * 16, 5 * 16, 28 * 16, 6 * 16), True)   # cozy bed icon
+    sign_cross = crop(world_cs, (29 * 16, 5 * 16, 30 * 16, 6 * 16), True) # golden shrine cross
 
     door_panel = crop(obj1, (4, 64, 20, 96), True)          # exact 16x32 rich beveled oak panel door
     door_plank = crop(obj1, (72, 64, 96, 96), True)
@@ -277,13 +282,13 @@ def main() -> None:
         shade_band(d, 2, 10, 16, 12, 0.65)
         return d
 
-    # Keep Ansimuz natural rich warm terracotta-plum hue for INN (matches snesfreak_16bit_town.png!)
+    # Crisp royal cobalt-blue shingled roof for iconic INN silhouette (matches Lufia II Elcid Inn!)
     # ================================================================
     # 1. INN (96x112) — Iconic 2-story Half-Timbered SNES Inn
     # ================================================================
     inn = Image.new("RGBA", (96, 112))
-    plum_h = 0.965
-    plum_rgb = (0.98, 0.84, 0.88)
+    plum_h = 0.605
+    plum_rgb = (0.84, 0.94, 1.12)
     w_warm = (1.04, 0.98, 0.89)
     inn.alpha_composite(recolor_wall(a_up_full, w_warm, 1.04, 1.02), (0, 46))
     inn.alpha_composite(recolor_wall(a_lo_full, w_warm, 1.04, 1.02), (0, 76))
@@ -421,20 +426,25 @@ def main() -> None:
     temple.save(OUT / "temple.png")
 
     # ================================================================
-    # 5. MANOR (96x112) — Race Control / Elder's Hall
+    # 5. MANOR (96x112) — Race Control / Elder's Hall (Half-Timber Ivory 2F over Dressed Stone 1F!)
     # ================================================================
     manor = Image.new("RGBA", (96, 112))
     teal_h = 0.49
-    teal_rgb = (0.80, 1.00, 0.98)
+    teal_rgb = (0.78, 1.00, 0.98)
     w_manor = (1.05, 1.02, 0.95)
-    manor.alpha_composite(recolor_wall(a_up_full, w_manor, 0.92, 1.04), (0, 46))
+    mn_up_plaster = tile_horiz(recolor_wall(int_plaster, (1.02, 0.99, 0.92), 0.85, 0.98), 94)
+    manor.alpha_composite(mn_up_plaster, (1, 46))
+    for wx in (14, 38):
+        manor.alpha_composite(ext_win_arch, (wx, 53))
+    mn_belt = tile_horiz(recolor_wall(crop(ext, (21 * 16, 3 * 16, 24 * 16, 3 * 16 + 5)), (0.72, 0.62, 0.50), 0.75, 0.86), 94)
+    manor.alpha_composite(mn_belt, (1, 74))
     mn_lo = Image.new("RGBA", (96, 36))
-    mn_lo.alpha_composite(recolor_wall(a_lo_win, w_manor, 0.92, 1.04), (0, 0))
+    mn_lo.alpha_composite(recolor_wall(a_lo_win, (0.94, 0.95, 0.98), 0.72, 0.98), (0, 0))
     mn_lo.alpha_composite(recolor_wall(a_lo_door, w_manor, 0.96, 1.04), (32, 0))
-    mn_lo.alpha_composite(recolor_wall(a_lo_win, w_manor, 0.92, 1.04), (64, 0))
+    mn_lo.alpha_composite(recolor_wall(a_lo_win, (0.94, 0.95, 0.98), 0.72, 0.98), (64, 0))
     manor.alpha_composite(mn_lo, (0, 76))
     shade_band(manor, 0, 46, 96, 51, 0.58)
-    shade_band(manor, 0, 76, 96, 79, 0.72)
+    shade_band(manor, 0, 77, 96, 80, 0.72)
     manor.alpha_composite(make_h_roof(96, teal_h, 0.74, 0.82, teal_rgb), (0, 16))
     manor.alpha_composite(a_chimney, (12, 4))
     manor.alpha_composite(make_dormer(teal_h, 0.76, 0.86, teal_rgb), (28, 22))
@@ -512,53 +522,71 @@ def main() -> None:
     h1.save(OUT / "house_1.png")
 
     # ================================================================
-    # 8. HOUSE_2 (80x94) — Muted Slate-Blue Dormer House
+    # 8. HOUSE_2 (80x94) — Crisp Lufia II Cream Half-Timber & Slate-Blue Dormer House
+    #    (Distinct bright cream plaster + dark timber beams breaking facade repetition!)
     # ================================================================
     h2 = Image.new("RGBA", (80, 94))
     slate_h = 0.60
-    slate_rgb = (0.86, 0.93, 1.06)
-    w2 = (1.02, 1.02, 1.05)
-    h2.alpha_composite(recolor_wall(a_up_win, w2, 0.82, 1.04), (0, 36))
-    h2.alpha_composite(recolor_wall(a_up_plain.crop((8, 0, 24, 32)), w2, 0.82, 1.04), (32, 36))
-    h2.alpha_composite(recolor_wall(a_up_win, w2, 0.82, 1.04), (48, 36))
-    h2.alpha_composite(recolor_wall(a_lo_win, w2, 0.82, 1.04), (0, 62))
-    h2.alpha_composite(recolor_wall(a_lo_win, w2, 0.82, 1.04), (48, 62))
-    h2.alpha_composite(recolor_wall(a_lo_door, w2, 0.88, 1.04), (24, 58))
-    shade_band(h2, 0, 36, 80, 41, 0.58)
-    shade_band(h2, 0, 62, 80, 65, 0.72)
-    h2.alpha_composite(make_h_roof(80, slate_h, 0.64, 0.84, slate_rgb), (0, 8))
+    slate_rgb = (0.86, 0.94, 1.08)
+    plaster_w = tile_horiz(recolor_wall(int_plaster, (0.99, 0.96, 0.90), 0.92, 0.97), 78)
+    h2.alpha_composite(plaster_w, (1, 36))
+    h2.alpha_composite(plaster_w.crop((0, 0, 78, 22)), (1, 62))
+    # Dressed stone ground foundation band
+    fnd_stone = tile_horiz(recolor_wall(ext_cream_brick.crop((0, 16, 64, 30)), (0.84, 0.85, 0.90), 0.45, 0.90), 78)
+    h2.alpha_composite(fnd_stone, (1, 78))
+    # Dark outer vertical timber corner posts (1px trim + beam edge)
+    beam = recolor_wall(int_plaster.crop((11, 0, 14, 32)), (0.78, 0.72, 0.68), 0.95, 0.85)
+    for bx in (1, 76):
+        h2.alpha_composite(beam, (bx, 36))
+        h2.alpha_composite(beam.crop((0, 0, 3, 24)), (bx, 60))
+    # Crisp horizontal dark timber floor belt between 1F & 2F
+    belt = tile_horiz(recolor_wall(crop(ext, (21 * 16, 3 * 16, 24 * 16, 3 * 16 + 4)), (0.62, 0.50, 0.38), 0.9, 0.82), 78)
+    h2.alpha_composite(belt, (1, 61))
+    # Shuttered pale-blue SNES windows + recessed oak door
+    for wx in (8, 56):
+        h2.alpha_composite(ext_win_arch, (wx, 41))
+        h2.alpha_composite(rext_win_shutter, (wx, 67))
+    h2.alpha_composite(door_panel, (32, 61))
+    h2.alpha_composite(crop(ans, (176, 107, 208, 116)), (24, 85))
+    shade_band(h2, 1, 36, 79, 41, 0.58)
+    shade_band(h2, 1, 65, 79, 68, 0.76)
+    h2.alpha_composite(make_h_roof(80, slate_h, 0.68, 0.86, slate_rgb), (0, 8))
     h2.alpha_composite(a_chimney, (58, 0))
-    h2.alpha_composite(make_dormer(slate_h, 0.66, 0.88, slate_rgb), (31, 14))
-    h2.alpha_composite(planter_r, (5, 78))
-    h2.alpha_composite(planter_r, (59, 78))
-    h2.alpha_composite(ivy_a, (64, 40))
-    warm_window_panes(h2, [(8, 44, 22, 56), (56, 44, 70, 56), (8, 70, 22, 82), (56, 70, 70, 82)])
+    h2.alpha_composite(make_dormer(slate_h, 0.70, 0.90, slate_rgb), (31, 14))
+    h2.alpha_composite(planter_r, (7, 79))
+    h2.alpha_composite(planter_r, (57, 79))
+    h2.alpha_composite(ivy_a, (63, 40))
+    warm_window_panes(h2, [(9, 42, 23, 56), (57, 42, 71, 56)])
     h2.save(OUT / "house_2.png")
 
     # ================================================================
-    # 9. HOUSE_3 (80x102) — Moss-Green Roofed Stone & Flower Cottage
+    # 9. HOUSE_3 (80x102) — Warm Sandstone-Brick & Moss-Green Gable Cottage
     # ================================================================
     h3 = Image.new("RGBA", (80, 102))
-    moss_h = 0.36
-    moss_rgb = (0.86, 1.02, 0.84)
-    w3 = (1.05, 1.04, 0.96)
-    h3.alpha_composite(recolor_wall(a_up_plain.crop((0, 0, 40, 32)), w3, 0.90, 1.04), (0, 44))
-    h3.alpha_composite(recolor_wall(a_up_plain.crop((8, 0, 48, 32)), w3, 0.90, 1.04), (40, 44))
-    h3.alpha_composite(recolor_wall(a_lo_win, w3, 0.90, 1.04), (0, 70))
-    h3.alpha_composite(recolor_wall(a_lo_win, w3, 0.90, 1.04), (48, 70))
-    h3.alpha_composite(recolor_wall(a_lo_door, w3, 0.95, 1.04), (24, 66))
-    shade_band(h3, 0, 44, 80, 49, 0.58)
-    shade_band(h3, 0, 70, 80, 73, 0.72)
-    h3.alpha_composite(make_h_roof(80, moss_h, 0.74, 0.80, moss_rgb), (0, 16))
-    h3_gab = make_gable(a_gable_compact, moss_h, 0.78, 0.84, moss_rgb).crop((4, 0, 44, 48))
+    moss_h = 0.34
+    moss_rgb = (0.84, 1.00, 0.78)
+    w_brick = tile_horiz(recolor_wall(ext_cream_brick, (1.03, 0.96, 0.84), 0.86, 0.96), 78)
+    h3.alpha_composite(w_brick, (1, 44))
+    h3.alpha_composite(w_brick.crop((0, 0, 78, 28)), (1, 70))
+    base_trim = tile_horiz(recolor_wall(ext_castle_wall.crop((0, 0, 48, 8)), (0.94, 0.90, 0.84), 0.55, 0.86), 78)
+    h3.alpha_composite(base_trim, (1, 93))
+    for wx in (7, 57):
+        h3.alpha_composite(rext_win_shutter, (wx, 74))
+        h3.alpha_composite(ext_win_arch, (wx, 50))
+    h3.alpha_composite(door_plank, (28, 67))
+    h3.alpha_composite(crop(ans, (176, 107, 208, 116)), (24, 93))
+    shade_band(h3, 1, 44, 79, 49, 0.58)
+    shade_band(h3, 1, 70, 79, 73, 0.74)
+    h3.alpha_composite(make_h_roof(80, moss_h, 0.78, 0.80, moss_rgb), (0, 16))
+    h3_gab = make_gable(a_gable_compact, moss_h, 0.80, 0.84, moss_rgb).crop((4, 0, 44, 48))
     cast_alpha_shadow(h3, h3_gab, 20, 0, 2, 2, 0.58)
     h3.alpha_composite(h3_gab, (20, 0))
-    h3.alpha_composite(recolor_wall(a_gable_flw.crop((8, 0, 40, 26)), w3, 1.05, 1.06), (24, 44))
+    h3.alpha_composite(recolor_wall(a_gable_flw.crop((8, 0, 40, 26)), (1.05, 1.03, 0.94), 1.04, 1.04), (24, 44))
     h3.alpha_composite(ivy_a, (1, 50))
     h3.alpha_composite(ivy_b, (63, 50))
-    h3.alpha_composite(pot_flower, (8, 85))
-    h3.alpha_composite(pot_flower, (58, 85))
-    warm_window_panes(h3, [(8, 78, 22, 90), (56, 78, 70, 90)])
+    h3.alpha_composite(pot_flower, (8, 86))
+    h3.alpha_composite(pot_flower, (58, 86))
+    warm_window_panes(h3, [(8, 51, 22, 65), (58, 51, 72, 65)])
     h3.save(OUT / "house_3.png")
 
     # ================================================================

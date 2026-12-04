@@ -235,6 +235,7 @@ struct Assets {
     Texture2D caveMouth{}, stairDown{}, stairUp{};
     // the ferry's boat (src/sail.cpp) — native 72x96 character sheet, blue hull
     Texture2D boat{};
+    Texture2D airship{}, airshipZeppelin{}, skyDragon{};
     // pit-lane machines & highway props (Kenney Racing + Pixel Vehicle Packs, CC0) & night mountain horizon
     Texture2D car[6]{};
     Texture2D titleCar[4]{}, titleGantry{}, titleBarrier{}, titleLamp{}, titleLampDbl{};

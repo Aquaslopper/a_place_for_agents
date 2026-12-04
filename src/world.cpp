@@ -401,7 +401,14 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 if (apfa::owIsMountain(kE)) mm |= 2;
                 if (apfa::owIsMountain(kS)) mm |= 4;
                 if (apfa::owIsMountain(kW)) mm |= 8;
-                drawAtlasCell(mm, (cell.kind == apfa::OWT_MOUNTAIN_SNOW) ? 10 : 9, dx, dy);
+                bool isSnowMtn = (cell.kind == apfa::OWT_MOUNTAIN_SNOW);
+                if (mm == 15) {
+                    // Interlocking varied MrBeast jagged peaks across broad ranges (zero robotic grid!)
+                    int pv = (int)(apfa::owHash2(tx, ty, seed ^ 0xA17B5u) & 3u);
+                    drawAtlasCell((isSnowMtn ? 12 : 8) + pv, 12, dx, dy);
+                } else {
+                    drawAtlasCell(mm, isSnowMtn ? 10 : 9, dx, dy);
+                }
             } else if (cell.kind == apfa::OWT_SAND && !cell.hasRoad && lmask == 15) {
                 uint32_t h = apfa::owHash2(tx, ty, seed ^ 0xCA07u);
                 if ((h % 19u) == 0u) drawAtlasCell(13, 0, dx, dy);
@@ -453,63 +460,48 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 if (apfa::owSampleTile(seed, tx - 1, ty).hasRoad) rmask |= 8;
                 drawAtlasCell(rmask, 15, dx, dy);
 
-                // Red & cream FIA apex kerbs along non-road boundaries
-                // Clean corner-only FIA apex kerbs on turns (hairpins pop like Ridge Racer
-                // without zig-zagging red/white candy-cane around every straight tile!)
+                // Sleek flush FIA apex kerbs strictly along outer curve edges (sits right on the 12px ribbon!)
                 bool isCorner = (rmask == 3 || rmask == 6 || rmask == 9 || rmask == 12);
                 if (isCorner) {
-                    const Color kRed  { 208, 46, 42, 225 };
-                    const Color kWhite{ 238, 236, 228, 225 };
+                    const Color kRed  { 216, 48, 44, 235 };
+                    const Color kWhite{ 242, 240, 232, 235 };
                     if (!(rmask & 1)) {
-                        for (int s = 0; s < 16; s += 4)
-                            DrawRectangle((int)dx + s, (int)dy, 4, 2, ((tx * 4 + s / 4) & 1) ? kRed : kWhite);
+                        for (int s = 3; s < 13; s += 3)
+                            DrawRectangle((int)dx + s, (int)dy + 2, 3, 1, ((s / 3) & 1) ? kRed : kWhite);
                     }
                     if (!(rmask & 4)) {
-                        for (int s = 0; s < 16; s += 4)
-                            DrawRectangle((int)dx + s, (int)dy + 14, 4, 2, ((tx * 4 + s / 4) & 1) ? kWhite : kRed);
+                        for (int s = 3; s < 13; s += 3)
+                            DrawRectangle((int)dx + s, (int)dy + 13, 3, 1, ((s / 3) & 1) ? kWhite : kRed);
                     }
                     if (!(rmask & 8)) {
-                        for (int s = 0; s < 16; s += 4)
-                            DrawRectangle((int)dx, (int)dy + s, 2, 4, ((ty * 4 + s / 4) & 1) ? kRed : kWhite);
+                        for (int s = 3; s < 13; s += 3)
+                            DrawRectangle((int)dx + 2, (int)dy + s, 1, 3, ((s / 3) & 1) ? kRed : kWhite);
                     }
                     if (!(rmask & 2)) {
-                        for (int s = 0; s < 16; s += 4)
-                            DrawRectangle((int)dx + 14, (int)dy + s, 2, 4, ((ty * 4 + s / 4) & 1) ? kWhite : kRed);
+                        for (int s = 3; s < 13; s += 3)
+                            DrawRectangle((int)dx + 13, (int)dy + s, 1, 3, ((s / 3) & 1) ? kWhite : kRed);
                     }
                 }
 
                 // Crisp dashed sodium-amber highway centerline
                 if ((rmask & 5) == 5 && (ty & 1) == 0)
-                    DrawRectangle((int)dx + 7, (int)dy + 3, 2, 8, Color{ 244, 198, 96, 190 });
+                    DrawRectangle((int)dx + 7, (int)dy + 4, 2, 7, Color{ 248, 206, 98, 215 });
                 if ((rmask & 10) == 10 && (tx & 1) == 0)
-                    DrawRectangle((int)dx + 3, (int)dy + 7, 8, 2, Color{ 244, 198, 96, 190 });
+                    DrawRectangle((int)dx + 4, (int)dy + 7, 7, 2, Color{ 248, 206, 98, 215 });
 
                 // Warm sodium streetlamp glow at corners and milestone intervals
                 if (isCorner || (((tx * 7 + ty * 13) & 15) == 0)) {
-                    DrawCircleGradient((int)(dx + 8.0f), (int)(dy + 8.0f), 19.0f,
-                                       Fade(Color{ 255, 184, 78, 255 }, isCorner ? 0.24f : 0.14f), BLANK);
+                    DrawCircleGradient((int)(dx + 8.0f), (int)(dy + 8.0f), 17.0f,
+                                       Fade(Color{ 255, 186, 82, 255 }, isCorner ? 0.20f : 0.12f), BLANK);
                 }
 
-                // Highway near-field shoulder props (kept off the centerline)
+                // Clean subtle highway guardrail only on occasional straight crests (zero noisy tire/cone clutter!)
                 uint32_t hh = apfa::owHash2(tx, ty, seed ^ 0xC0FFEEu);
-                if (isCorner && g.assets.arrowSign.id && (hh % 3u) == 0u) {
-                    float sx = (rmask & 8) ? dx + 15.0f : dx - 12.0f;
-                    float sy = (rmask & 1) ? dy + 13.0f : dy - 11.0f;
-                    DrawTexturePro(g.assets.arrowSign,
-                                   { 0, 0, (float)g.assets.arrowSign.width, (float)g.assets.arrowSign.height },
-                                   { sx, sy, 10, 10 }, { 0, 0 }, 0.0f, WHITE);
-                } else if (!(rmask & 1) && (hh % 19u) == 0u && g.assets.barrier.id) {
-                    Texture2D& bt = ((tx & 1) && g.assets.barrierWhite.id) ? g.assets.barrierWhite : g.assets.barrier;
-                    DrawTexturePro(bt, { 0, 0, (float)bt.width, (float)bt.height },
-                                   { dx - 6.0f, dy - 7.0f, 28.0f, 7.0f }, { 0, 0 }, 0.0f, WHITE);
-                } else if (!(rmask & 2) && (hh % 23u) == 0u && g.assets.cone.id) {
-                    DrawTexturePro(g.assets.cone,
-                                   { 0, 0, (float)g.assets.cone.width, (float)g.assets.cone.height },
-                                   { dx + 9.0f, dy + 3.0f, 9.0f, 9.0f }, { 0, 0 }, 0.0f, WHITE);
-                } else if (!(rmask & 8) && (hh % 29u) == 0u && g.assets.tires.id) {
-                    DrawTexturePro(g.assets.tires,
-                                   { 0, 0, (float)g.assets.tires.width, (float)g.assets.tires.height },
-                                   { dx - 5.0f, dy + 3.0f, 10.0f, 10.0f }, { 0, 0 }, 0.0f, WHITE);
+                if (rmask == 10 && (hh % 27u) == 0u && g.assets.barrier.id) {
+                    DrawTexturePro(g.assets.barrier,
+                                   { 0, 0, (float)g.assets.barrier.width, (float)g.assets.barrier.height },
+                                   { dx - 4.0f, dy - 4.0f, 25.0f, 7.0f }, { 0, 0 }, 0.0f,
+                                   Color{ 226, 230, 240, 235 });
                 }
             }
         }
@@ -607,27 +599,60 @@ void worldDrawOverworld() {
                                        16.0f, Fade(Color{ 255, 240, 180, 255 }, 0.28f), BLANK);
                     DrawCircleGradient((int)(cx + dirX * 28.0f), (int)(carY + dirY * 28.0f),
                                        22.0f, Fade(Color{ 255, 232, 165, 255 }, 0.14f), BLANK);
-                    // Crisp crimson taillight glow behind
+                    // Crisp crimson taillight + electric cyan NITRO afterburner pulse when rolling!
                     DrawCircleGradient((int)(cx - dirX * 11.0f), (int)(carY - dirY * 11.0f),
-                                       8.0f, Fade(Color{ 255, 48, 38, 255 }, 0.38f), BLANK);
+                                       9.0f, Fade(Color{ 255, 48, 38, 255 }, 0.42f), BLANK);
+                    if (g.moving) {
+                        DrawCircleGradient((int)(cx - dirX * 15.0f), (int)(carY - dirY * 15.0f),
+                                           10.0f, Fade(Color{ 64, 224, 255, 255 }, 0.45f), BLANK);
+                    }
 
-                    float dw = 14.0f, dh = 24.0f;
-                    DrawEllipse((int)cx, (int)carY + 2, 7.5f, 3.5f, Fade(BLACK, 0.48f));
+                    float dw = (float)carTex.width * 0.875f;
+                    float dh = (float)carTex.height * 0.875f;
+                    DrawEllipse((int)(cx + 2.0f), (int)carY + 3, 8.0f, 3.8f, Fade(BLACK, 0.50f));
                     DrawTexturePro(carTex, { 0, 0, (float)carTex.width, (float)carTex.height },
-                                   { floorf(cx), carY, dw, dh },
-                                   { dw * 0.5f, dh * 0.5f }, angle, WHITE);
+                                   { floorf(cx), carY, roundf(dw), roundf(dh) },
+                                   { roundf(dw) * 0.5f, roundf(dh) * 0.5f }, angle, WHITE);
                 } else {
                     Texture2D& sheet = g.assets.heroWalk[klass];
                     int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
-                    DrawEllipse((int)cx, (int)fy - 1, 5.2f, 2.4f, Fade(BLACK, 0.36f));
+                    DrawEllipse((int)(cx + 1.0f), (int)fy - 1, 6.2f, 2.8f, Fade(BLACK, 0.48f));
                     if (sheet.id != 0) {
                         Rectangle src{ (float)(frame * 24), (float)(g.facing * 32), 24.0f, 32.0f };
                         if (g.facing == 2 && g.sideFlip) src.width = -24.0f;
                         float dw = 19.0f, dh = 25.0f;
                         DrawTexturePro(sheet, src, { floorf(cx - dw * 0.5f), floorf(fy - dh), dw, dh },
-                                       { 0, 0 }, 0.0f, Color{ 238, 242, 252, 255 });
+                                       { 0, 0 }, 0.0f, Color{ 244, 246, 252, 255 });
                     }
                 }
+            }
+        }
+    }
+
+    // Pass 2b: High-altitude Lufia II SNES sky life (gliding brass hover-airship & zeppelin!)
+    {
+        int aframe = ((int)(g.totalTime * 7.5f)) % 3;
+        if (g.assets.airship.id != 0) {
+            float wx = floorf(g.px * TILE / 320.0f) * 320.0f + fmodf(g.totalTime * 16.0f + 92.0f, 320.0f) - g.camX;
+            float wy = floorf(g.py * TILE / 260.0f) * 260.0f - 52.0f + sinf(g.totalTime * 1.4f) * 8.0f - g.camY;
+            if (wx > -40.0f && wx < (float)g.vw + 40.0f && wy > -40.0f && wy < (float)g.vh + 40.0f) {
+                DrawEllipse((int)(wx + 10.0f), (int)(wy + 24.0f), 11.0f, 4.0f, Fade(BLACK, 0.30f));
+                DrawCircleGradient((int)wx, (int)(wy + 3.0f), 11.0f, Fade(Color{ 86, 232, 255, 255 }, 0.18f), BLANK);
+                DrawTexturePro(g.assets.airship,
+                               { (float)(aframe * 24), 32.0f, 24.0f, 32.0f },
+                               { floorf(wx - 12.0f), floorf(wy - 16.0f), 24.0f, 32.0f },
+                               { 0, 0 }, 0.0f, WHITE);
+            }
+        }
+        if (g.assets.airshipZeppelin.id != 0) {
+            float zx = floorf(g.px * TILE / 420.0f) * 420.0f + 420.0f - fmodf(g.totalTime * 11.0f + 160.0f, 420.0f) - g.camX;
+            float zy = floorf(g.py * TILE / 320.0f) * 320.0f + 78.0f + cosf(g.totalTime * 1.1f) * 6.0f - g.camY;
+            if (zx > -40.0f && zx < (float)g.vw + 40.0f && zy > -40.0f && zy < (float)g.vh + 40.0f) {
+                DrawEllipse((int)(zx + 10.0f), (int)(zy + 26.0f), 12.0f, 4.0f, Fade(BLACK, 0.28f));
+                DrawTexturePro(g.assets.airshipZeppelin,
+                               { (float)(aframe * 24), 96.0f, 24.0f, 32.0f },
+                               { floorf(zx - 12.0f), floorf(zy - 16.0f), 24.0f, 32.0f },
+                               { 0, 0 }, 0.0f, Color{ 246, 248, 255, 255 });
             }
         }
     }

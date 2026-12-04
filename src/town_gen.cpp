@@ -757,28 +757,28 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
         std::swap(nwCivicA, neCivic);
     }
     placeCityBld(6,  35, pickH(4), mainY);
-    placeCityBld(16, 34, nwCivicA, mainY);
-    placeCityBld(22, 35, nwCivicB, mainY);
+    placeCityBld(13, 34, nwCivicA, mainY);
+    placeCityBld(20, 35, nwCivicB, mainY);
     placeCityBld(27, 34, pickH(0), mainY);
 
     placeCityBld(40, 34, pickH(1), mainY);
-    placeCityBld(45, 35, neCivic,  mainY);
-    placeCityBld(51, 34, pickH(2), mainY);
+    placeCityBld(47, 35, neCivic,  mainY);
+    placeCityBld(54, 34, pickH(2), mainY);
     placeCityBld(61, 35, pickH(3), mainY);
 
-    // --- LOWER CITY SW & SE TERRACE QUARTERS (10 tight staggered buildings + 0-gap pairs!) ---
+    // --- LOWER CITY SW & SE TERRACE QUARTERS (10 staggered buildings with clean garden alleys!) ---
     int stag = t.isStartTown ? 0 : rng.range(-1, 1);
-    placeCityBld(10, 44,          pickH(0), southLaneY);
-    placeCityBld(14, 43,          pickH(1), southLaneY); // paired 0-gap!
+    placeCityBld(9,  44,          pickH(0), southLaneY);
+    placeCityBld(16, 43,          pickH(1), southLaneY);
     placeCityBld(23, 44 + (stag>0?0:-1), pickH(2), southLaneY);
-    placeCityBld(15, 48,          pickH(3), southLaneY);
-    placeCityBld(26, 48,          pickH(4), southLaneY);
+    placeCityBld(15, 49,          pickH(3), southLaneY);
+    placeCityBld(26, 49,          pickH(4), southLaneY);
 
     placeCityBld(44, 43 + (stag<0?0:1), pickH(4), southLaneY);
-    placeCityBld(53, 44,          pickH(0), southLaneY);
-    placeCityBld(57, 43,          pickH(1), southLaneY); // paired 0-gap!
-    placeCityBld(41, 48,          pickH(2), southLaneY);
-    placeCityBld(52, 48,          pickH(3), southLaneY);
+    placeCityBld(51, 44,          pickH(0), southLaneY);
+    placeCityBld(58, 43,          pickH(1), southLaneY);
+    placeCityBld(41, 49,          pickH(2), southLaneY);
+    placeCityBld(52, 49,          pickH(3), southLaneY);
 
     // Cozy SW turnip garden + campfire nook & SE bustling open-air market bazaar
     fillRect(t, 6, 46, 9, 48, TT_SOIL);
@@ -973,8 +973,8 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
     // South city gate guards + Castle gatehouse & upper terrace royal knights!
     addNpc(TNPC_GUARD, mainX - 1, t.h - 3, 2, -1, "Gate Guard");
     addNpc(TNPC_GUARD, mainX + 2, t.h - 3, 2, -1, "City Watch");
-    addNpc(TNPC_GUARD, 31, 24, 2, -1, "Royal Guard");
-    addNpc(TNPC_GUARD, 36, 24, 2, -1, "Royal Guard");
+    addNpc(TNPC_GUARD, 29, 24, 2, -1, "Royal Guard");
+    addNpc(TNPC_GUARD, 38, 24, 2, -1, "Royal Guard");
     addNpc(TNPC_GUARD, 31, 18, 2, -1, "Palace Knight");
     addNpc(TNPC_GUARD, 38, 10, 2, -1, "Captain Vane");
     // Castle nobles & scholars strolling the waterfall terrace
@@ -1688,17 +1688,17 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         // Also ensure at least one tile above door on top roof band doesn't sit in water/wall for neat framing
         if (hasVertCanal && leftX <= vertCanalX + 1 && rightX >= vertCanalX) return false;
         if (hasHorizCanal && topY <= horizCanalY + 1 && doorY >= horizCanalY) return false;
-        // Check against already-placed buildings (0-tile side-by-side OK for paired cottages; keep roof off doors!)
+        // Keep at least 1 clear alley tile horizontally so wide gabled roofs (80-96px) never clip/touch!
         for (const auto& b : t.buildings) {
             int bL = b.tx - b.w / 2;
             int bR = bL + b.w - 1;
             int bT = b.ty - b.h + 1;
-            bool xOverlap = (leftX <= bR && rightX >= bL);
+            bool xOverlap = (leftX <= bR + 1 && rightX + 1 >= bL);
             if (!xOverlap) continue;
             // Strict vertical overlap or insufficient visual roof-to-door clearance (need >= 2 tiles below doorTy!)
-            if (topY <= b.doorTy + 1 && doorY + 1 >= bT) return false;
-            if (b.doorTx >= leftX && b.doorTx <= rightX && topY <= b.doorTy + 2 && baseTy >= b.ty) return false;
-            if (doorX >= bL && doorX <= bR && bT <= doorY + 2 && b.ty >= baseTy) return false;
+            if (topY <= b.doorTy + 2 && doorY + 2 >= bT) return false;
+            if (b.doorTx >= leftX - 1 && b.doorTx <= rightX + 1 && topY <= b.doorTy + 3 && baseTy >= b.ty) return false;
+            if (doorX >= bL - 1 && doorX <= bR + 1 && bT <= doorY + 3 && b.ty >= baseTy) return false;
         }
         return true;
     };
@@ -2319,6 +2319,12 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
             if (std::abs(tx - t.spawnTx) <= 3 && std::abs(ty - t.spawnTy) <= 2) return false;
             for (const auto& pr : t.props) {
                 if (pr.kind == TP_WELL && std::abs(pr.tx - tx) <= 2 && std::abs(pr.ty - ty) <= 2)
+                    return false;
+            }
+            // Keep parked GT machines clearly in the open, never tucked behind a wide gabled building roof!
+            for (const auto& b : t.buildings) {
+                int bHalf = b.w / 2 + 1;
+                if (std::abs(tx - b.tx) <= bHalf && ty >= b.ty - b.h - 2 && ty <= b.ty + 1)
                     return false;
             }
             return true;

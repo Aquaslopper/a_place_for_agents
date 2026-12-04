@@ -743,6 +743,9 @@ bool loadAllAssets() {
     a.titleBarrier = loadTex(d, "sprites/title_barrier.png", false);
     a.titleLamp    = loadTex(d, "sprites/title_lamp.png", false);
     a.titleLampDbl = loadTex(d, "sprites/title_lamp_dbl.png", false);
+    a.airship         = loadTex(d, "sprites/airship.png", false);
+    a.airshipZeppelin = loadTex(d, "sprites/airship_zeppelin.png", false);
+    a.skyDragon       = loadTex(d, "sprites/sky_dragon.png", false);
     a.cone = loadTex(d, "sprites/cone.png", false);
     a.barrier = loadTex(d, "sprites/barrier.png", false);
     a.barrierWhite = loadTex(d, "sprites/barrier_white.png", false);

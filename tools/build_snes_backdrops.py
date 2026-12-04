@@ -484,20 +484,19 @@ def main() -> None:
                    path_tex=dirt_tex, path_center_fn=lambda t: 136 + math.sin(t * 2.4 - 0.5) * 28,
                    path_half_w=24, vignette_edge=0.22)
     im = Image.fromarray(arr, "RGBA")
-    # Distant cozy village cottage + oak treeline on far bank
-    paste_sprite(im, recolor_foliage_mist(house0, (176, 206, 216), 0.30), 170, HORIZON_Y - 3, scale=0.31, shadow=False)
-    for tx, sc, spr in [(18, 0.58, tree0), (42, 0.50, tree1), (64, 0.45, pine0), (96, 0.48, tree2),
-                        (124, 0.42, bush), (192, 0.48, tree0), (222, 0.56, tree1), (248, 0.62, tree2)]:
-        paste_sprite(im, recolor_foliage_mist(spr, (158, 194, 202), 0.28), tx, HORIZON_Y - 2, scale=sc, shadow=False)
-    # Framing foreground oak/bushes/wildflowers (edges clear of combat lane)
-    paste_sprite(im, tree0, 4, 94, scale=0.95)
-    paste_sprite(im, tree1, 268, 96, scale=0.98, flip=True)
-    paste_sprite(im, bush, 28, 79, scale=0.72)
-    paste_sprite(im, bush_plain, 240, 81, scale=0.75)
-    paste_sprite(im, rock1, 18, 152, scale=0.72)
-    paste_sprite(im, flowerbed, 44, 75, scale=0.72, shadow=False)
-    paste_sprite(im, flowerbed, 218, 76, scale=0.72, shadow=False)
-    paste_sprite(im, flowerbed, 250, 158, scale=0.85, shadow=False)
+    # Distant royal blue-spired fortress nestled cleanly on far hillside + lush Ansimuz treeline!
+    ow_castle = load_rgba(SPR / "ow_castle_blue.png")
+    paste_sprite(im, recolor_foliage_mist(ow_castle, (166, 198, 218), 0.24), 174, HORIZON_Y - 5, scale=1.0, shadow=False)
+    for tx, sc, spr in [(18, 0.56, tree0), (42, 0.48, tree1), (66, 0.44, pine0), (96, 0.46, tree2),
+                        (124, 0.55, bush), (198, 0.46, tree0), (224, 0.54, tree1), (250, 0.58, pine1)]:
+        paste_sprite(im, recolor_foliage_mist(spr, (152, 188, 196), 0.28), tx, HORIZON_Y - 2, scale=sc, shadow=False)
+    # Framing foreground oak/bushes/rocks (clean open combat lane, no floating planter boxes!)
+    paste_sprite(im, tree0, 4, 96, scale=0.95)
+    paste_sprite(im, tree1, 268, 98, scale=0.96, flip=True)
+    paste_sprite(im, bush, 28, 79, scale=0.78)
+    paste_sprite(im, bush_plain, 240, 81, scale=0.80)
+    paste_sprite(im, rock1, 18, 152, scale=0.76)
+    paste_sprite(im, rock0, 248, 154, scale=0.74)
     paste_sprite(im, bush, 6, 164, scale=0.88)
     im.save(OUT / "meadow.png")
 
@@ -529,12 +528,12 @@ def main() -> None:
     # Framing foreground massive trees, mossy stones & ferns
     paste_sprite(im, tint_image(tree0, (0.76, 0.86, 0.72)), -2, 114, scale=1.18)
     paste_sprite(im, tint_image(tree2, (0.76, 0.86, 0.72)), 272, 118, scale=1.20, flip=True)
-    paste_sprite(im, bush, 26, 84, scale=0.78)
-    paste_sprite(im, bush_plain, 244, 85, scale=0.78)
+    paste_sprite(im, bush, 26, 84, scale=0.82)
+    paste_sprite(im, bush_plain, 244, 85, scale=0.82)
     paste_sprite(im, rock0, 14, 156, scale=0.85)
     paste_sprite(im, bush, 254, 162, scale=0.92)
-    paste_sprite(im, flowerbed, 52, 78, scale=0.68, shadow=False)
-    paste_sprite(im, flowerbed, 206, 79, scale=0.68, shadow=False)
+    paste_sprite(im, bush_plain, 52, 79, scale=0.68)
+    paste_sprite(im, bush, 208, 80, scale=0.68)
     add_dappled_sunbeams(im, [(38, 16, 36), (110, 22, 42), (184, 18, 34)], (240, 252, 186), alpha=20)
     im.save(OUT / "forest.png")
 
@@ -749,6 +748,61 @@ def main() -> None:
     add_torch_glow(im, 118, HORIZON_Y - 22, 14, (255, 194, 96), 52)
     add_torch_glow(im, 154, HORIZON_Y - 22, 14, (255, 194, 96), 52)
     im.save(OUT / "castle_field.png")
+
+    # Build rich 256x192 (tiled/paired cleanly as 512x192) SNES twilight panorama for Title & Intro!
+    # Keep 512x192 aspect so drawIntroScreen & drawTitleScreen both get razor-sharp 1:1 dithered pixels.
+    t_arr = np.zeros((192, 272, 4), dtype=np.uint8)
+    sky_full = dither_sky([
+        (0.00, (10, 14, 42)),
+        (0.28, (22, 26, 74)),
+        (0.56, (48, 36, 98)),
+        (0.76, (108, 48, 96)),
+        (0.90, (186, 86, 78)),
+        (1.00, (242, 152, 86)),
+    ], 0, 168)
+    # Harvest full moon with ordered-dither aura on right sky flank (clear of center logo!)
+    draw_celestial(sky_full, 226, 42, 11, (255, 246, 206), (255, 212, 134), (214, 148, 178), 32)
+    # Soft violet-lit drifting twilight clouds
+    draw_pixel_clouds(sky_full, [(44, 48, 28, 7), (190, 62, 22, 6), (244, 72, 20, 5), (86, 84, 24, 6)],
+                      (146, 108, 156), (92, 66, 118), (54, 40, 82), seed=77)
+    # Twinkling pinpoint starfield in deep upper indigo sky
+    srng = np.random.default_rng(765)
+    for _ in range(52):
+        sx = int(srng.integers(4, 268))
+        sy = int(srng.integers(4, 106))
+        if (sx - 226) ** 2 + (sy - 42) ** 2 < 24 ** 2:
+            continue
+        br = int(srng.integers(150, 255))
+        sky_full[sy, sx] = (br, min(255, br + 4), 255, 255)
+    # Three receding sculpted mountain ridge planes — solidly grounded down to y=168 (no sky peeking beneath!)
+    # Distant illuminated royal Lufia castle seated RIGHT behind the mid-range ridge saddle so the dark cliff hugs its base!
+    t_im = Image.fromarray(sky_full, "RGBA")
+    draw_mountain_ridge(sky_full, 134, 42, 0.024, 0.6, 701,
+                        (96, 68, 118), (66, 48, 94), (44, 34, 70))
+    sky_full[134:, :, :3] = (44, 34, 70)
+    t_im = Image.fromarray(sky_full, "RGBA")
+    t_castle = load_rgba(SPR / "ow_castle_blue.png")
+    t_castle_night = tint_image(t_castle, (0.50, 0.48, 0.76))
+    paste_sprite(t_im, t_castle_night, 48, 134, scale=0.88, shadow=False)
+    add_torch_glow(t_im, 48, 120, 22, (255, 192, 92), 70)
+    sky_full = np.array(t_im, dtype=np.uint8)
+    draw_mountain_ridge(sky_full, 148, 28, 0.036, 2.2, 702,
+                        (58, 44, 86), (38, 32, 66), (26, 24, 50))
+    sky_full[148:, :, :3] = (26, 24, 50)
+    draw_mountain_ridge(sky_full, 162, 16, 0.052, 4.1, 703,
+                        (30, 28, 52), (18, 20, 38), (14, 16, 30))
+    sky_full[162:, :, :3] = (14, 16, 30)
+    t_im = Image.fromarray(sky_full, "RGBA")
+    # Soft warm twilight mist glow along upper horizon behind mountains
+    add_torch_glow(t_im, 136, 164, 100, (255, 140, 72), 46)
+    # Pad cleanly to 256x192 with dense silhouetted Ansimuz conifer pine treeline anchoring above Route 765
+    t_out = Image.new("RGBA", (256, 192), (12, 14, 26, 255))
+    t_out.paste(t_im.crop((8, 0, 264, 168)), (0, 0))
+    for i, tx in enumerate(range(-4, 264, 12)):
+        ps = pine0 if (i % 2 == 0) else pine1
+        p_sil = tint_image(ps, (0.16, 0.22, 0.34))
+        paste_sprite(t_out, p_sil, tx, 184 + (i % 4) * 2, scale=0.44 + (i % 3) * 0.08, shadow=False)
+    t_out.save(ROOT / "assets" / "ui" / "ridge_sky.png")
 
     # Build a crisp contact sheet of all 8 new backdrops for visual review
     names = ["amber", "castle_field", "dunes", "fen", "forest", "frost", "heath", "meadow"]

@@ -171,7 +171,7 @@ static IntSpriteRect spriteRectFor(int id) {
         case SP_CHAIR_E:        return {27,  9, 1, 1, false, false, false, false};
         case SP_CHAIR_W:        return {28,  9, 1, 1, false, false, false, false};
         case SP_PLANT_FLOWER:   return {18,  9, 1, 1, false, false, false, true};
-        case SP_PLANT_PALM:     return {19,  9, 1, 1, false, false, false, true};
+        case SP_PLANT_PALM:     return {18,  9, 1, 1, false, false, false, true}; // crisp potted plant (no bare stem on stone!)
         case SP_VASE:           return {26,  9, 1, 1, true,  false, false, false};
         case SP_SWORD:          return {20,  8, 1, 1, true,  false, false, false};
         case SP_HAMMER:         return {21,  8, 1, 1, true,  false, false, false};
@@ -296,38 +296,41 @@ static void drawFloorTile(const Texture2D& tex, IntFloorStyle fs, int x, int y, 
     switch (fs) {
         case FS_PLANK:
             col = 12; row = 2;
-            tint = Color{ 238, 224, 206, 255 };
+            tint = (y & 1) ? Color{ 238, 224, 204, 255 } : Color{ 230, 215, 195, 255 };
             break;
         case FS_WOOD_PANEL:
-            col = 7; row = 6;
-            tint = ((x + y) & 1) ? Color{ 226, 206, 186, 255 } : Color{ 218, 198, 178, 255 };
+            // Rich honey-walnut textured horizontal oak planks (replaces blank flat brown 7,6!)
+            col = 12; row = 2;
+            tint = (y & 1) ? Color{ 212, 184, 154, 255 } : Color{ 202, 174, 144, 255 };
             break;
         case FS_PARQUET:
             col = 18 + (x % 3); row = 3 + (y % 2);
-            tint = Color{ 238, 228, 214, 255 };
+            tint = Color{ 234, 222, 206, 255 };
             break;
         case FS_WARM_STONE:
             col = 12; row = 5;
-            tint = ((x + y) & 1) ? Color{ 236, 232, 224, 255 } : Color{ 224, 219, 210, 255 };
+            tint = ((x + y) & 1) ? Color{ 232, 227, 218, 255 } : Color{ 220, 214, 204, 255 };
             break;
         case FS_MARBLE:
-            if (((x + y) & 1) == 0) { col = 10; row = 6; tint = Color{ 244, 246, 252, 255 }; }
-            else { col = 13; row = 5; tint = Color{ 218, 222, 232, 255 }; }
+            // Authentic Lufia II carved coffered palace marble & dressed blue-slate stone
+            // (replaces blank pale-cyan solid square 10,6!)
+            if (((x + y) & 1) == 0) { col = 13; row = 5; tint = Color{ 226, 232, 244, 255 }; }
+            else { col = 12; row = 5; tint = Color{ 196, 206, 224, 255 }; }
             break;
         case FS_SLATE:
             col = 12; row = ((x * 7 + y * 13) & 1);
-            tint = Color{ 206, 210, 218, 255 };
+            tint = Color{ 196, 202, 218, 255 };
             break;
         case FS_COBBLE:
             col = 7; row = 10;
-            tint = Color{ 196, 198, 206, 255 };
+            tint = Color{ 196, 198, 208, 255 };
             break;
     }
     DrawTexturePro(tex, { col * 16.0f, row * 16.0f, 16.0f, 16.0f },
                    { sx, sy, 16.0f, 16.0f }, { 0, 0 }, 0.0f, tint);
-    // Crisp subtle wood-plank alternating grain shading
-    if (fs == FS_PLANK && ((x + y) & 1) == 0)
-        DrawRectangle((int)sx, (int)sy, 16, 16, Fade(Color{ 48, 28, 14, 255 }, 0.06f));
+    // Crisp subtle horizontal stagger grain on hardwood panels
+    if (fs == FS_WOOD_PANEL && ((x * 3 + y) & 3) == 0)
+        DrawRectangle((int)sx, (int)sy + 7, 16, 1, Fade(Color{ 48, 26, 12, 255 }, 0.16f));
 }
 
 static void drawWallFaceTile(const Texture2D& tex, IntWallStyle ws, int x, bool upper, float sx, float sy) {
@@ -991,7 +994,7 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
             sPlan.rugs.push_back({ 6, 10, 8, 11, true });
 
             addWall(24, 1, 1, 1, 3.0f, 2.2f, false, false, true);
-            addWall(25, 0, 1, 1, 5.2f, 2.2f);
+            addWall(25, 0, 1, 1, 6.4f, 2.2f); // spaced neatly beside cabinet at x=5.2
             addWall(26, 2, 1, 1, 11.0f, 2.2f);
             addWall(24, 1, 1, 1, 14.0f, 2.2f, false, false, true);
 
