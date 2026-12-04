@@ -104,21 +104,40 @@ void placeBuildingInLot(TownDef& t, const LotSlot& lot, TownBuildingKind kind,
     b.label = buildingLabel(kind, t.name, isStartTown, houseCounter);
     if (kind <= TB_HOUSE4) ++houseCounter;
 
-    // Pave courtyard under civic halls & guarantee crisp 2-tile doorstep apron
+    // Pave courtyard under civic halls & guarantee crisp tight Lufia II doorstep apron
     TownTileKind apron = (kind == TB_TEMPLE || kind == TB_MANOR || kind == TB_CASTLE)
         ? TT_COURT : (t.tier == TIER_HAMLET ? TT_ROAD : TT_COBBLE);
+    auto paveSafe = [&](int x, int y, TownTileKind k) {
+        if (!townInBounds(t, x, y)) return;
+        TownTileKind cur = townTileAt(t, x, y);
+        if (cur == TT_WATER || cur == TT_BRIDGE || cur == TT_STAIRS || cur == TT_WALL_TOP || cur == TT_WALL_FACE) return;
+        if (cur == TT_LEDGE) return;
+        setTile(t, x, y, k);
+    };
     if (kind == TB_TEMPLE || kind == TB_MANOR || kind == TB_CASTLE) {
-        fillRect(t, leftX, baseTy - fh + 1, leftX + fw - 1, baseTy + 2, TT_COURT);
+        for (int y = baseTy - fh + 1; y <= baseTy + 2; ++y)
+            for (int x = leftX; x <= leftX + fw - 1; ++x)
+                paveSafe(x, y, TT_COURT);
     } else {
-        fillRect(t, b.doorTx - 1, baseTy + 1, b.doorTx + 1, baseTy + 2, apron);
+        for (int y = baseTy + 1; y <= baseTy + 2; ++y)
+            for (int x = b.doorTx - 1; x <= b.doorTx + 1; ++x)
+                paveSafe(x, y, apron);
     }
-    // Connect doorstep cleanly down to the horizontal street lane
+    // Always guarantee the immediate doorstep tile itself is open paved ground
+    setTile(t, b.doorTx, b.doorTy, apron);
+    // Connect doorstep cleanly to its street lane (building stone stairs across any terrace ledge!)
     int y0 = std::min(b.doorTy, laneY);
     int y1 = std::max(b.doorTy, laneY);
     for (int y = y0; y <= y1; ++y) {
         TownTileKind cur = townTileAt(t, b.doorTx, y);
-        if (cur != TT_COBBLE && cur != TT_COURT && cur != TT_BRIDGE)
-            setTile(t, b.doorTx, y, apron);
+        if (cur == TT_LEDGE) {
+            setTile(t, b.doorTx, y, TT_STAIRS);
+        } else if (cur == TT_WATER) {
+            setTile(t, b.doorTx, y, TT_BRIDGE);
+        } else if (cur != TT_COBBLE && cur != TT_COURT && cur != TT_BRIDGE && cur != TT_STAIRS && cur != TT_GATE_FLOOR) {
+            if (cur != TT_WALL_TOP && cur != TT_WALL_FACE)
+                setTile(t, b.doorTx, y, apron);
+        }
     }
 
     // Civic accents cleanly beside doorways (baked hanging INN/potion/sword signs &
@@ -229,7 +248,7 @@ TownTileKind townTileAt(const TownDef& t, int tx, int ty) {
 bool townCellWalkable(const TownDef& t, int tx, int ty) {
     if (!townInBounds(t, tx, ty)) return false;
     TownTileKind k = townTileAt(t, tx, ty);
-    if (k == TT_WALL_TOP || k == TT_WALL_FACE || k == TT_WATER) return false;
+    if (k == TT_WALL_TOP || k == TT_WALL_FACE || k == TT_WATER || k == TT_LEDGE) return false;
     if (occupiedByBuilding(t, tx, ty)) return false;
     for (const auto& p : t.props) {
         if (p.solid && p.tx == tx && p.ty == ty) return false;
@@ -273,45 +292,78 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
     Rng rng(t.townSeed);
 
     // 1. Dimensions, layout archetype & primary axes per tier
+    //    Compact classic Lufia II SNES proportions: tight alleys, rich multi-tier clusters,
+    //    varied non-cubic silhouettes, MORE buildings instead of bloated empty lawns!
     enum TownLayout {
-        TL_CROSSROADS = 0,       // classic central square crossroad
-        TL_VERT_CANAL = 1,       // Lufia II Elcid-style vertical river canal + twin bridges
-        TL_RING_PARK = 2,        // loop boulevard wrapping lush central island pond & park
-        TL_ACROPOLIS = 3,        // off-center grand civic courtyard + winding side lanes
+        TL_CROSSROADS = 0,       // tight central square crossroad + staggered clusters
+        TL_VERT_CANAL = 1,       // Lufia II Elcid-style vertical river canal + terrace wall + twin bridges
+        TL_RING_PARK = 2,        // compact loop boulevard wrapping central island pond & park
+        TL_ACROPOLIS = 3,        // off-center elevated stone terrace court + winding side lanes
         TL_HORIZ_CANAL = 4,      // Venetian E-W stone canal + 3 wide bridges
-        TL_STEPPED_TERRACE = 5,  // staggered organic building terraces + twin mini-plazas + pond
+        TL_STEPPED_TERRACE = 5,  // staggered multi-elevation retaining-wall terraces + twin plazas
         TL_LAKESIDE_COVE = 6,    // curved scenic bay corner + jutting wooden fishing pier
-        TL_FOREST_GLADE = 7,     // rounded woodland clearing + curving dirt paths + campfire ring
-        TL_MARKET_BOULEVARD = 8, // wide grand bazaar promenade lined with flower & goods stalls
-        TL_TWIN_ISLANDS = 9      // intersecting N-S & E-W canals + 4-bridge central island plaza
+        TL_FOREST_GLADE = 7,     // carved woodland clearing + curving paths + campfire ring
+        TL_MARKET_BOULEVARD = 8, // cozy bustling bazaar promenade lined with flower & goods stalls
+        TL_TWIN_ISLANDS = 9,     // intersecting N-S & E-W canals + 4-bridge central island plaza
+        TL_MOAT_BASTION = 10,    // Lufia II walled fortress town wrapped by a 2-tile sapphire moat + bridges
+        TL_HILL_TERRACE = 11     // Lufia II tapered pine hill-town with stepped retaining wall + church crown
     };
-    TownLayout layout = TL_CROSSROADS;
+    TownLayout layout = TL_HILL_TERRACE; // Elmswick: iconic terraced pine-clearing hometown!
     if (!t.isStartTown) {
         if (t.tier == TIER_HAMLET) {
-            static const TownLayout kHamletPool[7] = {
-                TL_CROSSROADS, TL_VERT_CANAL, TL_RING_PARK, TL_STEPPED_TERRACE,
-                TL_LAKESIDE_COVE, TL_FOREST_GLADE, TL_MARKET_BOULEVARD
+            static const TownLayout kHamletPool[9] = {
+                TL_VERT_CANAL, TL_MOAT_BASTION, TL_HILL_TERRACE,
+                TL_FOREST_GLADE, TL_STEPPED_TERRACE, TL_LAKESIDE_COVE,
+                TL_RING_PARK, TL_CROSSROADS, TL_MARKET_BOULEVARD
             };
-            layout = kHamletPool[rng.range(0, 6)];
+            layout = kHamletPool[rng.range(0, 8)];
         } else {
-            layout = static_cast<TownLayout>(rng.range(0, 9));
+            // Bias slightly toward the most distinctive non-cubic Lufia II silhouettes
+            static const TownLayout kTownPool[15] = {
+                TL_VERT_CANAL, TL_MOAT_BASTION, TL_HILL_TERRACE,
+                TL_VERT_CANAL, TL_MOAT_BASTION, TL_HILL_TERRACE,
+                TL_STEPPED_TERRACE, TL_LAKESIDE_COVE, TL_FOREST_GLADE,
+                TL_ACROPOLIS, TL_RING_PARK, TL_HORIZ_CANAL,
+                TL_MARKET_BOULEVARD, TL_TWIN_ISLANDS, TL_CROSSROADS
+            };
+            layout = kTownPool[rng.range(0, 14)];
         }
     }
     t.layoutStyle = static_cast<std::uint8_t>(layout);
 
-    // Choose cohesive organic perimeter border style (no harsh dark stone box walls!)
-    // 0 = lush woodland treeline, 1 = flowering garden hedges + shade trees,
-    // 2 = rustic timber fences + trees/bushes, 3 = natural biome rocks + pines/oaks
-    if (t.climate == OWC_SAND) {
+    // Distinct per-town Lufia II roof/facade accent palette:
+    // 0=warm terracotta (Elcid), 1=slate blue (walled moat town), 2=indigo violet (hill town),
+    // 3=alpine spruce green, 4=sunlit warm ochre
+    if (t.isStartTown) {
+        t.roofPalette = 0;
+    } else if (layout == TL_MOAT_BASTION) {
+        t.roofPalette = (rng.range(0, 2) == 0) ? 2 : 1; // iconic slate-blue / indigo roofs
+    } else if (layout == TL_HILL_TERRACE) {
+        t.roofPalette = (rng.range(0, 2) == 0) ? 0 : 2; // indigo-violet / warm terracotta roofs
+    } else if (t.climate == OWC_SNOW) {
+        t.roofPalette = (rng.range(0, 1) == 0) ? 1 : 3;
+    } else if (t.climate == OWC_SAND) {
+        t.roofPalette = (rng.range(0, 1) == 0) ? 4 : 0;
+    } else {
+        t.roofPalette = static_cast<std::uint8_t>(rng.range(0, 4));
+    }
+
+    // Choose cohesive perimeter border style:
+    // 0 = lush woodland pine/oak clearing, 1 = flowering garden hedges + shade trees,
+    // 2 = rustic timber fences + trees/bushes, 3 = natural biome rocks + pines/oaks,
+    // 4 = Lufia II stepped stone bastion wall + wrap-around sapphire moat
+    if (layout == TL_MOAT_BASTION) {
+        t.borderStyle = 4;
+    } else if (t.climate == OWC_SAND) {
         t.borderStyle = (layout == TL_MARKET_BOULEVARD || t.tier == TIER_CITY) ? 2 : 3;
     } else if (t.climate == OWC_SNOW) {
         t.borderStyle = (rng.range(0, 2) == 0) ? 3 : 0;
-    } else if (layout == TL_FOREST_GLADE) {
+    } else if (layout == TL_FOREST_GLADE || layout == TL_HILL_TERRACE || layout == TL_VERT_CANAL) {
         t.borderStyle = 0;
     } else if (layout == TL_MARKET_BOULEVARD || layout == TL_ACROPOLIS || t.tier == TIER_CITY) {
-        t.borderStyle = 1;
+        t.borderStyle = (rng.range(0, 2) == 0) ? 0 : 1;
     } else if (t.isStartTown) {
-        t.borderStyle = 0; // Elmswick: lush Lufia II sunlit oak/pine & flowering hedge border
+        t.borderStyle = 0;
     } else {
         t.borderStyle = static_cast<std::uint8_t>(rng.range(0, 2));
     }
@@ -323,38 +375,47 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
     int horizCanalY = 0;
     bool hasVertCanal = false;
     int vertCanalX = 0;
+    bool hasMoat = (layout == TL_MOAT_BASTION);
+    int moatPad = 4;     // outer grass (0..1) + 2-tile moat (2..3) + bastion wall (4)
     bool hasCove = (layout == TL_LAKESIDE_COVE);
     bool coveEast = ((t.townSeed >> 5) & 1u) != 0u;
     int coveX0 = 0, coveX1 = 0, coveY0 = 0, coveY1 = 0;
 
+    // Tighter classic SNES town footprints — expanded by BUILDING COUNT & TIERS, not sprawl!
     if (t.tier == TIER_HAMLET) {
-        t.w = (layout == TL_VERT_CANAL) ? 38 : (layout == TL_LAKESIDE_COVE ? 40 : 34);
-        t.h = (layout == TL_RING_PARK || layout == TL_STEPPED_TERRACE || layout == TL_LAKESIDE_COVE) ? 26
-            : (layout == TL_FOREST_GLADE ? 24 : 22);
+        t.w = (layout == TL_MOAT_BASTION) ? 38
+            : ((layout == TL_VERT_CANAL || layout == TL_LAKESIDE_COVE) ? 36 : 34);
+        t.h = (layout == TL_MOAT_BASTION) ? 28
+            : ((layout == TL_RING_PARK || layout == TL_STEPPED_TERRACE || layout == TL_LAKESIDE_COVE || layout == TL_HILL_TERRACE) ? 26 : 24);
         mainX = (layout == TL_ACROPOLIS) ? 12
-              : (layout == TL_LAKESIDE_COVE ? (coveEast ? 14 : t.w - 16) : (t.w / 2 - 1));
-        mainY = (layout == TL_RING_PARK || layout == TL_MARKET_BOULEVARD) ? 11 : 10;
-        southLaneY = t.h - 3;
+              : (layout == TL_LAKESIDE_COVE ? (coveEast ? 13 : t.w - 15)
+              : (layout == TL_VERT_CANAL ? (t.w / 2 - 3) : (t.w / 2 - 1)));
+        mainY = (layout == TL_HILL_TERRACE) ? 12
+              : ((layout == TL_MOAT_BASTION) ? 14 : 11);
+        southLaneY = hasMoat ? (t.h - moatPad - 3) : (t.h - 4);
         if (layout == TL_VERT_CANAL) {
             hasVertCanal = true;
-            vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 3) : (mainX - 4);
+            vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 4) : (mainX - 4);
         }
     } else if (t.tier == TIER_TOWN) {
-        t.w = (layout == TL_VERT_CANAL || layout == TL_TWIN_ISLANDS) ? 52
-            : ((layout == TL_RING_PARK || layout == TL_LAKESIDE_COVE || layout == TL_MARKET_BOULEVARD) ? 50 : 48);
-        t.h = (layout == TL_HORIZ_CANAL || layout == TL_TWIN_ISLANDS) ? 34
-            : ((layout == TL_RING_PARK || layout == TL_STEPPED_TERRACE || layout == TL_LAKESIDE_COVE) ? 32 : 28);
+        t.w = (layout == TL_MOAT_BASTION) ? 48
+            : ((layout == TL_VERT_CANAL || layout == TL_TWIN_ISLANDS) ? 46 : 44);
+        t.h = (layout == TL_MOAT_BASTION) ? 34
+            : ((layout == TL_HORIZ_CANAL || layout == TL_TWIN_ISLANDS) ? 32 : 30);
         if (layout == TL_ACROPOLIS) {
-            mainX = (rng.range(0, 1) == 0) ? 16 : (t.w - 18);
+            mainX = (rng.range(0, 1) == 0) ? 15 : (t.w - 17);
         } else if (layout == TL_LAKESIDE_COVE) {
-            mainX = coveEast ? 18 : (t.w - 20);
-        } else if ((layout == TL_CROSSROADS || layout == TL_FOREST_GLADE) && !t.isStartTown) {
+            mainX = coveEast ? 16 : (t.w - 18);
+        } else if (layout == TL_VERT_CANAL) {
+            mainX = t.w / 2 - 2 + rng.range(-1, 1);
+        } else if ((layout == TL_CROSSROADS || layout == TL_FOREST_GLADE || layout == TL_STEPPED_TERRACE) && !t.isStartTown) {
             mainX = t.w / 2 - 1 + rng.range(-2, 2);
         } else {
             mainX = t.w / 2 - 1;
         }
-        mainY = (layout == TL_MARKET_BOULEVARD) ? 13 : 12;
-        southLaneY = t.h - 4;
+        mainY = (layout == TL_MOAT_BASTION) ? 16
+              : ((layout == TL_HILL_TERRACE) ? 13 : 12);
+        southLaneY = hasMoat ? (t.h - moatPad - 3) : (t.h - 4);
         if (layout == TL_HORIZ_CANAL) {
             hasHorizCanal = true;
             horizCanalY = 18;
@@ -365,30 +426,32 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
             hasHorizCanal = true;
             horizCanalY = 18;
             hasVertCanal = true;
-            vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 4) : (mainX - 5);
+            vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 3) : (mainX - 4);
         }
     } else {
-        t.w = (layout == TL_VERT_CANAL || layout == TL_TWIN_ISLANDS) ? 60 : 56;
-        t.h = (layout == TL_RING_PARK || layout == TL_TWIN_ISLANDS) ? 38 : 36;
-        mainX = (layout == TL_ACROPOLIS) ? ((rng.range(0, 1) == 0) ? 19 : (t.w - 21))
-              : (layout == TL_LAKESIDE_COVE ? (coveEast ? 22 : t.w - 24) : (t.w / 2 - 1));
-        mainY = 13;
-        southLaneY = t.h - 4;
+        t.w = (layout == TL_MOAT_BASTION) ? 56
+            : ((layout == TL_VERT_CANAL || layout == TL_TWIN_ISLANDS) ? 54 : 50);
+        t.h = (layout == TL_MOAT_BASTION) ? 38
+            : ((layout == TL_RING_PARK || layout == TL_TWIN_ISLANDS) ? 36 : 34);
+        mainX = (layout == TL_ACROPOLIS) ? ((rng.range(0, 1) == 0) ? 17 : (t.w - 19))
+              : (layout == TL_LAKESIDE_COVE ? (coveEast ? 19 : t.w - 21) : (t.w / 2 - 1));
+        mainY = (layout == TL_MOAT_BASTION) ? 17 : 13;
+        southLaneY = hasMoat ? (t.h - moatPad - 3) : (t.h - 4);
         if (layout == TL_VERT_CANAL) {
             hasVertCanal = true;
             vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 3) : (mainX - 4);
         } else if (layout == TL_TWIN_ISLANDS) {
             hasHorizCanal = true;
-            horizCanalY = 20;
+            horizCanalY = 19;
             hasVertCanal = true;
-            vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 4) : (mainX - 5);
-        } else if (layout == TL_HORIZ_CANAL || layout == TL_CROSSROADS) {
+            vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 3) : (mainX - 4);
+        } else if (layout == TL_HORIZ_CANAL) {
             hasHorizCanal = true;
             horizCanalY = 19;
         }
     }
     if (hasCove) {
-        int coveW = (t.tier == TIER_HAMLET) ? 11 : (t.tier == TIER_TOWN ? 14 : 17);
+        int coveW = (t.tier == TIER_HAMLET) ? 10 : (t.tier == TIER_TOWN ? 13 : 15);
         coveX0 = coveEast ? (t.w - 2 - coveW) : 2;
         coveX1 = coveEast ? (t.w - 2) : (1 + coveW);
         coveY0 = mainY + 4;
@@ -414,23 +477,32 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         setTile(t, t.w - 1, y, TT_WALL_FACE);
     }
 
-    // 3. Street Spine, Archetype Waterways, Ring Park, Lakeside Cove & Plazas
+    // 3. Organic Lufia II Street Spine (NO artificial edge-hugging rectangular perimeter box!)
+    //    Only extend cardinal exit roads all the way to the map edge when that gate is open!
+    std::uint8_t earlyGmask = static_cast<std::uint8_t>(site.gateMask | 0x04u);
     TownTileKind street = (t.tier == TIER_HAMLET || layout == TL_FOREST_GLADE) ? TT_ROAD
                         : ((layout == TL_STEPPED_TERRACE && (t.townSeed & 1u)) ? TT_ROAD : TT_COBBLE);
-    TownTileKind laneKind = (layout == TL_ACROPOLIS || layout == TL_HORIZ_CANAL ||
-                             layout == TL_MARKET_BOULEVARD || layout == TL_TWIN_ISLANDS)
-                          ? TT_COBBLE : TT_ROAD;
+    TownTileKind laneKind = hasMoat ? TT_COBBLE : street;
 
-    // Main E-W avenue
-    fillRect(t, 1, mainY, t.w - 2, mainY + 1, street);
-    // Main N-S boulevard
-    fillRect(t, mainX, 2, mainX + 1, t.h - 2, street);
-    // South residential street connecting south-row doorsteps to N-S boulevard
-    fillRect(t, 2, southLaneY, t.w - 3, southLaneY + 1, laneKind);
-    // Side vertical walkways near west & east quarters
-    int westWalk = 2, eastWalk = t.w - 3;
-    fillRect(t, westWalk, mainY, westWalk, southLaneY, laneKind);
-    fillRect(t, eastWalk, mainY, eastWalk, southLaneY, laneKind);
+    int ewX0 = (earlyGmask & 0x08u) ? 1 : (hasMoat ? (moatPad + 3) : 6);
+    int ewX1 = (earlyGmask & 0x02u) ? (t.w - 2) : (hasMoat ? (t.w - moatPad - 4) : (t.w - 7));
+    int nsY0 = (earlyGmask & 0x01u) ? 2 : (hasMoat ? (moatPad + 3) : std::max(5, mainY - 5));
+    // Main E-W avenue (stops organically at outer clusters when gate is closed!)
+    fillRect(t, ewX0, mainY, ewX1, mainY + 1, street);
+    // Main N-S boulevard (always reaches South gate; stops at crown plaza when North gate closed!)
+    fillRect(t, mainX, nsY0, mainX + 1, t.h - 2, street);
+    // Compact inner south residential lane (trimmed inward so corners carve organically!)
+    int sInset = hasMoat ? (moatPad + 4) : ((t.tier == TIER_HAMLET) ? 6 : 7);
+    if (sInset < t.w - 1 - sInset) {
+        fillRect(t, sInset, southLaneY, t.w - 1 - sInset, southLaneY, laneKind);
+    }
+    // Bridge anchor columns for horizontal canals (no full-height rectangular perimeter frame!)
+    int westWalk = std::max(5, mainX - (t.tier == TIER_HAMLET ? 8 : 11));
+    int eastWalk = std::min(t.w - 6, mainX + (t.tier == TIER_HAMLET ? 9 : 12));
+    if (hasHorizCanal) {
+        fillRect(t, westWalk, mainY, westWalk, southLaneY, laneKind);
+        fillRect(t, eastWalk, mainY, eastWalk, southLaneY, laneKind);
+    }
 
     // Central Town Square plaza (sized and sculpted per archetype!)
     int px0 = mainX - (t.tier == TIER_HAMLET ? 2 : 3);
@@ -629,7 +701,165 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
     }
 
     t.spawnTx = mainX;
-    t.spawnTy = t.h - 3;
+    t.spawnTy = hasMoat ? (t.h - moatPad - 3) : (t.h - 3);
+
+    // 4b. Lufia II Moat Bastion Ring (Map 2: stepped stone fortification wall wrapped by a 2-tile
+    //     sapphire water moat + outer pine-dotted grass berm + arched gate bridges!)
+    auto inBastionIsland = [&](int x, int y, int inset) -> bool {
+        int x0 = moatPad + inset;
+        int x1 = t.w - 1 - moatPad - inset;
+        int y0 = moatPad + inset;
+        int y1 = t.h - 1 - moatPad - inset;
+        if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+        int notch = (t.tier == TIER_HAMLET) ? 2 : 3;
+        int dx = std::min(x - x0, x1 - x);
+        int dy = std::min(y - y0, y1 - y);
+        return (dx + dy) >= notch;
+    };
+    if (hasMoat) {
+        // Clear outer area to lush meadow, carve 2-tile sapphire moat, erect 1-tile stone bastion wall!
+        for (int y = 2; y < t.h - 1; ++y) {
+            for (int x = 1; x < t.w - 1; ++x) {
+                bool inInner = inBastionIsland(x, y, 1);
+                bool inWall  = inBastionIsland(x, y, 0) && !inInner;
+                bool inMoat  = !inBastionIsland(x, y, 0) && inBastionIsland(x, y, -2);
+                if (inWall) {
+                    setTile(t, x, y, TT_WALL_FACE);
+                } else if (inMoat) {
+                    setTile(t, x, y, TT_WATER);
+                } else if (!inInner) {
+                    // Outer grass berm outside the moat
+                    setTile(t, x, y, ((owHash2(x, y, t.townSeed ^ 0xBEE1u) % 5u) == 0u) ? TT_GRASS_DARK : TT_GRASS);
+                }
+            }
+        }
+        // Promote north-facing wall tops slightly for crisp 3/4 bastion cap
+        for (int y = 2; y < t.h - 2; ++y) {
+            for (int x = 1; x < t.w - 1; ++x) {
+                if (townTileAt(t, x, y) == TT_WALL_FACE && townTileAt(t, x, y + 1) == TT_WALL_FACE) {
+                    setTile(t, x, y, TT_WALL_TOP);
+                }
+            }
+        }
+        // Carve crisp 2-tile cobblestone approaches + arched stone moat bridges at every open gate!
+        for (auto& g : t.gates) {
+            if (g.dir == 2) { // South gate
+                for (int y = t.h - 2; y >= southLaneY; --y) {
+                    for (int dx = 0; dx <= 1; ++dx) {
+                        TownTileKind cur = townTileAt(t, mainX + dx, y);
+                        setTile(t, mainX + dx, y, (cur == TT_WATER) ? TT_BRIDGE : TT_COBBLE);
+                    }
+                }
+                g.spawnTx = mainX;
+                g.spawnTy = t.h - 2;
+                addPropSafe(t, TP_TORCH, mainX - 1, t.h - 1 - moatPad, false);
+                addPropSafe(t, TP_TORCH, mainX + 2, t.h - 1 - moatPad, false);
+            } else if (g.dir == 0) { // North gate
+                for (int y = 2; y <= mainY; ++y) {
+                    for (int dx = 0; dx <= 1; ++dx) {
+                        TownTileKind cur = townTileAt(t, mainX + dx, y);
+                        setTile(t, mainX + dx, y, (cur == TT_WATER) ? TT_BRIDGE : TT_COBBLE);
+                    }
+                }
+                g.spawnTx = mainX;
+                g.spawnTy = 2;
+                addPropSafe(t, TP_TORCH, mainX - 1, moatPad, false);
+                addPropSafe(t, TP_TORCH, mainX + 2, moatPad, false);
+            } else if (g.dir == 3) { // West gate
+                for (int x = 1; x <= mainX; ++x) {
+                    for (int dy = 0; dy <= 1; ++dy) {
+                        TownTileKind cur = townTileAt(t, x, mainY + dy);
+                        setTile(t, x, mainY + dy, (cur == TT_WATER) ? TT_BRIDGE : TT_COBBLE);
+                    }
+                }
+                g.spawnTx = 1;
+                g.spawnTy = mainY;
+                addPropSafe(t, TP_TORCH, moatPad, mainY - 1, false);
+                addPropSafe(t, TP_TORCH, moatPad, mainY + 2, false);
+            } else if (g.dir == 1) { // East gate
+                for (int x = t.w - 2; x >= mainX + 1; --x) {
+                    for (int dy = 0; dy <= 1; ++dy) {
+                        TownTileKind cur = townTileAt(t, x, mainY + dy);
+                        setTile(t, x, mainY + dy, (cur == TT_WATER) ? TT_BRIDGE : TT_COBBLE);
+                    }
+                }
+                g.spawnTx = t.w - 2;
+                g.spawnTy = mainY;
+                addPropSafe(t, TP_TORCH, t.w - 1 - moatPad, mainY - 1, false);
+                addPropSafe(t, TP_TORCH, t.w - 1 - moatPad, mainY + 2, false);
+            }
+        }
+        // Scatter cozy pines & bushes along the outer grassy bank around the moat!
+        for (int y = 2; y < t.h - 1; ++y) {
+            for (int x = 1; x < t.w - 1; ++x) {
+                if (inBastionIsland(x, y, -2)) continue;
+                TownTileKind tk = townTileAt(t, x, y);
+                if (tk != TT_GRASS && tk != TT_GRASS_DARK) continue;
+                if (std::abs(x - mainX) <= 2 || std::abs(y - mainY) <= 2) continue;
+                std::uint32_t oh = owHash2(x, y, t.townSeed ^ 0x40A7u);
+                if ((oh % 3u) == 0u) {
+                    TownPropKind pk = (t.climate == OWC_SAND) ? TP_ROCK
+                                    : ((oh & 4u) ? TP_PINE : TP_TREE);
+                    addPropSafe(t, pk, x, y, true, static_cast<std::uint8_t>(oh % 3u));
+                } else if ((oh % 5u) == 1u) {
+                    addPropSafe(t, TP_BUSH, x, y, false, static_cast<std::uint8_t>(oh & 1u));
+                }
+            }
+        }
+        // Trim street lanes strictly inside the inner bastion ring
+        for (int x = moatPad + 2; x <= t.w - moatPad - 3; ++x) {
+            if (inBastionIsland(x, southLaneY, 1) && townTileAt(t, x, southLaneY) == TT_GRASS)
+                setTile(t, x, southLaneY, TT_COBBLE);
+        }
+    }
+
+    // 4c. Lufia II Stone Terrace Retaining Walls (TT_LEDGE) & Chiseled Stairs (TT_STAIRS)!
+    //     Creates crisp multi-elevation SNES diorama depth like Map 1 (Elcid) & Map 3 (hill-town).
+    bool hasNorthTerrace = false;
+    int northLedgeY = mainY - 2;
+    if (!hasMoat && (layout == TL_HILL_TERRACE || layout == TL_VERT_CANAL ||
+                     layout == TL_STEPPED_TERRACE || layout == TL_ACROPOLIS)) {
+        hasNorthTerrace = true;
+        int lx0 = (layout == TL_HILL_TERRACE) ? std::max(5, mainX - (t.tier == TIER_HAMLET ? 9 : 13))
+                : (layout == TL_ACROPOLIS ? std::max(3, mainX - 10) : 3);
+        int lx1 = (layout == TL_HILL_TERRACE) ? std::min(t.w - 6, mainX + (t.tier == TIER_HAMLET ? 10 : 14))
+                : (layout == TL_ACROPOLIS ? std::min(t.w - 4, mainX + 11) : t.w - 4);
+        northLedgeY = (layout == TL_HILL_TERRACE) ? (mainY - 2) : (mainY - 1);
+        for (int x = lx0; x <= lx1; ++x) {
+            TownTileKind cur = townTileAt(t, x, northLedgeY);
+            if (cur == TT_WATER || cur == TT_BRIDGE || cur == TT_WALL_TOP || cur == TT_WALL_FACE) continue;
+            if (x == mainX || x == mainX + 1) {
+                setTile(t, x, northLedgeY, TT_STAIRS);
+            } else {
+                setTile(t, x, northLedgeY, TT_LEDGE);
+            }
+        }
+        // Carve crisp flanking side stair flights so lateral terraces connect smoothly!
+        int sideStepW = (lx0 + mainX) / 2;
+        int sideStepE = (mainX + 1 + lx1) / 2;
+        for (int sx : { sideStepW, sideStepE }) {
+            if (sx > lx0 + 1 && sx < lx1 - 1 &&
+                townTileAt(t, sx, northLedgeY) == TT_LEDGE &&
+                (!hasVertCanal || sx < vertCanalX - 1 || sx > vertCanalX + 2)) {
+                setTile(t, sx, northLedgeY, TT_STAIRS);
+                if (sx + 1 < lx1 - 1 && townTileAt(t, sx + 1, northLedgeY) == TT_LEDGE &&
+                    (!hasVertCanal || sx + 1 < vertCanalX - 1 || sx + 1 > vertCanalX + 2)) {
+                    setTile(t, sx + 1, northLedgeY, TT_STAIRS);
+                }
+            }
+        }
+        // Symmetrical Lufia II hill-town flowerbeds flanking the grand central staircase!
+        if (layout == TL_HILL_TERRACE) {
+            if (townTileAt(t, mainX - 2, northLedgeY + 1) != TT_WATER)
+                addPropSafe(t, TP_FLOWERBED, mainX - 2, northLedgeY + 1, false);
+            if (townTileAt(t, mainX + 3, northLedgeY + 1) != TT_WATER)
+                addPropSafe(t, TP_FLOWERBED, mainX + 3, northLedgeY + 1, false);
+            if (townTileAt(t, mainX - 1, northLedgeY - 1) != TT_WATER)
+                addPropSafe(t, TP_FLOWERBED, mainX - 1, northLedgeY - 1, false);
+            if (townTileAt(t, mainX + 2, northLedgeY - 1) != TT_WATER)
+                addPropSafe(t, TP_FLOWERBED, mainX + 2, northLedgeY - 1, false);
+        }
+    }
 
     // 5. Plaza Landmarks — varied cohesive centerpieces (roofed wishing well,
     //    tiered limestone fountain, or sunlit spring basin), all interactive!
@@ -673,207 +903,370 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         }
     }
 
-    // 6. Define Structured Non-Overlapping Building Lots (computed around mainX & any vertical canal!)
+    // 6. Tight, Multi-Tier Staggered Lufia II Building Placement!
+    //    Replaces the rigid single-line north row + distant south row with 3 organic vertical tiers
+    //    (upper/crown, mid-flank terraces, lower gate-lane) + tight side-by-side paired townhouses
+    //    (0-gap clusters like Lufia II Maps 1 & 3) and MORE buildings inside compact footprints!
     std::vector<LotSlot> northLots;
+    std::vector<LotSlot> midLots;
     std::vector<LotSlot> southLots;
     northLots.reserve(10);
+    midLots.reserve(8);
     southLots.reserve(10);
 
-    int nYBase = (t.tier == TIER_HAMLET) ? 7 : ((t.tier == TIER_TOWN) ? 8 : 9);
-    int sYBase = southLaneY - 2;
-
-    if (t.isStartTown) {
-        northLots = {
-            {3,  6, nYBase, true, 6},
-            {10, 5, nYBase, true, 5},
-            {16, 5, nYBase, true, 5},
-            {27, 5, nYBase, true, 5},
-            {33, 5, nYBase, true, 5},
-            {39, 6, nYBase, true, 6}
-        };
-        southLots = {
-            {3,  6, sYBase, false, 6},
-            {10, 5, sYBase, false, 5},
-            {16, 5, sYBase, false, 5},
-            {27, 5, sYBase, false, 5},
-            {33, 5, sYBase, false, 5},
-            {39, 6, sYBase, false, 6}
-        };
-    } else {
-        // Dynamically pack clean non-overlapping lots into the open horizontal bands
-        // around mainX (boulevard), vertCanalX (river canal), and any lakeside cove!
-        auto colBlocked = [&](int x, bool isNorth) {
-            int pad = (layout == TL_FOREST_GLADE) ? 4 : 3;
-            if (x < pad || x > t.w - 1 - pad) return true;
-            if (x >= mainX - 1 && x <= mainX + 2) return true;
-            if (hasVertCanal && x >= vertCanalX - 1 && x <= vertCanalX + 2) return true;
-            if (hasCove && !isNorth && x >= coveX0 - 2 && x <= coveX1 + 1) return true;
+    // Strict geometric clearance check: bounds, moat island, waterways, ledges, overlap & roof-to-door gap
+    auto canFitBuilding = [&](int leftX, int baseTy, int fw, int fh) -> bool {
+        int rightX = leftX + fw - 1;
+        int topY   = baseTy - fh + 1;
+        int doorX  = leftX + fw / 2;
+        int doorY  = baseTy + 1;
+        if (leftX < 2 || rightX > t.w - 3 || topY < 3 || baseTy > t.h - 4) return false;
+        if (doorY > t.h - 2) return false;
+        if (hasMoat) {
+            for (int y = topY; y <= doorY; ++y)
+                for (int x = leftX; x <= rightX; ++x)
+                    if (!inBastionIsland(x, y, 1)) return false;
+        }
+        // Keep central gate approach corridors open
+        if (leftX <= mainX + 1 && rightX >= mainX && topY <= t.h - 2 && doorY >= 2) {
+            // Allow north crown centerpiece right above mainX ONLY when there is no north gate!
+            bool hasNorthGate = (gmask & 0x01u) != 0u;
+            if (hasNorthGate || baseTy >= mainY - 2) return false;
+        }
+        // Never overlap main E-W avenue when West/East gate passes through
+        if (topY <= mainY + 1 && baseTy >= mainY) return false;
+        // Never overlap solid plaza landmark props
+        for (const auto& pr : t.props) {
+            if (!pr.solid) continue;
+            if (pr.tx >= leftX && pr.tx <= rightX && pr.ty >= topY && pr.ty <= doorY) return false;
+        }
+        // Never build on water, bridges, walls, ledges, stairs, or gate exits
+        for (int y = topY; y <= baseTy; ++y) {
+            for (int x = leftX; x <= rightX; ++x) {
+                TownTileKind k = townTileAt(t, x, y);
+                if (k == TT_WATER || k == TT_BRIDGE || k == TT_WALL_TOP ||
+                    k == TT_WALL_FACE || k == TT_LEDGE || k == TT_STAIRS || k == TT_GATE_FLOOR)
+                    return false;
+            }
+        }
+        TownTileKind dk = townTileAt(t, doorX, doorY);
+        if (dk == TT_WATER || dk == TT_WALL_TOP || dk == TT_WALL_FACE || dk == TT_LEDGE || dk == TT_GATE_FLOOR)
             return false;
-        };
-        auto packRow = [&](std::vector<LotSlot>& out, int baseY, bool isNorth, int maxSlots, int minW, int prefW) {
-            // Find contiguous free column spans [s0, s1]
-            int x = 3;
-            std::vector<std::pair<int, int>> spans;
-            while (x <= t.w - 4) {
-                while (x <= t.w - 4 && colBlocked(x, isNorth)) ++x;
-                int s0 = x;
-                while (x <= t.w - 4 && !colBlocked(x, isNorth)) ++x;
-                int s1 = x - 1;
-                if (s1 - s0 + 1 >= minW) spans.push_back({s0, s1});
-            }
-            for (const auto& sp : spans) {
-                int cur = sp.first;
-                while (cur + minW - 1 <= sp.second && (int)out.size() < maxSlots) {
-                    int rem = sp.second - cur + 1;
-                    int w = prefW;
-                    if (rem < w) w = rem;
-                    else if (rem >= minW + 1 + minW && rem < prefW + 1 + minW) w = minW;
-                    if (w > 7) w = 7;
-                    int ly = baseY;
-                    if (layout == TL_STEPPED_TERRACE || layout == TL_FOREST_GLADE) {
-                        // Organic staggered terrace / clearing heights! Doorsteps drop cleanly to lane.
-                        int step = ((int)out.size() & 1) ? -1 : 1;
-                        if (isNorth) ly = std::max(6, std::min(mainY - 2, baseY + step));
-                        else ly = std::max(mainY + 7, std::min(southLaneY - 1, baseY - ((int)out.size() & 1)));
-                    } else if ((layout == TL_ACROPOLIS || layout == TL_MARKET_BOULEVARD) && isNorth) {
-                        // Slightly prouder setback around the grand courtyard / bazaar
-                        if (cur + w >= px0 && cur <= px1) ly = std::max(6, baseY - 1);
-                    }
-                    out.push_back({cur, w, ly, isNorth, w});
-                    cur += w + 1;
+        // Also ensure at least one tile above door on top roof band doesn't sit in water/wall for neat framing
+        if (hasVertCanal && leftX <= vertCanalX + 1 && rightX >= vertCanalX) return false;
+        if (hasHorizCanal && topY <= horizCanalY + 1 && doorY >= horizCanalY) return false;
+        // Check against already-placed buildings (0-tile side-by-side OK for paired cottages; keep roof off doors!)
+        for (const auto& b : t.buildings) {
+            int bL = b.tx - b.w / 2;
+            int bR = bL + b.w - 1;
+            int bT = b.ty - b.h + 1;
+            bool xOverlap = (leftX <= bR && rightX >= bL);
+            if (!xOverlap) continue;
+            // Strict vertical overlap or insufficient visual roof-to-door clearance (need >= 2 tiles below doorTy!)
+            if (topY <= b.doorTy + 1 && doorY + 1 >= bT) return false;
+            if (b.doorTx >= leftX && b.doorTx <= rightX && topY <= b.doorTy + 2 && baseTy >= b.ty) return false;
+            if (doorX >= bL && doorX <= bR && bT <= doorY + 2 && b.ty >= baseTy) return false;
+        }
+        return true;
+    };
+
+    auto tryPlaceAt = [&](int x0, int w, int yBase, TownBuildingKind kind, int laneY, int& houseCounter) -> bool {
+        auto [fw, fh] = footprintForKind(kind);
+        if (fw > w) w = fw;
+        int leftX = x0 + (w - fw) / 2;
+        if (!canFitBuilding(leftX, yBase, fw, fh)) {
+            // Try gentle ±1 tile local nudge for tight packing
+            static const int kNudge[6][2] = { {0,-1}, {0,1}, {-1,0}, {1,0}, {-2,0}, {2,0} };
+            bool found = false;
+            for (const auto& nd : kNudge) {
+                if (canFitBuilding(leftX + nd[0], yBase + nd[1], fw, fh)) {
+                    leftX += nd[0];
+                    yBase += nd[1];
+                    found = true;
+                    break;
                 }
             }
-            // Also keep jitter across remaining slack inside each span
-            for (std::size_t i = 0; i < out.size(); ++i) {
-                int lo = (i > 0 && out[i - 1].x0 + out[i - 1].width < out[i].x0 + 1)
-                       ? out[i - 1].x0 + out[i - 1].width + 1 : 3;
-                int hi = (i + 1 < out.size()) ? out[i + 1].x0 - out[i].width - 1 : (t.w - 3 - out[i].width);
-                int want = out[i].x0 + rng.range(-1, 1);
-                if (want >= lo && want <= hi) {
-                    bool ok = true;
-                    for (int cx = want; cx < want + out[i].width; ++cx)
-                        if (colBlocked(cx, isNorth)) { ok = false; break; }
-                    if (ok) out[i].x0 = want;
+            if (!found) return false;
+        }
+        LotSlot slot{ leftX, fw, yBase, yBase < mainY, fw };
+        placeBuildingInLot(t, slot, kind, laneY, houseCounter, t.isStartTown);
+        // Connect doorstep horizontally toward mainX or nearest road lane for tight Lufia II cobble yards
+        const auto& placed = t.buildings.back();
+        TownTileKind apron = (t.tier == TIER_HAMLET && layout == TL_FOREST_GLADE) ? TT_ROAD : TT_COBBLE;
+        int targetY = (laneY >= 2 && laneY < t.h - 1) ? laneY : mainY;
+        int sy0 = std::min(placed.doorTy, targetY);
+        int sy1 = std::max(placed.doorTy, targetY);
+        for (int y = sy0; y <= sy1; ++y) {
+            TownTileKind cur = townTileAt(t, placed.doorTx, y);
+            if (cur == TT_LEDGE) setTile(t, placed.doorTx, y, TT_STAIRS);
+            else if (cur == TT_WATER) setTile(t, placed.doorTx, y, TT_BRIDGE);
+            else if (cur == TT_GRASS || cur == TT_GRASS_DARK) setTile(t, placed.doorTx, y, apron);
+        }
+        // Keep horizontal link back to mainX on mid-tier clusters
+        if (yBase > mainY + 1 && yBase < southLaneY - 3) {
+            int hx0 = std::min(placed.doorTx, mainX);
+            int hx1 = std::max(placed.doorTx, mainX);
+            int linkY = placed.doorTy + 1;
+            if (linkY < t.h - 2) {
+                for (int x = hx0; x <= hx1; ++x) {
+                    if (occupiedByBuilding(t, x, linkY)) break;
+                    TownTileKind cur = townTileAt(t, x, linkY);
+                    if (cur == TT_WALL_TOP || cur == TT_WALL_FACE) break;
+                    if (cur == TT_WATER) setTile(t, x, linkY, TT_BRIDGE);
+                    else if (cur == TT_GRASS || cur == TT_GRASS_DARK) setTile(t, x, linkY, apron);
                 }
             }
-        };
-        int maxSlots = (t.tier == TIER_HAMLET) ? 4 : 6;
-        int minW = (t.tier == TIER_CITY) ? 6 : 5;
-        int prefW = (t.tier == TIER_CITY) ? 7 : 6;
-        packRow(northLots, nYBase, true, maxSlots, minW, prefW);
-        packRow(southLots, sYBase, false, maxSlots, minW, prefW);
-
-        // Fallback guarantee: always keep at least 2 north slots & 1 dry south slot
-        if (northLots.size() < 2) {
-            northLots = { {3, 5, nYBase, true, 5}, {t.w - 8, 5, nYBase, true, 5} };
         }
-        if (southLots.empty()) {
-            int sx = (hasCove && !coveEast) ? (t.w - 9) : 3;
-            southLots = { {sx, 5, sYBase, false, 5} };
-        }
-    }
+        return true;
+    };
 
-    // 7. Assign Required Civic Buildings + Houses deterministically with seed variation
+    int nYBase = hasMoat ? (moatPad + 4)
+               : (hasNorthTerrace ? std::max(6, northLedgeY - 2)
+               : ((t.tier == TIER_HAMLET) ? 7 : ((t.tier == TIER_TOWN) ? 8 : 9)));
+    int sYBase = southLaneY - 2;
+    int midYBase = (mainY + 1 + sYBase - 2) / 2;
+    if (midYBase < mainY + 4) midYBase = mainY + 4;
+
     int houseCounter = 0;
     auto pickHouseKind = [&]() -> TownBuildingKind {
         return static_cast<TownBuildingKind>(TB_HOUSE0 + rng.range(0, 4));
     };
 
-    // Build north-row roster (civic heart of town!)
-    std::vector<TownBuildingKind> northRoster;
-    if (t.tier == TIER_HAMLET) {
-        northRoster = { TB_SHOP, TB_INN, pickHouseKind(), pickHouseKind() };
-    } else if (t.tier == TIER_TOWN) {
-        northRoster = { TB_SHOP, TB_INN, TB_MANOR, TB_TEMPLE, TB_SMITHY, pickHouseKind() };
+    if (t.isStartTown) {
+        // Elmswick (44x30, TL_HILL_TERRACE): iconic tight Lufia II multi-tier terraced pine village!
+        // Tier 1 — Elevated northern stone terrace crown (above TT_LEDGE + stairs!)
+        tryPlaceAt(mainX - 7, 5, 7, TB_MANOR, mainY, houseCounter);
+        tryPlaceAt(mainX + 4, 5, 7, TB_TEMPLE, mainY, houseCounter);
+        // Tier 2 — Staggered upper terrace shoulders (stepping diagonally out like Map 3!)
+        tryPlaceAt(7,  5, 9, TB_SHOP, mainY, houseCounter);
+        tryPlaceAt(32, 5, 9, TB_SMITHY, mainY, houseCounter);
+        // Tier 3 — Cozy mid-town flanks (eliminating empty side lawns!)
+        tryPlaceAt(5,  5, mainY + 5, TB_INN, mainY + 1, houseCounter);
+        tryPlaceAt(10, 4, mainY + 6, TB_HOUSE0, mainY + 1, houseCounter); // paired 0-gap neighbor!
+        tryPlaceAt(31, 4, mainY + 5, TB_HOUSE1, mainY + 1, houseCounter);
+        tryPlaceAt(35, 4, mainY + 6, TB_HOUSE2, mainY + 1, houseCounter); // paired 0-gap neighbor!
+        // Tier 4 — Lower staggered gate-lane houses + lush garden/market corners
+        tryPlaceAt(7,  4, sYBase,     TB_HOUSE3, southLaneY, houseCounter);
+        tryPlaceAt(14, 4, sYBase - 1, TB_HOUSE4, southLaneY, houseCounter);
+        tryPlaceAt(27, 4, sYBase - 1, TB_HOUSE0, southLaneY, houseCounter);
+        tryPlaceAt(33, 4, sYBase,     TB_HOUSE1, southLaneY, houseCounter);
+        // Cozy open-lot turnip garden & market stall tucked right beside the south lane
+        if (townCellWalkable(t, 12, sYBase)) {
+            addPropSafe(t, TP_MARKET_FLOWERS_RED, mainX - 4, mainY + 3, true);
+            addPropSafe(t, TP_MARKET_FLOWERS_ORANGE, mainX + 5, mainY + 3, true);
+            addPropSafe(t, TP_BARREL, 12, sYBase, true);
+            addPropSafe(t, TP_FLOWERBED, 13, sYBase + 1, false);
+        }
     } else {
-        northRoster = { TB_CASTLE, TB_MANOR, TB_TEMPLE, TB_SHOP, TB_INN, TB_SMITHY };
-    }
+        // Dynamically pack tight, non-uniform, staggered lots across 3 vertical tiers!
+        auto colBlocked = [&](int x, int tierRow) {
+            int basePad = hasMoat ? (moatPad + 2)
+                        : ((layout == TL_FOREST_GLADE) ? 4
+                        : ((layout == TL_HILL_TERRACE && tierRow == 0) ? 6 : 3));
+            if (x < basePad || x > t.w - 1 - basePad) return true;
+            if (x >= mainX - 1 && x <= mainX + 2) return true;
+            if (hasVertCanal && x >= vertCanalX - 1 && x <= vertCanalX + 2) return true;
+            if (hasCove && tierRow >= 1 && x >= coveX0 - 2 && x <= coveX1 + 1) return true;
+            // Ring park keeps its central pond & boulevard open on mid-tier
+            if (layout == TL_RING_PARK && tierRow == 1 &&
+                x >= mainX - 6 && x <= mainX + 7) return true;
+            return false;
+        };
 
-    // Deterministic Fisher-Yates shuffle on non-start towns (and keep Castle on widest slot!)
-    std::vector<TownBuildingKind> southCivics;
-    if (!t.isStartTown) {
-        for (int i = static_cast<int>(northRoster.size()) - 1; i > 0; --i) {
-            int j = rng.range(0, i);
-            std::swap(northRoster[i], northRoster[j]);
-        }
-        // If north row has fewer lots than required civic buildings (e.g. canal town),
-        // spill overflow civic buildings onto south-side lots (just like Lufia II Elcid!)
-        while (northRoster.size() > northLots.size()) {
-            southCivics.push_back(northRoster.back());
-            northRoster.pop_back();
-        }
-        // Even when all fit north, organically move 1-2 civic shops/inns south in half of towns
-        // so towns never feel like identical "all civic north, all houses south" strips!
-        if (t.tier != TIER_HAMLET && southLots.size() >= 3 && northRoster.size() >= 4 &&
-            (layout == TL_VERT_CANAL || layout == TL_STEPPED_TERRACE || layout == TL_RING_PARK || rng.range(0, 1) == 0)) {
-            int swaps = (southCivics.empty() && rng.range(0, 1) == 0) ? 2 : 1;
-            for (int sw = 0; sw < swaps && (int)southCivics.size() < (int)southLots.size() - 1; ++sw) {
-                for (std::size_t k = 0; k < northRoster.size(); ++k) {
-                    if (northRoster[k] == TB_SHOP || northRoster[k] == TB_INN || northRoster[k] == TB_SMITHY) {
-                        southCivics.push_back(northRoster[k]);
-                        northRoster[k] = pickHouseKind();
-                        break;
+        auto packStaggeredRow = [&](std::vector<LotSlot>& out, int baseY, int tierRow,
+                                    int maxSlots, int minW, int prefW, bool allowTightPair) {
+            int x = 2;
+            std::vector<std::pair<int, int>> spans;
+            while (x <= t.w - 3) {
+                while (x <= t.w - 3 && colBlocked(x, tierRow)) ++x;
+                int s0 = x;
+                while (x <= t.w - 3 && !colBlocked(x, tierRow)) ++x;
+                int s1 = x - 1;
+                if (s1 - s0 + 1 >= minW) spans.push_back({s0, s1});
+            }
+            // Asymmetrical per-town slope direction so rows cascade naturally instead of forming a flat line!
+            int slopeDir = ((t.townSeed >> (3 + tierRow)) & 1u) ? 1 : -1;
+            for (const auto& sp : spans) {
+                int cur = sp.first;
+                int idxInSpan = 0;
+                while (cur + minW - 1 <= sp.second && (int)out.size() < maxSlots) {
+                    int rem = sp.second - cur + 1;
+                    int w = prefW;
+                    if (rem < w) w = rem;
+                    else if (rem >= minW + minW && rem < prefW + 1 + minW) w = minW;
+                    if (w > 7) w = 7;
+
+                    // Compute dramatic but readable organic Y-stagger per archetype!
+                    int distFromCenter = std::abs((cur + w / 2) - mainX);
+                    int ly = baseY;
+                    if (tierRow == 0) {
+                        if (layout == TL_HILL_TERRACE) {
+                            // Cascading bell/pyramid: high crown near mainX, stepping down outward!
+                            ly = baseY + std::min(3, distFromCenter / 5);
+                        } else if (layout == TL_VERT_CANAL || layout == TL_TWIN_ISLANDS) {
+                            // Elcid-style asymmetric cluster heights across both canal banks
+                            bool eastBank = (cur > vertCanalX);
+                            ly = baseY + (eastBank ? ((idxInSpan & 1) ? 0 : -1) : ((idxInSpan & 1) ? 2 : 0));
+                        } else if (layout == TL_MOAT_BASTION) {
+                            // Tightly hugging stepped bastion wall with ±1/2 cluster offset
+                            ly = baseY + ((distFromCenter > 9) ? 2 : ((idxInSpan & 1) ? 1 : 0));
+                        } else if (layout == TL_ACROPOLIS) {
+                            ly = baseY + ((distFromCenter <= 8) ? -1 : 2);
+                        } else {
+                            // Every remaining layout STILL breaks the flat single-line top row!
+                            int wave = ((idxInSpan % 3) == 1) ? 2 : (((idxInSpan % 3) == 2) ? -1 : 0);
+                            ly = baseY + wave * slopeDir + (distFromCenter > 13 ? 1 : 0);
+                        }
+                        int loY = hasMoat ? (moatPad + 3) : 5;
+                        int hiY = hasNorthTerrace ? std::max(loY, northLedgeY - 1) : std::max(loY, mainY - 2);
+                        ly = std::max(loY, std::min(hiY, ly));
+                    } else if (tierRow == 1) {
+                        // Mid-flank tier tucked snugly between mainY and southLaneY
+                        ly = baseY + ((idxInSpan & 1) ? 1 : -1) * slopeDir;
+                        ly = std::max(mainY + 4, std::min(southLaneY - 5, ly));
+                    } else {
+                        // South tier staggered ±2 tiles
+                        int step = ((idxInSpan & 1) ? -2 : 0) + ((layout == TL_HILL_TERRACE && distFromCenter > 10) ? -1 : 0);
+                        ly = std::max(mainY + 6, std::min(southLaneY - 1, baseY + step));
                     }
+
+                    out.push_back({cur, w, ly, tierRow == 0, w});
+                    // Allow authentic Lufia II 0-tile side-by-side paired townhouses (like C+D & E+F)!
+                    int gap = (allowTightPair && (idxInSpan % 2 == 0) && rng.range(0, 2) != 0) ? 0 : 1;
+                    cur += w + gap;
+                    ++idxInSpan;
                 }
             }
-        }
-        // If City, ensure TB_CASTLE sits in the widest north slot
-        if (t.tier == TIER_CITY) {
-            // Pull castle back into northRoster if it spilled
-            for (std::size_t k = 0; k < southCivics.size(); ++k) {
-                if (southCivics[k] == TB_CASTLE && !northRoster.empty()) {
-                    std::swap(southCivics[k], northRoster[0]);
-                }
-            }
-            std::size_t bestSlot = 0;
-            for (std::size_t s = 1; s < northLots.size(); ++s)
-                if (northLots[s].width > northLots[bestSlot].width) bestSlot = s;
-            for (std::size_t i = 0; i < northRoster.size(); ++i) {
-                if (northRoster[i] == TB_CASTLE && bestSlot < northRoster.size()) {
-                    std::swap(northRoster[i], northRoster[bestSlot]);
-                    break;
-                }
-            }
-        }
-    } else {
-        // Elmswick iconic arrangement: Shop, Inn, Elder's Hall (left of plaza) |
-        // Sanctuary, Smithy, Weaver's Cottage (right of plaza)
-        northRoster = { TB_SHOP, TB_INN, TB_MANOR, TB_TEMPLE, TB_SMITHY, TB_HOUSE0 };
-    }
+        };
 
-    for (std::size_t i = 0; i < northLots.size() && i < northRoster.size(); ++i) {
-        placeBuildingInLot(t, northLots[i], northRoster[i], mainY, houseCounter, t.isStartTown);
-    }
-
-    // South-row lots: any spilled/swapped civic buildings + cottages + garden/market/park
-    std::vector<int> southRoles;
-    if (t.tier == TIER_HAMLET) {
-        southRoles = { -1, 0, 1, 2 }; // 1 cottage, 1 turnip garden, 1 market, 1 park
-    } else if (t.isStartTown) {
-        // Elmswick south row: Cottage, Turnip Garden, Market, Cottage, Cottage, Park
-        southRoles = { -1, 0, 1, -1, -1, 2 };
-    } else {
-        // Town/City: cottages + garden + market + park
-        southRoles = { -1, -1, -1, 0, 1, 2 };
-    }
-    if (!t.isStartTown) {
-        for (int i = static_cast<int>(southRoles.size()) - 1; i > 0; --i) {
-            int j = rng.range(0, i);
-            std::swap(southRoles[i], southRoles[j]);
+        int maxNorth = (t.tier == TIER_HAMLET) ? 5 : (t.tier == TIER_TOWN ? 6 : 7);
+        int maxMid   = (t.tier == TIER_HAMLET) ? 2 : (t.tier == TIER_TOWN ? 4 : 6);
+        int maxSouth = (t.tier == TIER_HAMLET) ? 4 : (t.tier == TIER_TOWN ? 6 : 7);
+        packStaggeredRow(northLots, nYBase, 0, maxNorth, 4, (t.tier == TIER_CITY ? 6 : 5), true);
+        if (southLaneY - mainY >= 10 && !hasHorizCanal) {
+            packStaggeredRow(midLots, midYBase, 1, maxMid, 4, 5, true);
         }
-    }
+        packStaggeredRow(southLots, sYBase, 2, maxSouth, 4, 5, true);
 
-    std::size_t scIdx = 0;
-    for (std::size_t i = 0; i < southLots.size(); ++i) {
-        if (scIdx < southCivics.size()) {
-            placeBuildingInLot(t, southLots[i], southCivics[scIdx++], southLaneY, houseCounter, t.isStartTown);
-            continue;
-        }
-        int role = (i < southRoles.size()) ? southRoles[i] : -1;
-        if (role < 0) {
-            placeBuildingInLot(t, southLots[i], pickHouseKind(), southLaneY, houseCounter, t.isStartTown);
+        // Build complete building roster (MORE tight cozy buildings per town than before!)
+        //   Hamlet: 5-6 buildings (Shop, Inn, + 3-4 houses)
+        //   Town:   9-11 buildings (Shop, Inn, Manor, Temple, Smithy, + 4-6 houses)
+        //   City:  12-15 buildings (Castle, Manor, Temple, Shop, Inn, Smithy, + 6-9 houses)
+        std::vector<TownBuildingKind> mustPlace;
+        int extraHouses = 0;
+        if (t.tier == TIER_HAMLET) {
+            mustPlace = { TB_SHOP, TB_INN, pickHouseKind(), pickHouseKind() };
+            extraHouses = rng.range(1, 2);
+        } else if (t.tier == TIER_TOWN) {
+            mustPlace = { TB_TEMPLE, TB_MANOR, TB_SHOP, TB_INN, TB_SMITHY };
+            extraHouses = rng.range(4, 6);
         } else {
-            decorateOpenLot(t, southLots[i], role, rng);
+            mustPlace = { TB_CASTLE, TB_TEMPLE, TB_MANOR, TB_SHOP, TB_INN, TB_SMITHY };
+            extraHouses = rng.range(6, 9);
+        }
+
+        // Assemble candidate slots in organic priority order:
+        // Crown centerpiece (if no north gate on hill-town / acropolis / castle city!) -> north -> mid -> south
+        struct TimedLot { LotSlot slot; int laneY; int tierRow; };
+        std::vector<TimedLot> pool;
+        pool.reserve(northLots.size() + midLots.size() + southLots.size() + 2);
+
+        // Special iconic Lufia II Map 3 northern crown church/castle centered directly at the top of the stairs!
+        if ((gmask & 0x01u) == 0u && !hasMoat &&
+            (layout == TL_HILL_TERRACE || layout == TL_ACROPOLIS || t.tier == TIER_CITY)) {
+            int cw = (t.tier == TIER_CITY) ? 7 : 5;
+            int cy = hasNorthTerrace ? std::max(5, northLedgeY - 2) : 6;
+            pool.push_back({ LotSlot{ mainX + 1 - cw / 2, cw, cy, true, cw }, mainY, 0 });
+        }
+
+        // Shuffle within each tier slightly so civic buildings don't always repeat left-to-right!
+        auto shuffleLots = [&](std::vector<LotSlot>& v) {
+            for (int i = (int)v.size() - 1; i > 0; --i)
+                std::swap(v[i], v[rng.range(0, i)]);
+        };
+        shuffleLots(northLots);
+        shuffleLots(midLots);
+        shuffleLots(southLots);
+
+        // Interleave tiers so shops/inns/smithies naturally appear in mid & south quarters too!
+        std::size_t ni = 0, mi = 0, si = 0;
+        if (ni < northLots.size()) pool.push_back({ northLots[ni++], mainY, 0 });
+        if (ni < northLots.size()) pool.push_back({ northLots[ni++], mainY, 0 });
+        while (ni < northLots.size() || mi < midLots.size() || si < southLots.size()) {
+            if (mi < midLots.size())   pool.push_back({ midLots[mi++], mainY + 1, 1 });
+            if (ni < northLots.size()) pool.push_back({ northLots[ni++], mainY, 0 });
+            if (si < southLots.size()) pool.push_back({ southLots[si++], southLaneY, 2 });
+        }
+
+        // Place Castle/Temple/Manor first on best upper/wide lots, then shuffle Shop/Inn/Smithy across pool
+        std::vector<bool> used(pool.size(), false);
+        auto placeOne = [&](TownBuildingKind k, bool preferUpper) -> bool {
+            auto [fw, fh] = footprintForKind(k);
+            // Pass 1: matching tier preference & width
+            for (std::size_t i = 0; i < pool.size(); ++i) {
+                if (used[i]) continue;
+                if (preferUpper && pool[i].tierRow != 0) continue;
+                if (pool[i].slot.width < fw) continue;
+                if (tryPlaceAt(pool[i].slot.x0, pool[i].slot.width, pool[i].slot.yBase, k, pool[i].laneY, houseCounter)) {
+                    used[i] = true;
+                    return true;
+                }
+            }
+            // Pass 2: any open lot in pool
+            for (std::size_t i = 0; i < pool.size(); ++i) {
+                if (used[i]) continue;
+                if (tryPlaceAt(pool[i].slot.x0, std::max(pool[i].slot.width, fw), pool[i].slot.yBase, k, pool[i].laneY, houseCounter)) {
+                    used[i] = true;
+                    return true;
+                }
+            }
+            // Pass 3: deterministic grid scan fallback so Shop/Inn/Temple NEVER fail to place!
+            int yMin = hasMoat ? (moatPad + 3) : 5;
+            int yMax = hasMoat ? (t.h - moatPad - 3) : (t.h - 4);
+            int xMin = hasMoat ? (moatPad + 2) : 2;
+            int xMax = hasMoat ? (t.w - moatPad - 2 - fw) : (t.w - 2 - fw);
+            for (int y = yMin; y <= yMax; y += 2) {
+                for (int x = xMin; x <= xMax; x += 2) {
+                    int lane = (y < mainY) ? mainY : ((y < southLaneY - 3) ? (mainY + 1) : southLaneY);
+                    if (tryPlaceAt(x, fw, y, k, lane, houseCounter)) return true;
+                }
+            }
+            return false;
+        };
+
+        // Shuffle Shop/Inn/Smithy order slightly while keeping Castle/Temple/Manor majestic up north
+        for (TownBuildingKind k : mustPlace) {
+            bool preferUp = (k == TB_CASTLE || k == TB_TEMPLE || k == TB_MANOR);
+            placeOne(k, preferUp);
+        }
+        int housesPlaced = 0;
+        for (int h = 0; h < extraHouses; ++h) {
+            if (placeOne(pickHouseKind(), false)) ++housesPlaced;
+        }
+        // Always satisfy townVerify() minimum 4 buildings
+        while (t.buildings.size() < 4) {
+            if (!placeOne(pickHouseKind(), false)) break;
+        }
+        (void)housesPlaced;
+
+        // Turn up to 2 remaining unused open lots into cozy turnip gardens / market stalls / mini-parks!
+        int decoKind = 0;
+        for (std::size_t i = 0; i < pool.size() && decoKind < 3; ++i) {
+            if (used[i]) continue;
+            const auto& sl = pool[i].slot;
+            if (sl.width < 4 || sl.yBase - 3 < 3 || sl.yBase >= t.h - 2) continue;
+            bool clear = true;
+            for (int y = sl.yBase - 3; y <= sl.yBase + 1 && clear; ++y) {
+                for (int x = sl.x0; x < sl.x0 + sl.width && clear; ++x) {
+                    if (hasMoat && !inBastionIsland(x, y, 1)) clear = false;
+                    if (occupiedByBuilding(t, x, y)) clear = false;
+                    TownTileKind tk = townTileAt(t, x, y);
+                    if (tk != TT_GRASS && tk != TT_GRASS_DARK) clear = false;
+                }
+            }
+            if (clear) {
+                decorateOpenLot(t, sl, decoKind++, rng);
+            }
         }
     }
 
@@ -963,11 +1356,11 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         if (isNearGateGap(x, y)) return;
         std::uint32_t bh = owHash2(x, y, t.townSeed ^ 0xB07DE7u);
         std::uint8_t var = static_cast<std::uint8_t>(bh % 3u);
-        if (t.borderStyle == 0) {
+        if (t.borderStyle == 0 || t.borderStyle == 4) {
             // Woodland treeline: layered oaks, pines & biome-matched shrubs/hedges
             if (horizEdge) {
                 if ((x % 2) == 0)
-                    addPropSafe(t, ((bh & 3u) == 0u && t.climate != OWC_SAND) ? TP_PINE : edgeTree, x, y, false, var);
+                    addPropSafe(t, ((bh & 3u) != 0u && t.climate != OWC_SAND) ? TP_PINE : edgeTree, x, y, false, var);
                 else if (t.climate == OWC_SNOW)
                     addPropSafe(t, (bh & 1u) ? TP_ROCK : TP_PINE, x, y, false, var);
                 else if ((bh % 3u) == 0u)
@@ -1020,22 +1413,128 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         addBorderProp(0, y, false);
         addBorderProp(t.w - 1, y, false);
     }
-    // Rounded woodland corner groves for TL_FOREST_GLADE!
-    if (layout == TL_FOREST_GLADE) {
-        int r = (t.tier == TIER_HAMLET) ? 3 : 4;
+    // 8a-ii. Non-Cubic Lufia II Carved Organic Perimeter Silhouettes!
+    //        Every non-moat town carves thick pine/oak/rock groves deeply into its outer corners
+    //        & unused flanks so NO town ever looks like the same flat rectangular cube!
+    //        Shapes: 0 = Tapered Hilltop Bell (Map 3), 1 = Irregular Elcid Clearing (Map 1),
+    //                2 = Rounded Elliptical Glade, 3 = Diagonal Asymmetric L-Notch, 4 = Clover Bevel
+    if (!hasMoat) {
+        int shapeMode = 0;
+        if (layout == TL_HILL_TERRACE)      shapeMode = 0;
+        else if (layout == TL_VERT_CANAL)   shapeMode = 1;
+        else if (layout == TL_FOREST_GLADE) shapeMode = 2;
+        else                                shapeMode = static_cast<int>((t.townSeed >> 7) % 5u);
+
+        bool flipX = ((t.townSeed >> 11) & 1u) != 0u;
+        int scale = (t.tier == TIER_HAMLET) ? 0 : (t.tier == TIER_TOWN ? 1 : 2);
+
+        // Protect buildings (+1 roof/side pad, +2 door apron), gate corridors, plaza, canals & ledges
+        std::vector<std::uint8_t> keepOpen(static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h), 0);
+        auto markKeep = [&](int x0, int y0, int x1, int y1) {
+            for (int y = std::max(0, y0); y <= std::min(t.h - 1, y1); ++y)
+                for (int x = std::max(0, x0); x <= std::min(t.w - 1, x1); ++x)
+                    keepOpen[static_cast<std::size_t>(y) * t.w + x] = 1;
+        };
+        for (const auto& b : t.buildings) {
+            int bL = b.tx - b.w / 2;
+            markKeep(bL - 1, b.ty - b.h - 1, bL + b.w, b.doorTy + 1);
+        }
+        markKeep(px0 - 2, py0 - 2, px1 + 2, py1 + 2);
+        // Protect open gate avenues cleanly
+        for (const auto& g : t.gates) {
+            if (g.dir == 0) markKeep(g.tx - 1, 0, g.tx + 2, mainY + 1);
+            if (g.dir == 2) markKeep(g.tx - 1, mainY, g.tx + 2, t.h - 1);
+            if (g.dir == 3) markKeep(0, g.ty - 1, mainX + 1, g.ty + 2);
+            if (g.dir == 1) markKeep(mainX, g.ty - 1, t.w - 1, g.ty + 2);
+        }
+        if (hasVertCanal) markKeep(vertCanalX - 2, 0, vertCanalX + 3, t.h - 1);
+        if (hasHorizCanal) markKeep(0, horizCanalY - 2, t.w - 1, horizCanalY + 3);
+        if (hasCove) markKeep(coveX0 - 2, coveY0 - 2, coveX1 + 2, coveY1 + 2);
+        for (int y = 2; y < t.h - 1; ++y) {
+            for (int x = 1; x < t.w - 1; ++x) {
+                TownTileKind tk = townTileAt(t, x, y);
+                if (tk == TT_COBBLE || tk == TT_ROAD || tk == TT_COURT ||
+                    tk == TT_BRIDGE || tk == TT_STAIRS || tk == TT_LEDGE ||
+                    tk == TT_SOIL || tk == TT_WATER || tk == TT_GATE_FLOOR) {
+                    keepOpen[static_cast<std::size_t>(y) * t.w + x] = 1;
+                }
+            }
+        }
+        // Keep interior garden/market/landmark props untouched (don't punch bright holes around corner trees!)
+        for (const auto& p : t.props) {
+            if (p.kind == TP_TREE || p.kind == TP_PINE || p.kind == TP_BUSH) continue;
+            if (p.tx >= 2 && p.tx <= t.w - 3 && p.ty >= 3 && p.ty <= t.h - 3)
+                markKeep(p.tx - 1, p.ty - 1, p.tx + 1, p.ty + 1);
+        }
+
         for (int cy = 2; cy < t.h - 1; ++cy) {
             for (int cx = 1; cx < t.w - 1; ++cx) {
-                int dx = std::min(cx - 1, (t.w - 2) - cx);
-                int dy = std::min(cy - 2, (t.h - 2) - cy);
-                if (dx + dy < r && townCellWalkable(t, cx, cy) &&
-                    townTileAt(t, cx, cy) == TT_GRASS && townDoorAt(t, cx, cy) < 0 &&
-                    !isNearGateGap(cx, cy)) {
-                    setTile(t, cx, cy, TT_GRASS_DARK);
-                    if (((cx + cy) & 1) == 0)
-                        addPropSafe(t, ((cx * 3 + cy) & 2) ? edgeTree : TP_PINE, cx, cy, true,
-                                    static_cast<std::uint8_t>((cx + cy) % 3));
-                    else if (dx + dy == r - 1)
-                        addPropSafe(t, TP_BUSH, cx, cy, false, static_cast<std::uint8_t>(cx & 1));
+                if (keepOpen[static_cast<std::size_t>(cy) * t.w + cx]) continue;
+                int ex = flipX ? ((t.w - 1) - cx) : cx;
+                int dL = ex - 1;
+                int dR = (t.w - 2) - ex;
+                int dT = cy - 2;
+                int dB = (t.h - 2) - cy;
+                int dX = std::min(dL, dR);
+                int dY = std::min(dT, dB);
+                int jitter = static_cast<int>(owHash2(cx / 2, cy / 2, t.townSeed ^ 0xCA77Eu) % 3u) - 1;
+
+                bool carve = false;
+                if (shapeMode == 0) {
+                    // Tapered hilltop bell / pine clearing (Map 3 — deep NW & NE shoulders, rounded south bevel,
+                    // lush northern pine woodland framing the roofs!)
+                    int northShoulder = 14 + scale * 3 + jitter;
+                    int southBevel    = 9 + scale * 2 + jitter;
+                    if (dL + dT * 2 < northShoulder || dR + dT * 2 < northShoulder) carve = true;
+                    if (dL + dB < southBevel || dR + dB < southBevel) carve = true;
+                    if (dT <= 2 + (jitter > 0 ? 1 : 0)) carve = true;
+                    if (dX <= 2 + ((cy + jitter) & 1)) carve = true;
+                } else if (shapeMode == 1) {
+                    // Irregular Elcid forest clearing (Map 1 — thick hugging asymmetric woodland corners!)
+                    if (dL + dT < 11 + scale * 2 + jitter) carve = true;
+                    if (dR + dB < 12 + scale * 2 + jitter) carve = true;
+                    if (dR + dT < 8 + scale * 2 + jitter) carve = true;
+                    if (dL + dB < 8 + scale * 2 + jitter) carve = true;
+                    if (dT <= 1 + ((cx / 3) & 1)) carve = true;
+                    if (dX <= 2 && ((cy + jitter) % 3 != 0)) carve = true;
+                } else if (shapeMode == 2) {
+                    // Deep rounded elliptical woodland glade
+                    float nx = (float)(cx - t.w * 0.5f) / (float)(t.w * 0.43f);
+                    float ny = (float)(cy - t.h * 0.5f) / (float)(t.h * 0.42f);
+                    if (nx * nx + ny * ny > 0.78f + jitter * 0.05f) carve = true;
+                } else if (shapeMode == 3) {
+                    // Dramatic diagonal asymmetric L-notch clearing
+                    if (dL + dT < 15 + scale * 3 + jitter) carve = true;
+                    if (dR + dB < 14 + scale * 3 + jitter) carve = true;
+                    if (dX + dY < 6 + scale + jitter) carve = true;
+                    if (dT <= 1) carve = true;
+                } else {
+                    // Deep octagonal clover clearing + wooded side inlets
+                    if (dX + dY < 10 + scale * 2 + jitter) carve = true;
+                    if (dX <= 3 && std::abs(cy - (mainY + 5)) <= 3) carve = true;
+                    if (dT <= 1) carve = true;
+                }
+
+                if (!carve) continue;
+                setTile(t, cx, cy, TT_GRASS_DARK);
+                std::uint32_t ch = owHash2(cx, cy, t.townSeed ^ 0xF07E57u);
+                std::uint8_t var = static_cast<std::uint8_t>(ch % 3u);
+                // Thick solid forest/rock edge! Alternating pines & oaks for authentic Lufia II canopy depth
+                if (t.climate == OWC_SAND) {
+                    if (((cx + cy) & 1) == 0 || dX <= 1 || dY <= 1)
+                        addPropSafe(t, (ch & 2u) ? TP_ROCK : TP_BUSH, cx, cy, true, var);
+                } else if (t.borderStyle == 3) {
+                    addPropSafe(t, ((ch % 3u) == 0u) ? TP_PINE : TP_ROCK, cx, cy, true, var);
+                } else {
+                    bool deepForest = (dX <= 3 || dY <= 3 || (dX + dY <= 8));
+                    if (deepForest || ((cx + cy) & 1) == 0) {
+                        TownPropKind treeP = (layout == TL_HILL_TERRACE || t.climate == OWC_SNOW || (ch & 1u))
+                                           ? TP_PINE : edgeTree;
+                        addPropSafe(t, treeP, cx, cy, true, var);
+                    } else {
+                        addPropSafe(t, (ch & 2u) ? TP_PINE : TP_BUSH, cx, cy, true,
+                                    static_cast<std::uint8_t>(ch % 2u));
+                    }
                 }
             }
         }
@@ -1126,10 +1625,27 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         }
     }
 
-    // Precompute BFS reachability from spawn so hidden chests & NPCs NEVER land in enclosed
-    // woodland pockets, across coves, or behind props!
+    // Precompute BFS reachability from spawn & guarantee EVERY gate & building door is reachable!
+    auto clearSolidPropAt = [&](int tx, int ty) {
+        t.props.erase(std::remove_if(t.props.begin(), t.props.end(),
+            [&](const TownProp& p) { return p.solid && p.tx == tx && p.ty == ty; }),
+            t.props.end());
+    };
+    auto openConnectorTile = [&](int tx, int ty) {
+        if (!townInBounds(t, tx, ty) || occupiedByBuilding(t, tx, ty)) return;
+        clearSolidPropAt(tx, ty);
+        TownTileKind k = townTileAt(t, tx, ty);
+        if (k == TT_WATER) setTile(t, tx, ty, TT_BRIDGE);
+        else if (k == TT_LEDGE) setTile(t, tx, ty, TT_STAIRS);
+        else if (k == TT_WALL_TOP || k == TT_WALL_FACE) setTile(t, tx, ty, TT_COBBLE);
+        else if (k == TT_GRASS || k == TT_GRASS_DARK) setTile(t, tx, ty, (t.tier == TIER_HAMLET ? TT_ROAD : TT_COBBLE));
+    };
+    clearSolidPropAt(t.spawnTx, t.spawnTy);
+    if (!townCellWalkable(t, t.spawnTx, t.spawnTy)) openConnectorTile(t.spawnTx, t.spawnTy);
+
     std::vector<std::uint8_t> spawnVis(static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h), 0);
-    {
+    auto rebuildSpawnVis = [&]() {
+        std::fill(spawnVis.begin(), spawnVis.end(), 0);
         std::queue<std::pair<int, int>> bq;
         if (townCellWalkable(t, t.spawnTx, t.spawnTy)) {
             spawnVis[static_cast<std::size_t>(t.spawnTy) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(t.spawnTx)] = 1;
@@ -1149,7 +1665,51 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
                 bq.push({nx, ny});
             }
         }
-    }
+    };
+    rebuildSpawnVis();
+
+    // Ensure every building doorstep & gate exit connects cleanly (carving stairs/bridge if isolated!)
+    auto ensureReach = [&](int gx, int gy) {
+        if (!townInBounds(t, gx, gy)) return;
+        clearSolidPropAt(gx, gy);
+        if (!townCellWalkable(t, gx, gy)) openConnectorTile(gx, gy);
+        if (spawnVis[static_cast<std::size_t>(gy) * t.w + gx]) return;
+        // Shortest building-avoiding path from (gx, gy) to any tile currently in spawnVis
+        const std::size_t N = static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h);
+        std::vector<int> prev(N, -1);
+        std::queue<int> q;
+        int start = gy * t.w + gx;
+        prev[start] = start;
+        q.push(start);
+        int hit = -1;
+        static const int kDx4[4] = { 1, -1, 0, 0 };
+        static const int kDy4[4] = { 0, 0, 1, -1 };
+        while (!q.empty()) {
+            int cur = q.front(); q.pop();
+            if (spawnVis[cur]) { hit = cur; break; }
+            int cx = cur % t.w, cy = cur / t.w;
+            for (int d = 0; d < 4; ++d) {
+                int nx = cx + kDx4[d], ny = cy + kDy4[d];
+                if ((nx < 1 || ny < 2 || nx >= t.w - 1 || ny >= t.h - 1) &&
+                    !(townInBounds(t, nx, ny) && townTileAt(t, nx, ny) == TT_GATE_FLOOR)) continue;
+                int ni = ny * t.w + nx;
+                if (prev[ni] >= 0 || occupiedByBuilding(t, nx, ny)) continue;
+                prev[ni] = cur;
+                q.push(ni);
+            }
+        }
+        if (hit >= 0) {
+            int p = hit;
+            while (p != start) {
+                openConnectorTile(p % t.w, p / t.w);
+                p = prev[p];
+            }
+            openConnectorTile(gx, gy);
+            rebuildSpawnVis();
+        }
+    };
+    for (const auto& b : t.buildings) ensureReach(b.doorTx, b.doorTy);
+    for (const auto& g : t.gates)     ensureReach(g.tx, g.ty);
     auto isSpawnReach = [&](int x, int y) -> bool {
         if (!townInBounds(t, x, y)) return false;
         return spawnVis[static_cast<std::size_t>(y) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(x)] != 0;

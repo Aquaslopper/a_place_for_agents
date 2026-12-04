@@ -1204,7 +1204,8 @@ void townDraw() {
                     case apfa::TT_WALL_TOP:
                     case apfa::TT_WALL_FACE:
                         // Seamless natural Lufia II biome border turf beneath organic treelines,
-                        // trimmed flowering hedges, rustic timber fences & boulders (no grey walls!)
+                        // trimmed flowering hedges, rustic timber fences & boulders.
+                        // Inner bastion walls of TL_MOAT_BASTION (borderStyle==4) get crisp stone masonry below!
                         if (t.climate == apfa::OWC_SAND) {
                             tex = &g.assets.sandFloor;
                             tint = Color{ 218, 208, 184, 255 };
@@ -1212,17 +1213,131 @@ void townDraw() {
                             tex = (tk == apfa::TT_WALL_TOP) ? &g.assets.tundraFloor : &g.assets.snowFloor;
                             tint = Color{ 214, 226, 242, 255 };
                         } else {
-                            tex = (t.borderStyle == 0 || tk == apfa::TT_WALL_TOP)
+                            tex = (t.borderStyle == 0 || t.borderStyle == 4 || tk == apfa::TT_WALL_TOP)
                                 ? &g.assets.grassDarkTile
                                 : &g.assets.grassTile[th & 1u];
                             tint = (tk == apfa::TT_WALL_TOP) ? Color{ 182, 198, 186, 255 } : edgeTint;
                         }
+                        break;
+                    case apfa::TT_LEDGE:
+                    case apfa::TT_STAIRS:
+                        tex = &g.assets.cobbleFloor;
                         break;
                 }
                 if (tex && tex->id != 0)
                     DrawTexturePro(*tex, src, { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, tint);
                 else
                     DrawRectangle((int)sx, (int)sy, 16, 16, Color{ 52, 94, 48, 255 });
+            }
+
+            // Lufia II stepped stone bastion fortification walls (borderStyle == 4 inner island!)
+            if (t.borderStyle == 4 && (tk == apfa::TT_WALL_TOP || tk == apfa::TT_WALL_FACE) &&
+                x >= 2 && x <= t.w - 3 && y >= 2 && y <= t.h - 2) {
+                int ix = (int)sx, iy = (int)sy;
+                bool isCap = (tk == apfa::TT_WALL_TOP) || (sampleAt(x, y - 1) != apfa::TT_WALL_TOP && sampleAt(x, y - 1) != apfa::TT_WALL_FACE);
+                Color capLt = (t.climate == apfa::OWC_SAND) ? Color{ 222, 200, 162, 255 }
+                            : ((t.climate == apfa::OWC_SNOW) ? Color{ 188, 204, 222, 255 } : Color{ 196, 192, 180, 255 });
+                Color faceMd = (t.climate == apfa::OWC_SAND) ? Color{ 166, 140, 104, 255 }
+                             : ((t.climate == apfa::OWC_SNOW) ? Color{ 118, 134, 156, 255 } : Color{ 130, 128, 120, 255 });
+                Color faceDk = (t.climate == apfa::OWC_SAND) ? Color{ 108, 88, 62, 255 }
+                             : ((t.climate == apfa::OWC_SNOW) ? Color{ 72, 86, 108, 255 } : Color{ 78, 78, 76, 255 });
+                Color mortar = Color{ 52, 54, 58, 220 };
+                DrawRectangle(ix, iy, 16, 16, faceMd);
+                if (isCap) {
+                    // Crenellated sunlit parapet cap + merlon notches
+                    DrawRectangle(ix, iy, 16, 5, capLt);
+                    DrawRectangle(ix, iy, 16, 1, Color{ 232, 228, 214, 230 });
+                    DrawRectangle(ix + 1, iy + 1, 5, 2, Color{ 158, 156, 148, 140 });
+                    DrawRectangle(ix + 10, iy + 1, 5, 2, Color{ 158, 156, 148, 140 });
+                    DrawRectangle(ix, iy + 5, 16, 1, mortar);
+                }
+                // Crisp 16-bit ashlar masonry courses
+                DrawRectangle(ix, iy + 10, 16, 1, mortar);
+                DrawRectangle(ix + 7, iy + 6, 1, 4, mortar);
+                DrawRectangle(ix + 3, iy + 11, 1, 4, mortar);
+                DrawRectangle(ix + 12, iy + 11, 1, 4, mortar);
+                DrawRectangle(ix, iy + 14, 16, 2, faceDk);
+                // Soft stone highlight inside alternating blocks
+                DrawRectangle(ix + 1, iy + 6, 5, 1, Fade(capLt, 0.45f));
+                DrawRectangle(ix + 8, iy + 6, 7, 1, Fade(capLt, 0.35f));
+                DrawRectangle(ix + 4, iy + 11, 7, 1, Fade(capLt, 0.35f));
+            }
+
+            // Lufia II terraced stone retaining wall (TT_LEDGE) — warm beveled stone courses!
+            if (tk == apfa::TT_LEDGE) {
+                int ix = (int)sx, iy = (int)sy;
+                Color capLt  = (t.climate == apfa::OWC_SAND) ? Color{ 226, 202, 160, 255 }
+                             : ((t.climate == apfa::OWC_SNOW) ? Color{ 192, 208, 226, 255 } : Color{ 204, 188, 156, 255 });
+                Color brickM = (t.climate == apfa::OWC_SAND) ? Color{ 176, 144, 100, 255 }
+                             : ((t.climate == apfa::OWC_SNOW) ? Color{ 122, 138, 162, 255 } : Color{ 146, 128, 102, 255 });
+                Color brickD = (t.climate == apfa::OWC_SAND) ? Color{ 118, 92, 60, 255 }
+                             : ((t.climate == apfa::OWC_SNOW) ? Color{ 74, 88, 110, 255 } : Color{ 90, 78, 62, 255 });
+                Color seam   = Color{ 56, 48, 40, 215 };
+                // Top grass/stone lip connecting seamlessly to elevated upper tier
+                DrawRectangle(ix, iy, 16, 4, capLt);
+                DrawRectangle(ix, iy, 16, 1, Color{ 238, 226, 198, 225 });
+                DrawRectangle(ix, iy + 4, 16, 1, seam);
+                DrawRectangle(ix, iy + 5, 16, 9, brickM);
+                DrawRectangle(ix, iy + 9, 16, 1, seam);
+                DrawRectangle(ix + ((x & 1) ? 5 : 8), iy + 5, 1, 4, seam);
+                DrawRectangle(ix + ((x & 1) ? 12 : 3), iy + 10, 1, 4, seam);
+                DrawRectangle(ix + 1, iy + 5, 6, 1, Fade(capLt, 0.42f));
+                DrawRectangle(ix + 1, iy + 10, 6, 1, Fade(capLt, 0.30f));
+                // Base dark shadow + tiny moss tuft on green climates
+                DrawRectangle(ix, iy + 14, 16, 2, brickD);
+                if (isGreenClimate && ((th % 3u) == 0u)) {
+                    DrawRectangle(ix + (int)(th & 7u) + 2, iy + 13, 4, 2, Color{ 62, 108, 52, 220 });
+                }
+            }
+            // Crisp ground drop shadow directly south of any retaining wall (3/4 SNES elevation pop!)
+            if (tk != apfa::TT_LEDGE && tk != apfa::TT_STAIRS && y > 0 && sampleAt(x, y - 1) == apfa::TT_LEDGE) {
+                DrawRectangle((int)sx, (int)sy, 16, 3, Color{ 16, 24, 28, 72 });
+            }
+
+            // Lufia II chiseled stone terrace stair flight (TT_STAIRS)
+            if (tk == apfa::TT_STAIRS) {
+                int ix = (int)sx, iy = (int)sy;
+                Color treadLt = (t.climate == apfa::OWC_SAND) ? Color{ 226, 206, 170, 255 }
+                              : ((t.climate == apfa::OWC_SNOW) ? Color{ 196, 212, 228, 255 } : Color{ 208, 196, 174, 255 });
+                Color riserDk = (t.climate == apfa::OWC_SAND) ? Color{ 138, 112, 78, 255 }
+                              : ((t.climate == apfa::OWC_SNOW) ? Color{ 98, 114, 136, 255 } : Color{ 118, 106, 88, 255 });
+                Color cheek   = Color{ 152, 140, 120, 255 };
+                for (int step = 0; step < 4; ++step) {
+                    int syStep = iy + step * 4;
+                    DrawRectangle(ix, syStep, 16, 2, treadLt);
+                    DrawRectangle(ix, syStep + 2, 16, 2, riserDk);
+                }
+                if (sampleAt(x - 1, y) != apfa::TT_STAIRS) {
+                    DrawRectangle(ix, iy, 2, 16, cheek);
+                    DrawRectangle(ix, iy, 1, 16, Color{ 74, 66, 56, 215 });
+                }
+                if (sampleAt(x + 1, y) != apfa::TT_STAIRS) {
+                    DrawRectangle(ix + 14, iy, 2, 16, cheek);
+                    DrawRectangle(ix + 15, iy, 1, 16, Color{ 74, 66, 56, 215 });
+                }
+            }
+
+            // Arched stone/timber bridge balustrades along water-facing edges (Lufia II canal/moat feel!)
+            if (tk == apfa::TT_BRIDGE) {
+                int ix = (int)sx, iy = (int)sy;
+                Color railLt{ 212, 194, 162, 240 };
+                Color railDk{ 94, 78, 58, 235 };
+                if (sampleAt(x, y - 1) == apfa::TT_WATER) {
+                    DrawRectangle(ix, iy, 16, 2, railLt);
+                    DrawRectangle(ix, iy + 2, 16, 1, railDk);
+                }
+                if (sampleAt(x, y + 1) == apfa::TT_WATER) {
+                    DrawRectangle(ix, iy + 13, 16, 2, railLt);
+                    DrawRectangle(ix, iy + 15, 16, 1, railDk);
+                }
+                if (sampleAt(x - 1, y) == apfa::TT_WATER) {
+                    DrawRectangle(ix, iy, 2, 16, railLt);
+                    DrawRectangle(ix + 2, iy, 1, 16, railDk);
+                }
+                if (sampleAt(x + 1, y) == apfa::TT_WATER) {
+                    DrawRectangle(ix + 14, iy, 2, 16, railLt);
+                    DrawRectangle(ix + 13, iy, 1, 16, railDk);
+                }
             }
 
             // Scattered wildflowers & white daisies on quiet meadow grass (openrtp reference feel!)
@@ -1326,7 +1441,19 @@ void townDraw() {
             DrawRectangle((int)(cx + halfW - 1.0f), (int)(fy - (float)tex->height * 0.52f),
                           5, (int)((float)tex->height * 0.52f) + 3,
                           Fade(Color{ 14, 24, 34, 255 }, 0.26f));
-            texFootT(*tex, cx, fy, bldTint);
+            // Subtle per-town Lufia II architectural palette modulation (distinct regional identity:
+            // terracotta Elcid, slate-blue moat town, indigo hill-town, spruce alpine, warm ochre!)
+            static const Color kRoofTints[5] = {
+                Color{ 246, 238, 234, 255 }, // 0: warm terracotta / cream
+                Color{ 218, 234, 252, 255 }, // 1: cool slate-blue bastion
+                Color{ 230, 222, 252, 255 }, // 2: soft indigo-violet hill town
+                Color{ 222, 244, 232, 255 }, // 3: alpine spruce
+                Color{ 252, 242, 218, 255 }, // 4: sunlit warm ochre
+            };
+            Color thisBldTint = (b.kind == apfa::TB_TEMPLE || b.kind == apfa::TB_CASTLE)
+                              ? bldTint
+                              : kRoofTints[t.roofPalette % 5u];
+            texFootT(*tex, cx, fy, thisBldTint);
         } else if (it.kind == 1) {
             const auto& p = t.props[it.idx];
             Texture2D* tex = nullptr;
