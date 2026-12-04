@@ -562,6 +562,12 @@ bool loadAllAssets() {
     a.grassDarkTile         = loadTex(d, "tiles/grass_dark.png");
     a.soilTile              = loadTex(d, "tiles/soil.png");
     a.waterTile             = loadTex(d, "tiles/water_0.png");
+    a.autoCobble            = loadTex(d, "tiles/auto_cobble.png", false);
+    a.autoFlagstone         = loadTex(d, "tiles/auto_flagstone.png", false);
+    a.autoDirt              = loadTex(d, "tiles/auto_dirt.png", false);
+    a.autoSand              = loadTex(d, "tiles/auto_sand.png", false);
+    a.autoTallgrass         = loadTex(d, "tiles/auto_tallgrass.png", false);
+    a.autoCanal             = loadTex(d, "tiles/auto_canal.png", false);
     a.townBattlementAtlas   = loadTex(d, "tiles/town_battlement_atlas.png");
     a.townMasonryAtlas      = loadTex(d, "tiles/town_masonry_atlas.png");
     a.interiorWallFaceAtlas = loadTex(d, "tiles/interior_wall_face_atlas.png");
@@ -586,6 +592,14 @@ bool loadAllAssets() {
         snprintf(buf, sizeof(buf), "sprites/car_%d.png", i);
         a.car[i] = loadTex(d, buf, false);
     }
+    a.titleCar[0]  = loadTex(d, "sprites/title_car_red.png", false);
+    a.titleCar[1]  = loadTex(d, "sprites/title_car_yellow.png", false);
+    a.titleCar[2]  = loadTex(d, "sprites/title_car_race.png", false);
+    a.titleCar[3]  = loadTex(d, "sprites/title_car_formula.png", false);
+    a.titleGantry  = loadTex(d, "sprites/title_gantry.png", false);
+    a.titleBarrier = loadTex(d, "sprites/title_barrier.png", false);
+    a.titleLamp    = loadTex(d, "sprites/title_lamp.png", false);
+    a.titleLampDbl = loadTex(d, "sprites/title_lamp_dbl.png", false);
     a.cone = loadTex(d, "sprites/cone.png", false);
     a.barrier = loadTex(d, "sprites/barrier.png", false);
     a.barrierWhite = loadTex(d, "sprites/barrier_white.png", false);

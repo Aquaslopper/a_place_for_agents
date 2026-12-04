@@ -996,7 +996,7 @@ void drawMenuScreen() {
     char gbuf[32]; snprintf(gbuf, sizeof(gbuf), "%d", g.gil);
     drawText("Gil", 10, 156, Color{ 170, 185, 225, 255 }, 8);
     drawText(gbuf, 10, 166, Color{ 255, 232, 150, 255 }, 8);
-    drawButton("Return", menuReturnRect(), 8);
+    drawButton("Back", menuReturnRect(), 8);
 
     drawWindow({ MENU_BODY_X, 4, MENU_BODY_W, 216 });
 

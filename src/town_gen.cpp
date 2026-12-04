@@ -121,35 +121,36 @@ void placeBuildingInLot(TownDef& t, const LotSlot& lot, TownBuildingKind kind,
             setTile(t, b.doorTx, y, apron);
     }
 
-    // Civic signage & lantern accents cleanly beside the doorway (NEVER on doorTx!)
-    int signX = leftX;
-    if (signX == b.doorTx) signX = leftX + fw - 1;
+    // Civic accents cleanly beside doorways (baked hanging INN/potion/sword signs &
+    // crimson heraldic banners now live directly on each rebuilt SNES building facade!)
+    int flankX = leftX;
+    if (flankX == b.doorTx) flankX = leftX + fw - 1;
     switch (kind) {
         case TB_SHOP:
-            addPropSafe(t, TP_SIGN_GOODS, signX, baseTy + 1, true);
+            addPropSafe(t, TP_FLOWERBED, flankX, baseTy + 1, false);
             addPropSafe(t, TP_CRATE, leftX + fw - 1, baseTy + 1, true);
             break;
         case TB_INN:
-            addPropSafe(t, TP_SIGN_INN, signX, baseTy + 1, true);
+            addPropSafe(t, TP_FLOWERBED, flankX, baseTy + 1, false);
             addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, false);
             break;
         case TB_SMITHY:
-            addPropSafe(t, TP_SIGN_WEAPON, signX, baseTy + 1, true);
+            addPropSafe(t, TP_TORCH, flankX, baseTy + 1, false);
             addPropSafe(t, TP_BARREL, leftX + fw - 1, baseTy + 1, true);
             break;
         case TB_TEMPLE:
-            addPropSafe(t, TP_BANNER_VERT, leftX, baseTy + 1, false);
-            addPropSafe(t, TP_BANNER_VERT, leftX + fw - 1, baseTy + 1, false);
+            addPropSafe(t, TP_TORCH, leftX, baseTy + 1, false);
+            addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, false);
             break;
         case TB_MANOR:
             addPropSafe(t, TP_TORCH, leftX, baseTy + 1, false);
             addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, false);
             break;
         case TB_CASTLE:
-            addPropSafe(t, TP_BANNER_VERT, leftX, baseTy + 1, false);
+            addPropSafe(t, TP_TORCH, leftX, baseTy + 1, false);
             addPropSafe(t, TP_STATUE, leftX + 1, baseTy + 1, true);
             addPropSafe(t, TP_STATUE, leftX + fw - 2, baseTy + 1, true);
-            addPropSafe(t, TP_BANNER_VERT, leftX + fw - 1, baseTy + 1, false);
+            addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, false);
             break;
         default:
             if (b.index % 2 == 0)
@@ -408,6 +409,8 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
     // 6. Define Structured Non-Overlapping Building Lots
     std::vector<LotSlot> northLots;
     std::vector<LotSlot> southLots;
+    northLots.reserve(8);
+    southLots.reserve(8);
 
     if (t.tier == TIER_HAMLET) {
         int nY = 7, sY = 17;
@@ -551,25 +554,76 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         }
     }
 
-    // 8. Perimeter Decorative Trees & Bushes in quiet grass pockets (strictly off streets/aprons!)
+    // 8. Lush Perimeter & Lawn Greenery: rounded tallgrass meadow patches + sculpted oaks,
+    // pines, and flowering bushes placed strictly inside open pure-grass pockets (never
+    // blocking roads, doors, gates, or building roof facades).
     TownPropKind edgeTree = (t.climate == OWC_SNOW) ? TP_PINE : TP_TREE;
-    int decoCandidates[6][2] = {
-        {2, 3}, {t.w - 3, 3}, {2, t.h - 3}, {t.w - 3, t.h - 3},
-        {mainX - 3, 3}, {mainX + 4, 3}
+    auto isPureGrassPocket = [&](int cx, int cy, int rad) {
+        if (cx - rad < 1 || cy - rad < 2 || cx + rad >= t.w - 1 || cy + rad >= t.h - 2) return false;
+        if (std::abs(cx - mainX) <= 2) return false;
+        for (int dy = -rad; dy <= rad; ++dy) {
+            for (int dx = -rad; dx <= rad; ++dx) {
+                int nx = cx + dx, ny = cy + dy;
+                TownTileKind k = townTileAt(t, nx, ny);
+                if (k != TT_GRASS && k != TT_GRASS_DARK) return false;
+                if (!townCellWalkable(t, nx, ny)) return false;
+                if (townDoorAt(t, nx, ny) >= 0) return false;
+            }
+        }
+        return true;
     };
-    for (int i = 0; i < 6; ++i) {
+    // Paint organic 2x2 / 3x2 rounded TT_GRASS_DARK meadow islands on open grass lawns
+    for (int gy = 4; gy < t.h - 4; gy += 3) {
+        for (int gx = 3; gx < t.w - 4; gx += 4) {
+            if ((owHash2(gx, gy, t.townSeed ^ 0x67A55u) % 3u) != 0u) continue;
+            if (!isPureGrassPocket(gx, gy, 1)) continue;
+            int pw = (owHash2(gx, gy, t.townSeed ^ 1u) & 1u) ? 3 : 2;
+            int ph = 2;
+            for (int dy = 0; dy < ph; ++dy)
+                for (int dx = 0; dx < pw; ++dx)
+                    if (townInBounds(t, gx + dx, gy + dy) &&
+                        townTileAt(t, gx + dx, gy + dy) == TT_GRASS &&
+                        townCellWalkable(t, gx + dx, gy + dy))
+                        t.tiles[static_cast<std::size_t>(gy + dy) * t.w + (gx + dx)] = TT_GRASS_DARK;
+        }
+    }
+    int decoCandidates[10][2] = {
+        {2, 3}, {t.w - 3, 3}, {2, t.h - 3}, {t.w - 3, t.h - 3},
+        {mainX - 3, 3}, {mainX + 4, 3},
+        {2, mainY - 3}, {t.w - 3, mainY - 3},
+        {2, mainY + 4}, {t.w - 3, mainY + 4}
+    };
+    for (int i = 0; i < 10; ++i) {
         int tx = decoCandidates[i][0], ty = decoCandidates[i][1];
-        if (townCellWalkable(t, tx, ty) && townTileAt(t, tx, ty) == TT_GRASS &&
+        if (townCellWalkable(t, tx, ty) &&
+            (townTileAt(t, tx, ty) == TT_GRASS || townTileAt(t, tx, ty) == TT_GRASS_DARK) &&
             townDoorAt(t, tx, ty) < 0 && std::abs(tx - mainX) > 2) {
-            addPropSafe(t, (i < 4) ? edgeTree : TP_BUSH, tx, ty, true, static_cast<std::uint8_t>(i & 3));
+            TownPropKind pk = (i == 4 || i == 5) ? TP_BUSH : ((i & 1) && t.climate != OWC_SAND ? TP_PINE : edgeTree);
+            addPropSafe(t, pk, tx, ty, true, static_cast<std::uint8_t>(i % 3));
+        }
+    }
+    // Scatter spaced lawn trees & bushes strictly inside wide clear grass pockets
+    // (avoiding south building roofs directly beneath).
+    for (int ly = mainY + 3; ly <= t.h - 6; ly += 2) {
+        for (int lx = 4; lx <= t.w - 5; lx += 5) {
+            uint32_t lh = owHash2(lx, ly, t.townSeed ^ 0x77EE5u);
+            if ((lh % 3u) != 0u) continue;
+            if (!isPureGrassPocket(lx, ly, 1)) continue;
+            // Don't obscure a building right north of this tile
+            bool nearBld = false;
+            for (const auto& b : t.buildings) {
+                if (std::abs(lx - b.tx) <= (b.w / 2 + 1) && ly >= b.ty - 3 && ly <= b.ty + 2) {
+                    nearBld = true; break;
+                }
+            }
+            if (nearBld) continue;
+            TownPropKind pk = ((lh / 3u) % 3u == 0u) ? TP_BUSH : (((lh / 9u) & 1u) ? edgeTree : TP_PINE);
+            addPropSafe(t, pk, lx, ly, true, static_cast<std::uint8_t>(lh % 3u));
         }
     }
 
-    // 8b. Pit lane: parked machines on the street edges (the town is the paddock).
-    // Cars sit on the north row of the E-W avenue and the west column of the
-    // N-S boulevard, leaving the other row/column open so every door, gate
-    // and NPC stays reachable (townVerify BFS). Variant = carIdx*2 + rot,
-    // rot 0 = north-south, 1 = east-west (aligned with the street).
+    // 8b. Pit lane: park machines cleanly along outer paddock bay aprons near
+    // the gates/flanks so central mainX/mainY spawn avenues & doorways stay wide open.
     {
         auto pitSpotOk = [&](int tx, int ty) {
             if (!townInBounds(t, tx, ty)) return false;
@@ -578,53 +632,40 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
             if (!townCellWalkable(t, tx, ty)) return false;
             if (townDoorAt(t, tx, ty) >= 0) return false;
             if (townGateAt(t, tx, ty) >= 0) return false;
-            if (tx == t.spawnTx && ty == t.spawnTy) return false;
+            if (std::abs(tx - t.spawnTx) <= 3 && std::abs(ty - t.spawnTy) <= 2) return false;
             return true;
         };
-        int carCount = 2 + (t.tier == TIER_CITY ? 2 : 0) + (rng.range(0, 1));
-        int avenueXs[4] = { mainX - 10, mainX - 6, mainX + 6, mainX + 10 };
+        int carCount = (t.tier == TIER_HAMLET) ? 1 : (t.tier == TIER_CITY ? 3 : 2);
+        int avenueXs[4] = { mainX - 13, mainX + 13, mainX - 9, mainX + 9 };
         int placed = 0;
-        // A machine needs its whole tile plus a bay either side, so keep the
-        // paddock bay out of the next slot (a car is one tile wide but two
-        // tiles long when it parks along the street).
         std::vector<std::pair<int, int>> carTiles;
         auto bayClear = [&](int tx, int ty) {
             for (auto& c : carTiles)
-                if (std::abs(c.first - tx) <= 2 && std::abs(c.second - ty) <= 1) return false;
+                if (std::abs(c.first - tx) <= 3 && std::abs(c.second - ty) <= 1) return false;
             return true;
         };
         for (int i = 0; i < 4 && placed < carCount; ++i) {
-            int tx = avenueXs[i] + rng.range(-1, 1);
-            int ty = mainY; // north row of the avenue; south row stays open
+            int tx = avenueXs[i];
+            int ty = mainY + 1; // outer south curb bay, leaving main north walking lane wide open
             if (!pitSpotOk(tx, ty) || !bayClear(tx, ty)) continue;
             int carIdx = rng.range(0, 5);
             addPropSafe(t, TP_CAR, tx, ty, true,
                         static_cast<std::uint8_t>(carIdx * 2 + 1)); // east-west
             carTiles.push_back({ tx, ty });
             ++placed;
-            // Highway near-field props beside the parked machine.
-            if (pitSpotOk(tx - 2, ty) && rng.range(0, 2) == 0)
+            if (pitSpotOk(tx - 2, ty) && rng.range(0, 1) == 0)
                 addPropSafe(t, TP_CONE, tx - 2, ty, false);
-            if (pitSpotOk(tx + 2, ty) && rng.range(0, 2) == 0)
-                addPropSafe(t, TP_TIRES, tx + 2, ty, true);
-            if (pitSpotOk(tx, ty + 1) && rng.range(0, 3) == 0)
-                addPropSafe(t, TP_PITBARREL, tx, ty + 1, true,
-                            static_cast<std::uint8_t>(rng.range(0, 1)));
         }
-        // One boulevard machine (north-south) in larger towns, with pit-wall cones & tires flanking its bay.
+        // One neatly tucked south-gate boulevard car off to the side
         if (t.tier != TIER_HAMLET) {
-            int tx = mainX;
-            int ty = mainY + 6 + rng.range(0, 2);
-            if (pitSpotOk(tx, ty)) {
+            int tx = mainX + 1;
+            int ty = std::min(t.h - 4, mainY + 7);
+            if (pitSpotOk(tx, ty) && bayClear(tx, ty)) {
                 int carIdx = rng.range(0, 5);
                 addPropSafe(t, TP_CAR, tx, ty, true,
                             static_cast<std::uint8_t>(carIdx * 2 + 0));
-                if (pitSpotOk(tx - 1, ty))
-                    addPropSafe(t, TP_CONE, tx - 1, ty, false);
                 if (pitSpotOk(tx + 1, ty))
                     addPropSafe(t, TP_TIRES, tx + 1, ty, true);
-                if (pitSpotOk(tx - 2, mainY - 1))
-                    addPropSafe(t, TP_BARRIER, tx - 2, mainY - 1, true);
             }
         }
     }

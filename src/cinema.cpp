@@ -186,11 +186,11 @@ void drawAreaPlate() {
     int titleSize = 16;
     Vector2 tsz = measureText(title, titleSize);
     if (tsz.x > (float)g.vw - 48.0f) { titleSize = 8; tsz = measureText(title, titleSize); }
-    Vector2 ssz = (sub && sub[0]) ? measureText(fitText(sub, (float)g.vw - 64.0f).c_str(), 8) : Vector2{ 0.0f, 0.0f };
+    Vector2 ssz = (sub && sub[0]) ? measureText(fitText(sub, (float)g.vw - 24.0f).c_str(), 8) : Vector2{ 0.0f, 0.0f };
 
     int contentW = (int)std::max(tsz.x, ssz.x);
-    int plateW = std::max(160, contentW + 40);
-    plateW = std::min(plateW, g.vw - 24);
+    int plateW = std::max(168, contentW + 28);
+    plateW = std::min(plateW, g.vw - 12);
     int plateH = (ssz.x > 0.0f) ? 44 : 32;
     int plateX = (g.vw - plateW) / 2;
     int plateY = 74 + (int)std::lround(gShot.plateRise);
