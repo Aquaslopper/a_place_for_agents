@@ -203,7 +203,8 @@ struct Assets {
     Texture2D tree[3]{}, treeSnow{}, pine[3]{}, deadTree{}, amberOak{}, copperOak{}, willow{}, reeds{}, yucca{}, crate{};
     Texture2D rock[3]{}, boulder{}, crystal{}, crystalCluster{};
     Texture2D bush[2]{}, mushroom{}, plant{}, urn{};
-    Texture2D well{}, sign{}, bench{}, torch{}, campfire{}, cauldron{}, bucket{}, flowerbed{};
+    Texture2D well{}, fountain{}, hedge{}, hedgeFlower{}, gatePost{};
+    Texture2D sign{}, bench{}, torch{}, campfire{}, cauldron{}, bucket{}, flowerbed{};
     Texture2D fence{}, fencePost{}, fenceGate{}, ladder{};
     Texture2D statue{}, pillar{}, ruinShrine{}, ruinArch{}, tent{};
     Texture2D barrel{}, table{}, longtable{}, counter{}, lantern{}, candle{}, keg{}, plate{}, shelf{};

@@ -539,24 +539,31 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
 static void executeHeroItem(int hi, int id, int targetHero) {
     Hero& t = g.party[targetHero];
     bool wasPoisoned = t.poisoned;
+    bool wasKo = t.ko;
     if (applyConsumable(id, targetHero)) {
         spawnFx(FX_SPARKLE, heroX(targetHero), heroY(targetHero) - 10);
         if (id == IT_PHOENIX) {
             B.atb[targetHero] = 0.25f;
             spawnFloater("REVIVE!", heroX(targetHero), heroY(targetHero) - 20, Color{ 255, 240, 140, 255 });
         } else if (id == IT_STAR_ELIXIR) {
-            B.atb[targetHero] = 0.50f;
-            spawnFloater("FULL REVIVE!", heroX(targetHero), heroY(targetHero) - 20, Color{ 255, 244, 155, 255 });
+            if (wasKo) B.atb[targetHero] = 0.50f;
+            spawnFloater(wasKo ? "FULL REVIVE!" : "FULL!", heroX(targetHero), heroY(targetHero) - 20,
+                         Color{ 255, 244, 155, 255 });
         } else if (id == IT_ANTIDOTE) {
             spawnFloater(wasPoisoned ? "CURED!" : "+20 HP", heroX(targetHero), heroY(targetHero) - 20,
                          Color{ 170, 255, 190, 255 });
+        } else if (id == IT_REMEDY) {
+            spawnFloater(wasPoisoned ? "CURED! +40" : "+40 HP", heroX(targetHero), heroY(targetHero) - 20,
+                         Color{ 155, 255, 185, 255 });
         } else if (id == IT_ETHER || id == IT_HIETHER || id == IT_MAGIC_DROP) {
             spawnFloater("+" + std::to_string(itemDef(id).power) + " MP", heroX(targetHero), heroY(targetHero) - 20,
                          Color{ 120, 190, 255, 255 });
         } else if (id == IT_TURBO_TONIC) {
             spawnFloater("+140HP +40MP", heroX(targetHero), heroY(targetHero) - 20, Color{ 140, 245, 220, 255 });
         } else if (id == IT_ELIXIR) {
-            spawnFloater("FULL!", heroX(targetHero), heroY(targetHero) - 20, Color{ 255, 240, 140, 255 });
+            if (wasKo) B.atb[targetHero] = 0.25f;
+            spawnFloater(wasKo ? "FULL REVIVE!" : "FULL!", heroX(targetHero), heroY(targetHero) - 20,
+                         Color{ 255, 240, 140, 255 });
         } else {
             spawnFloater("+" + std::to_string(itemDef(id).power), heroX(targetHero), heroY(targetHero) - 20,
                          Color{ 110, 255, 140, 255 });
@@ -800,8 +807,13 @@ void battleUpdate(float dt) {
         auto chooseItem = [&](int idx) {
             gPendingItem = items[idx];
             gPendingSpellIdx = -1;
-            // Smoke bombs need no target — they end the fight on the spot.
+            // Smoke bombs need no target — they end normal fights on the spot.
             if (gPendingItem == IT_SMOKE_BOMB) {
+                if (B.isBoss) {
+                    playSoundIf(g.assets.cancel);
+                    setBanner("You can't escape a guardian!", 1.4f);
+                    return;
+                }
                 if (itemCount(IT_SMOKE_BOMB) > 0) {
                     takeItem(IT_SMOKE_BOMB, 1);
                     B.phase = BP_FLED;
@@ -814,7 +826,7 @@ void battleUpdate(float dt) {
                 return;
             }
             B.targetCursor = B.activeHero;
-            if (gPendingItem == IT_PHOENIX || gPendingItem == IT_STAR_ELIXIR) {
+            if (gPendingItem == IT_PHOENIX || gPendingItem == IT_STAR_ELIXIR || gPendingItem == IT_ELIXIR) {
                 for (int k = 0; k < 3; k++) if (g.party[k].ko) { B.targetCursor = k; break; }
             }
             B.phase = BP_TARGET_ALLY;

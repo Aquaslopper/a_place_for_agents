@@ -672,6 +672,10 @@ bool loadAllAssets() {
     a.townRoundTurret       = loadTex(d, "sprites/town_round_turret.png");
     a.townGateDouble        = loadTex(d, "sprites/town_gate_double.png");
     a.townWallIvy           = loadTex(d, "sprites/town_wall_ivy.png");
+    a.fountain              = loadTex(d, "sprites/fountain.png");
+    a.hedge                 = loadTex(d, "sprites/hedge.png");
+    a.hedgeFlower           = loadTex(d, "sprites/hedge_flower.png");
+    a.gatePost              = loadTex(d, "sprites/gate_post.png");
 
     // --- heroes
     const char* heroes[3] = { "sprites/hero_knight.png", "sprites/hero_mage.png", "sprites/hero_cleric.png" };
@@ -1143,17 +1147,26 @@ void drawTextWrapped(const char* text, float x, float y, float maxW, float lineH
             size_t first = word.find_first_not_of(' ');
             if (first != std::string::npos) word = word.substr(first);
             else continue;
-            // if a single word is wider than maxW, split by character
+            // if a single word is wider than maxW, split by UTF-8 codepoint (never mid-sequence)
             if (measureText(word.c_str(), size).x > maxW) {
                 std::string chunk;
-                for (char ch : word) {
-                    std::string cand = chunk + ch;
+                size_t wi = 0;
+                while (wi < word.size()) {
+                    unsigned char lead = (unsigned char)word[wi];
+                    size_t clen = 1;
+                    if ((lead & 0xE0) == 0xC0) clen = 2;
+                    else if ((lead & 0xF0) == 0xE0) clen = 3;
+                    else if ((lead & 0xF8) == 0xF0) clen = 4;
+                    if (wi + clen > word.size()) clen = word.size() - wi;
+                    std::string cp = word.substr(wi, clen);
+                    std::string cand = chunk + cp;
                     if (!chunk.empty() && measureText(cand.c_str(), size).x > maxW) {
                         drawText(chunk.c_str(), x, cy, c, size);
                         cy += lineH;
                         chunk.clear();
                     }
-                    chunk += ch;
+                    chunk += cp;
+                    wi += clen;
                 }
                 line = chunk;
             } else {

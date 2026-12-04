@@ -408,10 +408,19 @@ static bool useTownProp(const apfa::TownProp& p) {
             if (!g.party[i].ko) {
                 g.party[i].hp = std::min(g.party[i].maxHp, g.party[i].hp + g.party[i].maxHp / 4 + 5);
                 g.party[i].mp = std::min(g.party[i].maxMp, g.party[i].mp + g.party[i].maxMp / 4 + 2);
+                g.party[i].poisoned = false;
             }
         }
         g.dialogReturn = MODE_TOWN;
-        startDialog({ { -1, "Paddock Fountain", "Cold mountain spring water clears the head after a long stint. Crew refreshed!" } }, DLG_NONE);
+        const char* title = (p.variant == 1) ? "Town Fountain"
+                          : (p.variant == 2) ? "Spring Basin"
+                                             : "Village Well";
+        const char* body  = (p.variant == 1)
+            ? "Sparkling limestone fountain water washes away the dust of the road. Party refreshed!"
+            : (p.variant == 2)
+            ? "Clear, cool spring water restores the party's strength and clears away fatigue!"
+            : "You draw a bucket of crisp mountain well water. Party HP, MP, and poison restored!";
+        startDialog({ { -1, title, body } }, DLG_NONE);
         return true;
     }
     if (p.kind == apfa::TP_NOTICEBOARD) {
@@ -797,7 +806,11 @@ const char* townPrompt() {
     for (const auto& p : t.props) {
         float dx = g.px - (p.tx + 0.5f), dy = g.py - (p.ty + 0.5f);
         if (dx * dx + dy * dy > 1.75f * 1.75f) continue;
-        if (p.kind == apfa::TP_WELL) return "[Z / Click] Drink from Well";
+        if (p.kind == apfa::TP_WELL) {
+            if (p.variant == 1) return "[Z / Click] Refresh at Fountain";
+            if (p.variant == 2) return "[Z / Click] Drink from Spring";
+            return "[Z / Click] Drink from Well";
+        }
         if (p.kind == apfa::TP_NOTICEBOARD) return "[Z / Click] Read Noticeboard";
     }
     return nullptr;
@@ -1032,15 +1045,20 @@ void townDraw() {
     int y1 = std::min(t.h - 1, (int)ceilf((g.camY + (float)g.vh) / TILE) + 1);
 
     // Clear 16-bit twilight SNES lighting: lush emerald grass, crisp beveled stone curbs,
-    // warm gabled roofs, and golden sodium doorway glow pools (no crushed blue mud!).
+    // warm gabled roofs, and golden doorway glow pools (no crushed blue mud!).
     const Color gndTint { 226, 232, 238, 255 };
-    const Color wallTint{ 218, 224, 236, 255 };
+    const Color edgeTint{ 204, 214, 212, 255 };
     const Color bldTint { 238, 240, 248, 255 };
     const Color propTint{ 234, 238, 244, 255 };
     const Color chrTint { 244, 246, 252, 255 };
 
     auto sampleAt = [&](int tx, int ty) -> apfa::TownTileKind {
-        if (tx < 0 || ty < 0 || tx >= t.w || ty >= t.h) return apfa::TT_GRASS;
+        // Let open cardinal exit roads (TT_GATE_FLOOR) flow seamlessly off the map edge
+        // without drawing an artificial dead-end autotile curb cap!
+        if (tx < 0)     return (ty >= 0 && ty < t.h && apfa::townTileAt(t, 0, ty) == apfa::TT_GATE_FLOOR) ? apfa::TT_GATE_FLOOR : apfa::TT_GRASS;
+        if (tx >= t.w)  return (ty >= 0 && ty < t.h && apfa::townTileAt(t, t.w - 1, ty) == apfa::TT_GATE_FLOOR) ? apfa::TT_GATE_FLOOR : apfa::TT_GRASS;
+        if (ty < 0)     return (tx >= 0 && tx < t.w && apfa::townTileAt(t, tx, 0) == apfa::TT_GATE_FLOOR) ? apfa::TT_GATE_FLOOR : apfa::TT_GRASS;
+        if (ty >= t.h)  return (tx >= 0 && tx < t.w && apfa::townTileAt(t, tx, t.h - 1) == apfa::TT_GATE_FLOOR) ? apfa::TT_GATE_FLOOR : apfa::TT_GRASS;
         return apfa::townTileAt(t, tx, ty);
     };
     auto isCobbleGroup = [](apfa::TownTileKind k) {
@@ -1160,14 +1178,21 @@ void townDraw() {
                         tint = Color{ 230, 230, 236, 255 };
                         break;
                     case apfa::TT_WALL_TOP:
-                        tex = &g.assets.townBattlementAtlas;
-                        src = { (float)((x & 1) * 16), 0, 16, 16 };
-                        tint = wallTint;
-                        break;
                     case apfa::TT_WALL_FACE:
-                        tex = &g.assets.townMasonryAtlas;
-                        src = { (float)((x & 1) * 16), 0, 16, 16 };
-                        tint = wallTint;
+                        // Seamless natural Lufia II biome border turf beneath organic treelines,
+                        // trimmed flowering hedges, rustic timber fences & boulders (no grey walls!)
+                        if (t.climate == apfa::OWC_SAND) {
+                            tex = &g.assets.sandFloor;
+                            tint = Color{ 218, 208, 184, 255 };
+                        } else if (t.climate == apfa::OWC_SNOW) {
+                            tex = (tk == apfa::TT_WALL_TOP) ? &g.assets.tundraFloor : &g.assets.snowFloor;
+                            tint = Color{ 214, 226, 242, 255 };
+                        } else {
+                            tex = (t.borderStyle == 0 || tk == apfa::TT_WALL_TOP)
+                                ? &g.assets.grassDarkTile
+                                : &g.assets.grassTile[th & 1u];
+                            tint = (tk == apfa::TT_WALL_TOP) ? Color{ 182, 198, 186, 255 } : edgeTint;
+                        }
                         break;
                 }
                 if (tex && tex->id != 0)
@@ -1191,8 +1216,8 @@ void townDraw() {
             // Clean stone canal quay edge along northern bank of water tiles
             if (tk == apfa::TT_WATER) {
                 if (y > 0 && sampleAt(x, y - 1) != apfa::TT_WATER && sampleAt(x, y - 1) != apfa::TT_BRIDGE) {
-                    DrawRectangle((int)sx, (int)sy, 16, 3, Color{ 78, 92, 114, 210 });
-                    DrawRectangle((int)sx, (int)sy + 3, 16, 2, Color{ 24, 44, 88, 130 });
+                    DrawRectangle((int)sx, (int)sy, 16, 3, Color{ 118, 110, 96, 215 });
+                    DrawRectangle((int)sx, (int)sy + 3, 16, 2, Color{ 28, 56, 98, 130 });
                 }
                 float wave = sinf(g.totalTime * 2.4f + (float)x * 0.9f + (float)y * 1.3f);
                 if (wave > 0.42f)
@@ -1204,33 +1229,23 @@ void townDraw() {
                     { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, gndTint);
             }
 
-            // Subtle Ridge Racer pit-lane accents ONLY at town exit gates (clean beveled
-            // cobblestones everywhere else, matching openrtp_hometown_editor.png!)
+            // Warm sandstone threshold border & inviting lantern-glow chevron at town exits
             if (tk == apfa::TT_GATE_FLOOR) {
-                const Color kRed  { 196, 48, 44, 220 };
-                const Color kWhite{ 238, 236, 228, 220 };
+                const Color kStoneLt{ 218, 206, 182, 205 };
+                const Color kStoneDk{ 122, 108, 90, 205 };
                 if (!isCobbleGroup(sampleAt(x - 1, y))) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)sx, (int)sy + s, 2, 4, ((y * 4 + s / 4) & 1) ? kRed : kWhite);
+                    DrawRectangle((int)sx, (int)sy, 2, 16, kStoneDk);
+                    DrawRectangle((int)sx + 1, (int)sy, 1, 16, kStoneLt);
                 }
                 if (!isCobbleGroup(sampleAt(x + 1, y))) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)sx + 14, (int)sy + s, 2, 4, ((y * 4 + s / 4) & 1) ? kWhite : kRed);
+                    DrawRectangle((int)sx + 14, (int)sy, 2, 16, kStoneDk);
+                    DrawRectangle((int)sx + 14, (int)sy, 1, 16, kStoneLt);
                 }
-                if (!isCobbleGroup(sampleAt(x, y - 1))) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)sx + s, (int)sy, 4, 2, ((x * 4 + s / 4) & 1) ? kRed : kWhite);
+                if (y == 0 || y == t.h - 1 || x == 0 || x == t.w - 1) {
+                    float pulse = 0.35f + 0.25f * sinf(g.totalTime * 2.6f);
+                    DrawRectangle((int)sx + 3, (int)sy + 6, 10, 3,
+                                  Fade(Color{ 255, 224, 146, 255 }, pulse * 0.50f));
                 }
-                if (!isCobbleGroup(sampleAt(x, y + 1))) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)sx + s, (int)sy + 14, 4, 2, ((x * 4 + s / 4) & 1) ? kWhite : kRed);
-                }
-                float pulse = 0.40f + 0.30f * sinf(g.totalTime * 3.2f);
-                DrawRectangle((int)sx + 4, (int)sy + 6, 8, 3, Fade(Color{ 255, 220, 120, 255 }, pulse * 0.55f));
-            }
-            // Soft cast shadow immediately below perimeter south-facing stone walls
-            if (y > 0 && sampleAt(x, y - 1) == apfa::TT_WALL_FACE && tk != apfa::TT_WALL_FACE) {
-                DrawRectangle((int)sx, (int)sy, 16, 4, Fade(Color{ 14, 22, 34, 255 }, 0.32f));
             }
         }
     }
@@ -1292,7 +1307,11 @@ void townDraw() {
             const auto& p = t.props[it.idx];
             Texture2D* tex = nullptr;
             switch (p.kind) {
-                case apfa::TP_WELL:                  tex = &g.assets.well; break;
+                case apfa::TP_WELL:
+                    tex = (p.variant == 1 && g.assets.fountain.id != 0) ? &g.assets.fountain
+                        : (p.variant == 2 && g.assets.tidewell.id != 0) ? &g.assets.tidewell
+                                                                        : &g.assets.well;
+                    break;
                 case apfa::TP_NOTICEBOARD:           tex = &g.assets.noticeboard; break;
                 case apfa::TP_SIGN_GOODS:            tex = &g.assets.townSignGoods; break;
                 case apfa::TP_SIGN_INN:              tex = &g.assets.townSignInn; break;
@@ -1320,6 +1339,10 @@ void townDraw() {
                 case apfa::TP_GATE_DOUBLE:           tex = &g.assets.townGateDouble; break;
                 case apfa::TP_WALL_IVY:              tex = &g.assets.townWallIvy; break;
                 case apfa::TP_STATUE:                tex = &g.assets.statue; break;
+                case apfa::TP_HEDGE:                 tex = &g.assets.hedge; break;
+                case apfa::TP_HEDGE_FLOWER:          tex = &g.assets.hedgeFlower; break;
+                case apfa::TP_GATE_POST:             tex = &g.assets.gatePost; break;
+                case apfa::TP_CAMPFIRE:              tex = &g.assets.campfire; break;
                 case apfa::TP_CONE:                  tex = &g.assets.cone; break;
                 case apfa::TP_BARRIER:             tex = &g.assets.barrier; break;
                 case apfa::TP_TIRES:                 tex = &g.assets.tires; break;
@@ -1356,18 +1379,37 @@ void townDraw() {
                 continue;
             }
             if (p.kind == apfa::TP_GATE_DOUBLE) cx += 8.0f;
-            if (p.solid && p.kind != apfa::TP_FENCE_H) {
-                float rad = (p.kind == apfa::TP_TREE || p.kind == apfa::TP_PINE)
-                            ? (float)tex->width * 0.36f : (float)tex->width * 0.30f;
-                DrawEllipse((int)(cx + 1.0f), (int)fy - 1, rad, 3.0f, Fade(Color{ 14, 24, 30, 255 }, 0.34f));
+            bool isTreeBorder = (p.kind == apfa::TP_TREE || p.kind == apfa::TP_PINE);
+            if ((p.solid || isTreeBorder || p.kind == apfa::TP_GATE_POST) &&
+                p.kind != apfa::TP_FENCE_H && p.kind != apfa::TP_HEDGE && p.kind != apfa::TP_HEDGE_FLOWER) {
+                float rad = isTreeBorder ? (float)tex->width * 0.36f : (float)tex->width * 0.30f;
+                DrawEllipse((int)(cx + 1.0f), (int)fy - 1, rad, 3.0f, Fade(Color{ 14, 24, 30, 255 }, 0.32f));
             }
             bool litProp = (p.kind == apfa::TP_CONE || p.kind == apfa::TP_TIRES ||
-                            p.kind == apfa::TP_PITBARREL || p.kind == apfa::TP_TORCH);
+                            p.kind == apfa::TP_PITBARREL || p.kind == apfa::TP_TORCH ||
+                            p.kind == apfa::TP_GATE_POST || p.kind == apfa::TP_CAMPFIRE);
             texFootT(*tex, cx, fy, litProp ? WHITE : propTint);
+            if (p.kind == apfa::TP_WELL && p.variant >= 1) {
+                // Gentle animated water sparkle glints on plaza fountains & spring basins
+                int phase = ((int)(g.totalTime * 4.5f) + p.tx * 3) & 3;
+                int syOff = (p.variant == 1) ? -14 : -11;
+                if (phase == 0 || phase == 2)
+                    DrawRectangle((int)cx - 5 + phase * 2, (int)fy + syOff, 2, 1, Color{ 235, 252, 255, 235 });
+                if (phase == 1 || phase == 3)
+                    DrawRectangle((int)cx + 4 - phase, (int)fy + syOff - 2, 2, 1, Color{ 235, 252, 255, 225 });
+            }
             if (p.kind == apfa::TP_TORCH) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.6f + (float)p.tx);
                 DrawCircleGradient((int)cx, (int)(fy - 10), 22.0f + pulse * 5.0f,
                                    Fade(Color{ 255, 190, 82, 255 }, 0.24f), BLANK);
+            } else if (p.kind == apfa::TP_GATE_POST) {
+                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 2.8f + (float)(p.tx + p.ty));
+                DrawCircleGradient((int)cx, (int)(fy - 19), 18.0f + pulse * 3.0f,
+                                   Fade(Color{ 255, 214, 120, 255 }, 0.22f), BLANK);
+            } else if (p.kind == apfa::TP_CAMPFIRE) {
+                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 6.2f + (float)p.tx);
+                DrawCircleGradient((int)cx, (int)(fy - 6), 24.0f + pulse * 6.0f,
+                                   Fade(Color{ 255, 162, 68, 255 }, 0.28f), BLANK);
             }
         } else if (it.kind == 2) {
             const auto& c = t.chests[it.idx];
