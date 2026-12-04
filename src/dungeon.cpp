@@ -1894,13 +1894,13 @@ void dungeonUpdate(float dt) {
     if (g.mode != MODE_DUNGEON) return;
     updateDungeonCamera(dt);
 
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB)) {
+    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) ||
+        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         openPauseMenu(MODE_DUNGEON);
         return;
     }
 
-    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER) ||
-        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
+    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER)) {
         D.path.clear();
         D.pendingInteract = false; D.pendingKind = 0;
         dungeonInteract(false);

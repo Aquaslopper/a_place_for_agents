@@ -40,6 +40,7 @@ static inline Rectangle shopTabRect(int i) {
     return { 194.0f, 24.0f, 52.0f, 16.0f };
 }
 static inline Rectangle shopRowRect(int row) { return { 10.0f, 44.0f + row * 16.0f, 236.0f, 15.0f }; }
+static inline Rectangle shopActionBtnRect(int row) { return { 208.0f, 45.0f + row * 16.0f, 36.0f, 13.0f }; }
 static inline Rectangle innBtnStay()  { return { 54.0f, 170.0f, 68.0f, 18.0f }; }
 static inline Rectangle innBtnLeave() { return { 134.0f, 170.0f, 68.0f, 18.0f }; }
 static inline Rectangle innCardRect(int i) { return { 44.0f, 92.0f + i * 24.0f, 168.0f, 22.0f }; }
@@ -491,6 +492,18 @@ static void shopUpdateInternal() {
     }
 
     Vector2 m = getVirtualMouse();
+    for (int t = 0; t < 3; t++)
+        if (CheckCollisionPointRec(m, shopTabRect(t))) g.hotButtons++;
+    for (int row = 0; row < SHOP_VISIBLE; row++) {
+        int idx = g.shopScroll + row;
+        if (idx >= count) break;
+        if (idx == g.shopIndex && CheckCollisionPointRec(m, shopActionBtnRect(row))) {
+            int id = (g.shopTab == 0) ? stock[idx] : owned[idx];
+            const ItemDef& d = itemDef(id);
+            if (g.shopTab == 0 || (d.sells && d.kind != IK_KEY && d.price > 0))
+                g.hotButtons++;
+        }
+    }
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
         if (CheckCollisionPointRec(m, shopTabRect(0))) {
             g.shopTab = 0; g.shopIndex = 0; g.shopScroll = 0; playSoundIf(g.assets.cursor);
@@ -503,11 +516,15 @@ static void shopUpdateInternal() {
                 int idx = g.shopScroll + row;
                 if (idx >= count) break;
                 if (CheckCollisionPointRec(m, shopRowRect(row))) {
-                    g.shopIndex = idx;
-                    if (g.shopTab == 0) buyShopItem(stock[idx]);
-                    else {
-                        sellOwnedItem(owned[idx]);
-                        clampShopScroll((int)ownedItems().size());
+                    if (idx == g.shopIndex && CheckCollisionPointRec(m, shopActionBtnRect(row))) {
+                        if (g.shopTab == 0) buyShopItem(stock[idx]);
+                        else {
+                            sellOwnedItem(owned[idx]);
+                            clampShopScroll((int)ownedItems().size());
+                        }
+                    } else if (idx != g.shopIndex) {
+                        g.shopIndex = idx;
+                        playSoundIf(g.assets.cursor);
                     }
                     break;
                 }
@@ -947,28 +964,66 @@ static void drawShopPage() {
             const ItemDef& d = itemDef(id);
             if (sel) drawCursor(rr.x + 3, y + 3);
             drawItemIcon(id, rr.x + 12, y + 1, 12);
-            drawText(fitText(d.name, 100.0f).c_str(), rr.x + 28, y + 4, WHITE, 8);
+            drawText(fitText(d.name, sel ? 96.0f : 100.0f).c_str(), rr.x + 28, y + 4, WHITE, 8);
 
+            Vector2 vm = getVirtualMouse();
+            Rectangle btn = shopActionBtnRect(row);
             if (g.shopTab == 0) {
                 int own = itemCount(id);
-                if (own > 0) {
-                    char obuf[24]; snprintf(obuf, sizeof(obuf), "Own:%d", own);
-                    drawText(obuf, 144, y + 4, Color{ 165, 210, 255, 255 }, 8);
-                }
                 char pbuf[24]; snprintf(pbuf, sizeof(pbuf), "%d g", d.price);
-                Color pc = (g.gil >= d.price) ? Color{ 255, 232, 150, 255 } : Color{ 220, 110, 110, 255 };
+                bool canAfford = (g.gil >= d.price);
+                Color pc = canAfford ? Color{ 255, 232, 150, 255 } : Color{ 220, 110, 110, 255 };
                 Vector2 psz = measureText(pbuf, 8);
-                drawText(pbuf, 244.0f - psz.x, y + 4, pc, 8);
+                if (sel) {
+                    float priceX = btn.x - 4.0f - psz.x;
+                    if (own > 0) {
+                        char obuf[16]; snprintf(obuf, sizeof(obuf), "x%d", own);
+                        if (136.0f + measureText(obuf, 8).x + 4.0f <= priceX)
+                            drawText(obuf, 136, y + 4, Color{ 165, 210, 255, 255 }, 8);
+                    }
+                    drawText(pbuf, priceX, y + 4, pc, 8);
+                    bool hov = CheckCollisionPointRec(vm, btn);
+                    Color bg = canAfford
+                        ? (hov ? Color{ 56, 138, 86, 255 } : Color{ 38, 104, 68, 255 })
+                        : Color{ 68, 36, 46, 235 };
+                    Color bd = canAfford
+                        ? (hov ? Color{ 255, 246, 178, 255 } : Color{ 152, 240, 176, 255 })
+                        : Color{ 170, 96, 106, 220 };
+                    Color tc = canAfford ? Color{ 246, 255, 232, 255 } : Color{ 206, 146, 152, 255 };
+                    drawPixelPanel(btn, bg, bd);
+                    drawTextCentered("BUY", btn.x + btn.width * 0.5f, btn.y + 3, tc, 8);
+                } else {
+                    if (own > 0) {
+                        char obuf[24]; snprintf(obuf, sizeof(obuf), "Own:%d", own);
+                        drawText(obuf, 144, y + 4, Color{ 165, 210, 255, 255 }, 8);
+                    }
+                    drawText(pbuf, 244.0f - psz.x, y + 4, pc, 8);
+                }
             } else {
+                bool canSell = (d.sells && d.kind != IK_KEY && d.price > 0);
                 char qbuf[24]; snprintf(qbuf, sizeof(qbuf), "x%d", itemCount(id));
-                drawText(qbuf, 144, y + 4, Color{ 180, 200, 240, 255 }, 8);
-                if (!d.sells || d.kind == IK_KEY || d.price <= 0) {
+                if (!canSell) {
+                    drawText(qbuf, 144, y + 4, Color{ 180, 200, 240, 255 }, 8);
                     Vector2 ksz = measureText("Key", 8);
                     drawText("Key", 244.0f - ksz.x, y + 4, Color{ 160, 170, 200, 255 }, 8);
                 } else {
                     char sbuf[24]; snprintf(sbuf, sizeof(sbuf), "+%d g", std::max(1, d.price / 2));
                     Vector2 ssz = measureText(sbuf, 8);
-                    drawText(sbuf, 244.0f - ssz.x, y + 4, Color{ 150, 240, 170, 255 }, 8);
+                    if (sel) {
+                        float priceX = btn.x - 4.0f - ssz.x;
+                        if (136.0f + measureText(qbuf, 8).x + 4.0f <= priceX)
+                            drawText(qbuf, 136, y + 4, Color{ 180, 200, 240, 255 }, 8);
+                        drawText(sbuf, priceX, y + 4, Color{ 150, 240, 170, 255 }, 8);
+                        bool hov = CheckCollisionPointRec(vm, btn);
+                        drawPixelPanel(btn,
+                            hov ? Color{ 146, 108, 42, 255 } : Color{ 112, 82, 34, 255 },
+                            hov ? Color{ 255, 244, 172, 255 } : Color{ 246, 208, 120, 255 });
+                        drawTextCentered("SELL", btn.x + btn.width * 0.5f, btn.y + 3,
+                                         Color{ 255, 248, 224, 255 }, 8);
+                    } else {
+                        drawText(qbuf, 144, y + 4, Color{ 180, 200, 240, 255 }, 8);
+                        drawText(sbuf, 244.0f - ssz.x, y + 4, Color{ 150, 240, 170, 255 }, 8);
+                    }
                 }
             }
         }
@@ -984,8 +1039,12 @@ static void drawShopPage() {
     DrawLine(12, 178, 244, 178, Color{ 90, 110, 160, 180 });
     if (count > 0 && g.shopIndex >= 0 && g.shopIndex < count) {
         int id = (g.shopTab == 0) ? stock[g.shopIndex] : owned[g.shopIndex];
-        drawTextWrapped(itemDef(id).desc, 12, 184, 232, 9, Color{ 225, 235, 255, 255 }, 8);
+        drawTextWrapped(itemDef(id).desc, 12, 182, 232, 9, Color{ 225, 235, 255, 255 }, 8);
     }
+    const char* shopHint = (g.shopTab == 0)
+        ? "Click item to inspect, BUY or SPACE"
+        : "Click item to inspect, SELL or SPACE";
+    drawText(shopHint, 12, 207, Color{ 150, 168, 208, 225 }, 8);
     drawToast();
 }
 
@@ -1333,7 +1392,7 @@ void drawMenuScreen() {
             drawTextCentered("CONTROLS & TIPS", g.vw * 0.5f, 12, Color{ 255, 232, 150, 255 }, 8);
             const char* help[] = {
                 "Left-click: walk or sail",
-                "Right-click: interact/back",
+                "Right-click: menu / back",
                 "WASD / Arrows: walk",
                 "M: travel map",
                 "ESC / TAB: pause menu",
