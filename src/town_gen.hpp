@@ -75,6 +75,10 @@ enum TownPropKind : std::uint8_t {
     TP_GATE_DOUBLE,
     TP_WALL_IVY,
     TP_STATUE,
+    TP_HEDGE,
+    TP_HEDGE_FLOWER,
+    TP_GATE_POST,
+    TP_CAMPFIRE,
     // Pit lane (Kenney Racing Pack, CC0): parked machines and highway props.
     TP_CAR,
     TP_CONE,
@@ -150,6 +154,8 @@ struct TownDef {
     OwClimate climate = OWC_TEMPERATE;
     bool isStartTown = false;
     int dangerTier = 1;
+    std::uint8_t layoutStyle = 0;   // 0..9 TownLayout archetype
+    std::uint8_t borderStyle = 0;   // 0=woodland treeline, 1=garden hedge, 2=rustic fence, 3=alpine/desert rocks
     std::string name;
 
     int w = 0;

@@ -274,23 +274,46 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
 
     // 1. Dimensions, layout archetype & primary axes per tier
     enum TownLayout {
-        TL_CROSSROADS = 0,      // classic central square crossroad
-        TL_VERT_CANAL = 1,      // Lufia II Elcid-style vertical river canal + twin bridges
-        TL_RING_PARK = 2,       // loop boulevard wrapping lush central island pond & park
-        TL_ACROPOLIS = 3,       // off-center grand civic courtyard + winding side lanes
-        TL_HORIZ_CANAL = 4,     // Venetian E-W stone canal + 3 wide bridges
-        TL_STEPPED_TERRACE = 5  // staggered organic building terraces + twin mini-plazas + pond
+        TL_CROSSROADS = 0,       // classic central square crossroad
+        TL_VERT_CANAL = 1,       // Lufia II Elcid-style vertical river canal + twin bridges
+        TL_RING_PARK = 2,        // loop boulevard wrapping lush central island pond & park
+        TL_ACROPOLIS = 3,        // off-center grand civic courtyard + winding side lanes
+        TL_HORIZ_CANAL = 4,      // Venetian E-W stone canal + 3 wide bridges
+        TL_STEPPED_TERRACE = 5,  // staggered organic building terraces + twin mini-plazas + pond
+        TL_LAKESIDE_COVE = 6,    // curved scenic bay corner + jutting wooden fishing pier
+        TL_FOREST_GLADE = 7,     // rounded woodland clearing + curving dirt paths + campfire ring
+        TL_MARKET_BOULEVARD = 8, // wide grand bazaar promenade lined with flower & goods stalls
+        TL_TWIN_ISLANDS = 9      // intersecting N-S & E-W canals + 4-bridge central island plaza
     };
     TownLayout layout = TL_CROSSROADS;
     if (!t.isStartTown) {
         if (t.tier == TIER_HAMLET) {
-            static const TownLayout kHamletPool[4] = {
-                TL_CROSSROADS, TL_VERT_CANAL, TL_RING_PARK, TL_STEPPED_TERRACE
+            static const TownLayout kHamletPool[7] = {
+                TL_CROSSROADS, TL_VERT_CANAL, TL_RING_PARK, TL_STEPPED_TERRACE,
+                TL_LAKESIDE_COVE, TL_FOREST_GLADE, TL_MARKET_BOULEVARD
             };
-            layout = kHamletPool[rng.range(0, 3)];
+            layout = kHamletPool[rng.range(0, 6)];
         } else {
-            layout = static_cast<TownLayout>(rng.range(0, 5));
+            layout = static_cast<TownLayout>(rng.range(0, 9));
         }
+    }
+    t.layoutStyle = static_cast<std::uint8_t>(layout);
+
+    // Choose cohesive organic perimeter border style (no harsh dark stone box walls!)
+    // 0 = lush woodland treeline, 1 = flowering garden hedges + shade trees,
+    // 2 = rustic timber fences + trees/bushes, 3 = natural biome rocks + pines/oaks
+    if (t.climate == OWC_SAND) {
+        t.borderStyle = (layout == TL_MARKET_BOULEVARD || t.tier == TIER_CITY) ? 2 : 3;
+    } else if (t.climate == OWC_SNOW) {
+        t.borderStyle = (rng.range(0, 2) == 0) ? 3 : 0;
+    } else if (layout == TL_FOREST_GLADE) {
+        t.borderStyle = 0;
+    } else if (layout == TL_MARKET_BOULEVARD || layout == TL_ACROPOLIS || t.tier == TIER_CITY) {
+        t.borderStyle = 1;
+    } else if (t.isStartTown) {
+        t.borderStyle = 0; // Elmswick: lush Lufia II sunlit oak/pine & flowering hedge border
+    } else {
+        t.borderStyle = static_cast<std::uint8_t>(rng.range(0, 2));
     }
 
     int mainX = 0;       // N-S boulevard left column (2 tiles wide: mainX, mainX+1)
@@ -300,28 +323,37 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
     int horizCanalY = 0;
     bool hasVertCanal = false;
     int vertCanalX = 0;
+    bool hasCove = (layout == TL_LAKESIDE_COVE);
+    bool coveEast = ((t.townSeed >> 5) & 1u) != 0u;
+    int coveX0 = 0, coveX1 = 0, coveY0 = 0, coveY1 = 0;
 
     if (t.tier == TIER_HAMLET) {
-        t.w = (layout == TL_VERT_CANAL) ? 38 : 34;
-        t.h = (layout == TL_RING_PARK || layout == TL_STEPPED_TERRACE) ? 26 : 22;
-        mainX = (layout == TL_ACROPOLIS) ? 12 : (t.w / 2 - 1);
-        mainY = (layout == TL_RING_PARK) ? 11 : 10;
+        t.w = (layout == TL_VERT_CANAL) ? 38 : (layout == TL_LAKESIDE_COVE ? 40 : 34);
+        t.h = (layout == TL_RING_PARK || layout == TL_STEPPED_TERRACE || layout == TL_LAKESIDE_COVE) ? 26
+            : (layout == TL_FOREST_GLADE ? 24 : 22);
+        mainX = (layout == TL_ACROPOLIS) ? 12
+              : (layout == TL_LAKESIDE_COVE ? (coveEast ? 14 : t.w - 16) : (t.w / 2 - 1));
+        mainY = (layout == TL_RING_PARK || layout == TL_MARKET_BOULEVARD) ? 11 : 10;
         southLaneY = t.h - 3;
         if (layout == TL_VERT_CANAL) {
             hasVertCanal = true;
             vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 3) : (mainX - 4);
         }
     } else if (t.tier == TIER_TOWN) {
-        t.w = (layout == TL_VERT_CANAL) ? 52 : ((layout == TL_RING_PARK) ? 50 : 48);
-        t.h = (layout == TL_HORIZ_CANAL) ? 34 : ((layout == TL_RING_PARK || layout == TL_STEPPED_TERRACE) ? 32 : 28);
+        t.w = (layout == TL_VERT_CANAL || layout == TL_TWIN_ISLANDS) ? 52
+            : ((layout == TL_RING_PARK || layout == TL_LAKESIDE_COVE || layout == TL_MARKET_BOULEVARD) ? 50 : 48);
+        t.h = (layout == TL_HORIZ_CANAL || layout == TL_TWIN_ISLANDS) ? 34
+            : ((layout == TL_RING_PARK || layout == TL_STEPPED_TERRACE || layout == TL_LAKESIDE_COVE) ? 32 : 28);
         if (layout == TL_ACROPOLIS) {
             mainX = (rng.range(0, 1) == 0) ? 16 : (t.w - 18);
-        } else if (layout == TL_CROSSROADS && !t.isStartTown) {
+        } else if (layout == TL_LAKESIDE_COVE) {
+            mainX = coveEast ? 18 : (t.w - 20);
+        } else if ((layout == TL_CROSSROADS || layout == TL_FOREST_GLADE) && !t.isStartTown) {
             mainX = t.w / 2 - 1 + rng.range(-2, 2);
         } else {
             mainX = t.w / 2 - 1;
         }
-        mainY = (layout == TL_HORIZ_CANAL) ? 12 : ((layout == TL_RING_PARK) ? 12 : 12);
+        mainY = (layout == TL_MARKET_BOULEVARD) ? 13 : 12;
         southLaneY = t.h - 4;
         if (layout == TL_HORIZ_CANAL) {
             hasHorizCanal = true;
@@ -329,20 +361,38 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         } else if (layout == TL_VERT_CANAL) {
             hasVertCanal = true;
             vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 3) : (mainX - 4);
+        } else if (layout == TL_TWIN_ISLANDS) {
+            hasHorizCanal = true;
+            horizCanalY = 18;
+            hasVertCanal = true;
+            vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 4) : (mainX - 5);
         }
     } else {
-        t.w = (layout == TL_VERT_CANAL) ? 60 : 56;
-        t.h = (layout == TL_RING_PARK) ? 38 : 36;
-        mainX = (layout == TL_ACROPOLIS) ? ((rng.range(0, 1) == 0) ? 19 : (t.w - 21)) : (t.w / 2 - 1);
+        t.w = (layout == TL_VERT_CANAL || layout == TL_TWIN_ISLANDS) ? 60 : 56;
+        t.h = (layout == TL_RING_PARK || layout == TL_TWIN_ISLANDS) ? 38 : 36;
+        mainX = (layout == TL_ACROPOLIS) ? ((rng.range(0, 1) == 0) ? 19 : (t.w - 21))
+              : (layout == TL_LAKESIDE_COVE ? (coveEast ? 22 : t.w - 24) : (t.w / 2 - 1));
         mainY = 13;
         southLaneY = t.h - 4;
         if (layout == TL_VERT_CANAL) {
             hasVertCanal = true;
             vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 3) : (mainX - 4);
+        } else if (layout == TL_TWIN_ISLANDS) {
+            hasHorizCanal = true;
+            horizCanalY = 20;
+            hasVertCanal = true;
+            vertCanalX = (rng.range(0, 1) == 0) ? (mainX + 4) : (mainX - 5);
         } else if (layout == TL_HORIZ_CANAL || layout == TL_CROSSROADS) {
             hasHorizCanal = true;
             horizCanalY = 19;
         }
+    }
+    if (hasCove) {
+        int coveW = (t.tier == TIER_HAMLET) ? 11 : (t.tier == TIER_TOWN ? 14 : 17);
+        coveX0 = coveEast ? (t.w - 2 - coveW) : 2;
+        coveX1 = coveEast ? (t.w - 2) : (1 + coveW);
+        coveY0 = mainY + 4;
+        coveY1 = t.h - 2;
     }
 
     t.tiles.assign(static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h), TT_GRASS);
@@ -352,7 +402,8 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
             t.tileVar[static_cast<std::size_t>(y) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(x)] =
                 static_cast<std::uint8_t>(owHash2(x, y, t.townSeed ^ 0x51A1u) & 7u);
 
-    // 2. Perimeter stone fortifications (2-row north wall for SNES 3/4 depth)
+    // 2. Non-walkable organic perimeter boundary (rendered as lush Lufia II treelines,
+    //    flowering hedges, rustic timber fences, or biome boulders — never harsh grey castle walls!)
     for (int x = 0; x < t.w; ++x) {
         setTile(t, x, 0, TT_WALL_TOP);
         setTile(t, x, 1, TT_WALL_FACE);
@@ -362,22 +413,13 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         setTile(t, 0, y, TT_WALL_FACE);
         setTile(t, t.w - 1, y, TT_WALL_FACE);
     }
-    // Corner turrets + ivy accents on temperate masonry
-    addPropSafe(t, TP_TURRET, 0, 1, false);
-    addPropSafe(t, TP_TURRET, t.w - 1, 1, false);
-    addPropSafe(t, TP_TURRET, 0, t.h - 1, false);
-    addPropSafe(t, TP_TURRET, t.w - 1, t.h - 1, false);
-    if (t.climate == OWC_TEMPERATE) {
-        for (int x = 4; x < t.w - 4; x += 7) {
-            if (std::abs(x - mainX) > 3 && (owHash2(x, 1, t.townSeed) & 1u))
-                addPropSafe(t, TP_WALL_IVY, x, 1, false);
-        }
-    }
 
-    // 3. Street Spine, Archetype Waterways, Ring Park & Plazas
-    TownTileKind street = (t.tier == TIER_HAMLET) ? TT_ROAD
+    // 3. Street Spine, Archetype Waterways, Ring Park, Lakeside Cove & Plazas
+    TownTileKind street = (t.tier == TIER_HAMLET || layout == TL_FOREST_GLADE) ? TT_ROAD
                         : ((layout == TL_STEPPED_TERRACE && (t.townSeed & 1u)) ? TT_ROAD : TT_COBBLE);
-    TownTileKind laneKind = (layout == TL_ACROPOLIS || layout == TL_HORIZ_CANAL) ? TT_COBBLE : TT_ROAD;
+    TownTileKind laneKind = (layout == TL_ACROPOLIS || layout == TL_HORIZ_CANAL ||
+                             layout == TL_MARKET_BOULEVARD || layout == TL_TWIN_ISLANDS)
+                          ? TT_COBBLE : TT_ROAD;
 
     // Main E-W avenue
     fillRect(t, 1, mainY, t.w - 2, mainY + 1, street);
@@ -403,7 +445,6 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         py0 = mainY - 2;
         py1 = mainY + 3;
         fillRect(t, px0, py0, px1, py1, TT_COBBLE);
-        // Connecting diagonal-stepped walkway to far quarter
         int midY = (mainY + southLaneY) / 2;
         int farX0 = (mainX < t.w / 2) ? (px1 + 2) : 4;
         int farX1 = (mainX < t.w / 2) ? (t.w - 4) : (px0 - 2);
@@ -417,18 +458,14 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         int ry0 = mainY + 1;
         int ry1 = std::min(southLaneY - 6, mainY + (t.tier == TIER_HAMLET ? 6 : 8));
         if (ry1 - ry0 >= 4) {
-            // Outer cobblestone ring road
             fillRect(t, rx0 - 1, ry0 - 1, rx1 + 1, ry1 + 1, TT_COBBLE);
-            // Lush interior meadow island
             fillRect(t, rx0 + 1, ry0 + 1, rx1 - 1, ry1 - 1, TT_GRASS);
-            // Scenic miniature pond in heart of island (bridged by N-S walkway!)
             int pondX0 = mainX - (t.tier == TIER_HAMLET ? 2 : 3);
             int pondX1 = mainX + 1 + (t.tier == TIER_HAMLET ? 2 : 3);
             int pondY0 = (ry0 + ry1) / 2 - 1;
             int pondY1 = (ry0 + ry1) / 2;
             fillRect(t, pondX0, pondY0, pondX1, pondY1, TT_WATER);
             fillRect(t, mainX, pondY0, mainX + 1, pondY1, TT_BRIDGE);
-            // Keep N-S walk open right across the central park island
             fillRect(t, mainX, ry0, mainX + 1, pondY0 - 1, TT_COBBLE);
             fillRect(t, mainX, pondY1 + 1, mainX + 1, ry1, TT_COBBLE);
         }
@@ -441,7 +478,6 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         fillRect(t, wpX - 2, mainY - 1, wpX + 2, mainY + 2, TT_COBBLE);
         fillRect(t, epX - 2, mainY - 1, epX + 2, mainY + 2, TT_COBBLE);
         fillRect(t, px0, py0, px1, py1, TT_COBBLE);
-        // Secondary mid-town lane + scenic lily pond between the twin quarters
         int midY = mainY + 4;
         if (midY + 3 < southLaneY - 4) {
             fillRect(t, wpX, mainY + 2, wpX, midY + 1, TT_ROAD);
@@ -454,17 +490,73 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
                 addPropSafe(t, TP_FLOWERBED, pSide + 4, midY + 1, false);
             }
         }
+    } else if (layout == TL_MARKET_BOULEVARD) {
+        // Bustling wide cobblestone bazaar promenade spanning across the heart of town!
+        fillRect(t, 4, mainY - 1, t.w - 5, mainY + 2, TT_COBBLE);
+        px0 = std::max(4, mainX - 4);
+        px1 = std::min(t.w - 5, mainX + 5);
+        py0 = mainY - 2;
+        py1 = mainY + 3;
+        fillRect(t, px0, py0, px1, py1, TT_COBBLE);
+    } else if (layout == TL_FOREST_GLADE) {
+        // Cozy organic woodland clearing with rounded dirt square & shaded meadow ring
+        fillRect(t, px0 - 1, py0 - 1, px1 + 1, py1 + 1, TT_GRASS_DARK);
+        fillRect(t, px0, py0, px1, py1, TT_ROAD);
+        // Inner warm stone hearth patch around the wishing well / campfire
+        fillRect(t, mainX - 1, mainY, mainX + 2, mainY + 1, TT_COBBLE);
+        if (mainY + 4 < southLaneY - 2) {
+            int cx = mainX + ((t.townSeed & 4u) ? 4 : -4);
+            if (cx > 5 && cx < t.w - 6) {
+                fillRect(t, cx - 1, mainY + 3, cx + 1, mainY + 4, TT_ROAD);
+                addPropSafe(t, TP_CAMPFIRE, cx, mainY + 3, true);
+                addPropSafe(t, TP_BENCH, cx - 1, mainY + 4, false);
+            }
+        }
+    } else if (layout == TL_LAKESIDE_COVE) {
+        // Crescent village square overlooking a scenic curved cove + wooden fishing pier!
+        fillRect(t, px0, py0, px1, py1, TT_COBBLE);
+        for (int y = coveY0; y <= coveY1; ++y) {
+            for (int x = coveX0; x <= coveX1; ++x) {
+                // Softly round the inner shore corner closest to plaza
+                int dx = coveEast ? (x - coveX0) : (coveX1 - x);
+                int dy = y - coveY0;
+                if (dx + dy < 3) continue;
+                setTile(t, x, y, TT_WATER);
+            }
+        }
+        // Cobblestone boardwalk along the north edge of the bay
+        int bwY = coveY0 - 1;
+        if (bwY > mainY + 1) {
+            fillRect(t, std::max(2, coveX0 - 1), bwY, std::min(t.w - 3, coveX1), bwY, TT_COBBLE);
+        }
+        // Keep side lane along the inner vertical bank dry
+        int bankX = coveEast ? (coveX0 - 1) : (coveX1 + 1);
+        if (bankX > 2 && bankX < t.w - 3) {
+            fillRect(t, bankX, mainY, bankX, southLaneY, TT_COBBLE);
+        }
+        // Jutting wooden fishing pier right out over the sparkling bay!
+        int pierX = (coveX0 + coveX1) / 2;
+        int pierEndY = std::min(coveY1 - 2, coveY0 + 4);
+        if (pierEndY >= coveY0 + 1) {
+            fillRect(t, pierX, coveY0 - 1, pierX + 1, pierEndY, TT_BRIDGE);
+            addPropSafe(t, TP_GATE_POST, pierX - 1, coveY0 - 1, true);
+            addPropSafe(t, TP_BARREL, pierX + 2, coveY0 - 1, true);
+        }
+        // Stop south residential lane neatly at the dry lakeside quay (no stray 1-tile bridge stub!)
+        if (bankX > 2 && bankX < t.w - 3) {
+            setTile(t, bankX, southLaneY, TT_COBBLE);
+            setTile(t, bankX, southLaneY + 1, TT_COBBLE);
+        }
     } else {
         fillRect(t, px0, py0, px1, py1, TT_COBBLE);
     }
 
-    // Ornamental horizontal stone canal with 3 wide wooden bridges (Cities & TL_HORIZ_CANAL Towns)
+    // Ornamental horizontal stone canal with 3 wide wooden bridges (Cities, TL_HORIZ_CANAL, TL_TWIN_ISLANDS)
     if (hasHorizCanal) {
         fillRect(t, 1, horizCanalY, t.w - 2, horizCanalY + 1, TT_WATER);
         fillRect(t, mainX, horizCanalY, mainX + 1, horizCanalY + 1, TT_BRIDGE);
         fillRect(t, westWalk, horizCanalY, westWalk + 1, horizCanalY + 1, TT_BRIDGE);
         fillRect(t, eastWalk - 1, horizCanalY, eastWalk, horizCanalY + 1, TT_BRIDGE);
-        // Stone quay promenade along north & south banks
         fillRect(t, 2, horizCanalY - 1, t.w - 3, horizCanalY - 1, TT_COBBLE);
         fillRect(t, 2, horizCanalY + 2, t.w - 3, horizCanalY + 2, TT_COBBLE);
         addPropSafe(t, TP_TORCH, mainX - 1, horizCanalY - 1, false);
@@ -474,29 +566,43 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
     // Lufia II Elcid-style vertical river canal with twin arched bridges & stone quays!
     if (hasVertCanal) {
         fillRect(t, vertCanalX, 2, vertCanalX + 1, t.h - 2, TT_WATER);
-        // Narrow stone quays along both banks
         if (vertCanalX - 1 > 1) fillRect(t, vertCanalX - 1, 2, vertCanalX - 1, t.h - 2, TT_COBBLE);
         if (vertCanalX + 2 < t.w - 2) fillRect(t, vertCanalX + 2, 2, vertCanalX + 2, t.h - 2, TT_COBBLE);
-        // Main avenue bridge & south lane bridge
         fillRect(t, vertCanalX, mainY, vertCanalX + 1, mainY + 1, TT_BRIDGE);
         fillRect(t, vertCanalX, southLaneY, vertCanalX + 1, southLaneY + 1, TT_BRIDGE);
-        // Optional mid-canal pedestrian footbridge
         int midBridgeY = (mainY + southLaneY) / 2;
-        if (midBridgeY > mainY + 2 && midBridgeY < southLaneY - 2) {
+        if (!hasHorizCanal && midBridgeY > mainY + 2 && midBridgeY < southLaneY - 2) {
             fillRect(t, vertCanalX, midBridgeY, vertCanalX + 1, midBridgeY, TT_BRIDGE);
+        }
+        // Re-bridge intersecting horizontal canal cleanly to form a central 4-bridge stone island!
+        if (layout == TL_TWIN_ISLANDS && hasHorizCanal) {
+            int ix0 = vertCanalX - 1, ix1 = vertCanalX + 2;
+            int iy0 = horizCanalY - 1, iy1 = horizCanalY + 2;
+            fillRect(t, ix0 - 1, iy0 - 1, ix1 + 1, iy1 + 1, TT_WATER);
+            fillRect(t, ix0, iy0, ix1, iy1, TT_COBBLE);
+            // 4 wooden arched bridges connecting the stone island to all 4 quarters!
+            fillRect(t, vertCanalX, iy0 - 1, vertCanalX + 1, iy0 - 1, TT_BRIDGE);
+            fillRect(t, vertCanalX, iy1 + 1, vertCanalX + 1, iy1 + 1, TT_BRIDGE);
+            fillRect(t, ix0 - 1, horizCanalY, ix0 - 1, horizCanalY + 1, TT_BRIDGE);
+            fillRect(t, ix1 + 1, horizCanalY, ix1 + 1, horizCanalY + 1, TT_BRIDGE);
+            addPropSafe(t, TP_FLOWERBED, ix0, iy0, false);
+            addPropSafe(t, TP_FLOWERBED, ix1, iy0, false);
+            addPropSafe(t, TP_TORCH, ix0, iy1, false);
+            addPropSafe(t, TP_TORCH, ix1, iy1, false);
+            addPropSafe(t, TP_STATUE, vertCanalX, horizCanalY, true);
         }
         addPropSafe(t, TP_TORCH, vertCanalX - 1, mainY - 1, false);
         addPropSafe(t, TP_TORCH, vertCanalX + 2, mainY - 1, false);
     }
 
-    // 4. Open Cardinal Town Gates (South gate ALWAYS open!)
+    // 4. Open Cardinal Town Gates (South gate ALWAYS open!) framed by warm lantern posts
     std::uint8_t gmask = static_cast<std::uint8_t>(site.gateMask | 0x04u);
     if (gmask & 0x04u) { // South gate
         setTile(t, mainX, t.h - 1, TT_GATE_FLOOR);
         setTile(t, mainX + 1, t.h - 1, TT_GATE_FLOOR);
         t.gates.push_back(TownGate{2, mainX, t.h - 1, mainX, t.h - 3});
-        addPropSafe(t, TP_TORCH, mainX - 1, t.h - 2, false);
-        addPropSafe(t, TP_TORCH, mainX + 2, t.h - 2, false);
+        addPropSafe(t, TP_GATE_POST, mainX - 1, t.h - 2, false);
+        addPropSafe(t, TP_GATE_POST, mainX + 2, t.h - 2, false);
     }
     if (gmask & 0x01u) { // North gate
         setTile(t, mainX, 0, TT_GATE_FLOOR);
@@ -504,37 +610,54 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         setTile(t, mainX, 1, TT_GATE_FLOOR);
         setTile(t, mainX + 1, 1, TT_GATE_FLOOR);
         t.gates.push_back(TownGate{0, mainX, 0, mainX, 3});
-        addPropSafe(t, TP_GATE_DOUBLE, mainX, 1, false);
-        addPropSafe(t, TP_BANNER_SHORT, mainX - 1, 1, false);
-        addPropSafe(t, TP_BANNER_SHORT, mainX + 2, 1, false);
+        addPropSafe(t, TP_GATE_POST, mainX - 1, 2, false);
+        addPropSafe(t, TP_GATE_POST, mainX + 2, 2, false);
     }
     if (gmask & 0x08u) { // West gate
         setTile(t, 0, mainY, TT_GATE_FLOOR);
         setTile(t, 0, mainY + 1, TT_GATE_FLOOR);
         t.gates.push_back(TownGate{3, 0, mainY, 2, mainY});
-        addPropSafe(t, TP_TORCH, 1, mainY - 1, false);
+        addPropSafe(t, TP_GATE_POST, 1, mainY - 1, false);
+        addPropSafe(t, TP_GATE_POST, 1, mainY + 2, false);
     }
     if (gmask & 0x02u) { // East gate
         setTile(t, t.w - 1, mainY, TT_GATE_FLOOR);
         setTile(t, t.w - 1, mainY + 1, TT_GATE_FLOOR);
         t.gates.push_back(TownGate{1, t.w - 1, mainY, t.w - 3, mainY});
-        addPropSafe(t, TP_TORCH, t.w - 2, mainY - 1, false);
+        addPropSafe(t, TP_GATE_POST, t.w - 2, mainY - 1, false);
+        addPropSafe(t, TP_GATE_POST, t.w - 2, mainY + 2, false);
     }
 
     t.spawnTx = mainX;
     t.spawnTy = t.h - 3;
 
-    // 5. Plaza Landmarks (Well, Noticeboard, Benches, Lanterns — strictly on dry plaza
-    //    tiles, never blocking canal bridges or north-row building facades!)
-    auto addDryPlaza = [&](TownPropKind pk, int x, int y, bool solid) -> bool {
+    // 5. Plaza Landmarks — varied cohesive centerpieces (roofed wishing well,
+    //    tiered limestone fountain, or sunlit spring basin), all interactive!
+    //    variant: 0 = well.png, 1 = fountain.png, 2 = tidewell.png
+    std::uint8_t wellVar = 0;
+    if (t.isStartTown) {
+        wellVar = 0; // Elmswick: classic terracotta-roofed wishing well!
+    } else if (layout == TL_MARKET_BOULEVARD || layout == TL_ACROPOLIS ||
+               layout == TL_HORIZ_CANAL || t.tier == TIER_CITY) {
+        wellVar = 1; // Tiered sparkling limestone plaza fountain
+    } else if (layout == TL_LAKESIDE_COVE || layout == TL_RING_PARK || layout == TL_TWIN_ISLANDS) {
+        wellVar = ((t.townSeed & 1u) ? 2 : 1); // Spring basin or fountain
+    } else if (layout == TL_VERT_CANAL) {
+        wellVar = ((t.townSeed & 1u) ? 2 : 0);
+    } else {
+        wellVar = 0; // Hamlets, crossroads, stepped terrace, forest glade: cozy roofed well
+    }
+
+    auto addDryPlaza = [&](TownPropKind pk, int x, int y, bool solid, std::uint8_t var = 0) -> bool {
         TownTileKind tk = townTileAt(t, x, y);
         if (tk == TT_WATER || tk == TT_BRIDGE) return false;
         if (hasVertCanal && x >= vertCanalX - 1 && x <= vertCanalX + 2) return false;
-        addPropSafe(t, pk, x, y, solid);
+        addPropSafe(t, pk, x, y, solid, var);
         return true;
     };
-    if (!addDryPlaza(TP_WELL, px0, py1, true))
-        addDryPlaza(TP_WELL, mainX + 2, py1, true);
+    int wellX = (layout == TL_MARKET_BOULEVARD || layout == TL_ACROPOLIS) ? (mainX - 2) : px0;
+    if (!addDryPlaza(TP_WELL, wellX, py1, true, wellVar))
+        addDryPlaza(TP_WELL, mainX + 2, py1, true, wellVar);
     if (!addDryPlaza(TP_NOTICEBOARD, px1, py1, true))
         addDryPlaza(TP_NOTICEBOARD, mainX - 1, py1, true);
     addDryPlaza(TP_TORCH, px0, py0, false);
@@ -544,6 +667,10 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         addDryPlaza(TP_FLOWERBED, px1 + 1, py1, false);
         addDryPlaza(TP_BENCH, px0 - 2, py1, true);
         addDryPlaza(TP_BENCH, px1 + 2, py1, true);
+        if (t.borderStyle == 1 || t.isStartTown) {
+            addDryPlaza(TP_HEDGE_FLOWER, px0 - 1, py0, true);
+            addDryPlaza(TP_HEDGE_FLOWER, px1 + 1, py0, true);
+        }
     }
 
     // 6. Define Structured Non-Overlapping Building Lots (computed around mainX & any vertical canal!)
@@ -574,11 +701,13 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         };
     } else {
         // Dynamically pack clean non-overlapping lots into the open horizontal bands
-        // around mainX (boulevard) and vertCanalX (river canal + stone quays)!
-        auto colBlocked = [&](int x) {
-            if (x < 3 || x > t.w - 4) return true;
+        // around mainX (boulevard), vertCanalX (river canal), and any lakeside cove!
+        auto colBlocked = [&](int x, bool isNorth) {
+            int pad = (layout == TL_FOREST_GLADE) ? 4 : 3;
+            if (x < pad || x > t.w - 1 - pad) return true;
             if (x >= mainX - 1 && x <= mainX + 2) return true;
             if (hasVertCanal && x >= vertCanalX - 1 && x <= vertCanalX + 2) return true;
+            if (hasCove && !isNorth && x >= coveX0 - 2 && x <= coveX1 + 1) return true;
             return false;
         };
         auto packRow = [&](std::vector<LotSlot>& out, int baseY, bool isNorth, int maxSlots, int minW, int prefW) {
@@ -586,9 +715,9 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
             int x = 3;
             std::vector<std::pair<int, int>> spans;
             while (x <= t.w - 4) {
-                while (x <= t.w - 4 && colBlocked(x)) ++x;
+                while (x <= t.w - 4 && colBlocked(x, isNorth)) ++x;
                 int s0 = x;
-                while (x <= t.w - 4 && !colBlocked(x)) ++x;
+                while (x <= t.w - 4 && !colBlocked(x, isNorth)) ++x;
                 int s1 = x - 1;
                 if (s1 - s0 + 1 >= minW) spans.push_back({s0, s1});
             }
@@ -601,13 +730,13 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
                     else if (rem >= minW + 1 + minW && rem < prefW + 1 + minW) w = minW;
                     if (w > 7) w = 7;
                     int ly = baseY;
-                    if (layout == TL_STEPPED_TERRACE) {
-                        // Organic staggered terrace heights! Doorsteps drop cleanly to the lane.
+                    if (layout == TL_STEPPED_TERRACE || layout == TL_FOREST_GLADE) {
+                        // Organic staggered terrace / clearing heights! Doorsteps drop cleanly to lane.
                         int step = ((int)out.size() & 1) ? -1 : 1;
                         if (isNorth) ly = std::max(6, std::min(mainY - 2, baseY + step));
                         else ly = std::max(mainY + 7, std::min(southLaneY - 1, baseY - ((int)out.size() & 1)));
-                    } else if (layout == TL_ACROPOLIS && isNorth) {
-                        // Slightly prouder setback around the grand acropolis courtyard
+                    } else if ((layout == TL_ACROPOLIS || layout == TL_MARKET_BOULEVARD) && isNorth) {
+                        // Slightly prouder setback around the grand courtyard / bazaar
                         if (cur + w >= px0 && cur <= px1) ly = std::max(6, baseY - 1);
                     }
                     out.push_back({cur, w, ly, isNorth, w});
@@ -623,7 +752,7 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
                 if (want >= lo && want <= hi) {
                     bool ok = true;
                     for (int cx = want; cx < want + out[i].width; ++cx)
-                        if (colBlocked(cx)) { ok = false; break; }
+                        if (colBlocked(cx, isNorth)) { ok = false; break; }
                     if (ok) out[i].x0 = want;
                 }
             }
@@ -634,12 +763,13 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         packRow(northLots, nYBase, true, maxSlots, minW, prefW);
         packRow(southLots, sYBase, false, maxSlots, minW, prefW);
 
-        // Fallback guarantee: always keep at least 2 north slots & 2 south slots
+        // Fallback guarantee: always keep at least 2 north slots & 1 dry south slot
         if (northLots.size() < 2) {
             northLots = { {3, 5, nYBase, true, 5}, {t.w - 8, 5, nYBase, true, 5} };
         }
-        if (southLots.size() < 2) {
-            southLots = { {3, 5, sYBase, false, 5}, {t.w - 8, 5, sYBase, false, 5} };
+        if (southLots.empty()) {
+            int sx = (hasCove && !coveEast) ? (t.w - 9) : 3;
+            southLots = { {sx, 5, sYBase, false, 5} };
         }
     }
 
@@ -815,8 +945,137 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         }
     }
 
+    // 8a. Lush organic Lufia II perimeter border props along the non-walkable edge
+    //     (replaces the old dark grey castle stone box walls!)
+    auto isNearGateGap = [&](int x, int y) {
+        for (const auto& g : t.gates) {
+            if (g.dir == 0 && y <= 1 && x >= g.tx - 1 && x <= g.tx + 2) return true;
+            if (g.dir == 2 && y >= t.h - 2 && x >= g.tx - 1 && x <= g.tx + 2) return true;
+            if (g.dir == 3 && x <= 1 && y >= g.ty - 1 && y <= g.ty + 2) return true;
+            if (g.dir == 1 && x >= t.w - 2 && y >= g.ty - 1 && y <= g.ty + 2) return true;
+        }
+        if (hasVertCanal && (x == vertCanalX || x == vertCanalX + 1)) return true;
+        if (hasHorizCanal && (y == horizCanalY || y == horizCanalY + 1)) return true;
+        if (hasCove && x >= coveX0 && x <= coveX1 && y >= coveY0 && y <= coveY1) return true;
+        return false;
+    };
+    auto addBorderProp = [&](int x, int y, bool horizEdge) {
+        if (isNearGateGap(x, y)) return;
+        std::uint32_t bh = owHash2(x, y, t.townSeed ^ 0xB07DE7u);
+        std::uint8_t var = static_cast<std::uint8_t>(bh % 3u);
+        if (t.borderStyle == 0) {
+            // Woodland treeline: layered oaks, pines & biome-matched shrubs/hedges
+            if (horizEdge) {
+                if ((x % 2) == 0)
+                    addPropSafe(t, ((bh & 3u) == 0u && t.climate != OWC_SAND) ? TP_PINE : edgeTree, x, y, false, var);
+                else if (t.climate == OWC_SNOW)
+                    addPropSafe(t, (bh & 1u) ? TP_ROCK : TP_PINE, x, y, false, var);
+                else if ((bh % 3u) == 0u)
+                    addPropSafe(t, TP_BUSH, x, y, false, static_cast<std::uint8_t>(bh & 1u));
+                else
+                    addPropSafe(t, (bh & 4u) ? TP_HEDGE_FLOWER : TP_HEDGE, x, y, false);
+            } else {
+                if ((y % 2) == 0)
+                    addPropSafe(t, ((bh & 1u) && t.climate != OWC_SAND) ? TP_PINE : edgeTree, x, y, false, var);
+                else if (t.climate == OWC_SNOW)
+                    addPropSafe(t, TP_ROCK, x, y, false, var);
+                else
+                    addPropSafe(t, TP_BUSH, x, y, false, static_cast<std::uint8_t>(bh & 1u));
+            }
+        } else if (t.borderStyle == 1) {
+            // Grand garden border: crisp trimmed flowering hedges punctuated by shade trees!
+            bool cornerOrInterval = (horizEdge ? ((x % 6) == 0 || x == 0 || x == t.w - 1)
+                                               : ((y % 5) == 0 || y == 1 || y == t.h - 1));
+            if (cornerOrInterval)
+                addPropSafe(t, ((bh & 2u) ? edgeTree : TP_PINE), x, y, false, var);
+            else
+                addPropSafe(t, ((bh % 3u) == 0u) ? TP_HEDGE_FLOWER : TP_HEDGE, x, y, false);
+        } else if (t.borderStyle == 2) {
+            // Rustic timber rail fence interspersed with corner trees & garden shrubs
+            bool postTree = (horizEdge ? ((x % 5) == 0 || x == 0 || x == t.w - 1)
+                                       : ((y % 4) == 0 || y == 1 || y == t.h - 1));
+            if (postTree)
+                addPropSafe(t, (t.climate == OWC_SAND && (bh & 1u)) ? TP_ROCK : edgeTree, x, y, false, var);
+            else if (horizEdge)
+                addPropSafe(t, ((bh % 4u) == 0u) ? TP_BUSH : TP_FENCE_H, x, y, false, static_cast<std::uint8_t>(bh & 1u));
+            else
+                addPropSafe(t, ((bh % 2u) == 0u) ? TP_FENCE_POST : TP_BUSH, x, y, false, static_cast<std::uint8_t>(bh & 1u));
+        } else {
+            // Natural biome rocks, alpine pines / desert oasis boulders & shrubs
+            if ((bh % 3u) == 0u)
+                addPropSafe(t, TP_ROCK, x, y, false, var);
+            else if ((bh % 3u) == 1u)
+                addPropSafe(t, (t.climate == OWC_SAND) ? TP_BUSH : ((bh & 4u) ? edgeTree : TP_PINE), x, y, false, var);
+            else if (horizEdge && t.climate == OWC_SAND)
+                addPropSafe(t, TP_FENCE_H, x, y, false);
+            else
+                addPropSafe(t, (t.climate == OWC_SNOW) ? edgeTree : TP_ROCK, x, y, false, var);
+        }
+    };
+    for (int x = 0; x < t.w; ++x) {
+        addBorderProp(x, 1, true);
+        addBorderProp(x, t.h - 1, true);
+    }
+    for (int y = 2; y < t.h - 1; ++y) {
+        addBorderProp(0, y, false);
+        addBorderProp(t.w - 1, y, false);
+    }
+    // Rounded woodland corner groves for TL_FOREST_GLADE!
+    if (layout == TL_FOREST_GLADE) {
+        int r = (t.tier == TIER_HAMLET) ? 3 : 4;
+        for (int cy = 2; cy < t.h - 1; ++cy) {
+            for (int cx = 1; cx < t.w - 1; ++cx) {
+                int dx = std::min(cx - 1, (t.w - 2) - cx);
+                int dy = std::min(cy - 2, (t.h - 2) - cy);
+                if (dx + dy < r && townCellWalkable(t, cx, cy) &&
+                    townTileAt(t, cx, cy) == TT_GRASS && townDoorAt(t, cx, cy) < 0 &&
+                    !isNearGateGap(cx, cy)) {
+                    setTile(t, cx, cy, TT_GRASS_DARK);
+                    if (((cx + cy) & 1) == 0)
+                        addPropSafe(t, ((cx * 3 + cy) & 2) ? edgeTree : TP_PINE, cx, cy, true,
+                                    static_cast<std::uint8_t>((cx + cy) % 3));
+                    else if (dx + dy == r - 1)
+                        addPropSafe(t, TP_BUSH, cx, cy, false, static_cast<std::uint8_t>(cx & 1));
+                }
+            }
+        }
+    }
+
+    // Populate colorful bazaar stalls AFTER buildings on TL_MARKET_BOULEVARD (keeping lanes/doors open!)
+    if (layout == TL_MARKET_BOULEVARD) {
+        int sIdx = 0;
+        for (int mx = 5; mx <= t.w - 6; mx += 3) {
+            if (mx >= px0 - 1 && mx <= px1 + 1) continue;
+            // Place south-apron stalls along mainY+2 only where clear of buildings, doors & vertical lanes
+            if (townTileAt(t, mx, mainY + 2) == TT_COBBLE &&
+                townCellWalkable(t, mx, mainY + 2) &&
+                townDoorAt(t, mx, mainY + 2) < 0 &&
+                townDoorAt(t, mx, mainY + 1) < 0 &&
+                std::abs(mx - mainX) > 2) {
+                TownPropKind stall = (sIdx % 3 == 0) ? TP_MARKET_FLOWERS_RED
+                                   : ((sIdx % 3 == 1) ? TP_MARKET_FLOWERS_ORANGE : TP_MARKET_SACKS);
+                addPropSafe(t, stall, mx, mainY + 2, true);
+                if (mx + 1 < px0 - 1 || mx + 1 > px1 + 1) {
+                    if (townCellWalkable(t, mx + 1, mainY + 2) && townDoorAt(t, mx + 1, mainY + 2) < 0)
+                        addPropSafe(t, (sIdx & 1) ? TP_BARREL : TP_CRATE, mx + 1, mainY + 2, true);
+                }
+                ++sIdx;
+            }
+            // Also place occasional decorative crates/stalls on north bazaar edge mainY-1 between doorways
+            if ((mx % 6) == 1 && townTileAt(t, mx, mainY - 1) == TT_COBBLE &&
+                townCellWalkable(t, mx, mainY - 1) &&
+                townDoorAt(t, mx, mainY - 1) < 0 &&
+                townDoorAt(t, mx - 1, mainY - 1) < 0 &&
+                townDoorAt(t, mx + 1, mainY - 1) < 0 &&
+                townDoorAt(t, mx, mainY - 2) < 0) {
+                TownPropKind nStall = ((sIdx & 1) == 0) ? TP_MARKET_FLOWERS_ORANGE : TP_MARKET_FLOWERS_RED;
+                addPropSafe(t, nStall, mx, mainY - 1, true);
+            }
+        }
+    }
+
     // 8b. Pit lane: park machines cleanly along outer paddock bay aprons near
-    // the gates/flanks so central mainX/mainY spawn avenues & doorways stay wide open.
+    // the gates/flanks so central mainX/mainY spawn avenues, centerpiece & doorways stay wide open.
     {
         auto pitSpotOk = [&](int tx, int ty) {
             if (!townInBounds(t, tx, ty)) return false;
@@ -826,6 +1085,10 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
             if (townDoorAt(t, tx, ty) >= 0) return false;
             if (townGateAt(t, tx, ty) >= 0) return false;
             if (std::abs(tx - t.spawnTx) <= 3 && std::abs(ty - t.spawnTy) <= 2) return false;
+            for (const auto& pr : t.props) {
+                if (pr.kind == TP_WELL && std::abs(pr.tx - tx) <= 2 && std::abs(pr.ty - ty) <= 2)
+                    return false;
+            }
             return true;
         };
         int carCount = (t.tier == TIER_HAMLET) ? 1 : (t.tier == TIER_CITY ? 3 : 2);
@@ -863,6 +1126,35 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         }
     }
 
+    // Precompute BFS reachability from spawn so hidden chests & NPCs NEVER land in enclosed
+    // woodland pockets, across coves, or behind props!
+    std::vector<std::uint8_t> spawnVis(static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h), 0);
+    {
+        std::queue<std::pair<int, int>> bq;
+        if (townCellWalkable(t, t.spawnTx, t.spawnTy)) {
+            spawnVis[static_cast<std::size_t>(t.spawnTy) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(t.spawnTx)] = 1;
+            bq.push({t.spawnTx, t.spawnTy});
+        }
+        static const int kDx4[4] = { 1, -1, 0, 0 };
+        static const int kDy4[4] = { 0, 0, 1, -1 };
+        while (!bq.empty()) {
+            auto [bx, by] = bq.front();
+            bq.pop();
+            for (int d = 0; d < 4; ++d) {
+                int nx = bx + kDx4[d], ny = by + kDy4[d];
+                if (!townInBounds(t, nx, ny)) continue;
+                std::size_t idx = static_cast<std::size_t>(ny) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(nx);
+                if (spawnVis[idx] || !townCellWalkable(t, nx, ny)) continue;
+                spawnVis[idx] = 1;
+                bq.push({nx, ny});
+            }
+        }
+    }
+    auto isSpawnReach = [&](int x, int y) -> bool {
+        if (!townInBounds(t, x, y)) return false;
+        return spawnVis[static_cast<std::size_t>(y) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(x)] != 0;
+    };
+
     // 9. Hidden Town Chests (1 in Hamlet, 2 in Town, 3 in City) — classic Lufia II town loot!
     const int chestCount = (t.tier == TIER_HAMLET) ? 1 : (t.tier == TIER_TOWN ? 2 : 3);
     int chestSpots[4][2] = {
@@ -871,18 +1163,26 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         {3, t.h - 3},
         {t.w - 4, t.h - 3}
     };
-    // Match ItemId indices in game.hpp: 0=Potion, 1=Hi-Potion, 2=Ether, 3=Antidote, 4=Phoenix Feather
     for (int i = 0; i < chestCount; ++i) {
         int cx = chestSpots[i][0];
         int cy = chestSpots[i][1];
-        // Nudge onto nearest walkable grass/road tile if occupied
-        for (int dy = 0; dy <= 3 && !townCellWalkable(t, cx, cy); ++dy)
-            for (int dx = -2; dx <= 2 && !townCellWalkable(t, cx, cy); ++dx)
-                if (townCellWalkable(t, chestSpots[i][0] + dx, chestSpots[i][1] + dy)) {
-                    cx = chestSpots[i][0] + dx;
-                    cy = chestSpots[i][1] + dy;
+        bool okChest = isSpawnReach(cx, cy) && townDoorAt(t, cx, cy) < 0 && townGateAt(t, cx, cy) < 0;
+        // Spiral outward to nearest reachable dry tile if occupied or cornered by grove/cove
+        for (int r = 1; r <= 5 && !okChest; ++r) {
+            for (int dy = -r; dy <= r && !okChest; ++dy) {
+                for (int dx = -r; dx <= r && !okChest; ++dx) {
+                    int nx = chestSpots[i][0] + dx, ny = chestSpots[i][1] + dy;
+                    if (!isSpawnReach(nx, ny)) continue;
+                    if (townDoorAt(t, nx, ny) >= 0 || townGateAt(t, nx, ny) >= 0) continue;
+                    if (nx == t.spawnTx && ny == t.spawnTy) continue;
+                    bool dup = false;
+                    for (const auto& ec : t.chests) if (ec.tx == nx && ec.ty == ny) dup = true;
+                    if (dup) continue;
+                    cx = nx; cy = ny; okChest = true;
                 }
-        if (!townCellWalkable(t, cx, cy)) continue;
+            }
+        }
+        if (!okChest) continue;
 
         TownChest ch;
         ch.id = (static_cast<std::uint64_t>(t.townSeed) << 32) | static_cast<std::uint64_t>(0xC000u + i);
@@ -893,8 +1193,9 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
             ch.item = -1;
             ch.gil = 25 + t.dangerTier * 20 + static_cast<int>(lh % 30u);
         } else {
-            static const int kItems[5] = { 0, 3, 2, 1, 4 };
-            ch.item = kItems[(lh >> 4) % (t.dangerTier >= 3 ? 5u : 3u)];
+            // ItemId indices in game.hpp: 0=Potion, 6=Antidote, 3=Ether, 1=Hi-Potion, 7=Remedy, 8=Phoenix Down
+            static const int kItems[6] = { 0, 6, 3, 1, 7, 8 };
+            ch.item = kItems[(lh >> 4) % (t.dangerTier >= 3 ? 6u : 3u)];
             ch.amount = 1;
         }
         t.chests.push_back(ch);
@@ -902,14 +1203,14 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
 
     // 10. Populate Living Town NPCs
     auto addNpc = [&](TownNpcArchetype arch, int tx, int ty, int spriteVar, int questId, const std::string& name) {
-        // Find nearest walkable non-door tile within radius 3
+        // Find nearest spawn-reachable non-door tile within radius 4
         int bestX = tx, bestY = ty;
         bool ok = false;
-        for (int r = 0; r <= 3 && !ok; ++r) {
+        for (int r = 0; r <= 4 && !ok; ++r) {
             for (int dy = -r; dy <= r && !ok; ++dy) {
                 for (int dx = -r; dx <= r && !ok; ++dx) {
                     int nx = tx + dx, ny = ty + dy;
-                    if (!townCellWalkable(t, nx, ny)) continue;
+                    if (!isSpawnReach(nx, ny)) continue;
                     if (townDoorAt(t, nx, ny) >= 0) continue;
                     if (townGateAt(t, nx, ny) >= 0) continue;
                     bool clash = false;
