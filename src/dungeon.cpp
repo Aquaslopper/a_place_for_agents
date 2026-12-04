@@ -27,16 +27,20 @@ enum DunSurf : uint8_t {
     DS_WALL_U = 6,   // upper row of 2-row perspective north wall face
     DS_WALL_L = 7,   // lower row of 2-row perspective north wall face
     DS_RAIL_H = 8,   // horizontal CC0 steel-and-tie minecart track (walkable, mine theme)
-    DS_RAIL_V = 9    // vertical CC0 steel-and-tie minecart track (walkable, mine theme)
+    DS_RAIL_V = 9,   // vertical CC0 steel-and-tie minecart track (walkable, mine theme)
+    DS_CHECKER = 10  // Lufia II marble/slate checkerboard floor inlay (walkable, towers & sanctums)
 };
 
-// 5 distinct deterministic architectural dungeon floor layouts
+// 8 distinct deterministic architectural dungeon floor layouts (tight classic SNES room scale!)
 enum DunLayout : uint8_t {
     DL_BSP_CLASSIC = 0,
     DL_GRAND_HALL = 1,
     DL_CAVERN_ORGANIC = 2,
     DL_RING_CATACOMB = 3,
     DL_MINE_GALLERY = 4,
+    DL_SUITE_WARREN = 5,     // Lufia II castle tight chamber suite (12-16 packed rooms + crimson nave)
+    DL_TOWER_TIERS = 6,      // Lufia II checkered tower floor + recessed sapphire/abyss basins
+    DL_SHRINE_GROTTO = 7,    // Lufia II mossy cave grottoes + underground stream + upper stone shrine
     DL_COUNT
 };
 
@@ -438,18 +442,24 @@ void addProp(DunFloor& f, int tex, int tx, int ty, float w = 0.85f, float h = 0.
 
 void bspCarve(Rng& rng, std::vector<uint8_t>& grid, int w, int h,
               int x, int y, int rw, int rh, int depth, std::vector<Room>& rooms) {
-    bool canSplitH = rh >= 16;                 // room + min partition
-    bool canSplitV = rw >= 22;
+    // Tight classic Lufia II SNES room packing: crisp 3-tile dividing masonry walls
+    // (showing full 2-row 3/4 north perspective walls!) around cozy ~5x4..9x7 rooms!
+    bool canSplitH = rh >= 14;
+    bool canSplitV = rw >= 16;
     if (depth >= 5 || (!canSplitH && !canSplitV)) {
-        int pad = 1;
-        int roomW = rng.range(5, std::max(5, rw - pad * 2));
-        int roomH = rng.range(4, std::max(4, rh - pad * 2));
+        int pad = 2;
+        int availW = std::max(5, rw - pad * 2);
+        int availH = std::max(4, rh - pad * 2);
+        int maxW = std::min(9, availW);
+        int maxH = std::min(7, availH);
+        int roomW = rng.range(5, maxW);
+        int roomH = rng.range(4, maxH);
         int rx = x + rng.range(pad, std::max(pad, rw - roomW - pad));
         int ry = y + rng.range(pad, std::max(pad, rh - roomH - pad));
         Room r{ rx, ry, roomW, roomH };
         for (int yy = ry; yy < ry + roomH; yy++)
             for (int xx = rx; xx < rx + roomW; xx++)
-                if (xx > 0 && yy > 0 && xx < w - 1 && yy < h - 1)
+                if (xx > 1 && yy > 2 && xx < w - 2 && yy < h - 2)
                     grid[dIdx(xx, yy, w)] = DT_FLOOR;
         rooms.push_back(r);
         return;
@@ -458,11 +468,11 @@ void bspCarve(Rng& rng, std::vector<uint8_t>& grid, int w, int h,
     if (canSplitH && canSplitV) horiz = rh >= rw ? true : rng.chance(55);
     else horiz = canSplitH;
     if (horiz) {
-        int cut = rng.range(8, rh - 8);
+        int cut = rng.range(7, rh - 7);
         bspCarve(rng, grid, w, h, x, y, rw, cut, depth + 1, rooms);
         bspCarve(rng, grid, w, h, x, y + cut, rw, rh - cut, depth + 1, rooms);
     } else {
-        int cut = rng.range(11, rw - 11);
+        int cut = rng.range(8, rw - 8);
         bspCarve(rng, grid, w, h, x, y, cut, rh, depth + 1, rooms);
         bspCarve(rng, grid, w, h, x + cut, y, rw - cut, rh, depth + 1, rooms);
     }
@@ -623,25 +633,37 @@ void weatherCavern(DunFloor& f) {
 }
 
 static DunLayout pickFloorLayout(int theme, uint32_t seed, int floor, bool startCavern) {
-    if (startCavern) return DL_BSP_CLASSIC;
+    if (startCavern) return (floor == 1) ? DL_SHRINE_GROTTO : DL_BSP_CLASSIC;
     uint32_t h = hash2i(floor * 17 + theme, (int)(seed & 0xffffu), seed ^ 0x4A70E7u);
     if (theme == TH_MINE) {
-        return (h % 4u != 0u) ? DL_MINE_GALLERY : DL_BSP_CLASSIC;
+        static const DunLayout kM[4] = { DL_MINE_GALLERY, DL_MINE_GALLERY, DL_SUITE_WARREN, DL_BSP_CLASSIC };
+        return kM[h % 4u];
     }
     if (theme == TH_SANCTUM) {
-        static const DunLayout kS[4] = { DL_GRAND_HALL, DL_RING_CATACOMB, DL_GRAND_HALL, DL_BSP_CLASSIC };
-        return kS[h % 4u];
+        static const DunLayout kS[5] = { DL_SUITE_WARREN, DL_TOWER_TIERS, DL_GRAND_HALL, DL_RING_CATACOMB, DL_TOWER_TIERS };
+        return kS[h % 5u];
     }
-    if (theme == TH_CRYPT || theme == TH_HEATH) {
-        static const DunLayout kC[4] = { DL_RING_CATACOMB, DL_GRAND_HALL, DL_BSP_CLASSIC, DL_RING_CATACOMB };
-        return kC[h % 4u];
+    if (theme == TH_CRYPT || theme == TH_HEATH || theme == TH_SUNSCORCH) {
+        static const DunLayout kC[5] = { DL_SUITE_WARREN, DL_TOWER_TIERS, DL_RING_CATACOMB, DL_GRAND_HALL, DL_BSP_CLASSIC };
+        return kC[h % 5u];
     }
     if (theme == TH_CRYSTAL || theme == TH_VOLCANO || theme == TH_MIRE || theme == TH_FROST) {
-        static const DunLayout kN[4] = { DL_CAVERN_ORGANIC, DL_CAVERN_ORGANIC, DL_RING_CATACOMB, DL_BSP_CLASSIC };
-        return kN[h % 4u];
+        static const DunLayout kN[5] = { DL_SHRINE_GROTTO, DL_CAVERN_ORGANIC, DL_TOWER_TIERS, DL_SHRINE_GROTTO, DL_BSP_CLASSIC };
+        return kN[h % 5u];
     }
-    static const DunLayout kGen[5] = { DL_BSP_CLASSIC, DL_CAVERN_ORGANIC, DL_GRAND_HALL, DL_RING_CATACOMB, DL_MINE_GALLERY };
-    return kGen[h % 5u];
+    if (theme == TH_MOSSY || theme == TH_ROOTED) {
+        static const DunLayout kG[4] = { DL_SHRINE_GROTTO, DL_CAVERN_ORGANIC, DL_BSP_CLASSIC, DL_SHRINE_GROTTO };
+        return kG[h % 4u];
+    }
+    if (theme == TH_AMBER) {
+        static const DunLayout kA[4] = { DL_SUITE_WARREN, DL_TOWER_TIERS, DL_SHRINE_GROTTO, DL_BSP_CLASSIC };
+        return kA[h % 4u];
+    }
+    static const DunLayout kGen[8] = {
+        DL_SUITE_WARREN, DL_TOWER_TIERS, DL_SHRINE_GROTTO, DL_BSP_CLASSIC,
+        DL_GRAND_HALL, DL_RING_CATACOMB, DL_CAVERN_ORGANIC, DL_MINE_GALLERY
+    };
+    return kGen[h % 8u];
 }
 
 static void carveRectRoom(std::vector<uint8_t>& tiles, int w, int h, int x, int y, int rw, int rh,
@@ -666,62 +688,210 @@ void generateFloor() {
     std::vector<Room> rooms;
 
     if (layout == DL_GRAND_HALL) {
-        // Monumental central pillared nave with 6 radiating side-wing chambers!
-        carveRectRoom(f.tiles, f.w, f.h, 17, 12, 22, 16, rooms);
-        carveRectRoom(f.tiles, f.w, f.h, 4,  5,  10, 9,  rooms);
-        carveRectRoom(f.tiles, f.w, f.h, 4,  26, 10, 9,  rooms);
-        carveRectRoom(f.tiles, f.w, f.h, 42, 5,  10, 9,  rooms);
-        carveRectRoom(f.tiles, f.w, f.h, 42, 26, 10, 9,  rooms);
-        carveRectRoom(f.tiles, f.w, f.h, 23, 3,  10, 6,  rooms);
-        carveRectRoom(f.tiles, f.w, f.h, 23, 31, 10, 6,  rooms);
-        // Optional apse alcoves along east/west flanks
-        if (rng.chance(70)) carveRectRoom(f.tiles, f.w, f.h, 5, 16, 8, 8, rooms);
-        if (rng.chance(70)) carveRectRoom(f.tiles, f.w, f.h, 43, 16, 8, 8, rooms);
-        // Wide grand cross-aisles linking every wing to the central nave
-        for (size_t i = 1; i < rooms.size(); ++i) {
-            int ax, ay, bx, by;
-            roomCenter(rooms[0], ax, ay);
-            roomCenter(rooms[i], bx, by);
-            carveCorridor(f.tiles, f.w, f.h, ax, ay, bx, by);
-        }
-        // Carve 4 dramatic twin-block interior stone piers inside the central nave
-        for (int px : { 22, 33 }) for (int py : { 16, 23 }) {
+        // Intimate Lufia II pillared crimson throne nave (14x10) ringed by 10-12 compact chambers!
+        carveRectRoom(f.tiles, f.w, f.h, 21, 15, 14, 10, rooms);
+        // Inner upper & lower ceremonial halls
+        carveRectRoom(f.tiles, f.w, f.h, 23, 4,  10, 7,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 23, 29, 10, 7,  rooms);
+        // Tight paired west wing chambers (2x3 packed suite)
+        carveRectRoom(f.tiles, f.w, f.h, 4,  4,  8,  7,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 13, 4,  7,  6,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 4,  16, 8,  8,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 4,  29, 8,  7,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 13, 30, 7,  6,  rooms);
+        // Tight paired east wing chambers
+        carveRectRoom(f.tiles, f.w, f.h, 44, 4,  8,  7,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 36, 4,  7,  6,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 44, 16, 8,  8,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 44, 29, 8,  7,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 36, 30, 7,  6,  rooms);
+        // Short crisp stone doorways & cross-aisles linking the suite!
+        carveCorridor(f.tiles, f.w, f.h, 28, 7, 28, 32);
+        carveCorridor(f.tiles, f.w, f.h, 8, 20, 48, 20);
+        carveCorridor(f.tiles, f.w, f.h, 8, 7, 48, 7);
+        carveCorridor(f.tiles, f.w, f.h, 8, 32, 48, 32);
+        carveCorridor(f.tiles, f.w, f.h, 8, 7, 8, 32);
+        carveCorridor(f.tiles, f.w, f.h, 48, 7, 48, 32);
+        // 4 crisp stone throne piers flanking the central runner carpet
+        for (int px : { 24, 31 }) for (int py : { 17, 22 }) {
             f.tiles[dIdx(px, py, f.w)] = DT_WALL;
         }
+    } else if (layout == DL_SUITE_WARREN) {
+        // Lufia II Castle Suite (Map 4): 13-15 tight rectangular stone rooms separated by CRISP
+        // 3-tile thick 2-row perspective walls & clean orthogonal 2-tile doorways + crimson throne nave!
+        carveRectRoom(f.tiles, f.w, f.h, 23, 14, 10, 12, rooms); // central runner nave (rooms[0])
+        carveRectRoom(f.tiles, f.w, f.h, 23, 3,  10, 7,  rooms); // north throne chamber
+        carveRectRoom(f.tiles, f.w, f.h, 23, 30, 10, 7,  rooms); // south entrance foyer
+        static const int kColX[4] = { 3, 13, 36, 46 };
+        static const int kRowY[4] = { 3, 12, 21, 30 };
+        int gridIdx[4][4];
+        for (int r = 0; r < 4; ++r) for (int c = 0; c < 4; ++c) gridIdx[r][c] = -1;
+        for (int r = 0; r < 4; ++r) {
+            for (int c = 0; c < 4; ++c) {
+                if ((c == 0 || c == 3) && (r == 0 || r == 3) && rng.chance(30)) continue;
+                gridIdx[r][c] = (int)rooms.size();
+                carveRectRoom(f.tiles, f.w, f.h, kColX[c], kRowY[r], 7, 6, rooms);
+            }
+        }
+        auto doorH = [&](int x0, int x1, int y) {
+            for (int x = x0; x <= x1; ++x) {
+                f.tiles[dIdx(x, y, f.w)] = DT_FLOOR;
+                f.tiles[dIdx(x, y + 1, f.w)] = DT_FLOOR;
+            }
+        };
+        auto doorV = [&](int x, int y0, int y1) {
+            for (int y = y0; y <= y1; ++y) {
+                f.tiles[dIdx(x, y, f.w)] = DT_FLOOR;
+                f.tiles[dIdx(x + 1, y, f.w)] = DT_FLOOR;
+            }
+        };
+        // Central royal runner doorways (north throne <-> nave <-> south foyer)
+        doorV(27, 9, 14);
+        doorV(27, 25, 30);
+        // Clean orthogonal doorways linking wing columns & rows (preserving crisp 3-tile walls!)
+        for (int r = 0; r < 4; ++r) {
+            int dy = kRowY[r] + 2;
+            if (gridIdx[r][0] >= 0 && gridIdx[r][1] >= 0) doorH(9, 13, dy);
+            if (gridIdx[r][2] >= 0 && gridIdx[r][3] >= 0) doorH(42, 46, dy);
+        }
+        for (int c = 0; c < 4; ++c) {
+            int dx = kColX[c] + 3;
+            for (int r = 0; r < 3; ++r) {
+                if (gridIdx[r][c] >= 0 && gridIdx[r + 1][c] >= 0 && (c == 1 || c == 2 || rng.chance(72)))
+                    doorV(dx, kRowY[r] + 5, kRowY[r + 1]);
+            }
+        }
+        // Tie inner columns (c=1, c=2) directly into north throne, central nave & south foyer!
+        doorH(19, 23, 5);  doorH(32, 36, 5);
+        doorH(19, 23, 15); doorH(32, 36, 15);
+        doorH(19, 23, 23); doorH(32, 36, 23);
+        doorH(19, 23, 32); doorH(32, 36, 32);
+    } else if (layout == DL_TOWER_TIERS) {
+        // Lufia II Checkered Tower Floor (Map 5): crisp symmetric stone wings separated by
+        // 3-tile dark perspective walls, checkerboard boss chambers & recessed sapphire basins!
+        carveRectRoom(f.tiles, f.w, f.h, 22, 15, 12, 10, rooms); // central sanctuary (rooms[0])
+        carveRectRoom(f.tiles, f.w, f.h, 22, 4,  12, 7,  rooms); // north checkerboard altar dais
+        carveRectRoom(f.tiles, f.w, f.h, 22, 29, 12, 7,  rooms); // south foyer
+        // Symmetric west & east compact tower wings (clean 3-tile masonry gaps on all sides!)
+        carveRectRoom(f.tiles, f.w, f.h, 11, 4,  8,  7,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 37, 4,  8,  7,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 3,  14, 9,  5,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 44, 14, 9,  5,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 3,  22, 9,  5,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 44, 22, 9,  5,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 11, 29, 8,  7,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 37, 29, 8,  7,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 14, 15, 5,  10, rooms); // west gallery
+        carveRectRoom(f.tiles, f.w, f.h, 37, 15, 5,  10, rooms); // east gallery
+        if (rng.chance(85)) {
+            carveRectRoom(f.tiles, f.w, f.h, 3,  4,  5,  7, rooms);
+            carveRectRoom(f.tiles, f.w, f.h, 48, 4,  5,  7, rooms);
+        }
+        auto doorH = [&](int x0, int x1, int y) {
+            for (int x = x0; x <= x1; ++x) {
+                f.tiles[dIdx(x, y, f.w)] = DT_FLOOR;
+                f.tiles[dIdx(x, y + 1, f.w)] = DT_FLOOR;
+            }
+        };
+        auto doorV = [&](int x, int y0, int y1) {
+            for (int y = y0; y <= y1; ++y) {
+                f.tiles[dIdx(x, y, f.w)] = DT_FLOOR;
+                f.tiles[dIdx(x + 1, y, f.w)] = DT_FLOOR;
+            }
+        };
+        doorV(27, 10, 15); doorV(27, 24, 29);
+        doorH(18, 22, 19); doorH(33, 37, 19);
+        doorH(18, 22, 7);  doorH(33, 37, 7);
+        doorH(18, 22, 32); doorH(33, 37, 32);
+        doorV(15, 10, 15); doorV(39, 10, 15);
+        doorV(15, 24, 29); doorV(39, 24, 29);
+        doorH(11, 14, 16); doorH(41, 44, 16);
+        doorH(11, 14, 24); doorH(41, 44, 24);
+        doorV(6,  18, 22); doorV(48, 18, 22);
+        if (rooms.size() > 13) { doorH(7, 11, 7); doorH(44, 48, 7); }
+    } else if (layout == DL_SHRINE_GROTTO) {
+        // Lufia II Mossy Cave & Underground Shrine (Map 6): 11-13 tight interconnected grottoes
+        // + a crisp paved northern stone shrine room linked by narrow winding passages!
+        carveRectRoom(f.tiles, f.w, f.h, 22, 4, 12, 7, rooms); // carved stone upper shrine (rooms[0])
+        int pockets = 10 + (int)(rng.next() % 3u);
+        for (int p = 0; p < pockets; ++p) {
+            // Distribute pockets evenly across 3 tight horizontal cavern bands so no huge voids form
+            int band = p % 3;
+            int col  = p / 3;
+            int cx = 7 + col * 12 + (int)(rng.next() % 6u);
+            if (cx > f.w - 8) cx = f.w - 8 - (int)(rng.next() % 5u);
+            int cy = (band == 0 ? 13 : (band == 1 ? 22 : 31)) + (int)(rng.next() % 4u) - 1;
+            int rx = 3 + (int)(rng.next() % 3u); // compact 6..10 tile wide grottoes!
+            int ry = 2 + (int)(rng.next() % 3u); // compact 4..8 tile tall grottoes!
+            for (int y = std::max(3, cy - ry - 1); y <= std::min(f.h - 4, cy + ry + 1); ++y) {
+                for (int x = std::max(3, cx - rx - 1); x <= std::min(f.w - 4, cx + rx + 1); ++x) {
+                    float nx = (float)(x - cx) / (float)rx;
+                    float ny = (float)(y - cy) / (float)ry;
+                    float jit = (float)(hash2i(x, y, D.seed ^ (uint32_t)(p * 71 + D.floor)) % 100u) * 0.004f;
+                    if (nx * nx + ny * ny <= 1.04f - jit)
+                        f.tiles[dIdx(x, y, f.w)] = DT_FLOOR;
+                }
+            }
+            rooms.push_back(Room{ std::max(3, cx - rx + 1), std::max(3, cy - ry + 1),
+                                  std::max(4, rx * 2 - 1), std::max(3, ry * 2 - 1) });
+        }
+        // Connect each grotto to its nearest earlier neighbor + upper stone shrine + 2 extra loop tunnels
+        for (size_t i = 1; i < rooms.size(); ++i) {
+            int ax, ay; roomCenter(rooms[i], ax, ay);
+            size_t best = 0; int bestD = 9999;
+            for (size_t j = 0; j < i; ++j) {
+                int bx, by; roomCenter(rooms[j], bx, by);
+                int d = std::abs(ax - bx) + std::abs(ay - by);
+                if (d < bestD) { bestD = d; best = j; }
+            }
+            int bx, by; roomCenter(rooms[best], bx, by);
+            carveCorridor(f.tiles, f.w, f.h, ax, ay, bx, by);
+            if (i >= 3 && (i % 3 == 0)) {
+                int cx, cy; roomCenter(rooms[i - 2], cx, cy);
+                carveCorridor(f.tiles, f.w, f.h, ax, ay, cx, cy);
+            }
+        }
+        // Also ensure direct stairway descent corridor from upper stone shrine
+        carveCorridor(f.tiles, f.w, f.h, 27, 8, 27, 16);
     } else if (layout == DL_RING_CATACOMB) {
-        // Perimeter rectangular catacomb ring surrounding a central fortified shrine island!
+        // Tight perimeter catacomb ring packed with 11 compact vaults surrounding a fortified inner shrine!
         for (int x = 6; x <= 49; ++x) {
-            for (int dy = 0; dy < 3; ++dy) {
+            for (int dy = 0; dy < 2; ++dy) {
                 f.tiles[dIdx(x, 6 + dy, f.w)] = DT_FLOOR;
-                f.tiles[dIdx(x, 31 + dy, f.w)] = DT_FLOOR;
+                f.tiles[dIdx(x, 32 + dy, f.w)] = DT_FLOOR;
             }
         }
         for (int y = 6; y <= 33; ++y) {
-            for (int dx = 0; dx < 3; ++dx) {
+            for (int dx = 0; dx < 2; ++dx) {
                 f.tiles[dIdx(6 + dx, y, f.w)] = DT_FLOOR;
-                f.tiles[dIdx(47 + dx, y, f.w)] = DT_FLOOR;
+                f.tiles[dIdx(48 + dx, y, f.w)] = DT_FLOOR;
             }
         }
-        // Corner vaults & central sanctuary
-        carveRectRoom(f.tiles, f.w, f.h, 4,  4,  9, 8, rooms);
-        carveRectRoom(f.tiles, f.w, f.h, 43, 4,  9, 8, rooms);
-        carveRectRoom(f.tiles, f.w, f.h, 4,  28, 9, 8, rooms);
-        carveRectRoom(f.tiles, f.w, f.h, 43, 28, 9, 8, rooms);
-        carveRectRoom(f.tiles, f.w, f.h, 20, 14, 16, 12, rooms);
+        // Compact corner vaults, flank alcoves & central sanctuary (11 tight interconnected rooms!)
+        carveRectRoom(f.tiles, f.w, f.h, 4,  4,  8,  7, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 44, 4,  8,  7, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 4,  29, 8,  7, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 44, 29, 8,  7, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 22, 15, 12, 10, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 15, 4,  7,  6, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 34, 4,  7,  6, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 15, 30, 7,  6, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 34, 30, 7,  6, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 4,  17, 7,  6, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 45, 17, 7,  6, rooms);
         // 4 cardinal causeways into the central shrine
-        carveCorridor(f.tiles, f.w, f.h, 28, 7, 28, 32);
+        carveCorridor(f.tiles, f.w, f.h, 27, 7, 27, 32);
         carveCorridor(f.tiles, f.w, f.h, 7, 20, 48, 20);
-        // Side mid-ring pockets for extra treasure & variety
-        carveRectRoom(f.tiles, f.w, f.h, 24, 4, 8, 6, rooms);
-        carveRectRoom(f.tiles, f.w, f.h, 24, 30, 8, 6, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 24, 4,  8,  6, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 24, 30, 8,  6, rooms);
     } else if (layout == DL_CAVERN_ORGANIC) {
-        // Natural elliptical subterranean chambers eroded with organic jagged rims
-        int pocketCount = 7 + (int)(rng.next() % 3u);
+        // Compact interconnected subterranean chambers (11-14 tight grottoes instead of giant blobs!)
+        int pocketCount = 11 + (int)(rng.next() % 4u);
         for (int p = 0; p < pocketCount; ++p) {
-            int cx = 8 + (int)(rng.next() % (uint32_t)(f.w - 16));
-            int cy = 7 + (int)(rng.next() % (uint32_t)(f.h - 14));
-            int rx = 4 + (int)(rng.next() % 4u);
-            int ry = 3 + (int)(rng.next() % 3u);
+            int cx = 7 + (int)(rng.next() % (uint32_t)(f.w - 14));
+            int cy = 6 + (int)(rng.next() % (uint32_t)(f.h - 12));
+            int rx = 3 + (int)(rng.next() % 3u);
+            int ry = 2 + (int)(rng.next() % 3u);
             for (int y = std::max(3, cy - ry - 1); y <= std::min(f.h - 4, cy + ry + 1); ++y) {
                 for (int x = std::max(3, cx - rx - 1); x <= std::min(f.w - 4, cx + rx + 1); ++x) {
                     float nx = (float)(x - cx) / (float)rx;
@@ -1116,7 +1286,11 @@ void generateFloor() {
         F.mobs.push_back(m);
     }
 
-    weatherCavern(F);
+    // Keep architectural castle/tower suites razor-sharp 90-degree masonry (Lufia II Maps 4 & 5);
+    // weather caves, grottos, mines & organic catacombs naturally (Map 6)!
+    if (layout != DL_SUITE_WARREN && layout != DL_TOWER_TIERS && layout != DL_GRAND_HALL) {
+        weatherCavern(F);
+    }
 
     // On the last floor the seed puts two rune stones on reachable branches.
     // This is a separate hash stream: adding a puzzle must not move any old
@@ -1162,7 +1336,8 @@ void generateFloor() {
         //    a crisp walkable wooden plank bridge (100% preserving reachability & save IDs!).
         bool horizStream = ((vsalt & 1u) == 0u);
         int streamCount = (D.theme == TH_MIRE || D.theme == TH_MOSSY || D.theme == TH_VOLCANO) ? 2 : 1;
-        if (D.theme == TH_MINE) streamCount = 0; // Abandoned mines feature iron minecart rails instead!
+        bool isMasonrySuite = (layout == DL_SUITE_WARREN || layout == DL_TOWER_TIERS || layout == DL_GRAND_HALL);
+        if (D.theme == TH_MINE || isMasonrySuite) streamCount = 0; // Keep castle/tower masonry crisp & architectural!
         for (int si = 0; si < streamCount; ++si) {
             uint32_t sh = vsalt ^ ((uint32_t)si * 0x517CC1B7u);
             if (horizStream) {
@@ -1206,8 +1381,9 @@ void generateFloor() {
             horizStream = !horizStream;
         }
 
-        // 2. Scenic side alcove water/lava pools tucked next to wider chambers
+        // 2. Scenic side alcove water/lava pools tucked next to wider chambers (skip on crisp masonry suites!)
         for (const Room& r : rooms) {
+            if (isMasonrySuite) break;
             uint32_t rh = hash2i(r.x, r.y, vsalt ^ 0x7711u);
             if ((rh % 3u) != 0u) continue;
             int px = (rh & 4u) ? (r.x - 3) : (r.x + r.w + 1);
@@ -1224,7 +1400,8 @@ void generateFloor() {
         }
 
         // 3. Lush 47-mask moss patches (or glossy blue ice sheets in frost caverns)
-        bool wantMoss = (D.theme == TH_MOSSY || D.theme == TH_ROOTED || D.theme == TH_MIRE || D.theme == TH_HEATH);
+        //    Keep architectural castle/tower suites crisp stone & marble (Maps 4 & 5)!
+        bool wantMoss = !isMasonrySuite && (D.theme == TH_MOSSY || D.theme == TH_ROOTED || D.theme == TH_MIRE || D.theme == TH_HEATH);
         bool wantIce = (D.theme == TH_FROST);
         if (wantMoss || wantIce) {
             for (int y = 2; y < F.h - 2; ++y) {
@@ -1275,11 +1452,96 @@ void generateFloor() {
                 }
             }
         };
-        if (D.theme == TH_SANCTUM && !rooms.empty()) {
-            // Grand crimson nave runners inside Sunken Sanctums!
+        if ((D.theme == TH_SANCTUM || D.theme == TH_CRYPT || D.theme == TH_HEATH ||
+             layout == DL_SUITE_WARREN || layout == DL_GRAND_HALL) && !rooms.empty()) {
+            // Grand Lufia II crimson gold-trimmed runner carpets inside central throne naves!
             const Room& mainR = rooms[0];
             int mcx, mcy; roomCenter(mainR, mcx, mcy);
-            paintCarpet(mcx, mcy, std::max(2, mainR.w / 2 - 2), std::max(1, mainR.h / 2 - 2));
+            paintCarpet(mcx, mcy, std::max(1, std::min(3, mainR.w / 2 - 2)), std::max(2, mainR.h / 2 - 1));
+            // Vertical royal runner linking north & south ceremonial halls (Map 4 feel!)
+            if (layout == DL_SUITE_WARREN || layout == DL_GRAND_HALL) {
+                for (int y = 5; y <= F.h - 6; ++y) {
+                    for (int dx = 0; dx <= 1; ++dx) {
+                        int x = 27 + dx;
+                        if (F.tiles[dIdx(x, y, F.w)] == DT_FLOOR && sAt(x, y) != DS_BRIDGE)
+                            sAt(x, y) = DS_CARPET;
+                    }
+                }
+            }
+        }
+        // Lufia II marble/slate checkerboard inlays (Map 5 tower floors, boss vaults & sanctums!)
+        if (layout == DL_TOWER_TIERS || layout == DL_SUITE_WARREN ||
+            D.theme == TH_SANCTUM || D.theme == TH_CRYSTAL) {
+            auto paintChecker = [&](const Room& r) {
+                for (int y = r.y + 1; y < r.y + r.h - 1; ++y)
+                    for (int x = r.x + 1; x < r.x + r.w - 1; ++x)
+                        if (inBounds(x, y) && F.tiles[dIdx(x, y, F.w)] == DT_FLOOR &&
+                            sAt(x, y) == DS_NONE)
+                            sAt(x, y) = DS_CHECKER;
+            };
+            if (layout == DL_TOWER_TIERS) {
+                for (size_t ri = 0; ri < rooms.size(); ++ri)
+                    if (ri <= 2 || (ri % 3 == 0)) paintChecker(rooms[ri]);
+            } else if (!rooms.empty()) {
+                paintChecker(rooms[0]);
+                if (rooms.size() > 2 && layout == DL_SUITE_WARREN)
+                    paintChecker(rooms.back());
+            }
+        }
+        // Compact recessed sapphire/abyss water basins centered inside wider tower/sanctum rooms
+        // (Map 5 signature! Strictly preserves >= 2 walkable floor tiles around all 4 sides.)
+        if (layout == DL_TOWER_TIERS || (layout == DL_SUITE_WARREN && (D.floor & 1))) {
+            auto tileBusy = [&](int x, int y) {
+                if ((x == F.entryTx && y == F.entryTy) || (x == F.downTx && y == F.downTy) ||
+                    (x == F.vaultTx && y == F.vaultTy)) return true;
+                for (const auto& c : F.chests) if (c.tx == x && c.ty == y) return true;
+                for (const auto& m : F.mobs) if ((int)m.x == x && (int)m.y == y) return true;
+                for (const auto& p : F.props) if ((int)p.x == x && (int)p.y == y) return true;
+                return false;
+            };
+            int carvedPools = 0;
+            for (size_t ri = 0; ri < rooms.size() && carvedPools < 3; ++ri) {
+                const Room& r = rooms[ri];
+                if (r.w < 9 || r.h < 7) continue;
+                int bx0 = r.x + r.w / 2 - 1;
+                int by0 = r.y + r.h / 2 - 1;
+                int bx1 = bx0 + ((r.w >= 11) ? 2 : 1);
+                int by1 = by0 + 1;
+                bool ok = true;
+                for (int y = by0 - 2; y <= by1 + 2 && ok; ++y) {
+                    for (int x = bx0 - 2; x <= bx1 + 2 && ok; ++x) {
+                        if (!inBounds(x, y) || F.tiles[dIdx(x, y, F.w)] != DT_FLOOR) ok = false;
+                        if (x >= bx0 - 1 && x <= bx1 + 1 && y >= by0 - 1 && y <= by1 + 1 && tileBusy(x, y))
+                            ok = false;
+                    }
+                }
+                if (!ok) continue;
+                for (int y = by0; y <= by1; ++y)
+                    for (int x = bx0; x <= bx1; ++x) {
+                        F.tiles[dIdx(x, y, F.w)] = DT_WALL;
+                        sAt(x, y) = DS_HAZARD;
+                    }
+                ++carvedPools;
+            }
+        }
+        // Scenic winding underground stream + plank bridges inside DL_SHRINE_GROTTO (Map 6!)
+        if (layout == DL_SHRINE_GROTTO) {
+            int sy = 19 + (int)((D.seed >> 4) % 5u) - 2;
+            for (int x = 3; x < F.w - 3; ++x) {
+                int wy = sy + (int)std::round(std::sin((float)x * 0.22f + (float)D.floor) * 2.0f);
+                for (int dy = 0; dy <= 1; ++dy) {
+                    int y = wy + dy;
+                    if (!inBounds(x, y)) continue;
+                    if (F.tiles[dIdx(x, y, F.w)] == DT_WALL) {
+                        sAt(x, y) = DS_HAZARD;
+                    } else if (F.tiles[dIdx(x, y, F.w)] == DT_FLOOR &&
+                               !(x == F.entryTx && y == F.entryTy) &&
+                               !(x == F.downTx && y == F.downTy) &&
+                               !(x == F.vaultTx && y == F.vaultTy)) {
+                        sAt(x, y) = DS_BRIDGE;
+                    }
+                }
+            }
         }
         if (D.theme == TH_MINE) {
             // Lay genuine CC0 steel-and-tie minecart rails along horizontal haulage drifts!
@@ -1459,12 +1721,13 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     else if (startCavern) D.theme = TH_MOSSY;
     else D.theme = themeForSite(siteTx, siteTy, D.seed);
     D.themeName = dunThemeName(D.theme);
-    int baseFloors = startCavern ? 3 : (2 + (int)((D.seed >> 9) & 1u));
+    // Tight classic SNES scale expanded by MORE dungeon levels instead of empty room sprawl!
+    //   startCavern: 3 tight floors | near (tier 1-2): 3-4 | mid (tier 3-4): 4-5 | deep (tier 5+): 5-6
+    int baseFloors = startCavern ? 3 : (3 + (tier >= 3 ? 1 : 0) + (tier >= 5 ? 1 : 0) + (int)((D.seed >> 9) & 1u));
     if (!startCavern) {
-        if (D.theme == TH_HEATH || D.theme == TH_CRYPT || D.theme == TH_SANCTUM || D.theme == TH_VOLCANO)
-            baseFloors = std::min(4, baseFloors + (D.seed & 1u ? 1 : 0));
-        else if (D.theme == TH_FROST)
-            baseFloors = std::max(2, baseFloors - (int)(D.seed & 1u));
+        if (D.theme == TH_SANCTUM || D.theme == TH_CRYPT || D.theme == TH_VOLCANO || D.theme == TH_HEATH)
+            baseFloors = std::min(6, baseFloors + ((D.seed & 1u) ? 1 : 0));
+        baseFloors = std::max(3, std::min(6, baseFloors));
     }
     D.floors = baseFloors;
     D.floor = 0;
@@ -2166,6 +2429,13 @@ void dungeonDraw() {
                     if (!cN && !cS) cr = 5;
                     DrawTexturePro(sheet, { cc * 16.0f, cr * 16.0f, 16.0f, 16.0f },
                                    { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
+                } else if (s == DS_CHECKER) {
+                    // Lufia II marble/slate diamond-crisp checkerboard inlay (Map 5 tower & sanctum dais!)
+                    bool lightSq = ((tx + ty) & 1) == 0;
+                    Color sq = lightSq ? Color{ 218, 224, 232, 92 } : Color{ 20, 32, 48, 108 };
+                    DrawRectangle((int)sx, (int)sy, TILE, TILE, sq);
+                    DrawRectangleLines((int)sx, (int)sy, TILE, TILE,
+                                       lightSq ? Color{ 242, 246, 252, 65 } : Color{ 10, 18, 28, 75 });
                 }
 
                 // Crisp SNES ambient-occlusion contact shadows cast by surrounding walls
