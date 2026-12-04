@@ -1,178 +1,956 @@
-// room.cpp — building interiors: shop, inn, temple, elder's hall & cottages
+// room.cpp — authentic SNES building interiors (Lufia II-style non-rectangular
+// floor plans, 2-row perspective walls, 47-mask ceiling rims & CC0 OpenRTP furniture)
 #include "game.hpp"
 #include "world.hpp"
 #include "overworld_gen.hpp"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <vector>
 
-enum RoomPropTex {
-    RP_COUNTER = 0, RP_SHELF, RP_TABLE, RP_LONGTABLE, RP_BED, RP_BARREL, RP_KEG,
-    RP_LANTERN, RP_CANDLE, RP_PLATE, RP_STATUE, RP_PILLAR, RP_PLANT,
-    RP_URN, RP_STOOL, RP_FORGE_HEARTH, RP_ANVIL
+namespace {
+
+enum IntCell : uint8_t {
+    IC_VOID = 0,     // outer black void / solid ceiling cap
+    IC_WALL_U = 1,   // upper row of 2-row perspective vertical wall face
+    IC_WALL_L = 2,   // lower wainscot row of 2-row perspective vertical wall face
+    IC_FLOOR = 3,    // primary walkable room floor
+    IC_FLOOR_ALT = 4,// secondary walkable floor (dais / kitchen / bedroom inlay)
+    IC_EXIT = 5      // south entry doorway threshold (walkable exit trigger)
 };
 
-static Texture2D* roomPropTexture(int tex) {
-    switch (tex) {
-        case RP_COUNTER:   return &g.assets.counter;
-        case RP_SHELF:     return g.assets.shelf.id ? &g.assets.shelf : &g.assets.counter;
-        case RP_TABLE:     return &g.assets.table;
-        case RP_LONGTABLE: return g.assets.longtable.id ? &g.assets.longtable : &g.assets.table;
-        case RP_BED:       return &g.assets.bed;
-        case RP_BARREL:    return &g.assets.barrel;
-        case RP_KEG:       return &g.assets.keg;
-        case RP_LANTERN:   return &g.assets.lantern;
-        case RP_CANDLE:    return &g.assets.candle;
-        case RP_PLATE:     return &g.assets.plate;
-        case RP_STATUE:    return &g.assets.statue;
-        case RP_PILLAR:    return &g.assets.pillar;
-        case RP_PLANT:     return &g.assets.plant;
-        case RP_URN:       return &g.assets.urn;
-        case RP_STOOL:     return &g.assets.stoolTex;
-        case RP_FORGE_HEARTH: return &g.assets.forgeHearth;
-        case RP_ANVIL: return &g.assets.forgeAnvil;
-        default:           return &g.assets.barrel;
+enum IntWallStyle {
+    WS_PLASTER = 0,     // cols 14..17, rows 2..3  (cream plaster + timber wainscot)
+    WS_CREAM_BRICK = 1, // cols 14..17, rows 4..5  (warm ashlar sandstone)
+    WS_PURPLE_STONE = 2,// cols 14..17, rows 0..1  (stately manor stone)
+    WS_DARK_STONE = 3,  // cols 14..17, rows 6..7  (charcoal forge stone)
+    WS_MOSS_STONE = 4,  // cols 14..17, rows 8..9  (rustic weathered stone)
+    WS_KEEP_STONE = 5   // cols 14..17, rows 10..11 (royal castle ashlar)
+};
+
+enum IntFloorStyle {
+    FS_PLANK = 0,       // honey vertical planks (12, 2)
+    FS_WOOD_PANEL = 1,  // smooth warm tan hardwood (7, 6)
+    FS_PARQUET = 2,     // woven herringbone parquet (18, 3)
+    FS_WARM_STONE = 3,  // cream ashlar flagstone (12, 5)
+    FS_MARBLE = 4,      // bright inlaid palace marble (10, 6) + (13, 5)
+    FS_SLATE = 5,       // cool slate tiles (12, 0..1)
+    FS_COBBLE = 6       // rustic dark cobble (7, 10)
+};
+
+struct RugRect {
+    int x0, y0, x1, y1; // inclusive tile bounds
+    bool crimson;       // true = gold-trimmed 9-slice crimson carpet, false = 47-mask teal rug
+};
+
+struct WallDecal {
+    int col, row, cw, ch; // 16px tile coordinates inside snes_interior.png
+    float tx, ty;         // top-left in room tile units
+    bool animatedFire;
+    bool torchGlow;
+    bool coolGlow;
+};
+
+struct CarpetStair {
+    int x0, y, w;
+};
+
+// Negative RoomProp::tex encodes CC0 snes_interior.png multi-tile cutouts cleanly,
+// while preserving RoomProp struct untouched in game.hpp!
+enum IntSpriteId {
+    SP_FIREPLACE = 100,
+    SP_STOVE,
+    SP_BOOKSHELF_TALL,
+    SP_BOOKSHELF_SM,
+    SP_CABINET,
+    SP_WARDROBE,
+    SP_COUNTER_3,
+    SP_COUNTER_1,
+    SP_WHITE_TBL_3,
+    SP_TABLE_LONG_H,
+    SP_TABLE_LONG_V,
+    SP_TABLE_SQ,
+    SP_TABLE_ROUND,
+    SP_BED_V,
+    SP_BED_H,
+    SP_PIANO,
+    SP_CLOCK,
+    SP_THRONE,
+    SP_VELVET_CHAIR,
+    SP_ARMOR_STATUE,
+    SP_GODDESS,
+    SP_PILLAR,
+    SP_CRYSTAL_BALL,
+    SP_VANITY,
+    SP_DRINK_BAR,
+    SP_DRAPES_RED,
+    SP_OPEN_BOOK,
+    SP_CANDLE,
+    SP_BARREL,
+    SP_LANTERN,
+    SP_POT,
+    SP_BUCKET,
+    SP_STOOL,
+    SP_CRATE,
+    SP_ROAST,
+    SP_SALAD,
+    SP_WINE,
+    SP_PLATES,
+    SP_CHAIR_S,
+    SP_CHAIR_N,
+    SP_CHAIR_E,
+    SP_CHAIR_W,
+    SP_PLANT_FLOWER,
+    SP_PLANT_PALM,
+    SP_VASE,
+    SP_SWORD,
+    SP_HAMMER,
+    SP_SHIELD,
+    SP_ARMOR_BLUE,
+    SP_HELM,
+    SP_TUNIC,
+    SP_POTIONS,
+    SP_NECKLACE,
+    SP_SCROLLS,
+    SP_ANVIL_ASSET,
+    SP_FORGE_COAL,
+    SP_WOOD_STOOL_L,
+    SP_PEW_H
+};
+
+struct IntSpriteRect {
+    int col, row, cw, ch;
+    bool tabletop; // sort slightly forward so items rest cleanly atop tables/counters
+    bool glowWarm;
+    bool glowFire;
+    bool isShadowed;
+};
+
+static IntSpriteRect spriteRectFor(int id) {
+    switch (id) {
+        case SP_FIREPLACE:      return {12, 13, 3, 3, false, true,  true,  false};
+        case SP_STOVE:          return {21,  0, 1, 2, false, true,  false, true};
+        case SP_BOOKSHELF_TALL: return {18,  0, 3, 3, false, false, false, false};
+        case SP_BOOKSHELF_SM:   return {27,  4, 1, 2, false, false, false, true};
+        case SP_CABINET:        return {28,  4, 1, 2, false, false, false, true};
+        case SP_WARDROBE:       return {29,  4, 1, 2, false, false, false, true};
+        case SP_COUNTER_3:      return {18,  6, 3, 1, false, false, false, true};
+        case SP_COUNTER_1:      return {21,  6, 1, 1, false, false, false, true};
+        case SP_WHITE_TBL_3:    return {18,  7, 3, 1, false, false, false, true};
+        case SP_TABLE_LONG_H:   return {25, 10, 3, 1, false, false, false, true};
+        case SP_TABLE_LONG_V:   return {24,  7, 1, 3, false, false, false, true};
+        case SP_TABLE_SQ:       return {28, 10, 1, 1, false, false, false, true};
+        case SP_TABLE_ROUND:    return {26,  7, 1, 1, false, false, false, true};
+        case SP_BED_V:          return {24, 10, 1, 2, false, false, false, true};
+        case SP_BED_H:          return {25, 11, 2, 1, false, false, false, true};
+        case SP_PIANO:          return {27, 11, 3, 1, false, false, false, true};
+        case SP_CLOCK:          return {29, 12, 1, 2, false, false, false, true};
+        case SP_THRONE:         return {27, 14, 3, 2, false, false, false, true};
+        case SP_VELVET_CHAIR:   return {26, 14, 1, 2, false, false, false, true};
+        case SP_ARMOR_STATUE:   return {27,  2, 1, 2, false, false, false, true};
+        case SP_GODDESS:        return {28,  2, 1, 2, false, false, false, true};
+        case SP_PILLAR:         return {29,  2, 1, 2, false, false, false, true};
+        case SP_CRYSTAL_BALL:   return {29, 10, 1, 1, false, false, false, true};
+        case SP_VANITY:         return {29,  8, 1, 2, false, false, false, true};
+        case SP_DRINK_BAR:      return {23,  8, 1, 2, false, false, false, true};
+        case SP_DRAPES_RED:     return {22,  4, 2, 3, false, false, false, false};
+        case SP_OPEN_BOOK:      return {25,  4, 1, 1, true,  false, false, false};
+        case SP_CANDLE:         return {24,  6, 1, 1, true,  true,  false, false};
+        case SP_BARREL:         return {25,  6, 1, 1, false, false, false, true};
+        case SP_LANTERN:        return {26,  6, 1, 1, true,  true,  false, false};
+        case SP_POT:            return {25,  7, 1, 1, false, false, false, true};
+        case SP_BUCKET:         return {25,  8, 1, 1, false, false, false, true};
+        case SP_STOOL:          return {26,  8, 1, 1, false, false, false, true};
+        case SP_CRATE:          return {25,  9, 1, 1, false, false, false, true};
+        case SP_ROAST:          return {27,  6, 1, 1, true,  false, false, false};
+        case SP_SALAD:          return {28,  6, 1, 1, true,  false, false, false};
+        case SP_WINE:           return {27,  7, 1, 1, true,  false, false, false};
+        case SP_PLATES:         return {28,  7, 1, 1, true,  false, false, false};
+        case SP_CHAIR_S:        return {27,  8, 1, 1, false, false, false, false};
+        case SP_CHAIR_N:        return {28,  8, 1, 1, false, false, false, false};
+        case SP_CHAIR_E:        return {27,  9, 1, 1, false, false, false, false};
+        case SP_CHAIR_W:        return {28,  9, 1, 1, false, false, false, false};
+        case SP_PLANT_FLOWER:   return {18,  9, 1, 1, false, false, false, true};
+        case SP_PLANT_PALM:     return {19,  9, 1, 1, false, false, false, true};
+        case SP_VASE:           return {26,  9, 1, 1, true,  false, false, false};
+        case SP_SWORD:          return {20,  8, 1, 1, true,  false, false, false};
+        case SP_HAMMER:         return {21,  8, 1, 1, true,  false, false, false};
+        case SP_SHIELD:         return {22,  8, 1, 1, true,  false, false, false};
+        case SP_ARMOR_BLUE:     return {20,  9, 1, 1, false, false, false, true};
+        case SP_HELM:           return {21,  9, 1, 1, true,  false, false, false};
+        case SP_TUNIC:          return {22,  9, 1, 1, false, false, false, true};
+        case SP_POTIONS:        return {20, 10, 1, 1, true,  false, false, false};
+        case SP_NECKLACE:       return {21, 10, 1, 1, true,  false, false, false};
+        case SP_SCROLLS:        return {22, 10, 1, 1, true,  false, false, false};
+        case SP_FORGE_COAL:     return {22,  7, 1, 1, false, true,  true,  false};
+        case SP_PEW_H:          return {18,  6, 3, 1, false, false, false, true};
+        default:                return {25,  6, 1, 1, false, false, false, true};
     }
 }
 
+struct RoomPlan {
+    int w = 0, h = 0;
+    std::vector<uint8_t> cells;
+    IntWallStyle wallStyle = WS_PLASTER;
+    IntFloorStyle floorPrimary = FS_PLANK;
+    IntFloorStyle floorAlt = FS_WOOD_PANEL;
+    bool stoneRim = false; // true = carved dark masonry rim, false = crisp slate bevel rim
+    bool hasArcaneCircle = false;
+    float arcaneX = 0, arcaneY = 0;
+    std::vector<RugRect> rugs;
+    std::vector<WallDecal> decals;
+    std::vector<CarpetStair> stairs;
+    Color ambientWash{ 255, 255, 255, 255 };
+};
+
+static RoomPlan sPlan;
+
+static bool planInBounds(const RoomPlan& p, int x, int y) {
+    return x >= 0 && y >= 0 && x < p.w && y < p.h;
+}
+
+static uint8_t planCell(const RoomPlan& p, int x, int y) {
+    if (!planInBounds(p, x, y)) return IC_VOID;
+    return p.cells[(size_t)y * (size_t)p.w + (size_t)x];
+}
+
+static bool planWalkableCell(const RoomPlan& p, int x, int y) {
+    uint8_t c = planCell(p, x, y);
+    return c == IC_FLOOR || c == IC_FLOOR_ALT || c == IC_EXIT;
+}
+
+static void planFillFloor(RoomPlan& p, int x0, int y0, int x1, int y1, uint8_t val = IC_FLOOR) {
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+            if (planInBounds(p, x, y))
+                p.cells[(size_t)y * (size_t)p.w + (size_t)x] = val;
+}
+
+static void planCarveVoid(RoomPlan& p, int x0, int y0, int x1, int y1) {
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+            if (planInBounds(p, x, y))
+                p.cells[(size_t)y * (size_t)p.w + (size_t)x] = IC_VOID;
+}
+
+// Automatically promote the 2 rows directly north of any walkable floor cell to
+// IC_WALL_U (upper plaster/brick) and IC_WALL_L (lower wainscot/plinth),
+// matching Lufia II's signature 32px 3/4 interior perspective walls!
+static void planBakeWalls(RoomPlan& p) {
+    for (int y = 0; y < p.h; ++y) {
+        for (int x = 0; x < p.w; ++x) {
+            if (planWalkableCell(p, x, y)) continue;
+            if (y + 1 < p.h && planWalkableCell(p, x, y + 1)) {
+                p.cells[(size_t)y * (size_t)p.w + (size_t)x] = IC_WALL_L;
+            }
+        }
+    }
+    for (int y = 0; y < p.h; ++y) {
+        for (int x = 0; x < p.w; ++x) {
+            if (p.cells[(size_t)y * (size_t)p.w + (size_t)x] != IC_VOID) continue;
+            if (y + 1 < p.h && p.cells[(size_t)(y + 1) * (size_t)p.w + (size_t)x] == IC_WALL_L) {
+                p.cells[(size_t)y * (size_t)p.w + (size_t)x] = IC_WALL_U;
+            }
+        }
+    }
+}
+
+// 47-mask RM2K 8x8 quadrant autotile renderer operating on any 48x64 sub-block (ox, oy)
+static void drawRm2kSub(const Texture2D& tex, float ox, float oy,
+                        float sx, float sy,
+                        bool hN, bool hE, bool hS, bool hW,
+                        bool hNW, bool hNE, bool hSW, bool hSE,
+                        Color tint = WHITE) {
+    for (int qy = 0; qy < 2; ++qy) {
+        for (int qx = 0; qx < 2; ++qx) {
+            bool hs = (qx == 0) ? hW : hE;
+            bool vs = (qy == 0) ? hN : hS;
+            bool ds = (qx == 0) ? ((qy == 0) ? hNW : hSW) : ((qy == 0) ? hNE : hSE);
+            float ux, uy;
+            if (!hs && !vs) {
+                ux = qx ? 40.0f : 0.0f;
+                uy = qy ? 56.0f : 16.0f;
+            } else if (!hs && vs) {
+                ux = qx ? 40.0f : 0.0f;
+                uy = 32.0f + qy * 8.0f;
+            } else if (hs && !vs) {
+                ux = 16.0f + qx * 8.0f;
+                uy = qy ? 56.0f : 16.0f;
+            } else if (!ds) {
+                ux = 32.0f + qx * 8.0f;
+                uy = qy * 8.0f;
+            } else {
+                ux = 16.0f + qx * 8.0f;
+                uy = 32.0f + qy * 8.0f;
+            }
+            DrawTexturePro(tex, { ox + ux, oy + uy, 8.0f, 8.0f },
+                           { sx + qx * 8.0f, sy + qy * 8.0f, 8.0f, 8.0f },
+                           { 0, 0 }, 0.0f, tint);
+        }
+    }
+}
+
+static void drawFloorTile(const Texture2D& tex, IntFloorStyle fs, int x, int y, float sx, float sy) {
+    int col = 12, row = 2;
+    Color tint = WHITE;
+    switch (fs) {
+        case FS_PLANK:
+            col = 12; row = 2;
+            tint = Color{ 238, 224, 206, 255 };
+            break;
+        case FS_WOOD_PANEL:
+            col = 7; row = 6;
+            tint = ((x + y) & 1) ? Color{ 226, 206, 186, 255 } : Color{ 218, 198, 178, 255 };
+            break;
+        case FS_PARQUET:
+            col = 18 + (x % 3); row = 3 + (y % 2);
+            tint = Color{ 238, 228, 214, 255 };
+            break;
+        case FS_WARM_STONE:
+            col = 12; row = 5;
+            tint = ((x + y) & 1) ? Color{ 236, 232, 224, 255 } : Color{ 224, 219, 210, 255 };
+            break;
+        case FS_MARBLE:
+            if (((x + y) & 1) == 0) { col = 10; row = 6; tint = Color{ 244, 246, 252, 255 }; }
+            else { col = 13; row = 5; tint = Color{ 218, 222, 232, 255 }; }
+            break;
+        case FS_SLATE:
+            col = 12; row = ((x * 7 + y * 13) & 1);
+            tint = Color{ 206, 210, 218, 255 };
+            break;
+        case FS_COBBLE:
+            col = 7; row = 10;
+            tint = Color{ 196, 198, 206, 255 };
+            break;
+    }
+    DrawTexturePro(tex, { col * 16.0f, row * 16.0f, 16.0f, 16.0f },
+                   { sx, sy, 16.0f, 16.0f }, { 0, 0 }, 0.0f, tint);
+    // Crisp subtle wood-plank alternating grain shading
+    if (fs == FS_PLANK && ((x + y) & 1) == 0)
+        DrawRectangle((int)sx, (int)sy, 16, 16, Fade(Color{ 48, 28, 14, 255 }, 0.06f));
+}
+
+static void drawWallFaceTile(const Texture2D& tex, IntWallStyle ws, int x, bool upper, float sx, float sy) {
+    int baseRow = 2;
+    switch (ws) {
+        case WS_PLASTER:      baseRow = 2;  break;
+        case WS_CREAM_BRICK:  baseRow = 4;  break;
+        case WS_PURPLE_STONE: baseRow = 0;  break;
+        case WS_DARK_STONE:   baseRow = 6;  break;
+        case WS_MOSS_STONE:   baseRow = 8;  break;
+        case WS_KEEP_STONE:   baseRow = 10; break;
+    }
+    int col = 14 + (x & 3);
+    int row = baseRow + (upper ? 0 : 1);
+    DrawTexturePro(tex, { col * 16.0f, row * 16.0f, 16.0f, 16.0f },
+                   { sx, sy, 16.0f, 16.0f }, { 0, 0 }, 0.0f, WHITE);
+    if (upper) {
+        // Dark wood/stone cornice strip directly underneath the ceiling rim
+        DrawRectangle((int)sx, (int)sy, 16, 2, Fade(BLACK, 0.34f));
+    } else {
+        // Subtle baseboard shadow band meeting the floor
+        DrawRectangle((int)sx, (int)sy + 14, 16, 2, Fade(Color{ 16, 12, 18, 255 }, 0.42f));
+    }
+}
+
+static void drawCrimsonCarpet9Slice(const Texture2D& tex, float ox, float oy, const RugRect& r) {
+    for (int y = r.y0; y <= r.y1; ++y) {
+        for (int x = r.x0; x <= r.x1; ++x) {
+            int cx = (x == r.x0) ? 15 : ((x == r.x1) ? 17 : 16);
+            int cy = (y == r.y0) ? 12 : ((y == r.y1) ? 14 : 13);
+            if (r.x0 == r.x1) cx = 16;
+            if (r.y0 == r.y1) cy = 13;
+            DrawTexturePro(tex, { cx * 16.0f, cy * 16.0f, 16.0f, 16.0f },
+                           { ox + x * 16.0f, oy + y * 16.0f, 16.0f, 16.0f },
+                           { 0, 0 }, 0.0f, WHITE);
+        }
+    }
+}
+
+static void drawTealRugAuto(const Texture2D& tex, float ox, float oy, const RugRect& r) {
+    auto inR = [&](int x, int y) { return x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1; };
+    for (int y = r.y0; y <= r.y1; ++y) {
+        for (int x = r.x0; x <= r.x1; ++x) {
+            drawRm2kSub(tex, 9 * 16.0f, 8 * 16.0f, ox + x * 16.0f, oy + y * 16.0f,
+                        inR(x, y - 1), inR(x + 1, y), inR(x, y + 1), inR(x - 1, y),
+                        inR(x - 1, y - 1), inR(x + 1, y - 1), inR(x - 1, y + 1), inR(x + 1, y + 1),
+                        WHITE);
+        }
+    }
+}
+
+} // namespace
+
 void roomBuild(Room& room, const Building& b, const Village& v) {
     room = Room{};
-    room.w = 15; room.h = 11;
-    if (b.kind == 7) { room.w = 17; room.h = 12; }
-    else if (b.kind == 8) { room.w = 17; room.h = 11; }
-    else if (b.kind == 6) { room.w = 16; room.h = 11; }
-    room.exitX = room.w * 0.5f;
-    room.exitY = (float)(room.h - 1) - 0.1f;
-    room.npcX = room.w * 0.5f;
-    room.npcY = 2.6f;
+    sPlan = RoomPlan{};
 
     std::string vname = v.valid ? v.name : "Village";
-    auto addP = [&](int tex, float x, float y, bool solid = true, float w = 0.85f, float h = 0.75f) {
-        room.props.push_back({ tex, x, y, solid, w, h });
+    auto initGrid = [&](int w, int h, IntWallStyle ws, IntFloorStyle fp, IntFloorStyle fa, bool stoneRim) {
+        room.w = w; room.h = h;
+        sPlan.w = w; sPlan.h = h;
+        sPlan.cells.assign((size_t)w * (size_t)h, IC_VOID);
+        sPlan.wallStyle = ws;
+        sPlan.floorPrimary = fp;
+        sPlan.floorAlt = fa;
+        sPlan.stoneRim = stoneRim;
+    };
+    auto addP = [&](int sp, float x, float y, bool solid = true, float w = 0.85f, float h = 0.72f) {
+        room.props.push_back({ sp, x, y, solid, w, h });
+    };
+    auto addWall = [&](int col, int row, int cw, int ch, float tx, float ty,
+                       bool fire = false, bool warmGlow = false, bool coolGlow = false) {
+        sPlan.decals.push_back({ col, row, cw, ch, tx, ty, fire, warmGlow, coolGlow });
     };
 
     if (b.kind == 5) {
+        // ============================================================
+        // SHOP — Sundries & Gear Outfitter (wide sales floor + east armory alcove)
+        // ============================================================
+        initGrid(21, 14, WS_CREAM_BRICK, FS_PARQUET, FS_PLANK, false);
         room.kind = ROOM_SHOP;
         room.title = v.startVillage ? "Mira's Sundries" : (vname + " Sundries");
         g.roomNpcSprite = NS_MERCHANT;
         g.roomNpcFace = FACE_SHOPKEEPER;
         g.roomNpcName = v.startVillage ? "Mira the Trader" : "Village Trader";
-        for (int x = 4; x <= room.w - 5; x++) addP(RP_COUNTER, x + 0.5f, 4.0f, true, 1.0f, 0.75f);
-        // shelf.png is 44px (~2.75 tiles) wide
-        addP(RP_SHELF, 3.3f, 1.8f, true, 2.6f, 0.85f);
-        addP(RP_SHELF, room.w * 0.5f, 1.8f, true, 2.6f, 0.85f);
-        addP(RP_SHELF, room.w - 3.3f, 1.8f, true, 2.6f, 0.85f);
-        addP(RP_TABLE, 3.2f, 6.8f, true, 1.3f, 0.9f);
-        addP(RP_PLATE, 3.2f, 6.45f, false, 0.4f, 0.4f);
-        addP(RP_BARREL, 2.0f, room.h - 2.6f);
-        addP(RP_BARREL, 3.0f, room.h - 2.6f);
-        addP(RP_KEG,    room.w - 2.2f, room.h - 2.6f);
-        addP(RP_KEG,    room.w - 3.3f, room.h - 2.6f);
-        addP(RP_PLANT,  2.0f, 4.1f);
-        addP(RP_PLANT,  room.w - 2.0f, 4.1f);
+
+        // Asymmetric L-shaped footprint: wide main hall + raised east armory wing + south foyer
+        planFillFloor(sPlan, 2, 4, 13, 10, IC_FLOOR);
+        planFillFloor(sPlan, 14, 5, 18, 10, IC_FLOOR_ALT);
+        planFillFloor(sPlan, 7, 11, 9, 12, IC_FLOOR);
+        sPlan.cells[12 * sPlan.w + 8] = IC_EXIT;
+        planFillFloor(sPlan, 7, 12, 9, 12, IC_EXIT);
+        planBakeWalls(sPlan);
+
+        room.exitX = 8.5f; room.exitY = 12.1f;
+        room.npcX = 7.5f;  room.npcY = 4.6f;
+
+        // Ornate teal woven rug in customer area + crimson entry mat
+        sPlan.rugs.push_back({ 4, 7, 11, 9, false });
+        sPlan.rugs.push_back({ 7, 11, 9, 12, true });
+
+        // Back wall windows, gear plaques, potion shelf & torches
+        addWall(24, 1, 1, 1, 3.0f, 2.2f, false, false, true);  // sunlit window
+        addWall(25, 0, 1, 1, 5.0f, 2.2f);                      // potion bottle shelf
+        addWall(24, 2, 1, 1, 9.0f, 2.2f);                      // framed art
+        addWall(24, 1, 1, 1, 11.0f, 2.2f, false, false, true); // sunlit window
+        addWall(24, 0, 1, 1, 14.2f, 3.2f, false, true, false); // armory torch
+        addWall(20, 8, 1, 1, 15.2f, 3.3f);                     // mounted sword
+        addWall(22, 8, 1, 1, 16.3f, 3.3f);                     // mounted shield
+        addWall(21, 8, 1, 1, 17.4f, 3.3f);                     // mounted hammer
+
+        // Merchant L-counter + ledger book & wares
+        addP(SP_COUNTER_3, 6.0f, 5.8f, true, 2.9f, 0.8f);
+        addP(SP_COUNTER_3, 9.0f, 5.8f, true, 2.9f, 0.8f);
+        addP(SP_COUNTER_1, 11.0f, 5.8f, true, 0.95f, 0.8f);
+        addP(SP_OPEN_BOOK, 6.4f, 5.55f, false, 0.3f, 0.3f);
+        addP(SP_POTIONS,   8.8f, 5.55f, false, 0.3f, 0.3f);
+        addP(SP_NECKLACE,  10.8f, 5.55f, false, 0.3f, 0.3f);
+
+        // Tall stockroom bookshelves behind keeper
+        addP(SP_BOOKSHELF_SM, 2.5f, 4.1f, true, 0.9f, 0.8f);
+        addP(SP_CABINET,      4.0f, 4.1f, true, 0.9f, 0.8f);
+        addP(SP_BOOKSHELF_SM, 12.5f, 4.1f, true, 0.9f, 0.8f);
+        addP(SP_DRINK_BAR,    10.4f, 4.1f, true, 0.9f, 0.8f);
+
+        // East armory display mannequins & gear table
+        addP(SP_ARMOR_BLUE, 15.0f, 5.6f, true, 0.9f, 0.8f);
+        addP(SP_TUNIC,      16.6f, 5.6f, true, 0.9f, 0.8f);
+        addP(SP_VANITY,     18.1f, 5.4f, true, 0.9f, 0.8f);
+        addP(SP_TABLE_LONG_H, 16.5f, 8.2f, true, 2.8f, 0.85f);
+        addP(SP_HELM,       15.6f, 7.95f, false, 0.3f, 0.3f);
+        addP(SP_SCROLLS,    16.6f, 7.95f, false, 0.3f, 0.3f);
+        addP(SP_CANDLE,     17.5f, 7.95f, false, 0.3f, 0.3f);
+
+        // Supply barrels, crates & cozy potted plants
+        addP(SP_BARREL, 2.5f, 9.8f, true, 0.8f, 0.7f);
+        addP(SP_BARREL, 3.5f, 10.1f, true, 0.8f, 0.7f);
+        addP(SP_CRATE,  2.5f, 8.8f, true, 0.8f, 0.7f);
+        addP(SP_POT,    12.8f, 10.1f, true, 0.8f, 0.7f);
+        addP(SP_PLANT_PALM, 2.6f, 5.7f, true, 0.7f, 0.6f);
+        addP(SP_PLANT_FLOWER, 13.5f, 5.7f, false, 0.6f, 0.6f);
+        addP(SP_PLANT_FLOWER, 6.2f, 10.2f, false, 0.6f, 0.6f);
+        addP(SP_PLANT_FLOWER, 10.8f, 10.2f, false, 0.6f, 0.6f);
     } else if (b.kind == 6) {
+        // ============================================================
+        // INN — Tavern Fireplace Hall + Partitioned East Guest Dormitory
+        // (inspired by Lufia II Elcid Inn E!)
+        // ============================================================
+        initGrid(23, 14, WS_PLASTER, FS_PLANK, FS_WOOD_PANEL, false);
         room.kind = ROOM_INN;
         room.title = v.startVillage ? "The Sleeping Stag Inn" : (vname + " Inn");
         g.roomNpcSprite = NS_MAYOR;
         g.roomNpcFace = FACE_INNKEEPER;
         g.roomNpcName = v.startVillage ? "Bren the Innkeep" : "Innkeeper";
-        room.npcX = 4.5f; room.npcY = 2.6f;
-        for (int x = 2; x <= 6; x++) addP(RP_COUNTER, x + 0.5f, 4.0f, true, 1.0f, 0.75f);
-        addP(RP_SHELF, 4.5f, 1.8f, true, 2.6f, 0.85f);
-        // Tavern dining table on left
-        addP(RP_LONGTABLE, 4.4f, 7.1f, true, 2.7f, 0.9f);
-        addP(RP_PLATE, 3.7f, 6.8f, false, 0.4f, 0.4f);
-        addP(RP_PLATE, 5.1f, 6.8f, false, 0.4f, 0.4f);
-        addP(RP_STOOL, 3.6f, 7.9f, false, 0.6f, 0.6f);
-        addP(RP_STOOL, 5.2f, 7.9f, false, 0.6f, 0.6f);
-        // Partition pillars separating common room from guest bunks
-        addP(RP_PILLAR, 9.2f, 3.2f, true, 0.8f, 0.8f);
-        addP(RP_PILLAR, 9.2f, 6.8f, true, 0.8f, 0.8f);
-        addP(RP_BED,   room.w - 4.4f, 2.9f, true, 1.1f, 1.4f);
-        addP(RP_BED,   room.w - 2.3f, 2.9f, true, 1.1f, 1.4f);
-        addP(RP_BED,   room.w - 4.4f, 6.5f, true, 1.1f, 1.4f);
-        addP(RP_BED,   room.w - 2.3f, 6.5f, true, 1.1f, 1.4f);
-        addP(RP_LANTERN, 2.0f, 2.0f, false, 0.5f, 0.5f);
-        addP(RP_KEG, 2.0f, room.h - 2.5f);
+
+        // West tavern & reception hall
+        planFillFloor(sPlan, 2, 4, 14, 10, IC_FLOOR);
+        // Protruding east guest bedroom wing separated by a 1-tile partition wall with open doorway!
+        planFillFloor(sPlan, 16, 3, 20, 11, IC_FLOOR_ALT);
+        planFillFloor(sPlan, 15, 7, 15, 8, IC_FLOOR_ALT); // interior archway corridor
+        // Entry foyer
+        planFillFloor(sPlan, 7, 11, 9, 12, IC_FLOOR);
+        planFillFloor(sPlan, 7, 12, 9, 12, IC_EXIT);
+        planBakeWalls(sPlan);
+
+        room.exitX = 8.5f; room.exitY = 12.1f;
+        room.npcX = 11.2f; room.npcY = 4.6f;
+
+        // Crimson reception runner + cozy guestroom teal rug + doormat
+        sPlan.rugs.push_back({ 8, 6, 13, 9, true });
+        sPlan.rugs.push_back({ 17, 6, 19, 8, false });
+        sPlan.rugs.push_back({ 7, 11, 9, 12, true });
+
+        // North wall windows, curtains, wide painting & lantern sconces
+        addWall(24, 1, 1, 1, 3.0f, 2.2f, false, false, true);
+        addWall(24, 3, 2, 1, 10.2f, 2.1f);                     // landscape painting behind innkeep
+        addWall(24, 0, 1, 1, 9.0f, 2.2f, false, true, false);  // wall torch
+        addWall(24, 0, 1, 1, 13.5f, 2.2f, false, true, false);
+        addWall(24, 1, 1, 1, 17.0f, 1.2f, false, false, true); // dorm windows
+        addWall(24, 1, 1, 1, 19.0f, 1.2f, false, false, true);
+
+        // Warm stone fireplace & iron kitchen stove in west hearth corner
+        addP(SP_FIREPLACE, 6.2f, 4.0f, true, 2.8f, 0.85f);
+        addP(SP_STOVE,     2.5f, 4.1f, true, 0.9f, 0.8f);
+        addP(SP_BARREL,    2.4f, 5.6f, true, 0.8f, 0.7f);
+        addP(SP_POT,       3.4f, 4.2f, true, 0.75f, 0.7f);
+
+        // Reception desk & drink bar
+        addP(SP_COUNTER_3, 11.2f, 5.7f, true, 2.9f, 0.8f);
+        addP(SP_OPEN_BOOK, 10.5f, 5.45f, false, 0.3f, 0.3f);
+        addP(SP_CANDLE,    12.0f, 5.45f, false, 0.3f, 0.3f);
+        addP(SP_DRINK_BAR, 13.8f, 4.2f, true, 0.9f, 0.8f);
+        addP(SP_BOOKSHELF_SM, 9.1f, 4.1f, true, 0.9f, 0.8f);
+
+        // Lively tavern feast table with roast meat, salad, wine & chairs
+        addP(SP_TABLE_LONG_H, 5.0f, 8.1f, true, 2.8f, 0.85f);
+        addP(SP_ROAST,   4.1f, 7.85f, false, 0.3f, 0.3f);
+        addP(SP_SALAD,   5.1f, 7.85f, false, 0.3f, 0.3f);
+        addP(SP_WINE,    5.9f, 7.85f, false, 0.3f, 0.3f);
+        addP(SP_CHAIR_S, 4.2f, 7.1f, false, 0.6f, 0.5f);
+        addP(SP_CHAIR_S, 5.8f, 7.1f, false, 0.6f, 0.5f);
+        addP(SP_CHAIR_N, 4.2f, 9.0f, false, 0.6f, 0.5f);
+        addP(SP_CHAIR_N, 5.8f, 9.0f, false, 0.6f, 0.5f);
+        addP(SP_PLANT_PALM, 14.0f, 9.8f, true, 0.7f, 0.6f);
+        addP(SP_BARREL,  2.4f, 10.0f, true, 0.8f, 0.7f);
+
+        // Partitioned East Guest Bunkroom (3 cozy beds + bedside tables + wardrobe!)
+        addP(SP_BED_V,   16.7f, 4.2f, true, 0.9f, 1.4f);
+        addP(SP_BED_V,   18.5f, 4.2f, true, 0.9f, 1.4f);
+        addP(SP_WARDROBE,20.0f, 3.6f, true, 0.9f, 0.8f);
+        addP(SP_BED_V,   16.7f, 10.4f, true, 0.9f, 1.4f);
+        addP(SP_BED_V,   18.5f, 10.4f, true, 0.9f, 1.4f);
+        addP(SP_TABLE_SQ,19.9f, 10.1f, true, 0.85f, 0.7f);
+        addP(SP_LANTERN, 19.9f, 9.85f, false, 0.3f, 0.3f);
     } else if (b.kind == 7) {
+        // ============================================================
+        // TEMPLE / CHURCH — Grand T-Shaped Cathedral with Stepped Marble Apse
+        // (inspired by Lufia II Elcid Church B!)
+        // ============================================================
+        initGrid(21, 15, WS_CREAM_BRICK, FS_WARM_STONE, FS_MARBLE, true);
         room.kind = ROOM_TEMPLE;
         room.title = v.startVillage ? "Chapel of the Meadow" : (vname + " Chapel");
         g.roomNpcSprite = NS_PRIEST;
         g.roomNpcFace = FACE_ELDER;
         g.roomNpcName = v.startVillage ? "Father Osric" : "Shrine Keeper";
-        room.npcY = 3.2f;
-        addP(RP_STATUE, room.w * 0.5f, 1.9f, true, 1.1f, 1.0f);
-        addP(RP_CANDLE, room.w * 0.5f - 2.3f, 2.3f, false, 0.5f, 0.5f);
-        addP(RP_CANDLE, room.w * 0.5f + 2.3f, 2.3f, false, 0.5f, 0.5f);
-        for (int y = 4; y <= room.h - 4; y += 3) {
-            addP(RP_PILLAR, 3.0f, (float)y, true, 0.8f, 0.8f);
-            addP(RP_PILLAR, room.w - 3.0f, (float)y, true, 0.8f, 0.8f);
+
+        // Narrow raised marble chancel apse in the north
+        planFillFloor(sPlan, 5, 3, 15, 5, IC_FLOOR_ALT);
+        // Wide pillared cathedral nave
+        planFillFloor(sPlan, 2, 6, 18, 11, IC_FLOOR);
+        // Protruding south narthex vestibule
+        planFillFloor(sPlan, 9, 12, 11, 13, IC_FLOOR);
+        planFillFloor(sPlan, 9, 13, 11, 13, IC_EXIT);
+        planBakeWalls(sPlan);
+
+        room.exitX = 10.5f; room.exitY = 13.1f;
+        room.npcX = 10.5f;  room.npcY = 4.6f;
+
+        // Grand continuous gold-trimmed crimson cathedral aisle runner + sanctuary carpet!
+        sPlan.rugs.push_back({ 8, 3, 12, 5, true });
+        sPlan.rugs.push_back({ 9, 6, 11, 13, true });
+        sPlan.stairs.push_back({ 9, 6, 3 });
+
+        // THREE radiant stained-glass cathedral windows + velvet altar drapes!
+        addWall(24, 4, 1, 1, 7.0f, 1.15f, false, false, true);
+        addWall(24, 4, 1, 1, 10.0f, 1.05f, false, false, true);
+        addWall(24, 4, 1, 1, 13.0f, 1.15f, false, false, true);
+        addWall(22, 4, 2, 2, 5.0f, 1.0f);                      // tall crimson drapes flanking apse
+        addWall(22, 4, 2, 2, 14.0f, 1.0f);
+        addWall(24, 4, 1, 1, 3.0f, 4.15f, false, false, true); // side chapel stained glass
+        addWall(24, 4, 1, 1, 17.0f, 4.15f, false, false, true);
+        addWall(24, 0, 1, 1, 8.6f, 1.3f, false, true, false);
+        addWall(24, 0, 1, 1, 11.4f, 1.3f, false, true, false);
+
+        // Goddess statue, white linen altar, open scripture & twin golden candelabras
+        addP(SP_GODDESS,     10.5f, 3.5f, true, 0.9f, 0.8f);
+        addP(SP_WHITE_TBL_3, 10.5f, 5.45f, true, 2.8f, 0.72f);
+        addP(SP_OPEN_BOOK,   10.5f, 5.2f, false, 0.3f, 0.3f);
+        addP(SP_CANDLE,      9.35f, 5.2f, false, 0.3f, 0.3f);
+        addP(SP_CANDLE,      11.65f, 5.2f, false, 0.3f, 0.3f);
+        addP(SP_PLANT_FLOWER, 6.4f, 3.8f, false, 0.6f, 0.6f);
+        addP(SP_PLANT_FLOWER, 14.6f, 3.8f, false, 0.6f, 0.6f);
+        addP(SP_PILLAR,       5.5f, 5.5f, true, 0.8f, 0.7f);
+        addP(SP_PILLAR,       15.5f, 5.5f, true, 0.8f, 0.7f);
+
+        // Wooden choir pews flanking the crimson aisle + nave columns
+        for (int row = 0; row < 2; ++row) {
+            float py = 8.0f + row * 2.1f;
+            addP(SP_PEW_H, 5.4f, py, true, 2.8f, 0.68f);
+            addP(SP_PEW_H, 15.6f, py, true, 2.8f, 0.68f);
         }
-        addP(RP_URN, 2.0f, 2.2f);
-        addP(RP_URN, room.w - 2.0f, 2.2f);
-        addP(RP_PLANT, 2.0f, room.h - 2.5f);
-        addP(RP_PLANT, room.w - 2.0f, room.h - 2.5f);
-    } else if (b.kind == 8) {
-        // Elder's Hall / Council Manor
+        addP(SP_PILLAR, 2.7f, 7.2f, true, 0.8f, 0.7f);
+        addP(SP_PILLAR, 18.3f, 7.2f, true, 0.8f, 0.7f);
+        addP(SP_PILLAR, 2.7f, 10.8f, true, 0.8f, 0.7f);
+        addP(SP_PILLAR, 18.3f, 10.8f, true, 0.8f, 0.7f);
+        addP(SP_BOOKSHELF_SM, 3.5f, 6.2f, true, 0.9f, 0.75f);
+        addP(SP_PIANO,        16.8f, 6.3f, true, 2.2f, 0.75f); // chapel organ!
+    } else if (b.kind == 9) {
+        // ============================================================
+        // CASTLE / WORKS HQ — Monumental Royal Throne Hall
+        // ============================================================
+        initGrid(23, 15, WS_KEEP_STONE, FS_MARBLE, FS_SLATE, true);
         room.kind = ROOM_HOUSE;
-        room.title = v.startVillage ? "Elder's Hall" : (vname + " Council Hall");
+        room.title = vname + " Keep — Throne Hall";
         g.roomNpcSprite = NS_ELDER;
         g.roomNpcFace = FACE_ELDER;
-        g.roomNpcName = v.startVillage ? "Old Maren" : "Village Elder";
-        room.npcX = room.w * 0.5f;
-        room.npcY = 2.9f;
-        addP(RP_SHELF, 3.6f, 1.8f, true, 2.6f, 0.85f);
-        addP(RP_SHELF, room.w - 3.6f, 1.8f, true, 2.6f, 0.85f);
-        addP(RP_PILLAR, 3.0f, 4.4f, true, 0.8f, 0.8f);
-        addP(RP_PILLAR, room.w - 3.0f, 4.4f, true, 0.8f, 0.8f);
-        // Council map/archive tables flanking the central carpet
-        addP(RP_LONGTABLE, 4.5f, 6.8f, true, 2.7f, 0.9f);
-        addP(RP_LONGTABLE, room.w - 4.5f, 6.8f, true, 2.7f, 0.9f);
-        addP(RP_CANDLE, 4.5f, 6.45f, false, 0.4f, 0.4f);
-        addP(RP_CANDLE, room.w - 4.5f, 6.45f, false, 0.4f, 0.4f);
-        addP(RP_STOOL, 4.5f, 7.65f, false, 0.6f, 0.6f);
-        addP(RP_STOOL, room.w - 4.5f, 7.65f, false, 0.6f, 0.6f);
-        addP(RP_URN, 2.0f, 2.2f);
-        addP(RP_URN, room.w - 2.0f, 2.2f);
-        addP(RP_PLANT, 2.0f, room.h - 2.5f);
-        addP(RP_PLANT, room.w - 2.0f, room.h - 2.5f);
-    } else if (b.kind == 10) {
-        // Aldwin's Forge — the smithy interior
-        room.kind = ROOM_FORGE;
-        room.title = v.startVillage ? "Aldwin's Forge" : (vname + " Forge");
-        g.roomNpcSprite = NS_SMITH;
-        g.roomNpcFace = FACE_SMITH;
-        g.roomNpcName = v.startVillage ? "Aldwin the Smith" : "Village Smith";
-        room.npcX = room.w * 0.5f;
-        room.npcY = 2.7f;
-        // A working smithy, not a tavern table with plates and a candle.
-        // Hearth left, stock right, clear counter and central visitor aisle.
-        addP(RP_FORGE_HEARTH, 3.2f, 3.2f, true, 2.7f, 1.4f);
-        addP(RP_ANVIL, 3.5f, 6.0f, true, 1.5f, 0.9f);
-        addP(RP_SHELF, 11.6f, 1.8f, true, 2.6f, 0.85f);
-        for (int x = 6; x <= 9; ++x) addP(RP_COUNTER, x + 0.5f, 4.2f, true, 1.0f, 0.75f);
-        addP(RP_BARREL, 11.8f, 5.8f);
-        addP(RP_BARREL, 12.8f, 5.8f);
-        addP(RP_KEG, 2.1f, 7.7f);
-        addP(RP_TABLE, 11.5f, 8.0f, true, 1.3f, 0.9f);
-        addP(RP_LANTERN, 11.5f, 7.65f, false, 0.4f, 0.4f);
+        g.roomNpcName = "Castellan Aldous";
 
-    } else {
+        // Wide royal dais + colonnaded grand hall + side guard alcoves + south gate vestibule
+        planFillFloor(sPlan, 6, 3, 16, 5, IC_FLOOR);
+        planFillFloor(sPlan, 2, 6, 20, 11, IC_FLOOR);
+        planFillFloor(sPlan, 2, 6, 4, 11, IC_FLOOR_ALT);
+        planFillFloor(sPlan, 18, 6, 20, 11, IC_FLOOR_ALT);
+        planFillFloor(sPlan, 10, 12, 12, 13, IC_FLOOR);
+        planFillFloor(sPlan, 10, 13, 12, 13, IC_EXIT);
+        planBakeWalls(sPlan);
+
+        room.exitX = 11.5f; room.exitY = 13.1f;
+        room.npcX = 11.5f;  room.npcY = 4.9f;
+
+        // Grand imperial crimson carpet spanning throne to front doors!
+        sPlan.rugs.push_back({ 8, 3, 14, 5, true });
+        sPlan.rugs.push_back({ 10, 6, 12, 13, true });
+        sPlan.stairs.push_back({ 10, 6, 3 });
+
+        // Stained glass, crimson banners & blazing wall torches
+        addWall(24, 4, 1, 1, 11.0f, 1.05f, false, false, true);
+        addWall(22, 4, 2, 2, 6.2f, 1.0f);
+        addWall(22, 4, 2, 2, 14.8f, 1.0f);
+        addWall(24, 0, 1, 1, 9.2f, 1.3f, false, true, false);
+        addWall(24, 0, 1, 1, 12.8f, 1.3f, false, true, false);
+        addWall(24, 0, 1, 1, 3.0f, 4.3f, false, true, false);
+        addWall(24, 0, 1, 1, 19.0f, 4.3f, false, true, false);
+
+        // Royal Golden Throne flanked by velvet noble chairs & marble goddesses
+        addP(SP_THRONE,       11.5f, 3.8f, true, 2.4f, 0.9f);
+        addP(SP_VELVET_CHAIR,  8.8f, 4.0f, true, 0.85f, 0.8f);
+        addP(SP_VELVET_CHAIR, 14.2f, 4.0f, true, 0.85f, 0.8f);
+        addP(SP_ARMOR_STATUE,  6.7f, 4.1f, true, 0.85f, 0.8f);
+        addP(SP_ARMOR_STATUE, 16.3f, 4.1f, true, 0.85f, 0.8f);
+
+        // Twin colonnades of marble pillars & gleaming knight armor statues
+        for (int i = 0; i < 2; ++i) {
+            float py = 7.6f + i * 2.8f;
+            addP(SP_PILLAR,       7.5f, py, true, 0.8f, 0.7f);
+            addP(SP_PILLAR,      15.5f, py, true, 0.8f, 0.7f);
+            addP(SP_ARMOR_STATUE, 3.3f, py, true, 0.8f, 0.7f);
+            addP(SP_ARMOR_STATUE,19.7f, py, true, 0.8f, 0.7f);
+        }
+        addP(SP_PLANT_PALM, 5.4f, 6.4f, true, 0.7f, 0.6f);
+        addP(SP_PLANT_PALM, 17.6f, 6.4f, true, 0.7f, 0.6f);
+        addP(SP_BOOKSHELF_TALL, 4.0f, 6.0f, true, 2.4f, 0.6f);
+        addP(SP_CLOCK, 18.2f, 6.2f, true, 0.8f, 0.7f);
+    } else if (b.kind == 8) {
+        // ============================================================
+        // MANOR / ELDER'S HALL — Grand Library & Council Study
+        // ============================================================
+        initGrid(21, 14, WS_PURPLE_STONE, FS_WOOD_PANEL, FS_PARQUET, true);
         room.kind = ROOM_HOUSE;
-        static const char* kCottageNames[5] = {
-            "Weaver's Cottage", "Cooper's Cottage", "Herbalist's Home", "Cartographer's Nook", "Lantern Cottage"
+        room.title = v.startVillage ? "Elder's Hall" : (vname + " Manor");
+        g.roomNpcSprite = NS_ELDER;
+        g.roomNpcFace = FACE_ELDER;
+        g.roomNpcName = v.startVillage ? "Elder Maren" : "Town Elder";
+
+        planFillFloor(sPlan, 2, 4, 18, 10, IC_FLOOR);
+        planFillFloor(sPlan, 6, 3, 14, 4, IC_FLOOR_ALT); // north study bay
+        planFillFloor(sPlan, 9, 11, 11, 12, IC_FLOOR);
+        planFillFloor(sPlan, 9, 12, 11, 12, IC_EXIT);
+        planBakeWalls(sPlan);
+
+        room.exitX = 10.5f; room.exitY = 12.1f;
+        room.npcX = 10.5f;  room.npcY = 4.9f;
+
+        // Regal carpets: grand crimson council carpet + west reading teal rug
+        sPlan.rugs.push_back({ 8, 5, 12, 10, true });
+        sPlan.rugs.push_back({ 3, 7, 6, 9, false });
+        sPlan.rugs.push_back({ 14, 7, 17, 9, false });
+        sPlan.rugs.push_back({ 9, 11, 11, 12, true });
+
+        // Floor-to-ceiling library shelves, red curtains, wide painting, clock & fireplace!
+        addWall(24, 3, 2, 1, 9.5f, 1.1f);                      // grand landscape painting
+        addWall(22, 4, 2, 2, 16.5f, 2.0f);                     // tall velvet drapes
+        addWall(24, 1, 1, 1, 4.0f, 2.2f, false, false, true);  // study window
+        addWall(24, 0, 1, 1, 7.6f, 1.3f, false, true, false);
+        addWall(24, 0, 1, 1, 12.4f, 1.3f, false, true, false);
+
+        addP(SP_BOOKSHELF_TALL, 7.5f, 3.8f, true, 2.7f, 0.7f);
+        addP(SP_BOOKSHELF_TALL, 13.5f, 3.8f, true, 2.7f, 0.7f);
+        addP(SP_FIREPLACE,      3.6f, 4.1f, true, 2.8f, 0.8f);
+        addP(SP_CLOCK,          15.5f, 4.2f, true, 0.85f, 0.75f);
+        addP(SP_VELVET_CHAIR,   10.5f, 3.9f, true, 0.85f, 0.75f);
+
+        // Council desk with open chronicle & glowing brass candlesticks
+        addP(SP_TABLE_LONG_H, 10.5f, 6.2f, true, 2.8f, 0.8f);
+        addP(SP_OPEN_BOOK,    10.5f, 5.95f, false, 0.3f, 0.3f);
+        addP(SP_CANDLE,        9.4f, 5.95f, false, 0.3f, 0.3f);
+        addP(SP_CANDLE,       11.6f, 5.95f, false, 0.3f, 0.3f);
+
+        // West parlor (round tea table + chairs) & East music parlor (grand piano + palm)
+        addP(SP_TABLE_ROUND, 4.8f, 8.2f, true, 0.9f, 0.8f);
+        addP(SP_VASE,        4.8f, 7.95f, false, 0.3f, 0.3f);
+        addP(SP_CHAIR_E,     3.7f, 8.2f, false, 0.6f, 0.6f);
+        addP(SP_CHAIR_W,     5.9f, 8.2f, false, 0.6f, 0.6f);
+        addP(SP_PIANO,      16.2f, 7.9f, true, 2.4f, 0.85f);
+        addP(SP_STOOL,      16.2f, 8.9f, false, 0.6f, 0.5f);
+        addP(SP_PLANT_PALM,  2.6f, 10.0f, true, 0.7f, 0.6f);
+        addP(SP_PLANT_PALM, 18.2f, 10.0f, true, 0.7f, 0.6f);
+    } else if (b.kind == 10) {
+        // ============================================================
+        // SMITHY / FORGE — Charcoal Stone Workshop with Blazing Molten Hearth
+        // ============================================================
+        initGrid(19, 13, WS_DARK_STONE, FS_SLATE, FS_COBBLE, true);
+        room.kind = ROOM_FORGE;
+        room.title = v.startVillage ? "Ironheart Forge" : (vname + " Smithy");
+        g.roomNpcSprite = NS_GUARD;
+        g.roomNpcFace = FACE_KNIGHT;
+        g.roomNpcName = v.startVillage ? "Nell the Smith" : "Master Smith";
+
+        // Main anvil workshop + recessed north hearth bay + east quench nook
+        planFillFloor(sPlan, 2, 4, 16, 9, IC_FLOOR);
+        planFillFloor(sPlan, 6, 3, 12, 4, IC_FLOOR_ALT);
+        planFillFloor(sPlan, 8, 10, 10, 11, IC_FLOOR);
+        planFillFloor(sPlan, 8, 11, 10, 11, IC_EXIT);
+        planBakeWalls(sPlan);
+
+        room.exitX = 9.5f; room.exitY = 11.1f;
+        room.npcX = 11.2f; room.npcY = 5.2f;
+
+        // Warm doormat only — stone floor shows soot, coals & sparks!
+        sPlan.rugs.push_back({ 8, 10, 10, 11, true });
+
+        // Mounted weapons, torches & dark shuttered vents
+        addWall(24, 0, 1, 1, 3.0f, 2.2f, false, true, false);
+        addWall(20, 8, 1, 1, 4.3f, 2.3f); // sword rack
+        addWall(21, 8, 1, 1, 13.4f, 2.3f); // warhammer
+        addWall(22, 8, 1, 1, 14.6f, 2.3f); // shield
+        addWall(24, 0, 1, 1, 15.6f, 2.2f, false, true, false);
+
+        // Blazing stone hearth + iron quench barrel & stove + anvil!
+        addP(SP_FIREPLACE,  8.6f, 3.9f, true, 2.8f, 0.85f);
+        addP(SP_BARREL,     6.5f, 4.1f, true, 0.8f, 0.7f);
+        addP(SP_STOVE,     12.2f, 3.6f, true, 0.9f, 0.75f);
+        addP(SP_ANVIL_ASSET, 6.2f, 6.2f, true, 1.1f, 0.8f);
+        addP(SP_BUCKET,      4.7f, 6.2f, true, 0.8f, 0.7f); // quench tub
+
+        // Trade counter & weapon workbenches
+        addP(SP_COUNTER_3,  11.6f, 6.5f, true, 2.8f, 0.8f);
+        addP(SP_SWORD,      10.8f, 6.25f, false, 0.3f, 0.3f);
+        addP(SP_HELM,       12.3f, 6.25f, false, 0.3f, 0.3f);
+
+        addP(SP_TABLE_LONG_V, 2.7f, 6.8f, true, 0.9f, 2.6f);
+        addP(SP_HAMMER,       2.7f, 6.1f, false, 0.3f, 0.3f);
+        addP(SP_LANTERN,      2.7f, 7.2f, false, 0.3f, 0.3f);
+
+        addP(SP_ARMOR_STATUE, 15.8f, 4.8f, true, 0.85f, 0.8f);
+        addP(SP_ARMOR_BLUE,   15.8f, 6.6f, true, 0.85f, 0.8f);
+        addP(SP_BARREL,        3.0f, 9.1f, true, 0.8f, 0.7f);
+        addP(SP_CRATE,         4.1f, 9.1f, true, 0.8f, 0.7f);
+        addP(SP_CRATE,        15.2f, 9.1f, true, 0.8f, 0.7f);
+        addP(SP_BARREL,       14.1f, 9.1f, true, 0.8f, 0.7f);
+        addP(SP_LANTERN,       7.5f, 9.1f, false, 0.4f, 0.4f);
+        addP(SP_LANTERN,      11.5f, 9.1f, false, 0.4f, 0.4f);
+    } else {
+        // ============================================================
+        // COTTAGES — 5 Completely Distinct SNES Homes!
+        // ============================================================
+        room.kind = ROOM_HOUSE;
+        int variant = std::abs(b.kind + (int)(b.tx * 3 + b.ty * 5)) % 5;
+        static const char* kTitles[5] = {
+            "Hearthside Cottage", "Baker's Cottage", "Scholar's Study",
+            "Herbalist's Home",   "Timber Cabin"
         };
-        room.title = v.startVillage ? kCottageNames[b.kind % 5] : "Village Cottage";
-        g.roomNpcSprite = b.kind % 4;
-        g.roomNpcFace = FACE_VILLAGER0 + (b.kind % 4);
-        g.roomNpcName = v.startVillage ? (b.kind % 2 == 0 ? "Cottager" : "Townsperson") : "Homeowner";
-        room.npcX = (b.kind & 1) ? 5.2f : 9.6f;
-        room.npcY = 3.2f;
-        addP(RP_BED,   2.5f, 2.9f, true, 1.1f, 1.4f);
-        addP(RP_SHELF, room.w - 3.4f, 1.8f, true, 2.6f, 0.85f);
-        addP(RP_TABLE, room.w - 4.2f, 5.6f, true, 1.3f, 0.9f);
-        addP(RP_PLATE, room.w - 4.2f, 5.25f, false, 0.4f, 0.4f);
-        addP(RP_STOOL, room.w - 5.4f, 5.8f, false, 0.6f, 0.6f);
-        addP(RP_PLANT, 2.0f, room.h - 2.6f);
-        addP(RP_BARREL, room.w - 2.2f, room.h - 2.6f);
+        static const char* kNames[5] = {
+            "Townsfolk", "Hanna the Baker", "Sage Corwin", "Lyra the Herbalist", "Forester Bram"
+        };
+        room.title = kTitles[variant];
+        static const int kNpcSprites[5] = { NS_VILLAGER0, NS_VILLAGER1, NS_ELDER, NS_VILLAGER2, NS_VILLAGER3 };
+        static const int kNpcFaces[5]   = { FACE_VILLAGER0, FACE_VILLAGER1, FACE_MAGE, FACE_VILLAGER2, FACE_VILLAGER3 };
+        g.roomNpcSprite = kNpcSprites[variant];
+        g.roomNpcFace = kNpcFaces[variant];
+        g.roomNpcName = kNames[variant];
+
+        if (variant == 0) {
+            // Variant 0: Classic Lufia II Fireplace Hearth Home (06_interior_house_fireplace.png!)
+            initGrid(17, 13, WS_PLASTER, FS_PLANK, FS_WOOD_PANEL, false);
+            planFillFloor(sPlan, 2, 4, 14, 9, IC_FLOOR);
+            planCarveVoid(sPlan, 2, 4, 3, 4); // cozy stepped upper-left corner!
+            planFillFloor(sPlan, 7, 10, 9, 11, IC_FLOOR);
+            planFillFloor(sPlan, 7, 11, 9, 11, IC_EXIT);
+            planBakeWalls(sPlan);
+            room.exitX = 8.5f; room.exitY = 11.1f;
+            room.npcX = 9.8f;  room.npcY = 5.4f;
+
+            sPlan.rugs.push_back({ 6, 5, 11, 8, true });
+            sPlan.rugs.push_back({ 7, 10, 9, 11, true });
+
+            addWall(24, 1, 1, 1, 9.0f, 2.2f, false, false, true);
+            addWall(24, 2, 1, 1, 11.0f, 2.2f);
+            addWall(25, 1, 1, 1, 13.0f, 2.2f);
+
+            addP(SP_FIREPLACE, 6.2f, 4.0f, true, 2.8f, 0.85f);
+            addP(SP_BOOKSHELF_SM, 2.6f, 5.2f, true, 0.9f, 0.8f);
+            addP(SP_BED_V,       13.6f, 4.9f, true, 0.9f, 1.4f);
+            addP(SP_WARDROBE,    12.3f, 4.1f, true, 0.9f, 0.8f);
+            addP(SP_TABLE_ROUND,  4.8f, 7.6f, true, 0.9f, 0.8f);
+            addP(SP_VASE,         4.8f, 7.35f, false, 0.3f, 0.3f);
+            addP(SP_CHAIR_E,      3.7f, 7.6f, false, 0.5f, 0.5f);
+            addP(SP_CHAIR_W,      5.9f, 7.6f, false, 0.5f, 0.5f);
+            addP(SP_POT,          2.6f, 9.1f, true, 0.7f, 0.6f);
+            addP(SP_PLANT_FLOWER,13.8f, 9.1f, false, 0.6f, 0.6f);
+        } else if (variant == 1) {
+            // Variant 1: Baker's Kitchen & Dining Cottage
+            initGrid(18, 13, WS_CREAM_BRICK, FS_PARQUET, FS_WARM_STONE, false);
+            planFillFloor(sPlan, 2, 4, 8, 9, IC_FLOOR_ALT); // tiled kitchen west
+            planFillFloor(sPlan, 9, 4, 15, 9, IC_FLOOR);    // warm dining east
+            planFillFloor(sPlan, 10, 10, 12, 11, IC_FLOOR);
+            planFillFloor(sPlan, 10, 11, 12, 11, IC_EXIT);
+            planBakeWalls(sPlan);
+            room.exitX = 11.5f; room.exitY = 11.1f;
+            room.npcX = 6.2f;   room.npcY = 5.4f;
+
+            sPlan.rugs.push_back({ 10, 5, 14, 8, false });
+            sPlan.rugs.push_back({ 10, 10, 12, 11, true });
+
+            addWall(24, 1, 1, 1, 5.0f, 2.2f, false, false, true);
+            addWall(25, 0, 1, 1, 7.0f, 2.2f);
+            addWall(24, 3, 2, 1, 11.0f, 2.1f);
+            addWall(24, 1, 1, 1, 14.0f, 2.2f, false, false, true);
+
+            addP(SP_STOVE,        2.8f, 4.1f, true, 0.9f, 0.8f);
+            addP(SP_STOVE,        3.9f, 4.1f, true, 0.9f, 0.8f);
+            addP(SP_CABINET,      8.1f, 4.1f, true, 0.9f, 0.8f);
+            addP(SP_TABLE_LONG_H, 12.2f, 6.8f, true, 2.8f, 0.8f);
+            addP(SP_ROAST,        11.3f, 6.55f, false, 0.3f, 0.3f);
+            addP(SP_SALAD,        12.3f, 6.55f, false, 0.3f, 0.3f);
+            addP(SP_WINE,         13.2f, 6.55f, false, 0.3f, 0.3f);
+            addP(SP_CHAIR_S,      11.4f, 5.8f, false, 0.5f, 0.5f);
+            addP(SP_CHAIR_S,      13.0f, 5.8f, false, 0.5f, 0.5f);
+            addP(SP_CHAIR_N,      11.4f, 7.7f, false, 0.5f, 0.5f);
+            addP(SP_CHAIR_N,      13.0f, 7.7f, false, 0.5f, 0.5f);
+            addP(SP_BARREL,       2.6f, 8.9f, true, 0.8f, 0.7f);
+            addP(SP_POT,          3.6f, 8.9f, true, 0.8f, 0.7f);
+            addP(SP_BED_H,        6.2f, 8.9f, true, 1.8f, 0.85f);
+            addP(SP_PLANT_FLOWER,14.8f, 4.8f, false, 0.6f, 0.6f);
+        } else if (variant == 2) {
+            // Variant 2: Scholar & Cartographer's Arcane Study
+            initGrid(18, 13, WS_PURPLE_STONE, FS_WOOD_PANEL, FS_SLATE, true);
+            planFillFloor(sPlan, 2, 4, 15, 9, IC_FLOOR);
+            planFillFloor(sPlan, 7, 10, 9, 11, IC_FLOOR);
+            planFillFloor(sPlan, 7, 11, 9, 11, IC_EXIT);
+            planBakeWalls(sPlan);
+            room.exitX = 8.5f; room.exitY = 11.1f;
+            room.npcX = 8.8f;  room.npcY = 5.2f;
+
+            sPlan.hasArcaneCircle = true;
+            sPlan.arcaneX = 11.8f; sPlan.arcaneY = 6.2f;
+            sPlan.rugs.push_back({ 3, 6, 7, 8, true });
+            sPlan.rugs.push_back({ 7, 10, 9, 11, true });
+
+            addWall(24, 0, 1, 1, 6.2f, 2.2f, false, true, false);
+            addWall(24, 4, 1, 1, 8.5f, 2.2f, false, false, true);
+            addWall(24, 0, 1, 1, 10.8f, 2.2f, false, true, false);
+
+            addP(SP_BOOKSHELF_TALL, 3.8f, 4.0f, true, 2.7f, 0.75f);
+            addP(SP_BOOKSHELF_TALL, 13.8f, 4.0f, true, 2.7f, 0.75f);
+            addP(SP_CLOCK,          7.2f, 4.1f, true, 0.85f, 0.75f);
+            addP(SP_CRYSTAL_BALL,  13.2f, 7.6f, true, 0.85f, 0.75f);
+            addP(SP_TABLE_LONG_H,   5.2f, 7.1f, true, 2.8f, 0.8f);
+            addP(SP_OPEN_BOOK,      4.5f, 6.85f, false, 0.3f, 0.3f);
+            addP(SP_SCROLLS,        5.5f, 6.85f, false, 0.3f, 0.3f);
+            addP(SP_CANDLE,         6.3f, 6.85f, false, 0.3f, 0.3f);
+            addP(SP_CHAIR_N,        5.2f, 8.0f, false, 0.5f, 0.5f);
+            addP(SP_BED_V,          2.6f, 8.2f, true, 0.9f, 1.3f);
+            addP(SP_PLANT_PALM,    15.0f, 9.1f, true, 0.7f, 0.6f);
+        } else if (variant == 3) {
+            // Variant 3: Herbalist & Musician's Sunlit Cottage
+            initGrid(18, 13, WS_PLASTER, FS_PLANK, FS_PARQUET, false);
+            planFillFloor(sPlan, 2, 4, 15, 9, IC_FLOOR);
+            planCarveVoid(sPlan, 13, 8, 15, 9); // charming notched south-east patio corner
+            planFillFloor(sPlan, 6, 10, 8, 11, IC_FLOOR);
+            planFillFloor(sPlan, 6, 11, 8, 11, IC_EXIT);
+            planBakeWalls(sPlan);
+            room.exitX = 7.5f; room.exitY = 11.1f;
+            room.npcX = 8.4f;  room.npcY = 5.3f;
+
+            sPlan.rugs.push_back({ 4, 5, 11, 8, false });
+            sPlan.rugs.push_back({ 6, 10, 8, 11, true });
+
+            addWall(24, 1, 1, 1, 3.0f, 2.2f, false, false, true);
+            addWall(25, 0, 1, 1, 5.2f, 2.2f);
+            addWall(26, 2, 1, 1, 11.0f, 2.2f);
+            addWall(24, 1, 1, 1, 14.0f, 2.2f, false, false, true);
+
+            addP(SP_PIANO,         8.2f, 4.1f, true, 2.5f, 0.8f);
+            addP(SP_STOOL,         8.2f, 5.0f, false, 0.5f, 0.4f);
+            addP(SP_VANITY,       12.4f, 4.1f, true, 0.9f, 0.8f);
+            addP(SP_BED_H,        14.1f, 5.4f, true, 1.8f, 0.85f);
+            addP(SP_PLANT_PALM,    2.6f, 4.6f, true, 0.7f, 0.6f);
+            addP(SP_PLANT_FLOWER,  3.6f, 4.4f, false, 0.6f, 0.5f);
+            addP(SP_PLANT_FLOWER,  2.6f, 8.9f, false, 0.6f, 0.5f);
+            addP(SP_PLANT_FLOWER, 11.8f, 8.9f, false, 0.6f, 0.5f);
+            addP(SP_TABLE_ROUND,   4.8f, 7.2f, true, 0.9f, 0.8f);
+            addP(SP_POTIONS,       4.8f, 6.95f, false, 0.3f, 0.3f);
+            addP(SP_CHAIR_E,       3.7f, 7.2f, false, 0.5f, 0.5f);
+            addP(SP_CABINET,       5.2f, 4.1f, true, 0.9f, 0.8f);
+        } else {
+            // Variant 4: Twin-Room Partitioned Timber Cabin
+            initGrid(20, 13, WS_MOSS_STONE, FS_PLANK, FS_WOOD_PANEL, true);
+            planFillFloor(sPlan, 2, 4, 8, 9, IC_FLOOR_ALT);  // west bedroom
+            planFillFloor(sPlan, 10, 4, 17, 9, IC_FLOOR);    // east living room
+            planFillFloor(sPlan, 9, 7, 9, 8, IC_FLOOR);      // interior doorway
+            planFillFloor(sPlan, 12, 10, 14, 11, IC_FLOOR);
+            planFillFloor(sPlan, 12, 11, 14, 11, IC_EXIT);
+            planBakeWalls(sPlan);
+            room.exitX = 13.5f; room.exitY = 11.1f;
+            room.npcX = 15.6f;  room.npcY = 5.4f;
+
+            sPlan.rugs.push_back({ 4, 5, 7, 8, false });
+            sPlan.rugs.push_back({ 11, 6, 16, 8, true });
+            sPlan.rugs.push_back({ 12, 10, 14, 11, true });
+
+            addWall(25, 1, 1, 1, 4.0f, 2.2f);
+            addWall(25, 2, 1, 1, 6.2f, 2.2f);
+            addWall(24, 1, 1, 1, 11.0f, 2.2f, false, false, true);
+            addWall(24, 0, 1, 1, 16.0f, 2.2f, false, true, false);
+
+            // West sleeping quarters
+            addP(SP_BED_V,      2.7f, 4.9f, true, 0.9f, 1.4f);
+            addP(SP_BED_V,      2.7f, 8.7f, true, 0.9f, 1.4f);
+            addP(SP_WARDROBE,   7.8f, 4.1f, true, 0.9f, 0.8f);
+            addP(SP_TABLE_SQ,   5.2f, 6.2f, true, 0.85f, 0.7f);
+            addP(SP_LANTERN,    5.2f, 5.95f, false, 0.3f, 0.3f);
+
+            // East hearth & dining room
+            addP(SP_FIREPLACE, 13.5f, 4.0f, true, 2.8f, 0.85f);
+            addP(SP_TABLE_ROUND,14.8f, 7.6f, true, 0.9f, 0.8f);
+            addP(SP_PLATES,     14.8f, 7.35f, false, 0.3f, 0.3f);
+            addP(SP_CHAIR_E,    13.7f, 7.6f, false, 0.5f, 0.5f);
+            addP(SP_CHAIR_W,    15.9f, 7.6f, false, 0.5f, 0.5f);
+            addP(SP_BARREL,     10.6f, 4.4f, true, 0.8f, 0.7f);
+            addP(SP_CRATE,      10.6f, 9.1f, true, 0.8f, 0.7f);
+            addP(SP_PLANT_FLOWER,16.8f, 9.1f, false, 0.6f, 0.5f);
+        }
     }
 }
 
@@ -188,24 +966,48 @@ int roomPropNear(const Room& room, float x, float y, float r) {
 }
 
 bool roomBlocked(const Room& room, float x, float y, float r) {
-    bool inDoorGap = (fabsf(x - room.exitX) < 1.1f && y > room.h - 1.6f);
-    if (x - r < 1.0f || x + r > room.w - 1.0f || y - r < 1.7f) return true;
-    if (!inDoorGap && y + r > room.h - 1.0f) return true;
-    if (y > room.h - 0.1f) return false;
+    // Check 4 corners of collision circle against non-rectangular floor grid!
+    if (sPlan.w == room.w && sPlan.h == room.h && !sPlan.cells.empty()) {
+        const float ox[4] = { -r, r, -r, r };
+        const float oy[4] = { -r * 0.75f, -r * 0.75f, r * 0.75f, r * 0.75f };
+        for (int i = 0; i < 4; ++i) {
+            int tx = (int)floorf(x + ox[i]);
+            int ty = (int)floorf(y + oy[i]);
+            if (!planWalkableCell(sPlan, tx, ty)) return true;
+        }
+    } else {
+        bool inDoorGap = (fabsf(x - room.exitX) < 1.1f && y > room.h - 1.6f);
+        if (x - r < 1.0f || x + r > room.w - 1.0f || y - r < 1.7f) return true;
+        if (!inDoorGap && y + r > room.h - 1.0f) return true;
+    }
 
-    if (fabsf(x - room.npcX) < 0.48f + r && fabsf(y - room.npcY) < 0.42f + r) return true;
+    if (fabsf(x - room.npcX) < 0.44f + r && fabsf(y - room.npcY) < 0.36f + r) return true;
 
     for (const auto& p : room.props) {
         if (!p.solid) continue;
-        if (fabsf(x - p.x) < p.w * 0.45f + r && fabsf(y - p.y) < p.h * 0.42f + r)
+        if (fabsf(x - p.x) < p.w * 0.42f + r && fabsf(y - p.y) < p.h * 0.36f + r)
             return true;
     }
     return false;
 }
 
 static void roomOrigin(const Room& r, float& ox, float& oy) {
-    ox = floorf((g.vw - r.w * TILE) * 0.5f);
-    oy = floorf((g.vh - r.h * TILE) * 0.5f) + 4.0f;
+    float rw = (float)(r.w * TILE);
+    float rh = (float)(r.h * TILE);
+    if (rw <= (float)g.vw) {
+        ox = floorf(((float)g.vw - rw) * 0.5f);
+    } else {
+        float camX = g.roomPx * TILE - (float)g.vw * 0.5f;
+        camX = std::max(0.0f, std::min(rw - (float)g.vw, camX));
+        ox = -floorf(camX);
+    }
+    if (rh <= (float)g.vh) {
+        oy = floorf(((float)g.vh - rh) * 0.5f);
+    } else {
+        float camY = g.roomPy * TILE - (float)g.vh * 0.5f;
+        camY = std::max(0.0f, std::min(rh - (float)g.vh, camY));
+        oy = -floorf(camY);
+    }
 }
 
 void enterBuilding(int buildingIndex) {
@@ -219,7 +1021,7 @@ void enterBuilding(int buildingIndex) {
     roomBuild(g.room, b, g.village);
     g.room.buildingIndex = buildingIndex;
     g.roomPx = g.room.exitX;
-    g.roomPy = g.room.exitY - 0.85f;
+    g.roomPy = g.room.exitY - 1.05f;
     g.roomFacing = 1;
     g.roomSideFlip = false;
     g.roomMoving = false;
@@ -235,7 +1037,7 @@ void enterBuilding(int buildingIndex) {
         g.shopTitle = g.village.name + " Sundries";
         g.innTitle  = g.village.name + " Inn";
     }
-    g.shopForge = false;    // the forge re-arms this when its keeper talks shop
+    g.shopForge = false;
 
     g.mode = MODE_ROOM;
     g.fade = 1.0f; g.fadeDir = -1;
@@ -312,13 +1114,14 @@ static void talkToKeeper() {
             act = DLG_START_QUEST_CROWN;
         }
     } else {
-        static const char* kHomeLines[4] = {
-            "\"Welcome to the paddock bay! Watch the torque wrench on the oil pan.\"",
-            "\"If you're running past Millbrook Hairpin, pack coolant and Antidotes.\"",
-            "\"Pip's pit telemetry kept every chassis on the road through midnight freeze.\"",
-            "\"Old Maren keeps every sector split up in the Paddock HQ overlooking the north straight.\""
+        static const char* kHomeLines[5] = {
+            "\"Sit by the hearth awhile! Nothing beats a warm fire after the mountain highway.\"",
+            "\"Fresh rye loaves right out of the iron stove — pack rations before Millbrook Hairpin!\"",
+            "\"I charted three new caves within two screens of the south gate just this morning.\"",
+            "\"A sprig of meadow sage keeps your head clear inside the deep damp shrines.\"",
+            "\"Old Maren keeps every sector split up in the Elder's Hall overlooking the square.\""
         };
-        int idx = (g.room.buildingIndex >= 0) ? (g.room.buildingIndex & 3) : 0;
+        int idx = (g.room.buildingIndex >= 0) ? (g.room.buildingIndex % 5) : 0;
         lines.push_back({ g.roomNpcFace, g.roomNpcName, kHomeLines[idx] });
     }
     startDialog(lines, act);
@@ -348,15 +1151,14 @@ void roomUpdate(float dt) {
 
         float nx = g.roomPx + kx * speed * dt;
         float ny = g.roomPy + ky * speed * dt;
-        if (kx != 0 && !roomBlocked(r, nx, g.roomPy, 0.28f)) { g.roomPx = nx; g.roomMoving = true; }
-        else if (ky != 0 && !roomBlocked(r, g.roomPx, ny, 0.28f)) { g.roomPy = ny; g.roomMoving = true; }
+        if (kx != 0 && !roomBlocked(r, nx, g.roomPy, 0.25f)) { g.roomPx = nx; g.roomMoving = true; }
+        else if (ky != 0 && !roomBlocked(r, g.roomPx, ny, 0.25f)) { g.roomPy = ny; g.roomMoving = true; }
     } else if (g.roomHasTarget) {
-        float dx = g.roomPx - g.roomTargetX;
-        float dy = g.roomPy - g.roomTargetY;
-        dx = -dx; dy = -dy;
+        float dx = g.roomTargetX - g.roomPx;
+        float dy = g.roomTargetY - g.roomPy;
         float dist = sqrtf(dx * dx + dy * dy);
         if (dist <= speed * dt + 0.14f) {
-            if (!roomBlocked(r, g.roomTargetX, g.roomTargetY, 0.28f)) {
+            if (!roomBlocked(r, g.roomTargetX, g.roomTargetY, 0.25f)) {
                 g.roomPx = g.roomTargetX; g.roomPy = g.roomTargetY;
             }
             bool doTalk = g.roomClickTalk;
@@ -371,15 +1173,15 @@ void roomUpdate(float dt) {
             float nx = g.roomPx + vx * speed * dt;
             float ny = g.roomPy + vy * speed * dt;
             bool moved = false;
-            if (!roomBlocked(r, nx, g.roomPy, 0.28f)) { g.roomPx = nx; moved = true; }
-            if (!roomBlocked(r, g.roomPx, ny, 0.28f)) { g.roomPy = ny; moved = true; }
+            if (!roomBlocked(r, nx, g.roomPy, 0.25f)) { g.roomPx = nx; moved = true; }
+            if (!roomBlocked(r, g.roomPx, ny, 0.25f)) { g.roomPy = ny; moved = true; }
             g.roomMoving = moved;
             if (!moved) {
                 bool doTalk = g.roomClickTalk;
                 bool doExit = g.roomClickExit;
                 g.roomHasTarget = false; g.roomClickTalk = false; g.roomClickExit = false;
                 float ndx = g.roomPx - r.npcX, ndy = g.roomPy - r.npcY;
-                if (doTalk && ndx * ndx + ndy * ndy < 3.0f * 3.0f) talkToKeeper();
+                if (doTalk && ndx * ndx + ndy * ndy < 3.4f * 3.4f) talkToKeeper();
                 else if (doExit && g.roomPy > r.exitY - 1.5f) exitRoom();
             }
         }
@@ -387,7 +1189,7 @@ void roomUpdate(float dt) {
 
     if (g.roomMoving) g.roomAnimT += dt;
 
-    if (g.roomPy >= r.exitY - 0.15f && fabsf(g.roomPx - r.exitX) < 1.25f) {
+    if (g.roomPy >= r.exitY - 0.08f && fabsf(g.roomPx - r.exitX) < 1.35f) {
         exitRoom();
         return;
     }
@@ -400,7 +1202,7 @@ void roomUpdate(float dt) {
     if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER) ||
         IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         float dx = g.roomPx - r.npcX, dy = g.roomPy - r.npcY;
-        if (dx * dx + dy * dy < 3.0f * 3.0f) {
+        if (dx * dx + dy * dy < 3.4f * 3.4f) {
             talkToKeeper();
         } else if (g.roomPy > r.exitY - 1.6f && fabsf(g.roomPx - r.exitX) < 1.8f) {
             exitRoom();
@@ -416,14 +1218,14 @@ void roomUpdate(float dt) {
         float rx = (m.x - ox) / TILE;
         float ry = (m.y - oy) / TILE;
 
-        if (fabsf(rx - r.npcX) < 1.5f && ry >= r.npcY - 1.2f && ry <= r.npcY + 2.4f) {
+        if (fabsf(rx - r.npcX) < 1.5f && ry >= r.npcY - 1.2f && ry <= r.npcY + 2.6f) {
             float dx = g.roomPx - r.npcX, dy = g.roomPy - r.npcY;
-            if (dx * dx + dy * dy < 3.0f * 3.0f) {
+            if (dx * dx + dy * dy < 3.4f * 3.4f) {
                 talkToKeeper();
             } else {
                 g.roomHasTarget = true;
                 g.roomTargetX = r.npcX;
-                g.roomTargetY = std::min((float)(r.h - 2), r.npcY + 2.3f);
+                g.roomTargetY = std::min(r.exitY - 1.2f, r.npcY + 2.3f);
                 g.roomClickTalk = true;
                 g.roomClickExit = false;
             }
@@ -437,7 +1239,7 @@ void roomUpdate(float dt) {
             g.roomClickTalk = false;
             return;
         }
-        if (rx > 1.0f && rx < r.w - 1.0f && ry > 1.7f && ry < r.h - 1.0f) {
+        if (planWalkableCell(sPlan, (int)floorf(rx), (int)floorf(ry))) {
             g.roomHasTarget = true;
             g.roomTargetX = rx;
             g.roomTargetY = ry;
@@ -448,136 +1250,195 @@ void roomUpdate(float dt) {
 }
 
 void roomDraw() {
-    ClearBackground(Color{ 10, 12, 22, 255 });
+    // Classic SNES pure dark void backdrop matching harmonized 47-mask ceiling rims
+    ClearBackground(Color{ 8, 9, 13, 255 });
     const Room& r = g.room;
+    const Texture2D& sheet = g.assets.snesInterior;
     float ox, oy;
     roomOrigin(r, ox, oy);
 
-    // Outer frame + soft drop shadow
-    DrawRectangle((int)ox - 5, (int)oy - 3, r.w * TILE + 12, r.h * TILE + 10, Color{ 4, 6, 12, 255 });
-    DrawRectangle((int)ox - 3, (int)oy - 3, r.w * TILE + 6, r.h * TILE + 6, Color{ 6, 8, 16, 255 });
-    DrawRectangleLines((int)ox - 2, (int)oy - 2, r.w * TILE + 4, r.h * TILE + 4, Color{ 86, 102, 148, 255 });
+    if (sheet.id == 0 || sPlan.w != r.w || sPlan.h != r.h) {
+        DrawRectangle((int)ox, (int)oy, r.w * TILE, r.h * TILE, Color{ 98, 72, 48, 255 });
+        return;
+    }
 
-    bool isHall = (r.title.find("Hall") != std::string::npos);
-    Texture2D& floorTex = (r.kind == ROOM_TEMPLE || r.kind == ROOM_FORGE) ? g.assets.stoneFloor
-                        : ((r.kind == ROOM_SHOP || isHall) ? g.assets.tileFloor : g.assets.plankFloor);
-    Texture2D& wallTex = g.assets.brickFloor[(r.kind == ROOM_TEMPLE || isHall) ? 1 : 0];
+    auto isVoid = [&](int x, int y) -> bool {
+        return planCell(sPlan, x, y) == IC_VOID;
+    };
 
-    for (int y = 0; y < r.h; y++) {
-        for (int x = 0; x < r.w; x++) {
-            float sx = ox + x * TILE, sy = oy + y * TILE;
-            bool isDoor = (y == r.h - 1 && fabsf((x + 0.5f) - r.exitX) < 1.1f);
-            bool isWall = (x == 0 || x == r.w - 1 || y == 0 || (y == r.h - 1 && !isDoor));
-            if (isWall) {
-                DrawRectangle((int)sx, (int)sy, TILE, TILE, Color{ 44, 38, 46, 255 });
-                if (wallTex.id)
-                    DrawTexturePro(wallTex, { 0, 0, (float)wallTex.width, (float)wallTex.height },
-                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, Color{ 152, 140, 132, 255 });
+    // 1. Floor tiles, 2-row perspective vertical walls & 47-mask beveled ceiling rim!
+    const float rimOx = sPlan.stoneRim ? (9 * 16.0f) : (6 * 16.0f);
+    const float rimOy = 12 * 16.0f;
+    for (int y = 0; y < sPlan.h; ++y) {
+        for (int x = 0; x < sPlan.w; ++x) {
+            float sx = ox + x * TILE;
+            float sy = oy + y * TILE;
+            uint8_t c = planCell(sPlan, x, y);
+            if (c == IC_VOID) {
+                // Only draw beveled ceiling rim where adjacent to room interior (walls or floor)
+                bool adj = false;
+                for (int dy = -1; dy <= 1 && !adj; ++dy)
+                    for (int dx = -1; dx <= 1 && !adj; ++dx)
+                        if ((dx || dy) && planCell(sPlan, x + dx, y + dy) != IC_VOID) adj = true;
+                if (adj) {
+                    drawRm2kSub(sheet, rimOx, rimOy, sx, sy,
+                                isVoid(x, y - 1), isVoid(x + 1, y), isVoid(x, y + 1), isVoid(x - 1, y),
+                                isVoid(x - 1, y - 1), isVoid(x + 1, y - 1),
+                                isVoid(x - 1, y + 1), isVoid(x + 1, y + 1),
+                                Color{ 210, 212, 224, 255 });
+                }
+            } else if (c == IC_WALL_U) {
+                drawWallFaceTile(sheet, sPlan.wallStyle, x, true, sx, sy);
+            } else if (c == IC_WALL_L) {
+                drawWallFaceTile(sheet, sPlan.wallStyle, x, false, sx, sy);
             } else {
-                if (floorTex.id)
-                    DrawTexturePro(floorTex, { 0, 0, (float)floorTex.width, (float)floorTex.height },
-                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
-                else DrawRectangle((int)sx, (int)sy, TILE, TILE, Color{ 98, 72, 48, 255 });
+                IntFloorStyle fs = (c == IC_FLOOR_ALT) ? sPlan.floorAlt : sPlan.floorPrimary;
+                drawFloorTile(sheet, fs, x, y, sx, sy);
+                // Soft ambient-occlusion shadow where vertical walls or side borders meet the floor
+                if (planCell(sPlan, x, y - 1) == IC_WALL_L)
+                    DrawRectangle((int)sx, (int)sy, TILE, 4, Fade(BLACK, 0.28f));
+                if (planCell(sPlan, x - 1, y) == IC_VOID)
+                    DrawRectangle((int)sx, (int)sy, 3, TILE, Fade(BLACK, 0.22f));
+                if (planCell(sPlan, x + 1, y) == IC_VOID)
+                    DrawRectangle((int)sx + TILE - 2, (int)sy, 2, TILE, Fade(BLACK, 0.16f));
+                // Clean stone lip between raised dais (alt) and lower nave
+                if (c == IC_FLOOR && planCell(sPlan, x, y - 1) == IC_FLOOR_ALT &&
+                    (r.kind == ROOM_TEMPLE || r.title.find("Throne") != std::string::npos)) {
+                    DrawRectangle((int)sx, (int)sy, TILE, 3, Color{ 78, 74, 86, 255 });
+                    DrawRectangle((int)sx, (int)sy + 3, TILE, 2, Fade(BLACK, 0.25f));
+                }
             }
         }
     }
 
-    // Authentic 3-row SNES interior back wall using interior_wall_face_atlas.png
-    // (64x192: 6 architectural styles x 2 rows of 16px — upper & base wall faces)
-    if (g.assets.interiorWallFaceAtlas.id != 0) {
-        int style = (r.kind == ROOM_TEMPLE) ? 4
-                  : (r.kind == ROOM_FORGE ? 5
-                  : (isHall ? 3
-                  : (r.kind == ROOM_INN ? 2
-                  : (r.kind == ROOM_SHOP ? 1 : 0))));
-        float atlasY = (float)(style * 32);
-        for (int x = 1; x < r.w - 1; ++x) {
-            float sx = ox + (float)(x * TILE);
-            float colX = (float)((x & 3) * 16);
-            // Row 0: crisp architectural top cap trim
-            DrawRectangle((int)sx, (int)oy, TILE, 5, Color{ 28, 24, 30, 255 });
-            // Upper wall face (y=0 lower band) & lower wainscot wall face (y=1)
-            DrawTexturePro(g.assets.interiorWallFaceAtlas,
-                           { colX, atlasY, 16.0f, 16.0f },
-                           { sx, oy + 4.0f, 16.0f, 14.0f }, { 0, 0 }, 0.0f, WHITE);
-            DrawTexturePro(g.assets.interiorWallFaceAtlas,
-                           { colX, atlasY + 16.0f, 16.0f, 16.0f },
-                           { sx, oy + 18.0f, 16.0f, 10.0f }, { 0, 0 }, 0.0f, WHITE);
+    // 2. Ornate Carpets, Woven Teal Rugs & Altar Stairs
+    for (const auto& rug : sPlan.rugs) {
+        if (rug.crimson) drawCrimsonCarpet9Slice(sheet, ox, oy, rug);
+        else             drawTealRugAuto(sheet, ox, oy, rug);
+    }
+    for (const auto& st : sPlan.stairs) {
+        for (int i = 0; i < st.w; ++i) {
+            int cx = (i == 0) ? 15 : ((i == st.w - 1) ? 17 : 16);
+            DrawTexturePro(sheet, { cx * 16.0f, 15 * 16.0f, 16.0f, 16.0f },
+                           { ox + (st.x0 + i) * 16.0f, oy + st.y * 16.0f, 16.0f, 16.0f },
+                           { 0, 0 }, 0.0f, WHITE);
         }
-        DrawLine((int)(ox + TILE), (int)(oy + 28), (int)(ox + (r.w - 1) * TILE), (int)(oy + 28),
-                 Color{ 24, 18, 20, 255 });
-    } else {
-        DrawRectangle((int)(ox + TILE), (int)(oy + TILE), (r.w - 2) * TILE, 8, Color{ 62, 48, 42, 255 });
-        DrawLine((int)(ox + TILE), (int)(oy + TILE + 8), (int)(ox + (r.w - 1) * TILE), (int)(oy + TILE + 8),
-                 Color{ 30, 22, 24, 255 });
+    }
+    if (sPlan.hasArcaneCircle) {
+        DrawTexturePro(sheet, { 21 * 16.0f, 12 * 16.0f, 48.0f, 48.0f },
+                       { ox + sPlan.arcaneX * 16.0f - 24.0f, oy + sPlan.arcaneY * 16.0f - 8.0f, 48.0f, 48.0f },
+                       { 0, 0 }, 0.0f, Fade(WHITE, 0.88f));
     }
 
-    // Central nave / council runner carpet for Chapel & Elder's Hall
-    if ((r.kind == ROOM_TEMPLE || isHall) && g.assets.carpet.id) {
-        DrawTexturePro(g.assets.carpet, { 0, 0, (float)g.assets.carpet.width, (float)g.assets.carpet.height },
-                       { ox + (r.exitX - 1.1f) * TILE, oy + 3.1f * TILE, TILE * 2.2f, (r.h - 4.8f) * TILE },
-                       { 0, 0 }, 0.0f, Fade(WHITE, 0.92f));
+    // Crisp subtle sunlit exit chevron glow at south doorway
+    {
+        float ex = ox + r.exitX * TILE;
+        float ey = oy + r.exitY * TILE + 6.0f;
+        DrawRectangle((int)(ex - 16), (int)(ey + 2), 32, 3, Color{ 238, 206, 134, 150 });
     }
 
-    // Exit rug
-    if (g.assets.carpet.id) {
-        DrawTexturePro(g.assets.carpet, { 0, 0, (float)g.assets.carpet.width, (float)g.assets.carpet.height },
-                       { ox + (r.exitX - 1.0f) * TILE, oy + (r.h - 1.6f) * TILE, TILE * 2.0f, TILE * 1.5f },
-                       { 0, 0 }, 0.0f, WHITE);
-    } else {
-        DrawRectangle((int)(ox + (r.exitX - 1.0f) * TILE), (int)(oy + (r.h - 1.6f) * TILE),
-                      TILE * 2, (int)(TILE * 1.5f), Color{ 126, 44, 48, 255 });
+    // 3. Wall-mounted decals (windows, stained glass, drapes, paintings, torches, mounted weapons)
+    int fireFrame = (int)(g.totalTime * 7.5f) & 3;
+    for (const auto& d : sPlan.decals) {
+        float dx = floorf(ox + d.tx * TILE);
+        float dy = floorf(oy + d.ty * TILE);
+        float sw = d.cw * 16.0f, sh = d.ch * 16.0f;
+        DrawTexturePro(sheet, { d.col * 16.0f, d.row * 16.0f, sw, sh },
+                       { dx, dy, sw, sh }, { 0, 0 }, 0.0f, WHITE);
+        if (d.torchGlow) {
+            float p = 0.85f + 0.15f * sinf(g.totalTime * 6.5f + d.tx * 2.1f);
+            DrawCircleGradient((int)(dx + sw * 0.5f), (int)(dy + sh * 0.45f), 26.0f * p,
+                               Fade(Color{ 255, 178, 72, 255 }, 0.22f), BLANK);
+        }
+        if (d.coolGlow) {
+            // Soft daylight / stained-glass light pool spilling onto the floor below the window!
+            Color lc = (d.col == 24 && d.row == 4) ? Color{ 195, 210, 255, 255 } : Color{ 255, 246, 204, 255 };
+            DrawRectangle((int)dx + 1, (int)(dy + sh + 16), (int)sw - 2, 18, Fade(lc, 0.14f));
+            DrawCircleGradient((int)(dx + sw * 0.5f), (int)(dy + sh * 0.5f), 20.0f,
+                               Fade(lc, 0.14f), BLANK);
+        }
     }
 
-    // Y-sort props, keeper, and player cleanly
-    struct Item { float fy; int type; int idx; };
-    std::vector<Item> items;
+    // 4. Y-sorted furniture props, keeper NPC & player hero
+    struct SortItem { float fy; int type; int idx; };
+    std::vector<SortItem> items;
     items.reserve(r.props.size() + 2);
-    for (int i = 0; i < (int)r.props.size(); i++) {
-        float sortY = r.props[i].y * TILE;
-        if (r.props[i].tex == RP_PLATE || r.props[i].tex == RP_CANDLE)
-            sortY += 8.0f; // tabletop items sort cleanly in front of the table surface
-        items.push_back({ sortY, 0, i });
+    for (int i = 0; i < (int)r.props.size(); ++i) {
+        IntSpriteRect sr = spriteRectFor(r.props[i].tex);
+        float sy = r.props[i].y * TILE;
+        if (r.props[i].tex == SP_FIREPLACE || r.props[i].tex == SP_BOOKSHELF_TALL)
+            sy -= 6.0f; // flush against north wall behind characters
+        else if (sr.tabletop)
+            sy += 9.0f; // tabletop goods always draw atop the table surface
+        items.push_back({ sy, 0, i });
     }
     items.push_back({ (r.npcY + 0.35f) * TILE, 1, 0 });
     items.push_back({ (g.roomPy + 0.35f) * TILE, 2, 0 });
-    std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.fy < b.fy; });
+    std::stable_sort(items.begin(), items.end(),
+                     [](const SortItem& a, const SortItem& b) { return a.fy < b.fy; });
 
     for (const auto& it : items) {
         if (it.type == 0) {
             const RoomProp& p = r.props[it.idx];
-            Texture2D* t = roomPropTexture(p.tex);
-            if (!t || t->id == 0) continue;
             float cx = ox + p.x * TILE;
             float fy = oy + (p.y + 0.45f) * TILE;
-            if (p.tex == RP_FORGE_HEARTH) {
-                float flicker = 0.8f + sinf(g.totalTime * 7.0f) * 0.12f + sinf(g.totalTime * 11.0f) * 0.08f;
-                DrawCircleGradient((int)cx, (int)fy - 9, 34,
-                                   Fade(Color{245, 154, 73, 255}, flicker * 0.22f), BLANK);
+            if (p.tex == SP_ANVIL_ASSET && g.assets.forgeAnvil.id) {
+                Texture2D& t = g.assets.forgeAnvil;
+                DrawEllipse((int)cx, (int)fy - 1, t.width * 0.36f, 2.5f, Fade(BLACK, 0.28f));
+                DrawTexturePro(t, { 0, 0, (float)t.width, (float)t.height },
+                               { floorf(cx - t.width * 0.5f), floorf(fy - t.height), (float)t.width, (float)t.height },
+                               { 0, 0 }, 0.0f, WHITE);
+                continue;
             }
-            DrawTexturePro(*t, { 0, 0, (float)t->width, (float)t->height },
-                           { floorf(cx - t->width * 0.5f), floorf(fy - t->height), (float)t->width, (float)t->height },
-                           { 0, 0 }, 0.0f, WHITE);
+            IntSpriteRect sr = spriteRectFor(p.tex);
+            float sw = sr.cw * 16.0f, sh = sr.ch * 16.0f;
+            float dx = floorf(cx - sw * 0.5f);
+            float dy = floorf(fy - sh);
+            if (p.tex == SP_FIREPLACE) dy += 4.0f; // align chimney top cleanly under ceiling rim
+            if (sr.isShadowed) {
+                DrawRectangle((int)dx + 2, (int)fy - 2, (int)sw - 4, 3, Fade(BLACK, 0.24f));
+            }
+            DrawTexturePro(sheet, { sr.col * 16.0f, sr.row * 16.0f, sw, sh },
+                           { dx, dy, sw, sh }, { 0, 0 }, 0.0f, WHITE);
+            if (p.tex == SP_FIREPLACE) {
+                // Animated flickering hearth fire straight from Interior.png (col 4, rows 4..7)!
+                DrawTexturePro(sheet, { 4 * 16.0f, (4 + fireFrame) * 16.0f, 16.0f, 16.0f },
+                               { dx + 16.0f, dy + 31.0f, 16.0f, 14.0f }, { 0, 0 }, 0.0f, WHITE);
+                float fl = 0.84f + 0.10f * sinf(g.totalTime * 7.2f) + 0.06f * sinf(g.totalTime * 13.0f);
+                DrawCircleGradient((int)cx, (int)(fy - 8), 46.0f * fl,
+                                   Fade(Color{ 255, 148, 52, 255 }, 0.24f), BLANK);
+            } else if (sr.glowFire) {
+                float fl = 0.84f + 0.16f * sinf(g.totalTime * 8.1f + p.x);
+                DrawCircleGradient((int)cx, (int)(fy - 8), 32.0f * fl,
+                                   Fade(Color{ 255, 122, 42, 255 }, 0.26f), BLANK);
+            } else if (sr.glowWarm) {
+                float fl = 0.88f + 0.12f * sinf(g.totalTime * 5.8f + p.x * 1.7f);
+                DrawCircleGradient((int)cx, (int)(fy - sh * 0.55f), 20.0f * fl,
+                                   Fade(Color{ 255, 198, 96, 255 }, 0.18f), BLANK);
+            }
         } else if (it.type == 1) {
             Texture2D& s = g.assets.npc[std::max(0, std::min(NS_KIND_COUNT - 1, g.roomNpcSprite))];
             if (s.id == 0) continue;
             float cx = ox + r.npcX * TILE;
             float fy = oy + (r.npcY + 0.35f) * TILE;
-            DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.25f));
-            DrawTexturePro(s, { 0, 0, 24, 32 }, { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 }, { 0, 0 }, 0.0f, WHITE);
+            DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.28f));
+            DrawTexturePro(s, { 0, 0, 24, 32 },
+                           { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 },
+                           { 0, 0 }, 0.0f, WHITE);
         } else {
-            Texture2D& sheet = g.assets.heroWalk[std::max(0, std::min(2, g.party[0].klass))];
+            Texture2D& hero = g.assets.heroWalk[std::max(0, std::min(2, g.party[0].klass))];
             int row = (g.roomFacing == 0) ? 0 : (g.roomFacing == 1 ? 1 : 2);
             int frame = g.roomMoving ? (1 + ((int)(g.roomAnimT * 7.0f) & 1)) : 0;
             float cx = ox + g.roomPx * TILE;
             float fy = oy + (g.roomPy + 0.35f) * TILE;
-            DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.28f));
+            DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.30f));
             Rectangle src{ (float)(frame * 24), (float)(row * 32), 24, 32 };
             if (g.roomFacing == 2 && g.roomSideFlip) src.width = -24;
-            DrawTexturePro(sheet, src, { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 }, { 0, 0 }, 0.0f, WHITE);
+            DrawTexturePro(hero, src,
+                           { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 },
+                           { 0, 0 }, 0.0f, WHITE);
         }
     }
 
-    // No HUD furniture on the room screen: only the transient toast.
     if (g.mode == MODE_ROOM) drawToast();
 }

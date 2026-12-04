@@ -925,16 +925,15 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
         return true;
     };
 
-    // Largest landmass colonies: 12-18 settlements, one of them a city.
-    // A Lufia II overworld is dense with places — a town or dungeon every
-    // couple of screens, not one every 85 tiles. Tighter spacing + more
-    // trials lets the scorer find room for them on the same landmass.
-    const int settlements = std::max(1, static_cast<int>((12 + rng.range(7)) * scale));
+    // Largest landmass colonies: 22-30 settlements, one of them a city.
+    // A classic SNES overworld is rich & bustling — another town or dungeon
+    // waits every 1-2 screens of walking or driving down the highway.
+    const int settlements = std::max(1, static_cast<int>((22 + rng.range(9)) * scale));
     for (int s = 0; s < settlements; ++s) {
         Candidate best{-9999, -9999, -1e9f};
-        for (int trial = 0; trial < 1200; ++trial) {
+        for (int trial = 0; trial < 900; ++trial) {
             const Candidate& c = land[rng.range(static_cast<int>(land.size()))];
-            if (!farFromSites(c.x, c.y, 18 * 18)) continue;
+            if (!farFromSites(c.x, c.y, 12 * 12)) continue;
             float score = rng.f() * 3.0f;
             if (nearWater(c.x, c.y, 3)) score += 4.0f;
             if (nearWater(c.x, c.y, 1)) score += 2.0f;
@@ -956,13 +955,13 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
         addSite(R, out, p);
     }
 
-    // Dungeons: 10-16, at crags, in woods, or in remote corners.
-    const int dungeons = std::max(1, static_cast<int>((10 + rng.range(7)) * scale));
+    // Dungeons: 20-28, tucked into nearby hills, woods, crags, and bends.
+    const int dungeons = std::max(1, static_cast<int>((20 + rng.range(9)) * scale));
     for (int d = 0; d < dungeons; ++d) {
         Candidate best{-9999, -9999, -1e9f};
-        for (int trial = 0; trial < 1200; ++trial) {
+        for (int trial = 0; trial < 900; ++trial) {
             const Candidate& c = land[rng.range(static_cast<int>(land.size()))];
-            if (!farFromSites(c.x, c.y, 14 * 14)) continue;
+            if (!farFromSites(c.x, c.y, 10 * 10)) continue;
             float score = rng.f() * 4.0f;
             if (nearCrag(c.x, c.y, 2)) score += 4.0f;
             if (nearWater(c.x, c.y, 1)) score += 0.5f;
@@ -1080,40 +1079,52 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
     }
 
 
-    place(OWS_CASTLE, "Elm Works Garage", 34, 74, -2.55f, -0.60f, 12, true, false,
-          -76, -76, 76, -20);
-    place(OWS_TOWER, "Ridge Overlook", 22, 58, -2.60f, -1.20f, 10, false, false,
-          -72, -58, -8, -8);
+    place(OWS_CASTLE, "Elm Works Garage", 26, 56, -2.55f, -0.60f, 10, true, false,
+          -66, -66, 66, -16);
+    place(OWS_TOWER, "Ridge Overlook", 16, 42, -2.60f, -1.20f, 9, false, false,
+          -58, -50, -6, -6);
 
     // West and south-west: the Last Corner hairpin on open mountain ground.
-    place(OWS_RUINS, "Last Corner", 18, 56, 1.90f, 3.60f, 10, false, false,
-          -72, -28, -8, 54);
+    place(OWS_RUINS, "Last Corner", 14, 40, 1.90f, 3.60f, 9, false, false,
+          -58, -24, -6, 44);
 
-    // The tunnel in the home hills, a short run from pit exit.
-    place(OWS_CAVE, "Hollow Tunnel", 13, 40, -3.14f, 3.14f, 9, true, false,
-          -56, -56, 56, 56);
+    // The tunnel in the home hills, a brisk ride from pit exit.
+    place(OWS_CAVE, "Hollow Tunnel", 10, 26, -3.14f, 3.14f, 8, true, false,
+          -40, -40, 40, 40);
 
-    // The hamlets, one per seeded sector so they scatter around the vale.
-    struct HamletPin { const char* name; };
+    // Inner ring of hamlets and sister towns — always a settlement within ~1-2 screens.
+    struct HamletPin { const char* name; OwSiteType kind; };
     static const HamletPin kHamlets[] = {
-        {"Oakford"}, {"Saltmere"}, {"Millbrook"}, {"Briarwick"}, {"Thornbury"}, {"Fenwick"},
+        {"Oakford",   OWS_HAMLET},
+        {"Saltmere",  OWS_TOWN},
+        {"Millbrook", OWS_HAMLET},
+        {"Briarwick", OWS_TOWN},
+        {"Thornbury", OWS_HAMLET},
+        {"Fenwick",   OWS_HAMLET},
+        {"Aldervale", OWS_TOWN},
+        {"Redbrook",  OWS_HAMLET},
     };
     float phase = rng.frange(0.0f, 6.2831853f);
-    for (int i = 0; i < 6; ++i) {
-        float a0 = phase + 6.2831853f * static_cast<float>(i) / 6.0f - 0.55f;
-        float a1 = a0 + 1.10f;
-        place(OWS_HAMLET, kHamlets[i].name, 18, 68, a0, a1, 11, false, false,
-              -100, -100, 100, 100);
+    for (int i = 0; i < 8; ++i) {
+        float a0 = phase + 6.2831853f * static_cast<float>(i) / 8.0f - 0.42f;
+        float a1 = a0 + 0.84f;
+        place(kHamlets[i].kind, kHamlets[i].name, 11, 44, a0, a1, 9, false, false,
+              -86, -86, 86, 86);
     }
 
-    // Two outlying story errands: the shrine in the south, the gull cave on a
-    // southern shore, a spire watching the east.
-    place(OWS_TEMPLE, "Shrine of the Vale", 26, 62, 0.55f, 2.45f, 10, false, false,
-          -60, 0, 70, 80);
-    place(OWS_CAVE, "Gull Rock Cave", 34, 74, 0.85f, 2.60f, 10, false, true,
-          -50, 16, 80, 92);
-    place(OWS_TOWER, "Eastwatch Spire", 38, 74, -0.85f, 0.55f, 10, false, false,
-          18, -50, 92, 30);
+    // Outlying story errands & nearby adventure dungeons scattered around the vale.
+    place(OWS_TEMPLE, "Shrine of the Vale", 18, 46, 0.55f, 2.45f, 9, false, false,
+          -52, 0, 62, 66);
+    place(OWS_CAVE, "Gull Rock Cave", 22, 54, 0.85f, 2.60f, 9, false, true,
+          -48, 12, 68, 76);
+    place(OWS_TOWER, "Eastwatch Spire", 24, 54, -0.85f, 0.55f, 9, false, false,
+          14, -44, 74, 28);
+    place(OWS_CAVE, "Mossgate Cave", 12, 34, -0.75f, 0.85f, 8, false, false,
+          8, -36, 48, 36);
+    place(OWS_RUINS, "Old Mill Ruins", 14, 38, 0.70f, 2.20f, 8, false, false,
+          -44, 6, 44, 48);
+    place(OWS_TEMPLE, "Amber Hollow", 15, 40, -2.40f, -0.90f, 8, false, false,
+          -48, -48, 40, -6);
 }
 
 // Tidewell islands: three small, deliberately placed isles in the southern sea,
