@@ -40,9 +40,19 @@ MusicCue sceneCue(Mode scene) {
 MusicCue playingCue() { return current; }
 const char* cueTitle(MusicCue cue) {
     static const char* const titles[] = {
-        "Midnight Route 765", "Pit Lane Groove", "Apex Overdrive", "Pine Switchback",
-        "Wet Tarmac", "Tunnel Echo", "Guardrail Heat", "Works Garage", "The Last Corner",
-        "Touge Duel", "Phantom of the Last Corner", "Checkered Flag", "Lap Terminated"
+        "Starlit Overture",
+        "Elmswick Bossa",
+        "Sunlit Horizon",
+        "Whispering Pines",
+        "Misty Fen Drift",
+        "Highland Winds",
+        "Mirage Caravan",
+        "Hearthside Rhodes",
+        "Sanctum Chorale",
+        "Clash of Blades",
+        "Crown of the Abyss",
+        "Triumph Fanfare",
+        "Quiet Afterglow"
     };
     static_assert(sizeof(titles)/sizeof(*titles) == MUS_COUNT);
     return cue==MUS_NONE ? "Silence" : titles[cue];

@@ -94,8 +94,8 @@ static inline float btTrayY() { return (float)g.vh - 66.0f; }
 
 static float foeScreenX(const BattleEnemy& f) { return btOx() + f.x; }
 static float foeScreenY(const BattleEnemy& f) { return f.y; }
-static float heroX(int i) { return btOx() + 198.0f + (g.party[i].row == 1 ? 12.0f : 0.0f) + i * 14.0f; }
-static float heroY(int i) { return 78.0f + i * 26.0f; }
+static float heroX(int i) { return btOx() + 194.0f + (g.party[i].row == 1 ? 10.0f : 0.0f) + i * 14.0f; }
+static float heroY(int i) { return 88.0f + i * 24.0f; }
 
 static int firstAliveFoe() {
     for (int i = 0; i < (int)B.foes.size(); i++) if (B.foes[i].alive) return i;
@@ -572,7 +572,7 @@ static void executeHeroItem(int hi, int id, int targetHero) {
 
 // ================================================================ shared layout geometry
 static Rectangle cmdRect(int i)     { return { 6.0f,  btTrayY() + 6.0f + i * 11.0f, 68.0f, 10.0f }; }
-static Rectangle subListRect(int i) { return { 6.0f,  btTrayY() - 86.0f + i * 16.0f, 160.0f, 15.0f }; }
+static Rectangle subListRect(int i) { return { 6.0f,  btTrayY() - 86.0f + i * 16.0f, 168.0f, 15.0f }; }
 
 // ================================================================ update
 void battleUpdate(float dt) {
@@ -937,62 +937,258 @@ static Texture2D* fxTex(FxKind k) {
 }
 
 static void drawBattleBackdrop(float sx, float sy) {
+    int stageH = (int)btTrayY() + 2;
     if (g.battleReturn == MODE_DUNGEON && dungeonActive()) {
-        // A cavern encounter should not suddenly take place in a sunny field.
-        // Compose a battle chamber from the same OpenRTP-derived materials as
-        // the explored floor; no additional or replacement art is needed.
+        // Lufia II-style 3-band dungeon chamber panorama composed from authentic
+        // OpenRTP materials, themed water/lava/rail mid-bands, pillars, crystals & braziers.
         int th = std::max(0, std::min((int)TH_COUNT - 1, dungeonTheme()));
-        const Color tints[TH_COUNT] = {
-            {175,190,158,255}, {184,169,151,255}, {220,192,150,255},
-            {143,182,165,255}, {183,186,181,255}, {168,196,222,255},
-            {226,194,153,255}, WHITE,
-            {176,164,232,255}, {238,224,190,255}, {194,126,112,255},
-            {198,176,144,255}
+        const Color floorTints[TH_COUNT] = {
+            {158,180,142,255}, {172,152,128,255}, {208,176,132,255},
+            {126,168,148,255}, {166,170,174,255}, {154,188,224,255},
+            {218,178,134,255}, {166,164,184,255},
+            {168,154,232,255}, {228,214,182,255}, {172,102, 92,255},
+            {186,162,130,255}
         };
-        bool natural = (th != TH_CRYPT && th != TH_SANCTUM) && g.assets.caveRock[0].id && g.assets.caveFloor[0].id;
-        int stageH = (int)btTrayY() + 6;
-        int wallH = stageH * 52 / 100;
-        ClearBackground(Color{25, 24, 31, 255});
-        for (int y = 0; y < stageH; y += TILE) for (int x = 0; x < g.vw + TILE; x += TILE) {
-            bool wall = y < wallH;
-            unsigned variant = hash2i(x / TILE, y / TILE, (uint32_t)th * 971u + 0x217u) % 4u;
-            Texture2D tex = natural ? (wall ? g.assets.caveRock[variant] : g.assets.caveFloor[variant])
-                                    : (wall ? g.assets.dunWall[th] : g.assets.dunFloor[th]);
-            if (!tex.id) continue;
-            Color tint = wall ? Color{(unsigned char)(tints[th].r * 0.68f),
-                                       (unsigned char)(tints[th].g * 0.68f),
-                                       (unsigned char)(tints[th].b * 0.68f), 255} : tints[th];
-            DrawTexturePro(tex, {0, 0, (float)tex.width, (float)tex.height},
-                           {(float)x + sx, (float)y + sy, TILE, TILE}, {0, 0}, 0, tint);
+        const Color wallTints[TH_COUNT] = {
+            {106,126, 98,255}, {116,102, 86,255}, {148,118, 86,255},
+            { 84,116,104,255}, {114,118,128,255}, {102,136,178,255},
+            {158,122, 88,255}, {108,108,128,255},
+            {108, 98,166,255}, {176,162,132,255}, {112, 62, 58,255},
+            {124,106, 84,255}
+        };
+        bool masonry = (th == TH_CRYPT || th == TH_SANCTUM || th == TH_HEATH);
+        bool hasCave = g.assets.caveRock[0].id && g.assets.caveFloor[0].id;
+        int ox = (int)floorf(sx);
+        int oy = (int)floorf(sy);
+        int wallH = 60;
+        bool hasLava  = (th == TH_VOLCANO || th == TH_SUNSCORCH);
+        bool hasWater = (th == TH_CRYSTAL || th == TH_MIRE || th == TH_MOSSY || th == TH_FROST);
+        bool hasRail  = (th == TH_MINE);
+        int bandH = (hasLava || hasWater) ? 14 : (hasRail ? 10 : 0);
+        int floorY = wallH + bandH;
+
+        ClearBackground(Color{ 14, 14, 22, 255 });
+
+        // 1. Back wall tiles
+        for (int y = -4; y < wallH; y += TILE) {
+            for (int x = -TILE; x < g.vw + TILE; x += TILE) {
+                unsigned variant = hash2i(x / TILE + 3, y / TILE + 7, (uint32_t)th * 971u + 0x217u) % 4u;
+                Texture2D tex = (!masonry && hasCave) ? g.assets.caveRock[variant] : g.assets.dunWall[th];
+                if (!tex.id) continue;
+                int dh = std::min((int)TILE, wallH - y);
+                float srcH = (float)tex.height * ((float)dh / (float)TILE);
+                DrawTexturePro(tex, { 0, 0, (float)tex.width, srcH },
+                               { (float)(x + ox), (float)(y + oy), (float)TILE, (float)dh },
+                               { 0, 0 }, 0.0f, wallTints[th]);
+            }
         }
-        DrawRectangle(0, wallH - 4, g.vw, 6, Fade(BLACK, 0.55f));
-        DrawRectangleGradientV(0, 0, g.vw, stageH, Fade(BLACK, 0.32f), Fade(BLACK, 0.05f));
-        if (g.assets.torch.id) for (int x : {48, g.vw - 48}) {
-            float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.0f + x);
-            DrawCircleGradient(x, wallH / 2, 36 + pulse * 5, Fade(Color{255, 177, 80, 255}, 0.25f), BLANK);
-            DrawTexturePro(g.assets.torch, {0, 0, (float)g.assets.torch.width, (float)g.assets.torch.height},
-                           {(float)x - 8 + sx, (float)wallH / 2 - 8 + sy, 16, 20}, {0, 0}, 0, WHITE);
+        // Dark vaulted ceiling overhang shadow + masonry cornice ledge
+        DrawRectangleGradientV(0, 0, g.vw, 22, Color{ 6, 6, 12, 220 }, Color{ 6, 6, 12, 0 });
+        DrawRectangle(0, wallH - 3 + oy, g.vw, 3, Color{ 10, 10, 18, 175 });
+        DrawRectangle(0, wallH - 4 + oy, g.vw, 1, Fade(floorTints[th], 0.35f));
+
+        // 2. Signature mid-wall environmental band (lava trench / crystal water / minecart track)
+        if (hasLava) {
+            int ly = wallH + oy;
+            bool fiery = (th == TH_VOLCANO);
+            Color deep = fiery ? Color{ 128, 22, 12, 255 } : Color{ 148, 54, 16, 255 };
+            Color mid  = fiery ? Color{ 222, 74, 18, 255 } : Color{ 218, 114, 34, 255 };
+            Color hot  = fiery ? Color{ 255, 206, 78, 255 } : Color{ 255, 218, 112, 255 };
+            DrawRectangle(0, ly, g.vw, bandH, deep);
+            float flow = g.totalTime * 12.0f;
+            for (int r = 0; r < bandH; r += 2) {
+                for (int x = -16; x < g.vw + 16; x += 18) {
+                    int rx = x + (int)fmodf(flow * (r % 4 == 0 ? 1.0f : -0.6f) + r * 7.0f, 18.0f);
+                    DrawRectangle(rx, ly + r, 11, 2, (r == 6 || r == 8) ? hot : mid);
+                }
+            }
+            // Fiery rim glow reflecting up onto the back wall
+            DrawRectangleGradientV(0, ly - 16, g.vw, 16, BLANK, Color{ 255, 92, 24, 64 });
+            DrawRectangle(0, ly, g.vw, 2, Color{ 24, 10, 10, 210 });
+            // Rugged rocky bank lip
+            for (int x = 0; x < g.vw; x += 6) {
+                int h = 2 + (hash2i(x, th, 91u) & 1);
+                DrawRectangle(x, ly + bandH - h, 6, h, Color{ 34, 20, 20, 255 });
+            }
+        } else if (hasWater) {
+            int wy = wallH + oy;
+            Color deep = (th == TH_CRYSTAL) ? Color{ 28, 48, 118, 255 }
+                       : (th == TH_FROST)   ? Color{ 34, 78, 134, 255 }
+                       : (th == TH_MIRE)    ? Color{ 22, 56, 48, 255 }
+                                            : Color{ 26, 68, 92, 255 };
+            Color shmr = (th == TH_CRYSTAL) ? Color{ 126, 178, 255, 210 }
+                       : (th == TH_FROST)   ? Color{ 194, 234, 255, 220 }
+                       : (th == TH_MIRE)    ? Color{ 104, 168, 134, 180 }
+                                            : Color{ 124, 198, 224, 195 };
+            DrawRectangle(0, wy, g.vw, bandH, deep);
+            float wave = g.totalTime * 8.0f;
+            for (int r = 2; r < bandH - 2; r += 3) {
+                for (int x = -12; x < g.vw + 12; x += 24) {
+                    int rx = x + (int)fmodf(wave + r * 9.0f, 24.0f);
+                    DrawRectangle(rx, wy + r, 8 + (r & 3), 1, shmr);
+                }
+            }
+            DrawRectangle(0, wy, g.vw, 2, Color{ 8, 14, 24, 195 });
+            DrawRectangle(0, wy + bandH - 2, g.vw, 2, Color{ 12, 22, 32, 185 });
+        }
+
+        // 3. Textured combat floor with subtle perspective darkening near back wall & edges
+        for (int y = floorY; y < stageH + TILE; y += TILE) {
+            for (int x = -TILE; x < g.vw + TILE; x += TILE) {
+                unsigned variant = hash2i(x / TILE + 5, y / TILE + 11, (uint32_t)th * 577u + 0x511u) % 4u;
+                Texture2D tex = (!masonry && hasCave) ? g.assets.caveFloor[variant] : g.assets.dunFloor[th];
+                if (!tex.id) continue;
+                DrawTexturePro(tex, { 0, 0, (float)tex.width, (float)tex.height },
+                               { (float)(x + ox), (float)(y + oy), (float)TILE, (float)TILE },
+                               { 0, 0 }, 0.0f, floorTints[th]);
+            }
+        }
+        if (hasRail) {
+            int ry = wallH + oy;
+            DrawRectangle(0, ry, g.vw, bandH, Color{ 44, 34, 28, 255 });
+            for (int x = (ox & 7) - 8; x < g.vw + 8; x += 8)
+                DrawRectangle(x, ry + 1, 3, bandH - 2, Color{ 96, 68, 44, 255 });
+            DrawRectangle(0, ry + 2, g.vw, 2, Color{ 176, 186, 202, 255 });
+            DrawRectangle(0, ry + bandH - 4, g.vw, 2, Color{ 176, 186, 202, 255 });
+            DrawRectangle(0, ry, g.vw, 1, Color{ 18, 14, 12, 220 });
+        }
+        // Soft ground contact shadow along wall/trench lip
+        DrawRectangleGradientV(0, floorY + oy, g.vw, 14, Color{ 6, 8, 14, 155 }, BLANK);
+        // Subtle vignette framing bottom/top
+        DrawRectangleGradientV(0, stageH - 18, g.vw, 18, BLANK, Color{ 4, 6, 12, 110 });
+
+        // 4. Themed architectural props against back wall (pillars, arch, statues, crystals, timber)
+        auto drawProp = [&](const Texture2D& t, int cx, int by, float sc, Color tint) {
+            if (!t.id) return;
+            float dw = roundf((float)t.width * sc);
+            float dh = roundf((float)t.height * sc);
+            DrawTexturePro(t, { 0, 0, (float)t.width, (float)t.height },
+                           { floorf(cx - dw * 0.5f + ox), floorf(by - dh + oy), dw, dh },
+                           { 0, 0 }, 0.0f, tint);
+        };
+        if (th == TH_SANCTUM || th == TH_CRYPT || th == TH_HEATH) {
+            if (g.assets.ruinArch.id) drawProp(g.assets.ruinArch, g.vw / 2, wallH + 2, 1.0f, floorTints[th]);
+            if (th == TH_SANCTUM && g.assets.statue.id) {
+                drawProp(g.assets.statue, g.vw / 2, wallH + 1, 0.85f, Color{ 246, 236, 208, 255 });
+            }
+            for (int px : { 24, 78, g.vw - 78, g.vw - 24 }) {
+                drawProp(g.assets.pillar, px, wallH + 3, 1.0f, floorTints[th]);
+            }
+            // Crimson velvet banners in Sanctum
+            if (th == TH_SANCTUM) {
+                for (int bx : { 50, g.vw - 50 }) {
+                    DrawRectangle(bx - 5 + ox, 12 + oy, 10, 26, Color{ 138, 26, 38, 255 });
+                    DrawRectangleLinesEx({ (float)(bx - 5 + ox), (float)(12 + oy), 10, 26 }, 1.0f, Color{ 226, 186, 92, 255 });
+                    DrawRectangle(bx - 1 + ox, 18 + oy, 2, 14, Color{ 242, 212, 122, 255 });
+                }
+            }
+            // Iron cell bars in Crypt
+            if (th == TH_CRYPT) {
+                for (int ax : { 50, g.vw - 50 }) {
+                    DrawRectangle(ax - 9 + ox, 18 + oy, 18, 26, Color{ 10, 10, 18, 230 });
+                    for (int bx = -6; bx <= 6; bx += 4)
+                        DrawRectangle(ax + bx + ox, 18 + oy, 2, 26, Color{ 118, 126, 144, 255 });
+                    DrawRectangleLinesEx({ (float)(ax - 9 + ox), (float)(18 + oy), 18, 26 }, 1.0f, Color{ 78, 82, 98, 255 });
+                }
+            }
+        } else if (th == TH_CRYSTAL || th == TH_FROST) {
+            Color cTint = (th == TH_CRYSTAL) ? Color{ 208, 168, 255, 255 } : Color{ 176, 232, 255, 255 };
+            for (int cx : { 22, 92, g.vw - 88, g.vw - 22 }) {
+                drawProp(g.assets.crystal.id ? g.assets.crystal : g.assets.rock[0], cx, wallH + 2, 0.95f, cTint);
+            }
+            if (g.assets.crystalCluster.id) {
+                drawProp(g.assets.crystalCluster, g.vw / 2, wallH + 2, 0.9f, cTint);
+            }
+        } else if (th == TH_MINE) {
+            // Heavy timber support beams along mine back wall
+            for (int bx : { 22, 86, g.vw - 86, g.vw - 22 }) {
+                DrawRectangle(bx - 4 + ox, 0, 8, wallH + oy, Color{ 98, 66, 38, 255 });
+                DrawRectangle(bx - 4 + ox, 0, 2, wallH + oy, Color{ 138, 98, 58, 255 });
+                DrawRectangle(bx + 2 + ox, 0, 2, wallH + oy, Color{ 56, 36, 20, 255 });
+            }
+            DrawRectangle(0, 10 + oy, g.vw, 6, Color{ 84, 56, 32, 255 });
+            DrawRectangle(0, 10 + oy, g.vw, 1, Color{ 132, 94, 54, 255 });
+        } else {
+            // Natural cavern boulders & hanging moss/vines
+            for (int i = 0; i < 4; i++) {
+                int rx = (i == 0) ? 20 : (i == 1 ? 104 : (i == 2 ? g.vw - 102 : g.vw - 22));
+                drawProp(g.assets.rock[i % 3], rx, wallH + 2, 0.85f, floorTints[th]);
+            }
+            if (th == TH_MOSSY || th == TH_ROOTED || th == TH_MIRE) {
+                Color vc = (th == TH_ROOTED) ? Color{ 88, 66, 44, 220 } : Color{ 44, 104, 56, 220 };
+                for (int vx = 14; vx < g.vw; vx += 29) {
+                    int vh = 14 + (int)(hash2i(vx, th, 73u) % 22u);
+                    DrawRectangle(vx + ox, 0, 2, vh, vc);
+                    DrawRectangle(vx + 2 + ox, 4, 1, vh - 6, Fade(vc, 0.7f));
+                }
+            }
+        }
+
+        // 5. Animated warm torches / glowing crystal sconces
+        if (g.assets.torch.id) {
+            Color glowCol = (th == TH_CRYSTAL) ? Color{ 156, 132, 255, 255 }
+                          : (th == TH_FROST)   ? Color{ 118, 208, 255, 255 }
+                          : (th == TH_MIRE)    ? Color{ 122, 236, 168, 255 }
+                                               : Color{ 255, 174, 72, 255 };
+            const int t0 = (th == TH_SANCTUM || th == TH_CRYPT) ? 100 : 38;
+            for (int x : { t0, g.vw - t0 }) {
+                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.2f + (float)x * 0.3f);
+                DrawCircleGradient(x + ox, 34 + oy, 30.0f + pulse * 6.0f, Fade(glowCol, 0.28f), BLANK);
+                DrawTexturePro(g.assets.torch, { 0, 0, (float)g.assets.torch.width, (float)g.assets.torch.height },
+                               { (float)(x - 8 + ox), (float)(26 + oy), 16.0f, 20.0f }, { 0, 0 }, 0.0f, WHITE);
+            }
         }
         return;
     }
-    Texture2D tex;
-    if (B.isBoss) tex = g.assets.castleBattlefield;
-    else tex = g.assets.battlefield[B.backdropBiome];
+
+    // Overworld / Boss Courtyard native 272x168 1:1 SNES pixel backdrop
+    Texture2D tex = B.isBoss ? g.assets.castleBattlefield : g.assets.battlefield[B.backdropBiome];
     if (!tex.id) { ClearBackground(Color{ 30, 40, 70, 255 }); return; }
-    float stageH = btTrayY() + 6.0f;
-    // Scale proportionally to cover width and stage height while keeping sky/castle towers framed
-    float scale = std::max(((float)g.vw + 12.0f) / (float)tex.width,
-                           (stageH + 10.0f) / 196.0f);
-    float dw = roundf((float)tex.width * scale);
-    float dh = roundf((float)tex.height * scale);
-    float dx = floorf(((float)g.vw - dw) * 0.5f + sx);
-    float visibleBattleH = 196.0f * scale;
-    float dy = floorf((stageH - visibleBattleH) * 0.32f + sy);
-    if (dy > -2.0f) dy = -2.0f;
-    if (dy + dh < stageH + 4.0f) dy = stageH + 4.0f - dh;
-    DrawTexturePro(tex, { 0, 0, (float)tex.width, (float)tex.height },
-                   { dx, dy, dw, dh }, { 0, 0 }, 0.0f, Color{ 168, 178, 208, 255 });
-    DrawRectangleGradientV(0, 0, g.vw, (int)(stageH * 0.48f), Color{ 4, 6, 16, 210 }, BLANK);
+    if (tex.width == 272 && tex.height == 168) {
+        // Exact 1.0f integer pixel density with 8px horizontal / 4px vertical shake bleed
+        float dx = floorf(-8.0f + sx);
+        float dy = floorf(-4.0f + sy);
+        DrawTexturePro(tex, { 0, 0, (float)tex.width, (float)tex.height },
+                       { dx, dy, (float)tex.width, (float)tex.height }, { 0, 0 }, 0.0f, WHITE);
+        // Subtle animated brazier pulse on boss castle courtyard
+        if (B.isBoss) {
+            float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.8f);
+            for (int bx : { 18, 68, 188, 238 }) {
+                int by = (bx == 18 || bx == 238) ? 54 : 52;
+                DrawCircleGradient(bx + (int)sx, by + (int)sy, 14.0f + pulse * 4.0f,
+                                   Fade(Color{ 255, 192, 92, 255 }, 0.22f + pulse * 0.08f), BLANK);
+            }
+        }
+    } else {
+        float scale = std::max(((float)g.vw + 12.0f) / (float)tex.width,
+                               ((float)stageH + 10.0f) / (float)tex.height);
+        float dw = roundf((float)tex.width * scale);
+        float dh = roundf((float)tex.height * scale);
+        DrawTexturePro(tex, { 0, 0, (float)tex.width, (float)tex.height },
+                       { floorf(((float)g.vw - dw) * 0.5f + sx), floorf(((float)stageH - dh) * 0.35f + sy), dw, dh },
+                       { 0, 0 }, 0.0f, WHITE);
+    }
+    // Very gentle top edge vignette solely to keep action banners readable without dulling the sky
+    DrawRectangleGradientV(0, 0, g.vw, 24, Color{ 6, 10, 24, 86 }, BLANK);
+    DrawRectangleGradientV(0, stageH - 12, g.vw, 12, BLANK, Color{ 6, 8, 18, 72 });
+}
+
+static std::string weaknessTag(int weakMask) {
+    if (!weakMask) return "";
+    std::string out = "WK:";
+    bool first = true;
+    auto add = [&](int bit, const char* lbl) {
+        if (weakMask & (1 << bit)) {
+            if (!first) out += "/";
+            out += lbl;
+            first = false;
+        }
+    };
+    add(SCH_FIRE,  "FIR");
+    add(SCH_STORM, "STM");
+    add(SCH_HOLY,  "HLY");
+    add(SCH_PHYS,  "PHY");
+    return first ? "" : out;
 }
 
 void battleDraw() {
@@ -1002,27 +1198,40 @@ void battleDraw() {
 
     drawBattleBackdrop(sx, sy);
 
-    // 1. Enemies (left side)
-    for (int i = 0; i < (int)B.foes.size(); i++) {
+    // 1. Enemies (left side, depth-sorted back-to-front by foot Y)
+    std::vector<int> foeOrder;
+    foeOrder.reserve(B.foes.size());
+    for (int i = 0; i < (int)B.foes.size(); i++) if (B.foes[i].alive) foeOrder.push_back(i);
+    std::sort(foeOrder.begin(), foeOrder.end(), [](int a, int b) {
+        return B.foes[a].y < B.foes[b].y;
+    });
+    for (int i : foeOrder) {
         const BattleEnemy& f = B.foes[i];
-        if (!f.alive) continue;
         Texture2D& t = (g.assets.enemyBig[f.kind].id ? g.assets.enemyBig[f.kind] : g.assets.enemy[f.kind]);
         float lunge = (f.lungeT > 0) ? sinf(f.lungeT / 0.24f * 3.14159f) * 14.0f : 0.0f;
-        float bob = sinf(g.totalTime * 3.2f + i * 1.3f) * 1.8f;
-        // All *_battle.png sprites are pre-built at exact integer SNES pixel density facing RIGHT
-        float scale = (f.boss && f.kind != EN_SLIME_KING) ? 1.0f : 1.0f;
+        float bob = sinf(g.totalTime * 3.2f + i * 1.3f) * 1.4f;
         float ex = foeScreenX(f) + lunge + sx;
         float ey = foeScreenY(f) + sy;
-        float drawW = (float)t.width * scale;
-        float drawH = (float)t.height * scale;
-        DrawEllipse((int)ex, (int)ey - 2, drawW * 0.36f, 4.0f, Fade(BLACK, 0.34f));
+        float drawW = (float)t.width;
+        float drawH = (float)t.height;
+        bool targeted = (B.phase == BP_TARGET_FOE && B.targetCursor == i);
+        // Grounded two-tier oval shadow so sprites read firmly planted on arena floor
+        DrawEllipse((int)ex, (int)ey - 1, drawW * 0.40f, 4.5f, Fade(BLACK, 0.36f));
+        DrawEllipse((int)ex, (int)ey - 1, drawW * 0.26f, 2.5f, Fade(BLACK, 0.28f));
+        if (targeted) {
+            float p = 0.55f + 0.35f * sinf(g.totalTime * 9.0f);
+            DrawEllipseLines((int)ex, (int)ey - 1, drawW * 0.44f, 5.5f, Fade(Color{ 255, 232, 118, 255 }, p));
+        }
         Color tint = (f.hitT > 0 && ((int)(f.hitT * 30) & 1)) ? Color{ 255, 130, 130, 255 } : WHITE;
         DrawTexturePro(t, { 0, 0, (float)t.width, (float)t.height },
                        { floorf(ex - drawW * 0.5f), floorf(ey - drawH + bob), drawW, drawH },
                        { 0, 0 }, 0.0f, tint);
-        float bw = f.boss ? 56.0f : 34.0f;
-        drawBar(floorf(ex - bw * 0.5f), floorf(ey + 3.0f), bw, 4, (float)f.hp / std::max(1, f.maxHp),
-                f.boss ? Color{ 255, 190, 70, 255 } : Color{ 235, 95, 95, 255 }, Color{ 26, 20, 32, 220 });
+        float bw = f.boss ? 54.0f : 32.0f;
+        float hpPct = (float)f.hp / std::max(1, f.maxHp);
+        Color barCol = f.boss ? Color{ 255, 192, 68, 255 }
+                              : (hpPct > 0.35f ? Color{ 232, 88, 88, 255 } : Color{ 255, 148, 64, 255 });
+        DrawRectangle((int)floorf(ex - bw * 0.5f) - 1, (int)floorf(ey + 2.0f), (int)bw + 2, 5, Color{ 8, 10, 20, 210 });
+        drawBar(floorf(ex - bw * 0.5f), floorf(ey + 3.0f), bw, 3, hpPct, barCol, Color{ 32, 20, 28, 240 });
     }
 
     // 2. Heroes (right side, facing left)
@@ -1100,10 +1309,17 @@ void battleDraw() {
             float ex = foeScreenX(f) + sx;
             float ey = foeScreenY(f) + sy;
             float ptrBob = sinf(g.totalTime * 8.0f) * 2.0f;
+            std::string wk = weaknessTag(f.weak);
+            char foeTag[96];
+            if (!wk.empty())
+                snprintf(foeTag, sizeof(foeTag), "%s Lv.%d %s", enemyDef(f.kind).name, B.zoneLevel, wk.c_str());
+            else
+                snprintf(foeTag, sizeof(foeTag), "%s Lv.%d", enemyDef(f.kind).name, B.zoneLevel);
+            // Clamp tag center horizontally inside screen bounds so edge enemies never clip
+            float tw = measureText(foeTag, 8).x + 10.0f;
+            float labelCx = std::max(tw * 0.5f + 2.0f, std::min((float)g.vw - tw * 0.5f - 2.0f, ex));
             float labelY = std::max(minMarkerY + 2.0f, ey - (float)t.height - 20.0f + ptrBob);
-            char foeTag[64];
-            snprintf(foeTag, sizeof(foeTag), "%s Lv.%d", enemyDef(f.kind).name, B.zoneLevel);
-            drawWorldLabel(foeTag, ex, labelY, Color{ 255, 240, 180, 255 }, 8);
+            drawWorldLabel(foeTag, labelCx, labelY, Color{ 255, 240, 180, 255 }, 8);
             float ax = floorf(ex);
             float ay = labelY + 13.0f;
             DrawTriangle({ ax - 4.0f, ay }, { ax + 4.0f, ay }, { ax, ay + 5.0f }, Color{ 255, 232, 110, 255 });
@@ -1115,7 +1331,8 @@ void battleDraw() {
         float hx = heroX(i) + sx;
         float hy = heroY(i) + sy;
         if (B.activeHero == i && !h.ko) {
-            drawCursor(hx - 21.0f, hy - 20.0f, Color{ 255, 232, 120, 255 });
+            float bob = sinf(g.totalTime * 7.0f) * 1.5f;
+            drawCursor(hx - 21.0f + bob, hy - 19.0f, Color{ 255, 234, 122, 255 });
         }
         if (B.phase == BP_TARGET_ALLY && B.targetCursor == i) {
             float ptrBob = sinf(g.totalTime * 8.0f) * 2.0f;
@@ -1131,54 +1348,84 @@ void battleDraw() {
         drawWorldLabel(fl.text.c_str(), fl.x, fl.y, Fade(fl.col, a), 8);
     }
 
-    // 6. Bottom combat tray: commands left, party status right.
-    DrawRectangle(0, (int)trayY - 2, g.vw, g.vh - ((int)trayY - 2), Color{ 8, 12, 28, 255 });
-    DrawLine(0, (int)trayY - 2, g.vw, (int)trayY - 2, Color{ 96, 118, 196, 220 });
+    // 6. Bottom combat tray: gilded bevel divider, icon commands left, rich party status right.
+    DrawRectangle(0, (int)trayY - 2, g.vw, g.vh - ((int)trayY - 2), Color{ 6, 9, 22, 255 });
+    DrawLine(0, (int)trayY - 2, g.vw, (int)trayY - 2, Color{ 182, 166, 116, 220 });
+    DrawLine(0, (int)trayY - 1, g.vw, (int)trayY - 1, Color{ 28, 36, 74, 255 });
 
     drawWindow({ 2, trayY + 2, 76, 62 });
     const char* cmds[5] = { "Attack", "Skill", "Item", "Defend", "Flee" };
+    const IconId cmdIcons[5] = { ICON_SWORD1, ICON_STAR, ICON_POTION, ICON_SHIELD, ICON_BOOTS };
     for (int i = 0; i < 5; i++) {
         Rectangle r = cmdRect(i);
         bool sel = (B.phase == BP_COMMAND && B.cmdCursor == i);
         bool dis = (i == 4 && B.isBoss);
-        if (sel) drawPixelPanel(r, Color{ 56, 86, 164, 255 }, Color{ 255, 232, 150, 255 });
-        Color c = dis ? Color{ 130, 130, 155, 220 }
-                : (B.phase == BP_COMMAND ? (sel ? Color{ 255, 236, 176, 255 } : WHITE)
-                                         : Color{ 165, 175, 210, 220 });
-        if (sel) drawCursor(r.x + 2, r.y + 1);
-        drawText(cmds[i], r.x + 11, r.y + 1, c, 8);
+        if (sel) {
+            DrawRectangle((int)r.x, (int)r.y, (int)r.width, (int)r.height, Color{ 48, 78, 158, 255 });
+            DrawRectangle((int)r.x, (int)r.y, 2, (int)r.height, Color{ 255, 224, 118, 255 });
+        }
+        Color c = dis ? Color{ 124, 126, 152, 210 }
+                : (B.phase == BP_COMMAND ? (sel ? Color{ 255, 238, 176, 255 } : Color{ 238, 242, 255, 255 })
+                                         : Color{ 158, 168, 204, 215 });
+        if (sel) drawCursor(r.x + 3, r.y + 1, Color{ 255, 232, 124, 255 });
+        Texture2D& ic = g.assets.icon[cmdIcons[i]];
+        if (ic.id) {
+            Color icTint = dis ? Color{ 130, 130, 150, 150 } : (B.phase == BP_COMMAND ? WHITE : Color{ 170, 180, 210, 190 });
+            DrawTexturePro(ic, { 0, 0, (float)ic.width, (float)ic.height },
+                           { r.x + 12.0f, r.y + 1.0f, 8.0f, 8.0f }, { 0, 0 }, 0.0f, icTint);
+        }
+        drawText(cmds[i], r.x + 22, r.y + 1, c, 8);
     }
 
     // Skill / item sub-list pops above the tray, SNES style.
     if (B.phase == BP_MAGIC && B.activeHero >= 0) {
-        drawWindow({ 2, trayY - 92, 168, 88 });
+        drawWindow({ 2, trayY - 92, 176, 88 });
         SpellList sl = spellsFor(g.party[B.activeHero].klass, g.party[B.activeHero].level);
         for (int i = 0; i < sl.count && i < 5; i++) {
             Rectangle r = subListRect(i);
+            r.width = 168.0f;
             bool sel = (B.subCursor == i);
-            if (sel) DrawRectangle((int)r.x, (int)r.y, (int)r.width, (int)r.height, Color{ 56, 86, 164, 255 });
+            if (sel) drawPixelPanel(r, Color{ 52, 82, 162, 255 }, Color{ 255, 226, 132, 255 });
             const SpellDef& sp = sl.spells[i];
             bool ok = g.party[B.activeHero].mp >= sp.cost;
             if (sel) drawCursor(r.x + 2, r.y + 4);
-            drawText(fitText(sp.name, 100.0f).c_str(), r.x + 11, r.y + 4,
+            drawText(fitText(sp.name, 96.0f).c_str(), r.x + 11, r.y + 4,
                      ok ? WHITE : Color{ 140, 145, 175, 255 }, 8);
+            const char* schLbl = sp.ally ? (sp.aoe ? "HEAL*" : "HEAL")
+                               : (sp.school == SCH_FIRE  ? (sp.aoe ? "FIR*" : "FIR")
+                               : (sp.school == SCH_STORM ? (sp.aoe ? "STM*" : "STM")
+                               : (sp.school == SCH_HOLY  ? (sp.aoe ? "HLY*" : "HLY")
+                                                         : (sp.aoe ? "PHY*" : "PHY"))));
+            Color schCol = sp.ally ? Color{ 126, 240, 160, 255 }
+                         : (sp.school == SCH_FIRE  ? Color{ 255, 148, 92, 255 }
+                         : (sp.school == SCH_STORM ? Color{ 148, 222, 255, 255 }
+                         : (sp.school == SCH_HOLY  ? Color{ 255, 236, 148, 255 }
+                                                   : Color{ 214, 218, 232, 255 })));
+            drawText(schLbl, r.x + 108, r.y + 4, ok ? schCol : Color{ 125, 130, 155, 220 }, 8);
             char mp[16]; snprintf(mp, sizeof(mp), "%dM", sp.cost);
             Vector2 sz = measureText(mp, 8);
             drawText(mp, r.x + r.width - sz.x - 3, r.y + 4,
                      ok ? Color{ 130, 195, 255, 255 } : Color{ 210, 110, 110, 255 }, 8);
         }
     } else if (B.phase == BP_ITEM) {
-        drawWindow({ 2, trayY - 92, 168, 88 });
+        drawWindow({ 2, trayY - 92, 176, 88 });
         auto items = usableBattleItems();
         int n = (int)items.size();
         int scroll = std::max(0, std::min(B.subCursor - 4, n - 5));
         for (int row = 0; row < 5 && scroll + row < n; row++) {
             int i = scroll + row;
             Rectangle r = subListRect(row);
+            r.width = 168.0f;
             bool sel = (B.subCursor == i);
-            if (sel) DrawRectangle((int)r.x, (int)r.y, (int)r.width, (int)r.height, Color{ 56, 86, 164, 255 });
+            if (sel) drawPixelPanel(r, Color{ 52, 82, 162, 255 }, Color{ 255, 226, 132, 255 });
             if (sel) drawCursor(r.x + 2, r.y + 4);
-            drawText(fitText(itemDef(items[i]).name, 104.0f).c_str(), r.x + 11, r.y + 4, WHITE, 8);
+            const ItemDef& idf = itemDef(items[i]);
+            if (idf.icon >= 0 && idf.icon < ICON_COUNT && g.assets.icon[idf.icon].id) {
+                Texture2D& ic = g.assets.icon[idf.icon];
+                DrawTexturePro(ic, { 0, 0, (float)ic.width, (float)ic.height },
+                               { r.x + 11.0f, r.y + 3.0f, 9.0f, 9.0f }, { 0, 0 }, 0.0f, WHITE);
+            }
+            drawText(fitText(idf.name, 114.0f).c_str(), r.x + 22, r.y + 4, WHITE, 8);
             char q[16]; snprintf(q, sizeof(q), "x%d", itemCount(items[i]));
             Vector2 sz = measureText(q, 8);
             drawText(q, r.x + r.width - sz.x - 3, r.y + 4, Color{ 255, 232, 150, 255 }, 8);
@@ -1186,11 +1433,11 @@ void battleDraw() {
         if (n > 5) {
             char sc[24]; snprintf(sc, sizeof(sc), "%d/%d", B.subCursor + 1, n);
             float sw = measureText(sc, 8).x;
-            drawText(sc, 160.0f - sw, trayY - 9.0f, Color{ 255, 232, 150, 255 }, 8);
+            drawText(sc, 170.0f - sw, trayY - 9.0f, Color{ 255, 232, 150, 255 }, 8);
         }
     }
 
-    // Party status: name, status, MP, HP and ATB in one compact row each.
+    // Party status: golden active glow, name, status tag, MP, HP, slim HP bar, ATB gauge.
     drawWindow({ 80, trayY + 2, 174, 62 });
     for (int i = 0; i < 3; i++) {
         const Hero& h = g.party[i];
@@ -1198,30 +1445,52 @@ void battleDraw() {
         bool act = (B.activeHero == i);
         bool allySel = (B.phase == BP_TARGET_ALLY && B.targetCursor == i);
         if (act || allySel) {
-            drawPixelPanel({ 84, y - 1, 166, 17 },
-                             allySel ? Color{ 44, 92, 118, 230 } : Color{ 44, 68, 138, 220 },
-                             allySel ? Color{ 255, 232, 150, 255 } : Color{ 90, 110, 160, 255 });
+            float glow = 0.72f + 0.28f * sinf(g.totalTime * 6.0f);
+            Color border = allySel ? Color{ 138, 252, 178, 255 }
+                                   : Color{ 255, (unsigned char)(212 + 24 * glow), 118, 255 };
+            drawPixelPanel({ 84, y - 1, 166, 18 },
+                           allySel ? Color{ 32, 86, 102, 240 } : Color{ 38, 62, 134, 240 },
+                           border);
+        } else if (i < 2) {
+            DrawLine(86, (int)(y + 17), 247, (int)(y + 17), Color{ 30, 42, 92, 180 });
         }
-        Color nc = h.ko ? Color{ 225, 110, 110, 255 }
-                 : (h.poisoned ? Color{ 210, 155, 255, 255 }
-                               : (act ? Color{ 255, 236, 176, 255 } : WHITE));
+        Color nc = h.ko ? Color{ 230, 108, 108, 255 }
+                 : (h.poisoned ? Color{ 216, 156, 255, 255 }
+                               : (act ? Color{ 255, 236, 164, 255 } : Color{ 242, 246, 255, 255 }));
         drawText(heroName(h.klass), 88, y + 1, nc, 8);
-        if (h.ko) drawText("KO", 148, y + 1, Color{ 255, 110, 110, 255 }, 8);
-        else {
-            char mp[24]; snprintf(mp, sizeof(mp), "M%d", h.mp);
-            drawText(mp, 148, y + 1, Color{ 130, 195, 255, 255 }, 8);
+
+        // Status tag pill (KO / PSN / DEF) or clean MP counter
+        if (h.ko) {
+            drawText("KO", 132, y + 1, Color{ 255, 106, 106, 255 }, 8);
+        } else if (h.poisoned) {
+            drawText("PSN", 132, y + 1, Color{ 214, 146, 255, 255 }, 8);
+        } else if (B.defending[i]) {
+            drawText("DEF", 132, y + 1, Color{ 132, 212, 255, 255 }, 8);
+        }
+        if (!h.ko) {
+            char mp[24]; snprintf(mp, sizeof(mp), "MP%d", h.mp);
+            drawText(mp, 160, y + 1, Color{ 132, 200, 255, 255 }, 8);
         }
 
         char hp[32]; snprintf(hp, sizeof(hp), "%d/%d", h.hp, h.maxHp);
         Vector2 hsz = measureText(hp, 8);
-        drawText(hp, 246.0f - hsz.x, y + 1, WHITE, 8);
+        float hpPct = (float)h.hp / std::max(1, h.maxHp);
+        Color hpTxt = h.ko ? Color{ 210, 100, 100, 255 }
+                    : (hpPct <= 0.25f ? Color{ 255, 138, 118, 255 } : Color{ 242, 246, 255, 255 });
+        drawText(hp, 246.0f - hsz.x, y + 1, hpTxt, 8);
 
-        drawBar(88, y + 10, 116, 4, (float)h.hp / std::max(1, h.maxHp),
-                h.poisoned ? Color{ 187, 138, 192, 255 } : Color{ 96, 220, 120, 255 },
-                Color{ 22, 32, 64, 255 });
-        drawBar(208, y + 10, 34, 4, B.atb[i],
-                B.atb[i] >= 1.0f ? Color{ 255, 230, 110, 255 } : Color{ 110, 180, 255, 255 },
-                Color{ 22, 32, 64, 255 });
+        // Crisp dark-rimmed HP bar + mini MP bar + ATB bar
+        Color hpCol = h.poisoned ? Color{ 192, 134, 218, 255 }
+                    : (hpPct <= 0.25f ? Color{ 238, 92, 82, 255 }
+                    : (hpPct <= 0.50f ? Color{ 242, 198, 76, 255 }
+                                      : Color{ 88, 224, 124, 255 }));
+        drawBar(88, y + 11, 88, 4, hpPct, hpCol, Color{ 16, 24, 52, 255 });
+        drawBar(179, y + 11, 28, 4, (float)h.mp / std::max(1, h.maxMp),
+                Color{ 98, 176, 255, 255 }, Color{ 16, 24, 52, 255 });
+        bool ready = (!h.ko && B.atb[i] >= 1.0f);
+        drawBar(210, y + 11, 36, 4, h.ko ? 0.0f : B.atb[i],
+                ready ? Color{ 255, 226, 98, 255 } : Color{ 140, 206, 255, 255 },
+                Color{ 16, 24, 52, 255 });
     }
 
     // Victory / Fled summary modal

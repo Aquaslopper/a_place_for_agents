@@ -30,6 +30,7 @@ ways to match Lufia II. Add new packs here with their license before using them.
 | **Forest Tiles** — OpenGameArt <https://opengameart.org/content/forest-tiles> | **CC0 1.0** | 16-bit broadleaf oaks, tall leafy trees, sculpted pines, bushes, stumps, shaded boulders. | Lush SNES multi-tone foliage matching `openrtp_hometown_editor.png`. | **Vendored** at `assets/source/oga_forest_tiles/` |
 | **Kenney Pixel Vehicle Pack** — Kenney <https://kenney.nl> | **CC0 1.0** | Native pixel-art side-view sports cars, formula racer, highway overhead gantry, streetlamps, red/white barriers. | Crisp 1:1 SNES-scale Ridge Racer side-view machines and highway skyline furniture for the title screen. | **Vendored** at `assets/source/kenney_pixel_vehicles/` |
 | **Kenney RPG Urban Pack** — Kenney <https://kenney.nl> | **CC0 1.0** | 16×16 urban roads, beveled curbs, crosswalks, parking stalls, cones, barriers. | Vendored reference/urban road tilemap. | **Vendored** at `assets/source/kenney_rpg_urban/` |
+| **Departure Mono v1.500** — Helena Zhang <https://github.com/rektdeckard/departure-mono> | **SIL OFL 1.1** | Monospaced lo-fi technical pixel font on an exact 11px em (`7×11` px cell, `8` px cap-height) grid. | Disassembled via `fontTools` (`tools/build_departure_font.py`) into a pure 1-bit pixel-perfect bitmap atlas for `256×224` SNES clarity. | **Active** at `assets/fonts/departure_mono_snes.png` (`OFL.txt`) |
 
 ## How to choose
 

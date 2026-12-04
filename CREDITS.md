@@ -1,8 +1,8 @@
 Credits & licenses
 
-## Soundtrack (Midnight Drift Score & Legacy Fallbacks)
+## Soundtrack (Multi-Genre SNES RPG / Jazz / Lo-Fi Score & Legacy Fallbacks)
 
-The primary soundtrack plays 13 custom-synthesized Ridge Racer–inspired midnight drift-techno cues generated directly in `tools/synth_drift_score.py` (CC0 1.0, `assets/audio/drift_*.wav`). Every cue includes a dedicated synthesized drum bus (four-on-the-floor kick, snare/clap, crispy hi-hat), sub-octave acid/saw bassline, and retro arcade FM/chime/brass lead tuned to `112`–`154` BPM.
+The primary soundtrack plays 13 distinct, multi-section cues synthesized directly in `tools/synth_snes_score.py` (CC0 1.0, `assets/audio/drift_*.wav`, 22050 Hz 16-bit PCM WAV with seamless wrap-around reverb tails). Styles span cinematic SNES RPG (`title`, `field`), jazz bossa nova (`village`), swung lo-fi chillhop & late-night jazz trio (`wood`, `fen`, `hearth`), a 3/4 Celtic harp waltz (`pass`), desert modal jazz (`dunes`), beatless cathedral pipe organ chorale (`chapel`), jazz-fusion & gothic metal-fusion combat (`battle`, `boss`), plus one-shot `victory` and `gameover` cues. See [`assets/audio/SCORE.txt`](assets/audio/SCORE.txt) for full track metadata.
 
 The 13 `.ogg` fallback cues are recordings of compositions from [EasyRPG/OpenRTP](https://github.com/EasyRPG/RTP/tree/993d88cbc78c658d348bbfa74a3b424d393d27e5/Music). **Juan Manuel Nigretti** ([Good Game Audio](https://soundcloud.com/goodgameaudio)) wrote the twelve CC BY pieces in 2010; **[Someoneman](https://github.com/Someoneman)** wrote *Boss 3* (2022, CC0). See [the cue sheet](assets/audio/SCORE.txt) for every cue, its use, duration, BPM, and license. The original MIDIs are included.
 
@@ -103,7 +103,7 @@ copied). No drawing: crop, alpha-key and colour ramp only.
 ## Engine and font
 
 - [raylib](https://github.com/raysan5/raylib) 5.5 — zlib/libpng license; fetched at build time.
-- **Press Start 2P** by CodeMan38 — SIL Open Font License 1.1. See [OFL.txt](assets/fonts/OFL.txt).
+- **[Departure Mono](https://github.com/rektdeckard/departure-mono) v1.500** by **Helena Zhang** (`departuremono.com`) — SIL Open Font License 1.1. Disassembled from the exact 50-unit native integer vector grid (`7×11` px cells, `8` px cap-height) by `tools/build_departure_font.py` into `assets/fonts/departure_mono_snes.png` for crisp 1:1 pixel-snapped rendering at `256×224`. See [OFL.txt](assets/fonts/OFL.txt) and [`DEPARTURE_MONO_METRICS.json`](assets/fonts/DEPARTURE_MONO_METRICS.json).
 
 ## Additional approved art sources (Lufia II operation)
 

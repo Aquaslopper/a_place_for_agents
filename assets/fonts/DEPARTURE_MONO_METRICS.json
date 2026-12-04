@@ -1,0 +1,100 @@
+{
+  "family": "Departure Mono",
+  "version": "1.500",
+  "author": "Helena Zhang",
+  "license": "SIL Open Font License 1.1",
+  "source": "https://github.com/rektdeckard/departure-mono",
+  "units_per_em": 550,
+  "pixel_unit": 50,
+  "cell_w": 7,
+  "cell_h": 11,
+  "advance_x": 7,
+  "cap_top_row": 1,
+  "cap_height_px": 8,
+  "x_height_px": 6,
+  "baseline_row": 9,
+  "grid_cols": 16,
+  "grid_rows": 8,
+  "extra_codepoints": {
+    "U+2014": {
+      "slot": 95,
+      "name": "emdash",
+      "lit": 7
+    },
+    "U+2013": {
+      "slot": 96,
+      "name": "endash",
+      "lit": 5
+    },
+    "U+00D7": {
+      "slot": 97,
+      "name": "multiply",
+      "lit": 9
+    },
+    "U+00B1": {
+      "slot": 98,
+      "name": "plusminus",
+      "lit": 14
+    },
+    "U+2192": {
+      "slot": 99,
+      "name": "arrowright",
+      "lit": 11
+    },
+    "U+2190": {
+      "slot": 100,
+      "name": "arrowleft",
+      "lit": 11
+    },
+    "U+2191": {
+      "slot": 101,
+      "name": "arrowup",
+      "lit": 12
+    },
+    "U+2193": {
+      "slot": 102,
+      "name": "arrowdown",
+      "lit": 12
+    },
+    "U+2022": {
+      "slot": 103,
+      "name": "bullet",
+      "lit": 4
+    },
+    "U+2026": {
+      "slot": 104,
+      "name": "ellipsis",
+      "lit": 6
+    },
+    "U+2605": {
+      "slot": 105,
+      "name": "blackstar",
+      "lit": 26
+    },
+    "U+2665": {
+      "slot": 106,
+      "name": "heart",
+      "lit": 34
+    },
+    "U+25B2": {
+      "slot": 108,
+      "name": "triup",
+      "lit": 24
+    },
+    "U+25BC": {
+      "slot": 109,
+      "name": "tridown",
+      "lit": 24
+    },
+    "U+00B0": {
+      "slot": 110,
+      "name": "degree",
+      "lit": 4
+    },
+    "U+00E9": {
+      "slot": 111,
+      "name": "eacute",
+      "lit": 18
+    }
+  }
+}

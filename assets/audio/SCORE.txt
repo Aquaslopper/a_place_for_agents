@@ -1,25 +1,25 @@
-assets/audio/SCORE.txt — Drift-Techno & Legacy Soundtrack Provenance
+assets/audio/SCORE.txt — Multi-Genre SNES RPG / Jazz / Lo-Fi Soundtrack
 =========================================================================
 
-RUNTIME DRIFT SCORE (assets/audio/drift_*.wav, primary runtime cues):
-  Synthesized in-tree by tools/synth_drift_score.py (CC0 / project original,
-  pure Python standard library 22050 Hz 16-bit PCM WAV). Every cue combines
-  four-on-the-floor kick, 909 clap/hats, sidechained 16th-gated synth pads,
-  walking octave/chromatic synth bass, and dotted-8th delayed plucked leads.
+RUNTIME ORIGINAL SCORE (assets/audio/drift_*.wav, primary runtime cues):
+  Synthesized in-tree by tools/synth_snes_score.py (CC0 / project original,
+  NumPy-vectorized 22050 Hz 16-bit PCM WAV, seamless wrap-around reverb).
+  Each cue uses a distinct genre, key/mode, tempo, time signature or swing
+  feel, instrument palette, and 8–16 bar multi-section chord progression.
 
-  drift_title.wav    — Midnight Route 765 (138 BPM, Em)      Title & Intro
-  drift_village.wav  — Pit Lane Groove (128 BPM, Am9)        Pit Lane Paddocks
-  drift_field.wav    — Apex Overdrive (142 BPM, F#m)         Midnight Mountain Highway
-  drift_wood.wav     — Pine Switchback (136 BPM, Dm)         Mountain Forest Roads
-  drift_fen.wav      — Wet Tarmac (132 BPM, Cm)              Rain-Slick Lowlands
-  drift_pass.wav     — Tunnel Echo (144 BPM, Bm)             High Mountain Passes & Tunnels
-  drift_dunes.wav    — Guardrail Heat (140 BPM, Gm)          Canyon Highway
-  drift_hearth.wav   — Works Garage (122 BPM, Fmaj7)         Garages, Parts & Lodges
-  drift_chapel.wav   — The Last Corner (126 BPM, C#m)        Last Corner Shrine / Memorial
-  drift_battle.wav   — Touge Duel (148 BPM, Am)              Rival Road Duels
-  drift_boss.wav     — Phantom of the Last Corner (154 BPM)  Final Corner Showdown
-  drift_victory.wav  — Checkered Flag (138 BPM, C, one-shot) Run Cleared
-  drift_gameover.wav — Lap Terminated (112 BPM, Dm, one-shot) Spun Out / End of Lap
+  drift_title.wav    — Starlit Overture    (92 BPM, 4/4, F Lydian)          Cinematic RPG (harp, strings, brass, timpani)
+  drift_village.wav  — Elmswick Bossa      (112 BPM, 4/4, Cmaj9)            Jazz Bossa Nova (nylon guitar, Rhodes, upright bass, vibes)
+  drift_field.wav    — Sunlit Horizon      (126 BPM, 4/4, G -> Bb)          SNES Adventure (brass, flute, guitar, marching kit)
+  drift_wood.wav     — Whispering Pines    (80 BPM swung, D Dorian)         Lo-Fi Chillhop (dusty Rhodes, sub bass, flute, vibes, vinyl)
+  drift_fen.wav      — Misty Fen Drift     (74 BPM swung, Cm11)             Ambient Lo-Fi Dub (echo Rhodes, dub bass, vibraphone, brushes)
+  drift_pass.wav     — Highland Winds      (106 BPM, 3/4 waltz, E Dorian)   Celtic Ballad (waltz harp, wooden flute, warm strings)
+  drift_dunes.wav    — Mirage Caravan      (116 BPM swung, G Phrygian Dom.) Desert Modal Jazz (oud, swung ride cymbal, Rhodes, muted brass)
+  drift_hearth.wav   — Hearthside Rhodes   (72 BPM swung, Fmaj9)            Lo-Fi Jazz Trio (Rhodes, walking upright bass, brushes, vibes)
+  drift_chapel.wav   — Sanctum Chorale     (68 BPM beatless, Eb / Cm)       Baroque Chorale (4-voice pipe organ, celesta, cathedral reverb)
+  drift_battle.wav   — Clash of Blades     (138 BPM, 4/4, Am)               SNES Jazz-Fusion (slap bass, brass stabs, Rhodes, fusion lead)
+  drift_boss.wav     — Crown of the Abyss  (150 BPM, 4/4, Dm)               Gothic Metal-Fusion (organ, strings, double-kick, twin lead)
+  drift_victory.wav  — Triumph Fanfare     (128 BPM, Bbmaj9, one-shot)      Jazz-Brass Fanfare (rising brass, harp gliss, vibraphone)
+  drift_gameover.wav — Quiet Afterglow     (64 BPM, Am9, one-shot)          Poignant Ballad (solo Rhodes, strings, vibraphone)
 
 LEGACY FALLBACK & SOUND EFFECTS (assets/audio/*.ogg):
   Kept in-tree as fallback streams and sound effects. Rendered offline from
