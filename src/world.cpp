@@ -403,6 +403,28 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 uint32_t h = apfa::owHash2(tx, ty, seed ^ 0xCA07u);
                 if ((h % 19u) == 0u) drawAtlasCell(13, 0, dx, dy);
                 else if ((h % 29u) == 0u) drawAtlasCell(14, 0, dx, dy);
+                else if ((h % 5u) == 0u) {
+                    // Subtle wind-swept dune ripple & sandstone speck to break up tile repetition
+                    int ox = 2 + (int)((h >> 4) % 6u);
+                    int oy = 3 + (int)((h >> 8) % 9u);
+                    int len = 5 + (int)((h >> 12) % 4u);
+                    DrawRectangle((int)dx + ox, (int)dy + oy, len, 1, Color{ 238, 214, 152, 95 });
+                    DrawRectangle((int)dx + ox + 1, (int)dy + oy + 1, len - 1, 1, Color{ 168, 134, 78, 75 });
+                }
+            } else if (cell.kind == apfa::OWT_SNOW && !cell.hasRoad && lmask == 15) {
+                uint32_t h = apfa::owHash2(tx, ty, seed ^ 0x5A0Fu);
+                if ((h % 5u) == 0u) {
+                    // Subtle pale-blue snowdrift arc & frost glint so wide tundra never looks flat
+                    int ox = 2 + (int)((h >> 4) % 6u);
+                    int oy = 4 + (int)((h >> 8) % 8u);
+                    int len = 4 + (int)((h >> 12) % 5u);
+                    DrawRectangle((int)dx + ox, (int)dy + oy, len, 1, Color{ 168, 194, 224, 95 });
+                    DrawRectangle((int)dx + ox + 1, (int)dy + oy - 1, len - 2, 1, Color{ 246, 252, 255, 110 });
+                } else if ((h % 13u) == 0u) {
+                    int ox = 3 + (int)((h >> 5) % 10u);
+                    int oy = 3 + (int)((h >> 9) % 10u);
+                    DrawRectangle((int)dx + ox, (int)dy + oy, 2, 1, Color{ 255, 255, 255, 130 });
+                }
             }
 
             // Viaduct Bridges and Mountain Tunnels/Passes

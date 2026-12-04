@@ -180,9 +180,18 @@ OwClimate climateAtWorld(std::uint32_t seed, float wx, float wy) {
     // neighbours instead of changing weather at a cell border.
     float jitter0 = (fbm(3.0f, -8.0f, seed ^ 0x5EEDu, 2) - 0.5f) * 0.075f;
     float warp = climateWarp(seed, wx, wy) - climateWarp(seed, 0.0f, 0.0f);
-    float t = 0.5f + (wy + warp) / CLIMATE_SPAN + (jitter - jitter0);
-    if (t < 0.5f - 0.19f) return OWC_SNOW;
-    if (t > 0.5f + 0.19f) return OWC_SAND;
+    // Smooth oscillating planetary latitude bands + slow 2D macro-biome variation
+    // so travelling far north, south, east, or west keeps discovering new climates
+    // instead of locking into endless snow (north) or endless flat sand (south).
+    // Anchored at (0,0)=temperate, y≈-320=snow, y≈+320=sand.
+    float phase = (wy + warp) * (3.14159265f / (CLIMATE_SPAN * 0.72f));
+    float band = std::sin(phase);
+    float macro = (fbm(wx * 0.0014f + 17.0f, wy * 0.0014f - 29.0f, seed ^ 0xB103Eu, 2) - 0.5f) * 0.65f;
+    float macro0 = (fbm(17.0f, -29.0f, seed ^ 0xB103Eu, 2) - 0.5f) * 0.65f;
+    float wDist = std::min(1.0f, std::sqrt(wx * wx + wy * wy) / 280.0f);
+    float v = band + (macro - macro0) * wDist + (jitter - jitter0) * 1.4f;
+    if (v < -0.46f) return OWC_SNOW;
+    if (v >  0.46f) return OWC_SAND;
     return OWC_TEMPERATE;
 }
 
@@ -397,7 +406,11 @@ void stampMountainRange(Region& R, const std::vector<Pt>& spine, float width, bo
                     if (d > w) continue;
                     int id = ridx(tx, ty);
                     if (!isLandKind(static_cast<OwTileKind>(R.kind[id]))) continue;
-                    R.kind[id] = static_cast<std::uint8_t>(snowCaps ? OWT_MOUNTAIN_SNOW : OWT_MOUNTAIN);
+                    bool isSnow = snowCaps ||
+                        climateAtWorld(R.seed,
+                                       static_cast<float>(tx + R.rx * REGION),
+                                       static_cast<float>(ty + R.ry * REGION)) == OWC_SNOW;
+                    R.kind[id] = static_cast<std::uint8_t>(isSnow ? OWT_MOUNTAIN_SNOW : OWT_MOUNTAIN);
                 }
             }
         }
@@ -490,12 +503,20 @@ void buildMountains(Region& R, Rng& rng, bool start, bool snowy) {
         }
     } else {
         // Ranges come from the world, not from this cell: see latticeRidges().
+        // latticeRidges() emits world-space coordinates; translate into this
+        // region's local [-HALF, HALF) grid before stamping!
+        const float offX = static_cast<float>(R.rx * REGION);
+        const float offY = static_cast<float>(R.ry * REGION);
         std::vector<std::vector<Pt>> ridges;
-        latticeRidges(R.seed, static_cast<float>(R.rx * REGION - HALF - 8),
-                      static_cast<float>(R.ry * REGION - HALF - 8),
-                      static_cast<float>(R.rx * REGION + HALF + 8),
-                      static_cast<float>(R.ry * REGION + HALF + 8), ridges);
-        for (auto& ridge : ridges) ranges.push_back(ridge);
+        latticeRidges(R.seed, offX - HALF - 8.0f, offY - HALF - 8.0f,
+                      offX + HALF + 8.0f, offY + HALF + 8.0f, ridges);
+        for (auto& ridge : ridges) {
+            for (Pt& pt : ridge) {
+                pt.x -= offX;
+                pt.y -= offY;
+            }
+            ranges.push_back(std::move(ridge));
+        }
     }
 
     for (const auto& range : ranges) stampMountainRange(R, range, 2.15f, snowy);
@@ -678,15 +699,28 @@ void buildRivers(Region& R, Rng& rng, bool start, OwClimate climate) {
             }
         }
     } else {
-        int count = 2 + rng.range(2);
+        int count = 2 + rng.range(3);
         for (int i = 0; i < count; ++i) {
             // Pick a land source and a coast, then let the mouth snap to water.
-            float sx = rng.frange(-90.0f, 90.0f);
-            float sy = rng.frange(-90.0f, 60.0f);
-            float mx = sx + rng.frange(-40.0f, 40.0f);
-            float my = rng.frange(40.0f, 110.0f);
-            if (climate == OWC_SNOW) my = rng.frange(-110.0f, -40.0f);
+            float sx = rng.frange(-110.0f, 110.0f);
+            float sy = rng.frange(-110.0f, 90.0f);
+            float mx = sx + rng.frange(-55.0f, 55.0f);
+            float my = rng.frange(40.0f, 130.0f);
+            if (climate == OWC_SNOW) my = rng.frange(-130.0f, -40.0f);
             carveRiver(R, rng, sx, sy, mx, my);
+        }
+        // Scenic inland lakes & desert oases on distant continents too
+        int lakes = 2 + rng.range(3);
+        for (int i = 0; i < lakes; ++i) {
+            for (int attempt = 0; attempt < 30; ++attempt) {
+                int cx = static_cast<int>(rng.frange(-125.0f, 125.0f));
+                int cy = static_cast<int>(rng.frange(-125.0f, 125.0f));
+                if (!inRegion(cx, cy)) continue;
+                if (!isLandKind(static_cast<OwTileKind>(R.kind[ridx(cx, cy)]))) continue;
+                carveLake(R, static_cast<float>(cx), static_cast<float>(cy),
+                          rng.frange(5.0f, 12.0f), rng.frange(4.0f, 9.0f));
+                break;
+            }
         }
     }
 }
@@ -925,60 +959,114 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
         return true;
     };
 
-    // Largest landmass colonies: 22-30 settlements, one of them a city.
-    // A classic SNES overworld is rich & bustling — another town or dungeon
-    // waits every 1-2 screens of walking or driving down the highway.
-    const int settlements = std::max(1, static_cast<int>((22 + rng.range(9)) * scale));
-    for (int s = 0; s < settlements; ++s) {
+    // Two-pass blue-noise / sector-stratified site placement so NO quadrant of
+    // any continent is ever left as a barren 100+ tile stretch with zero towns
+    // or dungeons! Divides [-HALF+8, HALF-8) into 7x7 (~43x43 tile) sectors.
+    constexpr int GRID = 7;
+    constexpr int MARGIN = 8;
+    constexpr int SPAN = REGION - 2 * MARGIN; // 304
+    std::vector<std::vector<int>> sectorIdx(GRID * GRID);
+    for (int i = 0; i < static_cast<int>(land.size()); ++i) {
+        int gx = std::max(0, std::min(GRID - 1, (land[i].x + HALF - MARGIN) * GRID / SPAN));
+        int gy = std::max(0, std::min(GRID - 1, (land[i].y + HALF - MARGIN) * GRID / SPAN));
+        sectorIdx[gy * GRID + gx].push_back(i);
+    }
+    auto minSiteDist2 = [&](int lx, int ly) -> int {
+        int best2 = 1 << 28;
+        for (const auto& p : out) {
+            int dx = p.x - lx, dy = p.y - ly;
+            int d2 = dx * dx + dy * dy;
+            if (d2 < best2) best2 = d2;
+        }
+        return best2;
+    };
+    const std::uint32_t regionSalt = owHash2(R.rx, R.ry, R.seed ^ 0x7011u);
+    static const OwSiteType kDunPool[5] = {OWS_CAVE, OWS_TOWER, OWS_RUINS, OWS_TEMPLE, OWS_CASTLE};
+    int placedSet = 0, placedDun = 0;
+    bool haveCity = false;
+    for (const auto& p : out) if (p.type == OWS_CITY) haveCity = true;
+
+    auto emitSite = [&](int x, int y, bool isSettlement) {
+        SitePlan p;
+        p.climate = climateAtWorld(R.seed,
+                                   static_cast<float>(x + R.rx * REGION),
+                                   static_cast<float>(y + R.ry * REGION));
+        p.x = x;
+        p.y = y;
+        if (isSettlement) {
+            int tierRoll = rng.range(100);
+            if (!haveCity && placedSet >= 1) { p.type = OWS_CITY; haveCity = true; }
+            else if (tierRoll < 10)          { p.type = OWS_CITY; haveCity = true; }
+            else if (tierRoll < 48)          p.type = OWS_HAMLET;
+            else                             p.type = OWS_TOWN;
+            p.seed = owHash2(x + R.rx * REGION, y + R.ry * REGION, regionSalt ^ 0x5E77u);
+            ++placedSet;
+        } else {
+            p.type = kDunPool[rng.range(5)];
+            p.seed = owHash2(x + R.rx * REGION, y + R.ry * REGION, regionSalt ^ 0xD0A6u);
+            ++placedDun;
+        }
+        addSite(R, out, p);
+    };
+
+    // Pass 1: Shuffle all 49 sectors and guarantee at least 1 site in EVERY
+    // sector with walkable land (unless an existing site is already nearby).
+    std::vector<int> order(GRID * GRID);
+    for (int i = 0; i < GRID * GRID; ++i) order[i] = i;
+    for (int i = GRID * GRID - 1; i > 0; --i) {
+        int j = rng.range(i + 1);
+        std::swap(order[i], order[j]);
+    }
+    for (int sid : order) {
+        const auto& bucket = sectorIdx[sid];
+        if (bucket.empty()) continue;
+        // Alternate towns & dungeons while keeping sector density balanced
+        bool wantTown = (placedSet <= placedDun);
+        int tries = std::min(static_cast<int>(bucket.size()), 90);
         Candidate best{-9999, -9999, -1e9f};
-        for (int trial = 0; trial < 900; ++trial) {
-            const Candidate& c = land[rng.range(static_cast<int>(land.size()))];
-            if (!farFromSites(c.x, c.y, 12 * 12)) continue;
-            float score = rng.f() * 3.0f;
-            if (nearWater(c.x, c.y, 3)) score += 4.0f;
-            if (nearWater(c.x, c.y, 1)) score += 2.0f;
-            if (nearCrag(c.x, c.y, 2)) score -= 1.5f;
-            // towns like the middle of the land, not the last rock in the sea
-            float d = std::sqrt(static_cast<float>(c.x * c.x + c.y * c.y));
-            score += std::max(0.0f, 2.0f - d * 0.015f);
+        for (int t = 0; t < tries; ++t) {
+            const Candidate& c = land[bucket[rng.range(static_cast<int>(bucket.size()))]];
+            int d2 = minSiteDist2(c.x, c.y);
+            if (d2 < 14 * 14) continue;
+            float score = rng.f() * 2.5f + std::min(5.0f, std::sqrt(static_cast<float>(d2)) * 0.08f);
+            if (wantTown) {
+                if (nearWater(c.x, c.y, 3)) score += 1.8f;
+                if (nearCrag(c.x, c.y, 2)) score -= 1.0f;
+            } else {
+                if (nearCrag(c.x, c.y, 2)) score += 2.2f;
+                if (nearWater(c.x, c.y, 1)) score += 0.4f;
+            }
             if (score > best.score) best = {c.x, c.y, score};
         }
-        if (best.score < -1000.0f) continue;
-        SitePlan p;
-        p.climate = climate;
-        p.x = best.x;
-        p.y = best.y;
-        int tierRoll = rng.range(100);
-        p.type = (s == 0) ? OWS_CITY
-               : (tierRoll < 42) ? OWS_HAMLET : OWS_TOWN;
-        p.seed = owHash2(p.x, p.y, 0x7011u * (static_cast<std::uint32_t>(R.rx + 3) ^ 0x9E37u));
-        addSite(R, out, p);
+        if (best.score > -1000.0f) emitSite(best.x, best.y, wantTown);
     }
 
-    // Dungeons: 20-28, tucked into nearby hills, woods, crags, and bends.
-    const int dungeons = std::max(1, static_cast<int>((20 + rng.range(9)) * scale));
-    for (int d = 0; d < dungeons; ++d) {
+    // Pass 2: Farthest-point fill up to target counts so BOTH compact islands
+    // AND massive 100%-land continents stay rich, lively, and evenly populated.
+    int landPct = static_cast<int>(land.size() * 100 / N);
+    int targetSet = std::max(8, static_cast<int>((18 + landPct / 6 + rng.range(5)) * scale));
+    int targetDun = std::max(7, static_cast<int>((16 + landPct / 6 + rng.range(5)) * scale));
+    int totalExtra = std::max(0, (targetSet - placedSet) + (targetDun - placedDun));
+    for (int e = 0; e < totalExtra; ++e) {
+        bool wantTown = (placedSet < targetSet) &&
+                        (placedDun >= targetDun || (placedSet - targetSet) <= (placedDun - targetDun));
+        int minSep = wantTown ? 12 : 10;
         Candidate best{-9999, -9999, -1e9f};
-        for (int trial = 0; trial < 900; ++trial) {
+        for (int trial = 0; trial < 220; ++trial) {
             const Candidate& c = land[rng.range(static_cast<int>(land.size()))];
-            if (!farFromSites(c.x, c.y, 10 * 10)) continue;
-            float score = rng.f() * 4.0f;
-            if (nearCrag(c.x, c.y, 2)) score += 4.0f;
-            if (nearWater(c.x, c.y, 1)) score += 0.5f;
-            float d2 = std::sqrt(static_cast<float>(c.x * c.x + c.y * c.y));
-            score += std::min(2.0f, d2 * 0.012f);
+            int d2 = minSiteDist2(c.x, c.y);
+            if (d2 < minSep * minSep) continue;
+            // Farthest-point distance dominates so extra sites fill the widest open gaps!
+            float score = std::sqrt(static_cast<float>(d2)) * 0.22f + rng.f() * 2.0f;
+            if (wantTown && nearWater(c.x, c.y, 3)) score += 1.2f;
+            if (!wantTown && nearCrag(c.x, c.y, 2)) score += 1.5f;
             if (score > best.score) best = {c.x, c.y, score};
         }
-        if (best.score < -1000.0f) continue;
-        SitePlan p;
-        p.climate = climate;
-        p.x = best.x;
-        p.y = best.y;
-        static const OwSiteType kPool[5] = {OWS_CAVE, OWS_TOWER, OWS_RUINS, OWS_TEMPLE, OWS_CASTLE};
-        p.type = kPool[rng.range(5)];
-        p.seed = owHash2(p.x, p.y, 0xD0A6u ^ static_cast<std::uint32_t>(R.rx * 31 + R.ry * 17));
-        addSite(R, out, p);
+        if (best.score < -1000.0f) break;
+        emitSite(best.x, best.y, wantTown);
     }
+    (void)climate;
+    (void)farFromSites;
 }
 
 void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
@@ -1957,8 +2045,12 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
     const bool start = (rx == 0 && ry == 0);
     const OwClimate climate = continentClimate(seed, rx, ry);
 
+    // Full 64-bit region key mix (previously cast to uint32_t, dropping rx so
+    // east/west continents shared identical RNG streams!).
+    const std::uint64_t rkey = packRegion(rx, ry);
     Rng rng(static_cast<std::uint64_t>(seed) * 0x9E3779B97F4A7C15ull ^
-            static_cast<std::uint32_t>(packRegion(rx, ry)) ^ 0xD15EA5EDull);
+            (rkey * 0xBF58476D1CE4E5B9ull) ^
+            ((rkey >> 27) * 0x94D049BB133111EBull) ^ 0xD15EA5EDull);
 
     auto t0 = std::chrono::steady_clock::now();
     buildLand(R, seed);
@@ -2117,7 +2209,10 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
 
         OwSiteInfo s;
         s.type = p.type;
-        s.climate = p.island ? OWC_TEMPERATE : climate;
+        s.climate = p.island ? OWC_TEMPERATE
+                             : climateAtWorld(seed,
+                                              static_cast<float>(p.x + rx * REGION),
+                                              static_cast<float>(p.y + ry * REGION));
         s.tx = p.x;
         s.ty = p.y;
         s.cellX = floorDiv(p.x, OW_CELL_SIZE);
