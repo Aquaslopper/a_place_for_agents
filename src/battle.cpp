@@ -130,20 +130,37 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
         const EnemyDef& d = enemyDef(k);
         if (k == EN_SLIME_KING) B.isBoss = true;
         bool guardian = isBoss && i == 0 && k != EN_SLIME_KING;
-        float scale = (k == EN_SLIME_KING)
-            ? (1.0f + 0.08f * std::max(0, B.zoneLevel - 4))
-            : guardian ? (1.0f + 0.06f * std::max(0, B.zoneLevel - 1))
-                       : (1.0f + 0.14f * (B.zoneLevel - 1));
+        // Scale RELATIVE to the monster's native tier anchor level instead of
+        // double-scaling high-tier foes from level 1. This guarantees smooth,
+        // predictable combat from early slimes all the way through deep vaults.
+        int nativeLv = enemyNativeLevel(d.tier);
+        int delta = std::max(-3, std::min(12, B.zoneLevel - nativeLv));
+        float hpScale  = std::max(0.75f, 1.0f + delta * 0.08f);
+        float atkScale = std::max(0.78f, 1.0f + delta * 0.055f);
+        float defScale = std::max(0.78f, 1.0f + delta * 0.045f);
+        float rewScale = std::max(0.80f, 1.0f + delta * 0.07f);
+        if (k == EN_SLIME_KING) {
+            int bossDelta = std::max(0, std::min(10, B.zoneLevel - 6));
+            hpScale  = 1.0f + bossDelta * 0.06f;
+            atkScale = 1.0f + bossDelta * 0.04f;
+            defScale = 1.0f + bossDelta * 0.03f;
+            rewScale = 1.0f + bossDelta * 0.05f;
+        } else if (guardian) {
+            hpScale  *= 1.48f;
+            atkScale *= 1.08f;
+            defScale *= 1.06f;
+            rewScale *= 1.85f;
+        }
         BattleEnemy e;
         e.kind = k;
         e.boss = (k == EN_SLIME_KING || guardian);
-        e.maxHp = std::max(10, (int)roundf(d.hp * scale * (guardian ? 1.55f : 1.0f)));
+        e.maxHp = std::max(12, (int)roundf(d.hp * hpScale));
         e.hp = e.maxHp;
-        e.atk = std::max(4, (int)roundf(d.atk * scale));
-        e.def = std::max(1, (int)roundf(d.def * scale));
+        e.atk = std::max(4, (int)roundf(d.atk * atkScale));
+        e.def = std::max(1, (int)roundf(d.def * defScale));
         e.spd = d.spd;
-        e.xp  = (int)roundf(d.xp * scale * (guardian ? 2.0f : 1.0f));
-        e.gil = (int)roundf(d.gil * scale * (guardian ? 2.0f : 1.0f));
+        e.xp  = std::max(8, (int)roundf(d.xp * rewScale));
+        e.gil = std::max(6, (int)roundf(d.gil * rewScale));
         e.weak = d.weak;
         e.drop = d.drop;
         e.dropChance = d.dropChance;
@@ -151,8 +168,23 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
         e.atb = 0.15f + 0.2f * hashf(i, B.zoneLevel, 13u);
         e.hitT = 0;
         e.lungeT = 0;
-        e.x = (e.boss ? 52.0f : 38.0f) + (i % 2) * 46.0f;
-        e.y = (count == 1) ? 104.0f : (66.0f + i * (52.0f / std::max(1, count - 1)));
+        if (count == 1) {
+            e.x = e.boss ? 62.0f : 56.0f;
+            e.y = 122.0f;
+        } else if (count == 2) {
+            e.x = (i == 0) ? 42.0f : 92.0f;
+            e.y = (i == 0) ? 104.0f : 132.0f;
+        } else if (count == 3) {
+            static const float kx[3] = { 34.0f, 88.0f, 52.0f };
+            static const float ky[3] = { 96.0f, 114.0f, 140.0f };
+            e.x = kx[i];
+            e.y = ky[i];
+        } else {
+            static const float kx[4] = { 36.0f, 92.0f, 32.0f, 86.0f };
+            static const float ky[4] = { 94.0f, 102.0f, 134.0f, 142.0f };
+            e.x = kx[i];
+            e.y = ky[i];
+        }
         B.foes.push_back(e);
     }
 
@@ -335,13 +367,46 @@ static void runEnemyTurn(int fi) {
         return;
     }
 
-    // Arcane enemies cast Shadow Bolt
-    if ((f.kind == EN_WISP || f.kind == EN_GHOST || f.kind == EN_NIGHT_RIDER) && GetRandomValue(0, 99) < 40) {
+    // Flame & volcanic foes breathe searing fire
+    if ((f.kind == EN_FLAME_DRAGON || f.kind == EN_CINDER_IMP || f.kind == EN_MAGMA_GOLEM || f.kind == EN_DEMON_LORD)
+        && GetRandomValue(0, 99) < 34) {
         int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
-        int dmg = magicDamage(f.atk / 2 + 4, 10, heroDef(g.party[ti]), false);
+        int dmg = magicDamage(f.atk / 2 + 4, 11, heroDef(g.party[ti]), false);
         if (B.defending[ti]) dmg = std::max(1, dmg / 2);
         char b[96];
-        snprintf(b, sizeof(b), "%s casts Shadow Bolt!", enemyDef(f.kind).name);
+        snprintf(b, sizeof(b), "%s breathes Cinder Flame!", enemyDef(f.kind).name);
+        setBanner(b, 1.3f);
+        spawnFx(FX_FIREBALL, heroX(ti), heroY(ti) - 10);
+        damageHero(ti, dmg, false, false);
+        return;
+    }
+
+    // Vampire Lord & Crimson Ooze siphon life
+    if ((f.kind == EN_VAMPIRE || f.kind == EN_BLOOD_OOZE) && GetRandomValue(0, 99) < 38) {
+        int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
+        int dmg = magicDamage(f.atk / 2 + 3, 8, heroDef(g.party[ti]), false);
+        if (B.defending[ti]) dmg = std::max(1, dmg / 2);
+        int heal = std::max(4, dmg / 2);
+        f.hp = std::min(f.maxHp, f.hp + heal);
+        char b[96];
+        snprintf(b, sizeof(b), "%s drains %s!", enemyDef(f.kind).name, heroName(g.party[ti].klass));
+        setBanner(b, 1.3f);
+        spawnFx(FX_SPARK, heroX(ti), heroY(ti) - 10);
+        spawnFloater("+" + std::to_string(heal), foeScreenX(f), foeScreenY(f) - 24, Color{ 150, 255, 165, 255 });
+        damageHero(ti, dmg, false, false);
+        return;
+    }
+
+    // Arcane & frost enemies cast elemental bolts
+    if ((f.kind == EN_WISP || f.kind == EN_GHOST || f.kind == EN_NIGHT_RIDER ||
+         f.kind == EN_DEATH_FIEND || f.kind == EN_FROST_GOLEM || f.kind == EN_FROST_SLIME ||
+         f.kind == EN_REAPER || f.kind == EN_SHADE || f.kind == EN_ARCHFIEND) && GetRandomValue(0, 99) < 36) {
+        int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
+        int dmg = magicDamage(f.atk / 2 + 3, 9, heroDef(g.party[ti]), false);
+        if (B.defending[ti]) dmg = std::max(1, dmg / 2);
+        const char* spellName = (f.kind == EN_FROST_GOLEM || f.kind == EN_FROST_SLIME) ? "Frost Shard" : "Shadow Bolt";
+        char b[96];
+        snprintf(b, sizeof(b), "%s casts %s!", enemyDef(f.kind).name, spellName);
         setBanner(b, 1.3f);
         spawnFx(FX_SPARK, heroX(ti), heroY(ti) - 10);
         damageHero(ti, dmg, false, false);
@@ -351,7 +416,8 @@ static void runEnemyTurn(int fi) {
     int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
     bool crit = false;
     int dmg = physicalDamage(f.atk, heroDef(g.party[ti]), g.party[ti].row == 1, B.defending[ti], crit);
-    bool poisonous = (f.kind == EN_SLIME || f.kind == EN_HORNET || f.kind == EN_SERPENT || f.kind == EN_SLIME_KING);
+    bool poisonous = (f.kind == EN_SLIME || f.kind == EN_HORNET || f.kind == EN_SERPENT ||
+                      f.kind == EN_SLIME_KING || f.kind == EN_ZOMBIE || f.kind == EN_NAGA);
     char b[96];
     snprintf(b, sizeof(b), "%s strikes %s!", enemyDef(f.kind).name, heroName(g.party[ti].klass));
     setBanner(b, 1.2f);
@@ -478,12 +544,17 @@ static void executeHeroItem(int hi, int id, int targetHero) {
         if (id == IT_PHOENIX) {
             B.atb[targetHero] = 0.25f;
             spawnFloater("REVIVE!", heroX(targetHero), heroY(targetHero) - 20, Color{ 255, 240, 140, 255 });
+        } else if (id == IT_STAR_ELIXIR) {
+            B.atb[targetHero] = 0.50f;
+            spawnFloater("FULL REVIVE!", heroX(targetHero), heroY(targetHero) - 20, Color{ 255, 244, 155, 255 });
         } else if (id == IT_ANTIDOTE) {
             spawnFloater(wasPoisoned ? "CURED!" : "+20 HP", heroX(targetHero), heroY(targetHero) - 20,
                          Color{ 170, 255, 190, 255 });
-        } else if (id == IT_ETHER || id == IT_HIETHER) {
+        } else if (id == IT_ETHER || id == IT_HIETHER || id == IT_MAGIC_DROP) {
             spawnFloater("+" + std::to_string(itemDef(id).power) + " MP", heroX(targetHero), heroY(targetHero) - 20,
                          Color{ 120, 190, 255, 255 });
+        } else if (id == IT_TURBO_TONIC) {
+            spawnFloater("+140HP +40MP", heroX(targetHero), heroY(targetHero) - 20, Color{ 140, 245, 220, 255 });
         } else if (id == IT_ELIXIR) {
             spawnFloater("FULL!", heroX(targetHero), heroY(targetHero) - 20, Color{ 255, 240, 140, 255 });
         } else {
@@ -743,7 +814,7 @@ void battleUpdate(float dt) {
                 return;
             }
             B.targetCursor = B.activeHero;
-            if (gPendingItem == IT_PHOENIX) {
+            if (gPendingItem == IT_PHOENIX || gPendingItem == IT_STAR_ELIXIR) {
                 for (int k = 0; k < 3; k++) if (g.party[k].ko) { B.targetCursor = k; break; }
             }
             B.phase = BP_TARGET_ALLY;
@@ -874,9 +945,11 @@ static void drawBattleBackdrop(float sx, float sy) {
         const Color tints[TH_COUNT] = {
             {175,190,158,255}, {184,169,151,255}, {220,192,150,255},
             {143,182,165,255}, {183,186,181,255}, {168,196,222,255},
-            {226,194,153,255}, WHITE
+            {226,194,153,255}, WHITE,
+            {176,164,232,255}, {238,224,190,255}, {194,126,112,255},
+            {198,176,144,255}
         };
-        bool natural = th != TH_CRYPT && g.assets.caveRock[0].id && g.assets.caveFloor[0].id;
+        bool natural = (th != TH_CRYPT && th != TH_SANCTUM) && g.assets.caveRock[0].id && g.assets.caveFloor[0].id;
         int stageH = (int)btTrayY() + 6;
         int wallH = stageH * 52 / 100;
         ClearBackground(Color{25, 24, 31, 255});
@@ -936,16 +1009,16 @@ void battleDraw() {
         Texture2D& t = (g.assets.enemyBig[f.kind].id ? g.assets.enemyBig[f.kind] : g.assets.enemy[f.kind]);
         float lunge = (f.lungeT > 0) ? sinf(f.lungeT / 0.24f * 3.14159f) * 14.0f : 0.0f;
         float bob = sinf(g.totalTime * 3.2f + i * 1.3f) * 1.8f;
-        float scale = f.boss ? 0.68f : 0.56f;
+        // All *_battle.png sprites are pre-built at exact integer SNES pixel density facing RIGHT
+        float scale = (f.boss && f.kind != EN_SLIME_KING) ? 1.0f : 1.0f;
         float ex = foeScreenX(f) + lunge + sx;
         float ey = foeScreenY(f) + sy;
-        DrawEllipse((int)ex, (int)ey - 2, t.width * scale * 0.34f, 4.0f, Fade(BLACK, 0.30f));
+        float drawW = (float)t.width * scale;
+        float drawH = (float)t.height * scale;
+        DrawEllipse((int)ex, (int)ey - 2, drawW * 0.36f, 4.0f, Fade(BLACK, 0.34f));
         Color tint = (f.hitT > 0 && ((int)(f.hitT * 30) & 1)) ? Color{ 255, 130, 130, 255 } : WHITE;
-        float srcW = (f.kind == EN_SLIME || f.kind == EN_GHOST || f.kind == EN_SLIME_KING)
-            ? (float)t.width : -(float)t.width;
-        DrawTexturePro(t, { 0, 0, srcW, (float)t.height },
-                       { floorf(ex - t.width * scale * 0.5f), floorf(ey - t.height * scale + bob),
-                         t.width * scale, t.height * scale },
+        DrawTexturePro(t, { 0, 0, (float)t.width, (float)t.height },
+                       { floorf(ex - drawW * 0.5f), floorf(ey - drawH + bob), drawW, drawH },
                        { 0, 0 }, 0.0f, tint);
         float bw = f.boss ? 56.0f : 34.0f;
         drawBar(floorf(ex - bw * 0.5f), floorf(ey + 3.0f), bw, 4, (float)f.hp / std::max(1, f.maxHp),
@@ -1024,12 +1097,13 @@ void battleDraw() {
         const BattleEnemy& f = B.foes[B.targetCursor];
         if (f.alive) {
             Texture2D& t = (g.assets.enemyBig[f.kind].id ? g.assets.enemyBig[f.kind] : g.assets.enemy[f.kind]);
-            float scale = f.boss ? 0.68f : 0.56f;
             float ex = foeScreenX(f) + sx;
             float ey = foeScreenY(f) + sy;
             float ptrBob = sinf(g.totalTime * 8.0f) * 2.0f;
-            float labelY = std::max(minMarkerY + 2.0f, ey - t.height * scale - 24.0f + ptrBob);
-            drawWorldLabel(enemyDef(f.kind).name, ex, labelY, Color{ 255, 240, 180, 255 }, 8);
+            float labelY = std::max(minMarkerY + 2.0f, ey - (float)t.height - 20.0f + ptrBob);
+            char foeTag[64];
+            snprintf(foeTag, sizeof(foeTag), "%s Lv.%d", enemyDef(f.kind).name, B.zoneLevel);
+            drawWorldLabel(foeTag, ex, labelY, Color{ 255, 240, 180, 255 }, 8);
             float ax = floorf(ex);
             float ay = labelY + 13.0f;
             DrawTriangle({ ax - 4.0f, ay }, { ax + 4.0f, ay }, { ax, ay + 5.0f }, Color{ 255, 232, 110, 255 });

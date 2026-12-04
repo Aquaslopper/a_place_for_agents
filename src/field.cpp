@@ -2954,41 +2954,55 @@ bool inBossArena(float x, float y) {
 
 // ================================================================ field monsters
 static EnemyKind rollEnemyForBiome(Biome biome, int saltX, int saltY, int zoneLevel) {
-    // The six-entry local pools now mix the original cast with OpenRTP's
-    // previously unused wildlife and lower-tier creatures.
-    static const EnemyKind common[BI_COUNT][6] = {
-        { EN_SLIME, EN_SLIME, EN_IMP, EN_BAT, EN_GOBLIN, EN_BANDIT },
-        { EN_BAT, EN_IMP, EN_WOLF, EN_BAT, EN_FAERIE, EN_GOBLIN },
-        { EN_HORNET, EN_SLIME, EN_HORNET, EN_WOLF, EN_FAERIE, EN_PORCUPINE },
-        { EN_SLIME, EN_WISP, EN_BAT, EN_WISP, EN_PORCUPINE, EN_GOBLIN },
-        { EN_WOLF, EN_IMP, EN_WOLF, EN_BAT, EN_BANDIT, EN_PORCUPINE },
-        { EN_WOLF, EN_WISP, EN_WOLF, EN_WISP, EN_TIGER, EN_REAPER },
-        { EN_HORNET, EN_IMP, EN_BAT, EN_IMP, EN_PORCUPINE, EN_GOBLIN }
+    // 4 smooth tier-aligned bands per biome spanning all 40 unified CC0 monsters:
+    //   starter  (Lv 1-2): T1-T2 foes
+    //   mid      (Lv 3-6): T2-T3 foes
+    //   frontier (Lv 7-10): T3-T4 foes
+    //   far      (Lv 11+): T4-T5 foes
+    static const EnemyKind starter[BI_COUNT][6] = {
+        { EN_SLIME, EN_SLIME, EN_BAT, EN_IMP, EN_GOBLIN, EN_WOLF },           // MEADOW
+        { EN_BAT, EN_SLIME, EN_IMP, EN_FAERIE, EN_GOBLIN, EN_WOLF },          // FOREST
+        { EN_SLIME, EN_HORNET, EN_FAERIE, EN_WOLF, EN_GOBLIN, EN_IMP },       // AMBER
+        { EN_SLIME, EN_WISP, EN_BAT, EN_ZOMBIE, EN_FROST_SLIME, EN_GOBLIN },  // FEN
+        { EN_IMP, EN_BAT, EN_WOLF, EN_BANDIT, EN_GOBLIN, EN_PORCUPINE },      // HEATH
+        { EN_FROST_SLIME, EN_FROST_SLIME, EN_WISP, EN_WOLF, EN_BAT, EN_IMP }, // FROST
+        { EN_IMP, EN_HORNET, EN_CINDER_IMP, EN_BAT, EN_GOBLIN, EN_BANDIT },   // DUNES
     };
-    static const EnemyKind frontier[BI_COUNT][4] = {
-        { EN_WOLF, EN_ORC, EN_BANDIT, EN_TIGER },
-        { EN_GHOST, EN_WOLF, EN_REAPER, EN_TIGER },
-        { EN_WOLF, EN_HORNET, EN_GOBLIN, EN_TIGER },
-        { EN_GHOST, EN_SKELETON, EN_SHADE, EN_NAGA },
-        { EN_ORC, EN_SKELETON, EN_REAPER, EN_DREAD_KNIGHT },
-        { EN_WISP, EN_GHOST, EN_TIGER, EN_SHADE },
-        { EN_SKELETON, EN_ORC, EN_NAGA, EN_DRAKE }
+    static const EnemyKind mid[BI_COUNT][5] = {
+        { EN_GOBLIN, EN_BANDIT, EN_WOLF, EN_PORCUPINE, EN_ORC },              // MEADOW
+        { EN_WOLF, EN_FAERIE, EN_ZOMBIE, EN_SHADOW_WOLF, EN_TIGER },          // FOREST
+        { EN_HORNET, EN_PORCUPINE, EN_HARPY, EN_TIGER, EN_BANDIT },           // AMBER
+        { EN_ZOMBIE, EN_WISP, EN_GHOST, EN_BLOOD_OOZE, EN_SKELETON },         // FEN
+        { EN_BANDIT, EN_ORC, EN_BURROWER, EN_SKELETON, EN_HARPY },            // HEATH
+        { EN_FROST_SLIME, EN_WOLF, EN_SHADOW_WOLF, EN_GHOST, EN_TIGER },      // FROST
+        { EN_CINDER_IMP, EN_PORCUPINE, EN_BURROWER, EN_ORC, EN_HARPY },       // DUNES
     };
-    static const EnemyKind far[BI_COUNT][3] = {
-        { EN_NIGHT_RIDER, EN_DREAD_KNIGHT, EN_DRAKE },
-        { EN_NIGHT_RIDER, EN_DRAKE, EN_ARCHFIEND },
-        { EN_SERPENT, EN_DRAKE, EN_ARCHFIEND },
-        { EN_SERPENT, EN_NAGA, EN_SHADE },
-        { EN_GOLEM, EN_DREAD_KNIGHT, EN_ARCHFIEND },
-        { EN_GOLEM, EN_ARCHFIEND, EN_DRAKE },
-        { EN_SERPENT, EN_DRAKE, EN_ARCHFIEND }
+    static const EnemyKind frontier[BI_COUNT][5] = {
+        { EN_ORC, EN_TIGER, EN_HARPY, EN_NIGHT_RIDER, EN_WYVERN },            // MEADOW
+        { EN_SHADOW_WOLF, EN_REAPER, EN_SHADE, EN_WYVERN, EN_SERPENT },       // FOREST
+        { EN_TIGER, EN_HARPY, EN_SERPENT, EN_WYVERN, EN_DRAKE },              // AMBER
+        { EN_BLOOD_OOZE, EN_SHADE, EN_NAGA, EN_SERPENT, EN_BONE_KNIGHT },     // FEN
+        { EN_ORC, EN_REAPER, EN_GOLEM, EN_BONE_KNIGHT, EN_DREAD_KNIGHT },     // HEATH
+        { EN_SHADOW_WOLF, EN_SHADE, EN_REAPER, EN_GOLEM, EN_DRAKE },          // FROST
+        { EN_BURROWER, EN_NAGA, EN_SERPENT, EN_DRAKE, EN_GOLEM },             // DUNES
+    };
+    static const EnemyKind far[BI_COUNT][4] = {
+        { EN_WYVERN, EN_NIGHT_RIDER, EN_DREAD_KNIGHT, EN_VAMPIRE },           // MEADOW
+        { EN_WYVERN, EN_VAMPIRE, EN_DEATH_FIEND, EN_ARCHFIEND },              // FOREST
+        { EN_DRAKE, EN_WYVERN, EN_FLAME_DRAGON, EN_ARCHFIEND },               // AMBER
+        { EN_NAGA, EN_BONE_KNIGHT, EN_VAMPIRE, EN_DEATH_FIEND },              // FEN
+        { EN_DREAD_KNIGHT, EN_BONE_KNIGHT, EN_DEATH_FIEND, EN_DEMON_LORD },   // HEATH
+        { EN_DRAKE, EN_FROST_GOLEM, EN_VAMPIRE, EN_DEMON_LORD },              // FROST
+        { EN_DRAKE, EN_MAGMA_GOLEM, EN_FLAME_DRAGON, EN_DEMON_LORD },         // DUNES
     };
     int bi = std::max(0, std::min((int)BI_COUNT - 1, (int)biome));
-    auto h = hash2i(saltX, saltY, g.worldSeed ^ 0xbad1ceu);
-    if (zoneLevel >= 12 && h % 3 != 0) return far[bi][(h >> 8) % 3];
-    if (zoneLevel >= 3 && (h % 3 == 0 || zoneLevel >= 7))
-        return frontier[bi][(h >> 8) % 4];
-    return common[bi][(h >> 8) % 6];
+    uint32_t h = hash2i(saltX, saltY, g.worldSeed ^ 0xbad1ceu);
+    // Rare golden treasure slime encounter in mid/high zones!
+    if (zoneLevel >= 5 && (h % 64u) == 7u) return EN_GOLD_SLIME;
+    if (zoneLevel >= 12) return (h % 4u == 0u) ? frontier[bi][(h >> 8) % 5] : far[bi][(h >> 8) % 4];
+    if (zoneLevel >= 7)  return (h % 4u == 0u) ? mid[bi][(h >> 8) % 5] : frontier[bi][(h >> 8) % 5];
+    if (zoneLevel >= 4)  return (h % 4u == 0u) ? starter[bi][(h >> 8) % 6] : mid[bi][(h >> 8) % 5];
+    return starter[bi][(h >> 8) % 6];
 }
 
 EnemyKind rollBiomeEnemy(int tx, int ty, int zoneLevel) {
@@ -3054,12 +3068,13 @@ void fieldMonstersInView(float x, float y, std::vector<FieldMonster>& out) {
 
 int zoneLevelAt(float x, float y) {
     float dist = sqrtf(x * x + y * y);
-    int zl = 1 + (int)(dist / 95.0f);
-    // Each country has a readable minimum danger, while the existing distance
-    // and party-level scaling still shapes its encounters and shop stock.
+    int zl = 1 + (int)(dist / 85.0f);
+    // Each country has a gentle minimum floor while distance remains primary;
+    // party level adds only a soft +1 per 4 levels so leveling up feels rewarding.
     zl = std::max(zl, regionAt(x, y) == 2 ? 4 : (regionAt(x, y) == 1 ? 2 : 1));
     int avg = partyLevel();
-    return std::max(1, std::min(zl + (avg - 1) / 3, 26));
+    int partyNudge = std::min(4, (avg - 1) / 4);
+    return std::max(1, std::min(zl + partyNudge, 20));
 }
 
 const char* zoneNameAt(float x, float y) {

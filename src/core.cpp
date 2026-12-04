@@ -17,67 +17,110 @@
 Game g;
 float gAnimTime = 0.0f;
 
-// ================================================================ items
+// ================================================================ items (74 total)
 static const ItemDef ITEMS[IT_COUNT] = {
-    // consumables
+    // consumables (0..9)
     { "Potion",       "Restores 60 HP.",                       15,  IK_CONSUMABLE, 60,   ICON_POTION,   true,  KM_ANY },
     { "Hi-Potion",    "Restores 180 HP.",                      60,  IK_CONSUMABLE, 180,  ICON_HIPOTION, true,  KM_ANY },
     { "Mega Potion",  "Restores 400 HP.",                      180, IK_CONSUMABLE, 400,  ICON_HIPOTION, true,  KM_ANY },
     { "Ether",        "Restores 30 MP.",                       40,  IK_CONSUMABLE, 30,   ICON_ETHER,    true,  KM_ANY },
     { "Hi-Ether",     "Restores 90 MP.",                       120, IK_CONSUMABLE, 90,   ICON_ETHER,    true,  KM_ANY },
-    { "Elixir",       "Fully restores HP, MP, and cures all.",400,  IK_CONSUMABLE, 9999, ICON_ELIXIR,   true,  KM_ANY },
+    { "Elixir",       "Fully restores HP, MP, and cures all.", 400, IK_CONSUMABLE, 9999, ICON_ELIXIR,   true,  KM_ANY },
     { "Antidote",     "Cures poison (or restores 20 HP).",     20,  IK_CONSUMABLE, 20,   ICON_FOOD,     true,  KM_ANY },
-    { "Remedy",       "Cures poison and revives 30 HP.",       70,  IK_CONSUMABLE, 30,   ICON_REMEDY,   true,  KM_ANY },
+    { "Remedy",       "Cures poison and restores 40 HP.",      70,  IK_CONSUMABLE, 40,   ICON_REMEDY,   true,  KM_ANY },
     { "Phoenix Down", "Revives a fallen hero at half HP.",     80,  IK_CONSUMABLE, 1,    ICON_FEATHER,  true,  KM_ANY },
     { "Smoke Bomb",   "Escape any battle unscathed.",          45,  IK_CONSUMABLE, 0,    ICON_BOMB,     true,  KM_ANY },
 
-    // weapons — knightly steel
-    { "Bronze Sword", "A serviceable blade. ATK +5",          140,  IK_WEAPON,  5, ICON_SWORD0, true,  KM_ANY },
-    { "Iron Sword",   "Honest steel. ATK +11",                380,  IK_WEAPON, 11, ICON_SWORD1, true,  KM_ANY },
-    { "Steel Sword",  "Tempered in Elmswick's forge. ATK +16",620,  IK_WEAPON, 16, ICON_SWORD1, true,  KM_KNIGHT },
-    { "Mythril Sword","Light as a whisper. ATK +19",          900,  IK_WEAPON, 19, ICON_SWORD2, true,  KM_ANY },
-    { "Dragon Fang",  "It hums when monsters near. ATK +30", 2400,  IK_WEAPON, 30, ICON_SWORD2, false, KM_ANY },
-    { "War Axe",      "Heavy iron that bites shields. ATK +22",1100,IK_WEAPON, 22, ICON_AXE,    true,  KM_KNIGHT },
-    { "Halberd",      "Reach and ruin. ATK +26",              1600,  IK_WEAPON, 26, ICON_SPEAR,  true,  KM_KNIGHT },
+    // weapons — knightly steel (10..16)
+    { "Bronze Sword", "A serviceable blade. ATK +5",          140,  IK_WEAPON,  5, ICON_SWORD0, true,  KM_ANY,    5, 0, 0, 0 },
+    { "Iron Sword",   "Honest steel. ATK +11",                380,  IK_WEAPON, 11, ICON_SWORD1, true,  KM_ANY,   11, 0, 0, 0 },
+    { "Steel Sword",  "Tempered in Elmswick's forge. ATK +16",620,  IK_WEAPON, 16, ICON_SWORD1, true,  KM_KNIGHT,16, 0, 0, 0 },
+    { "Mythril Sword","Light as a whisper. ATK +19, SPD +1",  900,  IK_WEAPON, 19, ICON_SWORD2, true,  KM_ANY,   19, 0, 0, 1 },
+    { "Dragon Fang",  "Hums when monsters near. ATK +30",    2400,  IK_WEAPON, 30, ICON_SWORD2, false, KM_ANY,   30, 0, 2, 1 },
+    { "War Axe",      "Heavy iron that bites shields. ATK +22",1100,IK_WEAPON, 22, ICON_AXE,    true,  KM_KNIGHT,22, 0, 0, 0 },
+    { "Halberd",      "Reach and ruin. ATK +26, DEF +1",     1600,  IK_WEAPON, 26, ICON_SPEAR,  true,  KM_KNIGHT,26, 1, 0, 0 },
 
-    // weapons — arcane
-    { "Oak Staff",    "Knotted heartwood. ATK +6, MAG +3",    160,  IK_WEAPON,  6, ICON_STAFF,  true,  KM_MAGE },
-    { "Iron Rod",     "Cold to the touch. ATK +9, MAG +7",    460,  IK_WEAPON,  9, ICON_STAFF,  true,  KM_MAGE },
-    { "Sage Staff",   "Whispers back. ATK +14, MAG +15",     1250,  IK_WEAPON, 14, ICON_STAFF,  true,  KM_MAGE },
+    // weapons — arcane (17..19)
+    { "Oak Staff",    "Knotted heartwood. ATK +6, MAG +3",    160,  IK_WEAPON,  6, ICON_STAFF,  true,  KM_MAGE,   6, 0, 3, 0 },
+    { "Iron Rod",     "Cold to the touch. ATK +9, MAG +7",    460,  IK_WEAPON,  9, ICON_STAFF,  true,  KM_MAGE,   9, 0, 7, 0 },
+    { "Sage Staff",   "Whispers back. ATK +14, MAG +15",     1250,  IK_WEAPON, 14, ICON_STAFF,  true,  KM_MAGE,  14, 0,15, 0 },
 
-    // weapons — devotional
-    { "Brass Mace",   "Blessed weight. ATK +8, MAG +2",       240,  IK_WEAPON,  8, ICON_MACE,   true,  KM_CLERIC },
-    { "Holy Mace",    "Strikes true against the dark. ATK +17, MAG +9", 1400, IK_WEAPON, 17, ICON_MACE, true, KM_CLERIC },
+    // weapons — devotional (20..21)
+    { "Brass Mace",   "Blessed weight. ATK +8, MAG +2",       240,  IK_WEAPON,  8, ICON_MACE,   true,  KM_CLERIC, 8, 0, 2, 0 },
+    { "Holy Mace",    "Strikes the dark. ATK +17, MAG +9",   1400,  IK_WEAPON, 17, ICON_MACE,   true,  KM_CLERIC,17, 0, 9, 0 },
 
-    // weapons — light & ranged
-    { "Dagger",       "Quick and quiet. ATK +7",              120,  IK_WEAPON,  7, ICON_SWORD0, true,  KM_ANY },
-    { "Hunter Bow",   "Pulled from a yew stave. ATK +13",     540,  IK_WEAPON, 13, ICON_BOW,    true,  KM_ANY },
+    // weapons — light & ranged (22..23)
+    { "Dagger",       "Quick and quiet. ATK +7, SPD +1",      120,  IK_WEAPON,  7, ICON_SWORD0, true,  KM_ANY,    7, 0, 0, 1 },
+    { "Hunter Bow",   "Pulled from a yew stave. ATK +13, SPD +1",540,IK_WEAPON,13, ICON_BOW,    true,  KM_ANY,   13, 0, 0, 1 },
 
-    // armour
-    { "Leather Vest", "Boiled leather. DEF +4",               110,  IK_ARMOR,  4, ICON_ARMOR0, true,  KM_ANY },
-    { "Chain Mail",   "Heavy but honest. DEF +9",             340,  IK_ARMOR,  9, ICON_ARMOR1, true,  KM_ANY },
-    { "Plate Mail",   "A walking wall. DEF +13",              700,  IK_ARMOR, 13, ICON_ARMOR1, true,  KM_KNIGHT },
-    { "Mythril Mail", "Rings like a bell. DEF +15",           820,  IK_ARMOR, 15, ICON_ARMOR2, true,  KM_ANY },
-    { "Dragon Scale", "Scaled like its namesake. DEF +24",   2100,  IK_ARMOR, 24, ICON_ARMOR3, false, KM_ANY },
-    { "Silk Robe",    "Spellwoven silk. DEF +6, MAG +4",      480,  IK_ARMOR,  6, ICON_ROBE,   true,  KM_MAGE | KM_CLERIC },
-    { "Archmage Robe","Threads of old power. DEF +14, MAG +10",1750,IK_ARMOR, 14, ICON_ROBE,   true,  KM_MAGE | KM_CLERIC },
+    // armour (24..30)
+    { "Leather Vest", "Boiled leather. DEF +4",               110,  IK_ARMOR,   4, ICON_ARMOR0, true,  KM_ANY,              0, 4, 0, 0 },
+    { "Chain Mail",   "Heavy but honest. DEF +9",             340,  IK_ARMOR,   9, ICON_ARMOR1, true,  KM_ANY,              0, 9, 0, 0 },
+    { "Plate Mail",   "A walking wall. DEF +13",              700,  IK_ARMOR,  13, ICON_ARMOR1, true,  KM_KNIGHT,           0,13, 0, 0 },
+    { "Mythril Mail", "Rings like a bell. DEF +15, MAG +2",   820,  IK_ARMOR,  15, ICON_ARMOR2, true,  KM_ANY,              0,15, 2, 0 },
+    { "Dragon Scale", "Scaled like its namesake. DEF +24",   2100,  IK_ARMOR,  24, ICON_ARMOR3, false, KM_ANY,              2,24, 0, 0 },
+    { "Silk Robe",    "Spellwoven silk. DEF +6, MAG +4",      480,  IK_ARMOR,   6, ICON_ROBE,   true,  KM_MAGE | KM_CLERIC, 0, 6, 4, 0 },
+    { "Archmage Robe","Threads of old power. DEF +14, MAG +10",1750,IK_ARMOR,  14, ICON_ROBE,   true,  KM_MAGE | KM_CLERIC, 0,14,10, 0 },
 
-    // shields & accessories
-    { "Wooden Shield","A round of oak. DEF +2",                70,  IK_ACCESSORY, 2, ICON_SHIELD, true, KM_ANY },
-    { "Iron Shield",  "Banded and true. DEF +5",              260,  IK_ACCESSORY, 5, ICON_SHIELD, true, KM_ANY },
-    { "Kite Shield",  "Heraldic and hard. DEF +8",            640,  IK_ACCESSORY, 8, ICON_SHIELD, true, KM_KNIGHT },
-    { "Power Ring",   "Strength hums in the band. ATK +6",    600,  IK_ACCESSORY, 6, ICON_RING,   true, KM_ANY },
-    { "Mana Amulet",  "Thoughts flow easier. MAG +6",         600,  IK_ACCESSORY, 6, ICON_RING,   true, KM_ANY },
-    { "War Ring",     "A soldier's oath. ATK +10",           1300,  IK_ACCESSORY,10, ICON_RING,   true, KM_ANY },
-    { "Sage Ring",    "A scholar's focus. MAG +10",          1300,  IK_ACCESSORY,10, ICON_RING,   true, KM_ANY },
-    { "Guard Amulet", "Steady as stone. DEF +8",              900,  IK_ACCESSORY, 8, ICON_RING,   true, KM_ANY },
-    { "Swift Boots",  "The road blurs. SPD +5",              1100,  IK_ACCESSORY, 5, ICON_BOOTS,  true, KM_ANY },
+    // shields (31..33, now dedicated IK_SHIELD slot!)
+    { "Wooden Shield","A round of oak. DEF +2",                70,  IK_SHIELD,  2, ICON_SHIELD, true,  KM_ANY,              0, 2, 0, 0 },
+    { "Iron Shield",  "Banded and true. DEF +5",              260,  IK_SHIELD,  5, ICON_SHIELD, true,  KM_KNIGHT | KM_CLERIC,0, 5, 0, 0 },
+    { "Kite Shield",  "Heraldic and hard. DEF +8",            640,  IK_SHIELD,  8, ICON_SHIELD, true,  KM_KNIGHT,           0, 8, 0, 0 },
 
-    // key items
+    // accessories (34..39)
+    { "Power Ring",   "Strength hums in the band. ATK +6",    600,  IK_ACCESSORY, 6, ICON_RING,  true, KM_ANY,  6, 0, 0, 0 },
+    { "Mana Amulet",  "Thoughts flow easier. MAG +6",         600,  IK_ACCESSORY, 6, ICON_RING,  true, KM_ANY,  0, 0, 6, 0 },
+    { "War Ring",     "A soldier's oath. ATK +10",           1300,  IK_ACCESSORY,10, ICON_RING,  true, KM_ANY, 10, 0, 0, 0 },
+    { "Sage Ring",    "A scholar's focus. MAG +10",          1300,  IK_ACCESSORY,10, ICON_RING,  true, KM_ANY,  0, 0,10, 0 },
+    { "Guard Amulet", "Steady as stone. DEF +8",              900,  IK_ACCESSORY, 8, ICON_RING,  true, KM_ANY,  0, 8, 0, 0 },
+    { "Swift Boots",  "The road blurs. SPD +5",              1100,  IK_ACCESSORY, 5, ICON_BOOTS, true, KM_ANY,  0, 0, 0, 5 },
+
+    // key items (40..43)
     { "Rusty Key",    "Opens the locked Ridge Overlook supply chest.",0,  IK_KEY, 0, ICON_KEY,  false, KM_ANY },
     { "Lost Locket",  "A silver paddock locket found at the Last Corner.",0,IK_KEY, 0, ICON_RING, false, KM_ANY },
     { "Crown of Elm", "The works trophy from Elm Works Garage.",    0,  IK_KEY, 0, ICON_CROWN,false, KM_ANY },
     { "Star Metal",   "Ore from the deep vault. The forge wants it.",0, IK_KEY, 0, ICON_STAR, false, KM_ANY },
+
+    // --- Phase 3 expanded catalog (44..73) ---
+    // consumables (+4)
+    { "Herb Tea",     "Warm brew. Restores 110 HP.",           32,  IK_CONSUMABLE, 110,  ICON_FOOD,     true, KM_ANY },
+    { "Magic Drop",   "Crystallized mana. Restores 60 MP.",    75,  IK_CONSUMABLE, 60,   ICON_GEM,      true, KM_ANY },
+    { "Turbo Tonic",  "Restores 140 HP & 40 MP.",             145,  IK_CONSUMABLE, 140,  ICON_POTION,   true, KM_ANY },
+    { "Star Elixir",  "Revives an ally with full HP & MP.",   520,  IK_CONSUMABLE, 9999, ICON_STAR,     true, KM_ANY },
+
+    // weapons (+12)
+    { "Battle Axe",   "Cleaves oak and hide alike. ATK +14",  480,  IK_WEAPON, 14, ICON_AXE,    true,  KM_KNIGHT,           14, 0, 0, 0 },
+    { "Great Spear",  "Balanced ash shaft. ATK +18, SPD +2",  760,  IK_WEAPON, 18, ICON_SPEAR,  true,  KM_KNIGHT,           18, 0, 0, 2 },
+    { "Flame Blade",  "Tempered in desert fire. ATK+21 MAG+3",1180, IK_WEAPON, 21, ICON_SWORD2, true,  KM_KNIGHT,           21, 0, 3, 0 },
+    { "Frost Brand",  "Chilled northern edge. ATK+24 DEF+2",  1480, IK_WEAPON, 24, ICON_SWORD2, true,  KM_KNIGHT,           24, 2, 0, 0 },
+    { "Rune Blade",   "Etched with elder glyphs. ATK+27 MAG+8",1950,IK_WEAPON, 27, ICON_SWORD2, true,  KM_ANY,              27, 0, 8, 1 },
+    { "Solar Blade",  "Blazing relic sword. ATK+35 DEF+4 MAG+5",3400,IK_WEAPON,35, ICON_SWORD2, false, KM_KNIGHT,           35, 4, 5, 2 },
+    { "Crystal Rod",  "Refracts raw ether. ATK +11, MAG +11", 820,  IK_WEAPON, 11, ICON_STAFF,  true,  KM_MAGE,             11, 0,11, 0 },
+    { "Astral Staff", "Woven with starlight. ATK+17 MAG+21",  2600, IK_WEAPON, 17, ICON_STAFF,  false, KM_MAGE,             17, 0,21, 2 },
+    { "Silver Mace",  "Bane of the restless. ATK +12, MAG +6",620,  IK_WEAPON, 12, ICON_MACE,   true,  KM_CLERIC,           12, 0, 6, 0 },
+    { "Seraph Mace",  "Radiant sanctum hammer. ATK+22 MAG+15",2450, IK_WEAPON, 22, ICON_MACE,   false, KM_CLERIC,           22, 3,15, 0 },
+    { "Thief Dagger", "Feather-light dirk. ATK +12, SPD +4",  440,  IK_WEAPON, 12, ICON_SWORD0, true,  KM_ANY,              12, 0, 0, 4 },
+    { "Elven Bow",    "Silken-strung longbow. ATK +20, SPD +3",1120,IK_WEAPON, 20, ICON_BOW,    true,  KM_ANY,              20, 0, 0, 3 },
+
+    // armour (+6)
+    { "Hide Coat",    "Fur-lined ranger gear. DEF+6 ATK+1 SPD+1",210,IK_ARMOR,  6, ICON_ARMOR0, true,  KM_ANY,               1, 6, 0, 1 },
+    { "Scale Mail",   "Overlapping bronze plates. DEF +11",   520,  IK_ARMOR,  11, ICON_ARMOR1, true,  KM_ANY,               0,11, 0, 0 },
+    { "Knight Cuirass","Fluted war plate. DEF +18, ATK +2",  1280,  IK_ARMOR,  18, ICON_ARMOR2, true,  KM_KNIGHT,            2,18, 0, 0 },
+    { "Aegis Plate",  "Sanctum bastion mail. DEF +28, MAG +4",2900, IK_ARMOR,  28, ICON_ARMOR3, false, KM_KNIGHT,            0,28, 4, 0 },
+    { "Vestment",     "Embroidered choir robe. DEF+9 MAG+6",  840,  IK_ARMOR,   9, ICON_ROBE,   true,  KM_MAGE | KM_CLERIC,  0, 9, 6, 0 },
+    { "Star Robe",    "Midnight astral silk. DEF+18 MAG+16",  2750, IK_ARMOR,  18, ICON_ROBE,   false, KM_MAGE | KM_CLERIC,  0,18,16, 2 },
+
+    // shields (+4, dedicated IK_SHIELD slot!)
+    { "Buckler",      "Nimble parrying disc. DEF +3, SPD +2", 160,  IK_SHIELD,  3, ICON_SHIELD, true,  KM_ANY,               0, 3, 0, 2 },
+    { "Silver Shield","Warded against curses. DEF +7, MAG +3",580,  IK_SHIELD,  7, ICON_SHIELD, true,  KM_KNIGHT | KM_CLERIC,0, 7, 3, 0 },
+    { "Mythril Shield","Featherweight bulwark. DEF+11 MAG+2",1160,  IK_SHIELD, 11, ICON_SHIELD, true,  KM_KNIGHT | KM_CLERIC,0,11, 2, 1 },
+    { "Dragon Shield","Forged from wyrm scale. DEF+16 ATK+2",2350,  IK_SHIELD, 16, ICON_SHIELD, false, KM_KNIGHT,            2,16, 0, 0 },
+
+    // accessories (+4)
+    { "Feather Charm","Lightens every stride. SPD +3, DEF +2",320,  IK_ACCESSORY, 3, ICON_FEATHER,true, KM_ANY,              0, 2, 0, 3 },
+    { "Ruby Pendant", "Warm warrior's gem. ATK +4, DEF +3",   540,  IK_ACCESSORY, 4, ICON_GEM,    true, KM_ANY,              4, 3, 0, 0 },
+    { "Sapphire Brooch","Clear mystic focus. MAG +8, DEF +3", 980,  IK_ACCESSORY, 8, ICON_GEM,    true, KM_ANY,              0, 3, 8, 0 },
+    { "Hero Crest",   "Ancient champion seal. ALL STATS +!", 2800,  IK_ACCESSORY, 8, ICON_CROWN,  false,KM_ANY,              8, 6, 6, 3 },
 };
 const ItemDef& itemDef(int id) {
     static const ItemDef none{ "Nothing", "", 0, IK_KEY, 0, ICON_GEM, false, KM_ANY };
@@ -86,41 +129,23 @@ const ItemDef& itemDef(int id) {
 }
 
 // ================================================================ heroes
-int heroAtk(const Hero& h) {
-    int bonus = (h.weapon >= 0) ? itemDef(h.weapon).power : 0;
-    if (h.accessory == IT_RING_POWER || h.accessory == IT_RING_WAR)
-        bonus += itemDef(h.accessory).power;
-    return h.atk + bonus;
+static inline int sumGearStat(const Hero& h, int ItemDef::*field) {
+    int total = 0;
+    const int slots[4] = { h.weapon, h.shield, h.armor, h.accessory };
+    for (int id : slots) {
+        if (id >= 0 && id < IT_COUNT) total += itemDef(id).*field;
+    }
+    return total;
 }
-int heroDef(const Hero& h) {
-    int bonus = (h.armor >= 0) ? itemDef(h.armor).power : 0;
-    if (h.accessory == IT_SHIELD_WOOD || h.accessory == IT_SHIELD_IRON ||
-        h.accessory == IT_SHIELD_KITE || h.accessory == IT_AMULET_GUARD)
-        bonus += itemDef(h.accessory).power;
-    return h.def + bonus;
-}
-int heroMag(const Hero& h) {
-    int bonus = 0;
-    if (h.accessory == IT_AMULET_MANA || h.accessory == IT_RING_SAGE)
-        bonus += itemDef(h.accessory).power;
-    // Spellwoven armour and staves carry their own magic edge.
-    if (h.armor == IT_ROBE_SILK) bonus += 4;
-    else if (h.armor == IT_ROBE_ARCHMAGE) bonus += 10;
-    if (h.weapon == IT_STAFF_OAK) bonus += 3;
-    else if (h.weapon == IT_ROD_IRON) bonus += 7;
-    else if (h.weapon == IT_STAFF_SAGE) bonus += 15;
-    else if (h.weapon == IT_MACE_BRASS) bonus += 2;
-    else if (h.weapon == IT_MACE_HOLY) bonus += 9;
-    return h.mag + bonus;
-}
-int heroSpd(const Hero& h) {
-    int bonus = (h.accessory == IT_BOOTS_SWIFT) ? itemDef(h.accessory).power : 0;
-    return h.spd + bonus;
-}
+int heroAtk(const Hero& h) { return h.atk + sumGearStat(h, &ItemDef::atk); }
+int heroDef(const Hero& h) { return h.def + sumGearStat(h, &ItemDef::def); }
+int heroMag(const Hero& h) { return h.mag + sumGearStat(h, &ItemDef::mag); }
+int heroSpd(const Hero& h) { return h.spd + sumGearStat(h, &ItemDef::spd); }
 bool heroCanEquip(const Hero& h, int itemId) {
     if (itemId < 0 || itemId >= IT_COUNT) return false;
     const ItemDef& d = itemDef(itemId);
-    if (d.kind != IK_WEAPON && d.kind != IK_ARMOR && d.kind != IK_ACCESSORY) return false;
+    if (d.kind != IK_WEAPON && d.kind != IK_SHIELD && d.kind != IK_ARMOR && d.kind != IK_ACCESSORY)
+        return false;
     if (d.klassMask == KM_ANY) return true;
     return (d.klassMask & (1 << h.klass)) != 0;
 }
@@ -168,15 +193,31 @@ int levelUpCheck(Hero& h) {
     return gained;
 }
 
+static inline ItemKind kindForEquipSlot(int slot) {
+    switch (slot) {
+        case 0: return IK_WEAPON;
+        case 1: return IK_SHIELD;
+        case 2: return IK_ARMOR;
+        default: return IK_ACCESSORY;
+    }
+}
+static inline int* ptrForEquipSlot(Hero& h, int slot) {
+    switch (slot) {
+        case 0: return &h.weapon;
+        case 1: return &h.shield;
+        case 2: return &h.armor;
+        default: return &h.accessory;
+    }
+}
+
 bool equipHeroItem(int heroIdx, int slot, int itemId) {
-    if (heroIdx < 0 || heroIdx > 2 || slot < 0 || slot > 2) return false;
+    if (heroIdx < 0 || heroIdx > 2 || slot < 0 || slot > 3) return false;
     if (itemId < 0 || itemId >= IT_COUNT) return false;
-    ItemKind want = (slot == 0) ? IK_WEAPON : (slot == 1 ? IK_ARMOR : IK_ACCESSORY);
-    if (itemDef(itemId).kind != want) return false;
+    if (itemDef(itemId).kind != kindForEquipSlot(slot)) return false;
     if (g.inventory[itemId] <= 0) return false;
     Hero& h = g.party[heroIdx];
     if (!heroCanEquip(h, itemId)) return false;
-    int* eq = (slot == 0) ? &h.weapon : (slot == 1 ? &h.armor : &h.accessory);
+    int* eq = ptrForEquipSlot(h, slot);
     if (*eq == itemId) return false;
     if (*eq >= 0 && *eq < IT_COUNT) g.inventory[*eq]++;
     g.inventory[itemId]--;
@@ -185,9 +226,9 @@ bool equipHeroItem(int heroIdx, int slot, int itemId) {
 }
 
 bool unequipHeroSlot(int heroIdx, int slot) {
-    if (heroIdx < 0 || heroIdx > 2 || slot < 0 || slot > 2) return false;
+    if (heroIdx < 0 || heroIdx > 2 || slot < 0 || slot > 3) return false;
     Hero& h = g.party[heroIdx];
-    int* eq = (slot == 0) ? &h.weapon : (slot == 1 ? &h.armor : &h.accessory);
+    int* eq = ptrForEquipSlot(h, slot);
     if (*eq < 0 || *eq >= IT_COUNT) return false;
     g.inventory[*eq]++;
     *eq = -1;
@@ -230,34 +271,65 @@ SpellList spellsFor(int klass, int level) {
     return out;
 }
 
-// ================================================================ enemies
+// ================================================================ enemies (40 total)
+// Balanced smoothly around canonical native tier anchor levels so intra-tier
+// variance stays fair and battleStart() scales *relative* to enemyNativeLevel(tier)
+// instead of double-scaling from level 1.
+//   T1 (native Lv 1):  HP  20-32,  ATK  6-9,  DEF  2-4,  XP  15-24, GIL  11-18
+//   T2 (native Lv 4):  HP  42-62,  ATK 11-15, DEF  4-7,  XP  34-54, GIL  25-42
+//   T3 (native Lv 7):  HP  76-106, ATK 17-22, DEF  8-12, XP  74-108,GIL  56-84
+//   T4 (native Lv 10): HP 130-182, ATK 24-30, DEF 13-19, XP 145-215,GIL 110-165
+//   T5 (native Lv 14): HP 215-340, ATK 32-39, DEF 19-24, XP 295-470,GIL 230-370
+int enemyNativeLevel(int tier) {
+    static const int kNative[5] = { 1, 4, 7, 10, 14 };
+    int idx = std::max(0, std::min(4, tier - 1));
+    return kNative[idx];
+}
+
 static const EnemyDef ENEMIES[EN_COUNT] = {
-    // name            hp  atk def spd  xp   gil  weak            drop            %  tier
-    { "Slime",         22,  6,  2,  6,  16,  11, 1 << SCH_FIRE,   IT_POTION,      25, 1 },
-    { "Imp",           26,  9,  3, 10,  22,  16, 1 << SCH_HOLY,   IT_POTION,      20, 1 },
-    { "Bat",           17,  7,  2, 15,  15,  10, 1 << SCH_STORM,  IT_ANTIDOTE,    15, 1 },
-    { "Hornet",        30, 11,  4, 13,  30,  22, 1 << SCH_FIRE,   IT_ANTIDOTE,    25, 2 },
-    { "Wisp",          28, 12,  3,  9,  34,  24, 1 << SCH_HOLY,   IT_ETHER,       20, 2 },
-    { "Wolf",          38, 13,  5, 12,  36,  26, 1 << SCH_FIRE,   IT_POTION,      20, 2 },
-    { "Skeleton",      44, 15,  8,  7,  52,  40, 1 << SCH_HOLY,   IT_PHOENIX,     10, 3 },
-    { "Ghost",         50, 16,  6, 10,  60,  46, 1 << SCH_HOLY,   IT_ETHER,       15, 3 },
-    { "Orc",           78, 20, 11,  8,  90,  70, 1 << SCH_FIRE,   IT_HIPOTION,    20, 3 },
-    { "Serpent",       96, 23, 12, 12, 120,  95, 1 << SCH_STORM,  IT_HIETHER,     15, 4 },
-    { "Golem",        150, 27, 20,  5, 190, 150, 1 << SCH_STORM,  IT_ELIXIR,      10, 4 },
-    { "Night Rider",  190, 33, 16, 15, 260, 220, 1 << SCH_HOLY,   IT_HIPOTION,    25, 4 },
-    { "Slime King",   420, 36, 16, 11, 900, 800, 1 << SCH_FIRE,   IT_CROWN,      100, 5 },
-    // OpenRTP additions, introduced at the matching field-zone tier.
-    { "Bandit",        54, 15,  6, 12,  45,  38, 1 << SCH_FIRE,   IT_SMOKE_BOMB,  15, 2 },
-    { "Goblin",        43, 14,  5, 14,  42,  30, 1 << SCH_FIRE,   IT_ANTIDOTE,    20, 2 },
-    { "Reaper",        76, 20,  9, 13,  84,  68, 1 << SCH_HOLY,   IT_ETHER,       18, 3 },
-    { "Faerie",        38, 12,  4, 16,  45,  38, 1 << SCH_FIRE,   IT_POTION,      15, 2 },
-    { "Drake",        178, 31, 18, 13, 250, 190, 1 << SCH_STORM,  IT_HIETHER,     18, 4 },
-    { "Naga",         138, 27, 14, 15, 182, 135, 1 << SCH_STORM,  IT_HIETHER,     18, 4 },
-    { "Shade",         84, 22,  9, 15,  98,  76, 1 << SCH_HOLY,   IT_REMEDY,      18, 3 },
-    { "Dread Knight", 205, 33, 23, 11, 310, 250, 1 << SCH_HOLY,   IT_HIPOTION,    18, 4 },
-    { "Archfiend",    280, 40, 24, 16, 445, 360, 1 << SCH_HOLY,   IT_ELIXIR,      10, 5 },
-    { "Tiger",         92, 24, 10, 16, 113,  86, 1 << SCH_FIRE,   IT_POTION,      15, 3 },
-    { "Porcupine",     62, 18, 13,  8,  76,  54, 1 << SCH_FIRE,   IT_ANTIDOTE,    14, 2 },
+    // name               hp   atk def spd   xp  gil  weak            drop              %  tier
+    { "Slime",            22,   6,  2,  6,   16,  12, 1 << SCH_FIRE,  IT_POTION,       26, 1 },
+    { "Imp",              28,   9,  3, 11,   22,  16, 1 << SCH_HOLY,  IT_POTION,       20, 1 },
+    { "Cave Bat",         20,   7,  2, 14,   15,  11, 1 << SCH_STORM, IT_ANTIDOTE,     18, 1 },
+    { "Giant Hornet",     42,  12,  4, 15,   36,  26, 1 << SCH_FIRE,  IT_ANTIDOTE,     26, 2 },
+    { "Will-o-Wisp",      44,  13,  4, 11,   40,  28, 1 << SCH_HOLY,  IT_ETHER,        22, 2 },
+    { "Timber Wolf",      52,  14,  5, 13,   44,  32, 1 << SCH_FIRE,  IT_HERB_TEA,     20, 2 },
+    { "Skeleton",         76,  18,  9,  9,   74,  56, 1 << SCH_HOLY,  IT_PHOENIX,      12, 3 },
+    { "Ghost",            80,  19,  8, 12,   80,  62, 1 << SCH_HOLY,  IT_ETHER,        18, 3 },
+    { "Orc",              98,  21, 11,  8,   96,  74, 1 << SCH_FIRE,  IT_HIPOTION,     20, 3 },
+    { "Fang Serpent",    132,  25, 13, 13,  148, 112, 1 << SCH_STORM, IT_MAGIC_DROP,   18, 4 },
+    { "Stone Golem",     168,  27, 19,  5,  188, 145, 1 << SCH_STORM, IT_ELIXIR,       10, 4 },
+    { "Night Rider",     174,  30, 15, 15,  208, 162, 1 << SCH_HOLY,  IT_HIPOTION,     24, 4 },
+    { "Slime King",      440,  34, 16, 11,  900, 800, 1 << SCH_FIRE,  IT_CROWN,       100, 5 },
+    // OpenRTP entries (IDs 13..23)
+    { "Bandit",           56,  14,  6, 12,   48,  42, 1 << SCH_FIRE,  IT_SMOKE_BOMB,   18, 2 },
+    { "Goblin",           48,  13,  5, 13,   42,  32, 1 << SCH_FIRE,  IT_POTION,       22, 2 },
+    { "Reaper",           88,  20,  9, 13,   88,  70, 1 << SCH_HOLY,  IT_MAGIC_DROP,   18, 3 },
+    { "Faerie",           44,  11,  4, 16,   40,  34, 1 << SCH_FIRE,  IT_HERB_TEA,     18, 2 },
+    { "Storm Drake",     176,  29, 16, 14,  204, 158, 1 << SCH_STORM, IT_HIETHER,      18, 4 },
+    { "Coral Naga",      146,  26, 14, 14,  166, 128, 1 << SCH_STORM, IT_TURBO_TONIC,  16, 4 },
+    { "Shade",            86,  21,  9, 15,   92,  72, 1 << SCH_HOLY,  IT_REMEDY,       18, 3 },
+    { "Dread Knight",    182,  30, 18, 11,  215, 165, 1 << SCH_HOLY,  IT_HIPOTION,     20, 4 },
+    { "Archfiend",       275,  36, 22, 16,  390, 310, 1 << SCH_HOLY,  IT_ELIXIR,       12, 5 },
+    { "Sabre Tiger",     102,  22, 10, 16,  104,  80, 1 << SCH_FIRE,  IT_HIPOTION,     16, 3 },
+    { "Dire Lion",        62,  15,  7, 12,   54,  40, 1 << SCH_FIRE,  IT_HERB_TEA,     18, 2 },
+    // Phase 3 brand-new OpenRTP CC0 monsters (IDs 24..39)
+    { "Risen Zombie",     58,  12,  6,  6,   46,  34, 1 << SCH_HOLY,  IT_REMEDY,       18, 2 },
+    { "Crimson Ooze",     92,  18, 11,  7,   86,  68, 1 << SCH_STORM, IT_HIPOTION,     20, 3 },
+    { "Rock Burrower",    84,  17, 12,  7,   82,  64, 1 << SCH_STORM, IT_TURBO_TONIC,  15, 3 },
+    { "Storm Harpy",     104,  22,  9, 17,  106,  84, 1 << SCH_STORM, IT_FEATHER_CHARM, 8, 3 },
+    { "Vampire Lord",    230,  33, 19, 16,  325, 260, 1 << SCH_HOLY,  IT_STAR_ELIXIR,  10, 5 },
+    { "Emerald Wyvern",  160,  28, 15, 15,  186, 148, 1 << SCH_STORM, IT_HIETHER,      18, 4 },
+    { "Death Fiend",     255,  35, 21, 15,  365, 290, 1 << SCH_HOLY,  IT_ELIXIR,       14, 5 },
+    { "Flame Dragon",    295,  37, 23, 14,  430, 340, 1 << SCH_STORM, IT_MEGAPOTION,   22, 5 },
+    { "Demon Lord",      330,  39, 24, 17,  470, 370, 1 << SCH_HOLY,  IT_STAR_ELIXIR,  16, 5 },
+    { "Frost Slime",      30,   8,  3,  7,   24,  18, 1 << SCH_FIRE,  IT_POTION,       25, 1 },
+    { "Gilded Slime",     30,  11, 22, 20,  260, 320, 1 << SCH_STORM, IT_ELIXIR,       30, 3 },
+    { "Cinder Imp",       50,  14,  5, 14,   46,  36, 1 << SCH_STORM, IT_MAGIC_DROP,   18, 2 },
+    { "Shadow Wolf",      96,  21, 10, 16,   98,  78, 1 << SCH_HOLY,  IT_TURBO_TONIC,  16, 3 },
+    { "Bone Knight",     154,  27, 17, 11,  176, 138, 1 << SCH_HOLY,  IT_REMEDY,       20, 4 },
+    { "Frost Golem",     218,  32, 22,  6,  298, 235, 1 << SCH_FIRE,  IT_MEGAPOTION,   18, 5 },
+    { "Magma Golem",     240,  34, 23,  6,  338, 268, 1 << SCH_STORM, IT_MEGAPOTION,   18, 5 },
 };
 const EnemyDef& enemyDef(int kind) {
     static const EnemyDef none{ "???", 1, 1, 1, 1, 0, 0, 0, -1, 0, 0 };
@@ -314,6 +386,10 @@ const char* dunThemeName(int theme) {
         case TH_FROST:     return "Frostvault";
         case TH_SUNSCORCH: return "Sunscorch Delve";
         case TH_CRYPT:     return "Deep Crypt";
+        case TH_CRYSTAL:   return "Crystal Cavern";
+        case TH_SANCTUM:   return "Sunken Sanctum";
+        case TH_VOLCANO:   return "Obsidian Caldera";
+        case TH_MINE:      return "Abandoned Mine";
         default:           return "Cavern";
     }
 }
@@ -327,6 +403,10 @@ MusicCue dunThemeMusic(int theme) {
         case TH_FROST:     return MUS_PASS;
         case TH_SUNSCORCH: return MUS_DUNES;
         case TH_CRYPT:     return MUS_FEN;
+        case TH_CRYSTAL:   return MUS_PASS;
+        case TH_SANCTUM:   return MUS_CHAPEL;
+        case TH_VOLCANO:   return MUS_DUNES;
+        case TH_MINE:      return MUS_WOOD;
         default:           return MUS_FEN;
     }
 }
@@ -440,15 +520,23 @@ bool loadAllAssets() {
     a.dunFloor[TH_FROST]     = a.iceFloor.id ? a.iceFloor : a.snowFloor;
     a.dunFloor[TH_SUNSCORCH] = a.sandFloor.id ? a.sandFloor : a.dungeonFloor;
     a.dunFloor[TH_CRYPT]     = a.flagstoneFloor.id ? a.flagstoneFloor : a.dungeonFloor;
+    a.dunFloor[TH_CRYSTAL]   = a.iceFloor.id ? a.iceFloor : a.dungeonFloor;
+    a.dunFloor[TH_SANCTUM]   = a.flagstoneFloor.id ? a.flagstoneFloor : a.tileFloor;
+    a.dunFloor[TH_VOLCANO]   = a.dungeonFloor;
+    a.dunFloor[TH_MINE]      = a.dirtFloor.id ? a.dirtFloor : a.stoneFloor;
     // per-theme wall tints reuse the brick atlas with theme colour; keep distinct warm/cold
-    a.dunWall[TH_MOSSY]     = a.brickFloor[1];
-    a.dunWall[TH_ROOTED]    = a.brickFloor[0];
-    a.dunWall[TH_AMBER]     = a.brickFloor[0];
-    a.dunWall[TH_MIRE]      = a.brickFloor[1];
-    a.dunWall[TH_HEATH]     = a.brickFloor[0];
-    a.dunWall[TH_FROST]     = a.brickFloor[1];
-    a.dunWall[TH_SUNSCORCH] = a.brickFloor[0];
-    a.dunWall[TH_CRYPT]     = a.brickFloor[1];
+    a.dunWall[TH_MOSSY]      = a.brickFloor[1];
+    a.dunWall[TH_ROOTED]     = a.brickFloor[0];
+    a.dunWall[TH_AMBER]      = a.brickFloor[0];
+    a.dunWall[TH_MIRE]       = a.brickFloor[1];
+    a.dunWall[TH_HEATH]      = a.brickFloor[0];
+    a.dunWall[TH_FROST]      = a.brickFloor[1];
+    a.dunWall[TH_SUNSCORCH]  = a.brickFloor[0];
+    a.dunWall[TH_CRYPT]      = a.brickFloor[1];
+    a.dunWall[TH_CRYSTAL]    = a.brickFloor[1];
+    a.dunWall[TH_SANCTUM]    = a.brickFloor[0];
+    a.dunWall[TH_VOLCANO]    = a.brickFloor[1];
+    a.dunWall[TH_MINE]       = a.brickFloor[0];
 
     const char* scenes[BI_COUNT] = {"meadow", "forest", "amber", "fen", "heath", "frost", "dunes"};
     for (int i=0; i<BI_COUNT; ++i)
@@ -641,19 +729,23 @@ bool loadAllAssets() {
     };
     for (int i = 0; i < FACE_COUNT; i++) a.face[i] = loadTex(d, faces[i]);
 
-    // --- enemies, in EN_* order
+    // --- enemies, in EN_* order (40 unified CC0 OpenRTP sprites, point-filtered!)
     const char* enemies[EN_COUNT] = {
         "slime", "imp", "bat", "hornet", "wisp", "wolf", "skeleton", "ghost",
         "orc", "serpent", "golem", "night_rider", "slime_king",
         "bandit", "goblin", "reaper", "faerie", "drake", "naga", "shade",
         "dread_knight", "archfiend", "tiger", "porcupine",
+        "zombie", "blood_ooze", "burrower", "harpy", "vampire", "wyvern",
+        "death_fiend", "flame_dragon", "demon_lord",
+        "frost_slime", "gold_slime", "cinder_imp", "shadow_wolf",
+        "bone_knight", "frost_golem", "magma_golem",
     };
     for (int i = 0; i < EN_COUNT; i++) {
         char buf[96];
         snprintf(buf, sizeof(buf), "sprites/%s.png", enemies[i]);
         a.enemy[i] = loadTex(d, buf);
         snprintf(buf, sizeof(buf), "sprites/%s_battle.png", enemies[i]);
-        a.enemyBig[i] = loadTex(d, buf, false);
+        a.enemyBig[i] = loadTex(d, buf);
     }
 
     // --- icons, in ICON_* order
@@ -1083,7 +1175,21 @@ bool applyConsumable(int itemId, int heroIdx) {
                            break;
         case IT_REMEDY:    if (h.ko || (!h.poisoned && h.hp >= h.maxHp)) return false;
                            h.poisoned = false;
-                           h.hp = std::min(h.maxHp, h.hp + 30);
+                           h.hp = std::min(h.maxHp, h.hp + 40);
+                           break;
+        case IT_HERB_TEA:  if (h.ko || h.hp >= h.maxHp) return false;
+                           h.hp = std::min(h.maxHp, h.hp + 110); break;
+        case IT_MAGIC_DROP:if (h.ko || h.mp >= h.maxMp) return false;
+                           h.mp = std::min(h.maxMp, h.mp + 60); break;
+        case IT_TURBO_TONIC:
+                           if (h.ko || (h.hp >= h.maxHp && h.mp >= h.maxMp)) return false;
+                           h.hp = std::min(h.maxHp, h.hp + 140);
+                           h.mp = std::min(h.maxMp, h.mp + 40);
+                           break;
+        case IT_STAR_ELIXIR:
+                           if (!h.ko && !h.poisoned && h.hp >= h.maxHp && h.mp >= h.maxMp) return false;
+                           h.ko = false; h.poisoned = false;
+                           h.hp = h.maxHp; h.mp = h.maxMp;
                            break;
         case IT_SMOKE_BOMB:
                            // Usable only mid-battle; battle.cpp intercepts this id.
@@ -1106,6 +1212,8 @@ constexpr int SAVE_MAX_IDS = 256;
 // the blob (before the map-session bytes) carrying the complete
 // opened-chest / defeated-monster lists. Version 8 saves have no section
 // and load from the inline arrays exactly as before.
+static constexpr int SAVE_V9_ITEM_COUNT = 44;
+
 struct SaveBlob {
     uint32_t magic;
     uint32_t version;
@@ -1116,7 +1224,7 @@ struct SaveBlob {
     int32_t inventory[IT_COUNT];
     struct HS {
         int32_t klass, level, xp, hp, mp, maxHp, maxMp, atk, def, spd, mag;
-        int32_t weapon, armor, accessory, ko, row, poisoned;
+        int32_t weapon, shield, armor, accessory, ko, row, poisoned;
     } heroes[3];
     int32_t questState[QUEST_COUNT], questProgress[QUEST_COUNT], questGoal[QUEST_COUNT];
     uint32_t flags;                // bit0 bossDefeated, bit1 locketFound, bit2 towerChestOpened,
@@ -1135,6 +1243,30 @@ struct SaveBlob {
     int32_t onShip;
     uint32_t checksum;
 };
+struct SaveBlobV9 {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t worldSeed;
+    float px, py;
+    float runTime;
+    int32_t gil, defeatedCount, slimesSlain;
+    int32_t inventory[SAVE_V9_ITEM_COUNT];
+    struct HS {
+        int32_t klass, level, xp, hp, mp, maxHp, maxMp, atk, def, spd, mag;
+        int32_t weapon, armor, accessory, ko, row, poisoned;
+    } heroes[3];
+    int32_t questState[QUEST_COUNT], questProgress[QUEST_COUNT], questGoal[QUEST_COUNT];
+    uint32_t flags;
+    int32_t openedChestCount;
+    uint64_t openedChests[SAVE_MAX_IDS];
+    int32_t defeatedMonsterCount;
+    uint64_t defeatedMonsters[SAVE_MAX_IDS];
+    int32_t savedMode;
+    int32_t townOwTx, townOwTy;
+    float owReturnX, owReturnY;
+    int32_t onShip;
+    uint32_t checksum;
+};
 struct SaveBlobV5Full {
     uint32_t magic;
     uint32_t version;
@@ -1142,8 +1274,8 @@ struct SaveBlobV5Full {
     float px, py;
     float runTime;
     int32_t gil, defeatedCount, slimesSlain;
-    int32_t inventory[IT_COUNT];
-    SaveBlob::HS heroes[3];
+    int32_t inventory[SAVE_V9_ITEM_COUNT];
+    SaveBlobV9::HS heroes[3];
     int32_t questState[QUEST_COUNT], questProgress[QUEST_COUNT], questGoal[QUEST_COUNT];
     uint32_t flags;
     int32_t openedChestCount;
@@ -1179,11 +1311,8 @@ struct SaveBlobV5 {
     float px, py;
     float runTime;
     int32_t gil, defeatedCount, slimesSlain;
-    int32_t inventory[IT_COUNT];
-    struct HS {
-        int32_t klass, level, xp, hp, mp, maxHp, maxMp, atk, def, spd, mag;
-        int32_t weapon, armor, accessory, ko, row, poisoned;
-    } heroes[3];
+    int32_t inventory[SAVE_V9_ITEM_COUNT];
+    SaveBlobV9::HS heroes[3];
     int32_t questState[4], questProgress[4], questGoal[4];
     uint32_t flags;
     int32_t openedChestCount;
@@ -1192,15 +1321,42 @@ struct SaveBlobV5 {
     uint64_t defeatedMonsters[SAVE_MAX_IDS];
     uint32_t checksum;
 };
-static_assert(offsetof(SaveBlobV5, questState) == offsetof(SaveBlob, questState),
-              "fields before the quest table must not move");
-static_assert(sizeof(SaveBlobV5::HS) == sizeof(SaveBlob::HS), "hero rows must not move");
-static_assert(sizeof(SaveBlobV5) != sizeof(SaveBlob), "old and new saves must not collide");
-static_assert(sizeof(SaveBlobV5Full) != sizeof(SaveBlob), "v5 and v6 saves must not collide");
+static_assert(sizeof(SaveBlobV9) != sizeof(SaveBlob), "v9 and v10 saves must not collide");
+static_assert(sizeof(SaveBlobV5) != sizeof(SaveBlob), "v5 and v10 saves must not collide");
+static_assert(sizeof(SaveBlobV5Full) != sizeof(SaveBlob), "v5full and v10 saves must not collide");
+static_assert(sizeof(SaveBlobV5) != sizeof(SaveBlobV9), "v5 and v9 saves must not collide");
+static_assert(sizeof(SaveBlobV5Full) != sizeof(SaveBlobV9), "v5full and v9 saves must not collide");
 
 static const uint32_t SAVE_MAGIC = 0x41504641;
-static const uint32_t SAVE_VERSION = 9;
+static const uint32_t SAVE_VERSION = 10;
+static const uint32_t SAVE_VERSION_V9 = 9;
 static const uint32_t SAVE_VERSION_PRE_IDS = 8;  // last version without the id section
+
+template <typename OldHS>
+static void migrateLegacyHeroRow(SaveBlob::HS& d, const OldHS& s, bool mapV4) {
+    auto mapId = [&](int id) {
+        if (!mapV4) return id;
+        static const int kMap[22] = {
+            0, 1, 3, 4, 5, 6, 8, 10, 11, 13, 14,
+            24, 25, 27, 28, 31, 32, 34, 35, 40, 41, 42
+        };
+        return (id >= 0 && id < 22) ? kMap[id] : -1;
+    };
+    d.klass = s.klass; d.level = s.level; d.xp = s.xp;
+    d.hp = s.hp; d.mp = s.mp; d.maxHp = s.maxHp; d.maxMp = s.maxMp;
+    d.atk = s.atk; d.def = s.def; d.spd = s.spd; d.mag = s.mag;
+    d.weapon    = mapId(s.weapon);
+    d.armor     = mapId(s.armor);
+    int acc     = mapId(s.accessory);
+    if (acc >= 0 && acc < IT_COUNT && itemDef(acc).kind == IK_SHIELD) {
+        d.shield = acc;
+        d.accessory = -1;
+    } else {
+        d.shield = -1;
+        d.accessory = acc;
+    }
+    d.ko = s.ko; d.row = s.row; d.poisoned = s.poisoned;
+}
 
 template <typename T>
 static uint32_t blobChecksumOf(const T& b) {
@@ -1243,7 +1399,7 @@ bool saveGame() {
     for (int i = 0; i < 3; i++) {
         const Hero& h = g.party[i];
         b.heroes[i] = { h.klass, h.level, h.xp, h.hp, h.mp, h.maxHp, h.maxMp,
-                        h.atk, h.def, h.spd, h.mag, h.weapon, h.armor, h.accessory,
+                        h.atk, h.def, h.spd, h.mag, h.weapon, h.shield, h.armor, h.accessory,
                         h.ko ? 1 : 0, h.row, h.poisoned ? 1 : 0 };
     }
     for (int q = 0; q < QUEST_COUNT; q++) {
@@ -1353,11 +1509,19 @@ bool loadGame() {
     // used (v8 and older saves, or a damaged section — logged below).
     std::unordered_set<uint64_t> trailingChests, trailingMonsters;
     bool hasTrailingIds = false;
-    if (size >= (int)sizeof(SaveBlob)) {
+    auto readHeaderVersion = [&]() -> uint32_t {
+        if (size < 8) return 0;
+        uint32_t m = 0, v = 0;
+        memcpy(&m, data, 4);
+        memcpy(&v, data + 4, 4);
+        return (m == SAVE_MAGIC) ? v : 0;
+    };
+    uint32_t hdrVer = readHeaderVersion();
+    if (size >= (int)sizeof(SaveBlob) && hdrVer == SAVE_VERSION) {
         memcpy(&b, data, sizeof(b));
         const uint8_t* rest = data + sizeof(SaveBlob);
         std::size_t restSize = static_cast<std::size_t>(size) - sizeof(SaveBlob);
-        if (b.version == SAVE_VERSION && restSize > 0) {
+        if (restSize > 0) {
             std::size_t consumed = 0;
             if (apfa::saveIdsDeserialize(rest, restSize, trailingChests, trailingMonsters,
                                          &consumed)) {
@@ -1374,10 +1538,47 @@ bool loadGame() {
             hasMapSession = apfa::mapSessionSaveDeserialize(mapBytes, ms);
         }
         UnloadFileData(data);
-        if (b.magic != SAVE_MAGIC ||
-            (b.version != SAVE_VERSION && b.version != SAVE_VERSION_PRE_IDS) ||
-            blobChecksum(b) != b.checksum)
+        if (b.magic != SAVE_MAGIC || b.version != SAVE_VERSION || blobChecksum(b) != b.checksum)
             return false;
+    } else if (size >= (int)sizeof(SaveBlobV9) &&
+               (hdrVer == SAVE_VERSION_V9 || hdrVer == SAVE_VERSION_PRE_IDS)) {
+        SaveBlobV9 o;
+        memcpy(&o, data, sizeof(o));
+        const uint8_t* rest = data + sizeof(SaveBlobV9);
+        std::size_t restSize = static_cast<std::size_t>(size) - sizeof(SaveBlobV9);
+        if (o.version == SAVE_VERSION_V9 && restSize > 0) {
+            std::size_t consumed = 0;
+            if (apfa::saveIdsDeserialize(rest, restSize, trailingChests, trailingMonsters,
+                                         &consumed)) {
+                hasTrailingIds = true;
+                rest += consumed;
+                restSize -= consumed;
+            }
+        }
+        if (restSize > 0) {
+            std::vector<uint8_t> mapBytes(rest, rest + restSize);
+            hasMapSession = apfa::mapSessionSaveDeserialize(mapBytes, ms);
+        }
+        UnloadFileData(data);
+        if (o.magic != SAVE_MAGIC || blobChecksumOf(o) != o.checksum) return false;
+        b.magic = SAVE_MAGIC; b.version = SAVE_VERSION;
+        b.worldSeed = o.worldSeed; b.px = o.px; b.py = o.py; b.runTime = o.runTime;
+        b.gil = o.gil; b.defeatedCount = o.defeatedCount; b.slimesSlain = o.slimesSlain;
+        memcpy(b.inventory, o.inventory, sizeof(o.inventory));
+        for (int i = 0; i < 3; i++) migrateLegacyHeroRow(b.heroes[i], o.heroes[i], false);
+        for (int q = 0; q < QUEST_COUNT; q++) {
+            b.questState[q] = o.questState[q];
+            b.questProgress[q] = o.questProgress[q];
+            b.questGoal[q] = o.questGoal[q];
+        }
+        b.flags = o.flags;
+        b.openedChestCount = o.openedChestCount;
+        memcpy(b.openedChests, o.openedChests, sizeof(b.openedChests));
+        b.defeatedMonsterCount = o.defeatedMonsterCount;
+        memcpy(b.defeatedMonsters, o.defeatedMonsters, sizeof(b.defeatedMonsters));
+        b.savedMode = o.savedMode; b.townOwTx = o.townOwTx; b.townOwTy = o.townOwTy;
+        b.owReturnX = o.owReturnX; b.owReturnY = o.owReturnY; b.onShip = o.onShip;
+        b.checksum = blobChecksum(b);
     } else if (size == (int)sizeof(SaveBlobV5Full)) {
         SaveBlobV5Full o;
         memcpy(&o, data, sizeof(o));
@@ -1386,12 +1587,26 @@ bool loadGame() {
             return false;
         fromLegacy = true;
         worldRedrawn = true;
-        memcpy(&b, &o, offsetof(SaveBlobV5Full, checksum));
-        b.version = SAVE_VERSION;
+        b.magic = SAVE_MAGIC; b.version = SAVE_VERSION;
+        b.worldSeed = o.worldSeed; b.px = o.px; b.py = o.py; b.runTime = o.runTime;
+        b.gil = o.gil; b.defeatedCount = o.defeatedCount; b.slimesSlain = o.slimesSlain;
+        memcpy(b.inventory, o.inventory, sizeof(o.inventory));
+        for (int i = 0; i < 3; i++) migrateLegacyHeroRow(b.heroes[i], o.heroes[i], false);
+        for (int q = 0; q < QUEST_COUNT; q++) {
+            b.questState[q] = o.questState[q];
+            b.questProgress[q] = o.questProgress[q];
+            b.questGoal[q] = o.questGoal[q];
+        }
+        b.flags = o.flags;
+        b.openedChestCount = o.openedChestCount;
+        memcpy(b.openedChests, o.openedChests, sizeof(b.openedChests));
+        b.defeatedMonsterCount = o.defeatedMonsterCount;
+        memcpy(b.defeatedMonsters, o.defeatedMonsters, sizeof(b.defeatedMonsters));
         b.savedMode = (int32_t)MODE_TOWN;
         b.townOwTx = 0; b.townOwTy = 0;
         b.owReturnX = 0.5f; b.owReturnY = 0.5f;
         b.onShip = 0;
+        b.checksum = blobChecksum(b);
     } else if (size == (int)sizeof(SaveBlobV5)) {
         SaveBlobV5 o;
         memcpy(&o, data, sizeof(o));
@@ -1400,8 +1615,11 @@ bool loadGame() {
             return false;
         fromLegacy = true;
         worldRedrawn = true;
-        memcpy(&b, &o, offsetof(SaveBlob, questState));          // magic .. heroes
-        memcpy(b.inventory, o.inventory, sizeof(b.inventory) < sizeof(o.inventory) ? sizeof(b.inventory) : sizeof(o.inventory));
+        b.magic = SAVE_MAGIC; b.version = SAVE_VERSION;
+        b.worldSeed = o.worldSeed; b.px = o.px; b.py = o.py; b.runTime = o.runTime;
+        b.gil = o.gil; b.defeatedCount = o.defeatedCount; b.slimesSlain = o.slimesSlain;
+        memcpy(b.inventory, o.inventory, sizeof(o.inventory));
+        for (int i = 0; i < 3; i++) migrateLegacyHeroRow(b.heroes[i], o.heroes[i], false);
         for (int q = 0; q < 4; q++) {
             b.questState[q] = o.questState[q];
             b.questProgress[q] = o.questProgress[q];
@@ -1416,6 +1634,7 @@ bool loadGame() {
         b.townOwTx = 0; b.townOwTy = 0;
         b.owReturnX = 0.5f; b.owReturnY = 0.5f;
         b.onShip = 0;
+        b.checksum = blobChecksum(b);
     } else if (size == (int)sizeof(SaveBlobV4)) {
 
         SaveBlobV4 o;
@@ -1435,15 +1654,7 @@ bool loadGame() {
             if (mapped >= 0) b.inventory[mapped] = o.inventory[i];
         }
         for (int i = 0; i < 3; i++) {
-            const SaveBlobV4::HS& s = o.heroes[i];
-            SaveBlob::HS& d = b.heroes[i];
-            d.klass = s.klass; d.level = s.level; d.xp = s.xp;
-            d.hp = s.hp; d.mp = s.mp; d.maxHp = s.maxHp; d.maxMp = s.maxMp;
-            d.atk = s.atk; d.def = s.def; d.spd = s.spd; d.mag = s.mag;
-            d.weapon    = migrateItemIdV4(s.weapon);
-            d.armor     = migrateItemIdV4(s.armor);
-            d.accessory = migrateItemIdV4(s.accessory);
-            d.ko = s.ko; d.row = s.row; d.poisoned = s.poisoned;
+            migrateLegacyHeroRow(b.heroes[i], o.heroes[i], true);
         }
         for (int q = 0; q < 3; q++) {
             b.questState[q] = o.questState[q];
@@ -1489,6 +1700,7 @@ bool loadGame() {
         h.spd = std::max(1, (int)b.heroes[i].spd);
         h.mag = std::max(1, (int)b.heroes[i].mag);
         h.weapon = (b.heroes[i].weapon >= -1 && b.heroes[i].weapon < IT_COUNT) ? b.heroes[i].weapon : -1;
+        h.shield = (b.heroes[i].shield >= -1 && b.heroes[i].shield < IT_COUNT) ? b.heroes[i].shield : -1;
         h.armor = (b.heroes[i].armor >= -1 && b.heroes[i].armor < IT_COUNT) ? b.heroes[i].armor : -1;
         h.accessory = (b.heroes[i].accessory >= -1 && b.heroes[i].accessory < IT_COUNT) ? b.heroes[i].accessory : -1;
         h.ko = b.heroes[i].ko != 0 || h.hp == 0;
@@ -1641,9 +1853,9 @@ void newGameState(uint32_t seed) {
     g.inventory[IT_ANTIDOTE] = 1;
     g.inventory[IT_PHOENIX] = 1;
     Hero base[3] = {
-        { KLASS_KNIGHT, 1, 0, 42, 8,  42, 8,   7, 8,  8, 2, IT_SWORD_BRONZE, -1, -1, false, 0, false },
-        { KLASS_MAGE,   1, 0, 26, 18, 26, 18,  6, 4,  7, 9, -1,              -1, -1, false, 1, false },
-        { KLASS_CLERIC, 1, 0, 32, 16, 32, 16,  7, 6,  9, 6, -1,              -1, -1, false, 1, false },
+        { KLASS_KNIGHT, 1, 0, 42, 8,  42, 8,   7, 8,  8, 2, IT_SWORD_BRONZE, -1, -1, -1, false, 0, false },
+        { KLASS_MAGE,   1, 0, 26, 18, 26, 18,  6, 4,  7, 9, -1,              -1, -1, -1, false, 1, false },
+        { KLASS_CLERIC, 1, 0, 32, 16, 32, 16,  7, 6,  9, 6, -1,              -1, -1, -1, false, 1, false },
     };
     memcpy(g.party, base, sizeof(base));
     for (int q = 0; q < QUEST_COUNT; q++) { g.quests[q] = Quest{}; }

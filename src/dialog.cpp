@@ -26,7 +26,7 @@ static inline Rectangle itemRowRect(int row) { return { MENU_IN_X, 24.0f + row *
 static inline Rectangle itemDetailRect() { return { MENU_IN_X, 170.0f, MENU_IN_W, 32.0f }; }
 static inline Rectangle heroPickerRow(int i) { return { 50.0f, 68.0f + i * 26.0f, 156.0f, 22.0f }; }
 static inline Rectangle equipHeroRect(int i) { return { MENU_IN_X + i * 58.0f, 10.0f, 58.0f, 16.0f }; }
-static inline Rectangle equipSlotRect(int s) { return { MENU_IN_X, 42.0f + s * 32.0f, MENU_IN_W, 30.0f }; }
+static inline Rectangle equipSlotRect(int s) { return { MENU_IN_X, 42.0f + s * 30.0f, MENU_IN_W, 28.0f }; }
 static inline Rectangle equipCandRect(int i) { return { 34.0f, 66.0f + i * 17.0f, 188.0f, 16.0f }; }
 static inline Rectangle questTabRect2(int i) { return { MENU_IN_X + i * 87.0f, 10.0f, 87.0f, 16.0f }; }
 static inline Rectangle questRowRect(int row) { return { MENU_IN_X, 30.0f + row * 14.0f, MENU_IN_W, 13.0f }; }
@@ -266,60 +266,115 @@ static std::vector<int> ownedItems() {
 
 static std::vector<int> shopStock() {
     std::vector<int> stock;
+    auto pushUnique = [&](int id) {
+        if (std::find(stock.begin(), stock.end(), id) == stock.end()) stock.push_back(id);
+    };
+    int tier = townActive() ? townDangerTier() : std::max(1, (zoneLevelAt(g.px, g.py) + 1) / 2);
+    int zl = townActive() ? (tier * 2 - 1) : zoneLevelAt(g.px, g.py);
+    int clim = townActive() ? townClimate() : 0; // 0=temperate, 1=sand, 2=snow (matches OwClimate)
+    bool isSand = (clim == (int)apfa::OWC_SAND);
+    bool isSnow = (clim == (int)apfa::OWC_SNOW);
+
     if (g.shopForge) {
-        // ---- Aldwin's Forge: weapons and armour only (no tonics out of stock)
-        stock = {
-            IT_SWORD_BRONZE, IT_SWORD_IRON, IT_SWORD_STEEL,
-            IT_WAR_AXE, IT_HALBERD, IT_DAGGER, IT_HUNTER_BOW,
-            IT_STAFF_OAK, IT_ROD_IRON, IT_MACE_BRASS,
-            IT_ARMOR_LEATHER, IT_ARMOR_CHAIN, IT_SHIELD_WOOD, IT_SHIELD_IRON,
+        // ---- Forge / Smithy: weapons, shields, and armour scaled by danger tier + regional craft
+        for (int id : {
+            IT_SWORD_BRONZE, IT_DAGGER, IT_SWORD_IRON, IT_THIEF_DAGGER,
+            IT_BATTLE_AXE, IT_STAFF_OAK, IT_MACE_BRASS,
+            IT_ARMOR_LEATHER, IT_HIDE_COAT, IT_ARMOR_CHAIN,
+            IT_SHIELD_WOOD, IT_SHIELD_BUCKLER, IT_SHIELD_IRON,
             IT_ROBE_SILK
-        };
-        int zl = townActive() ? (townDangerTier() * 2 - 1) : zoneLevelAt(g.px, g.py);
+        }) pushUnique(id);
+
         if (zl >= 3 || g.bossDefeated) {
-            stock.push_back(IT_SWORD_MYTHRIL);
-            stock.push_back(IT_ARMOR_PLATE);
-            stock.push_back(IT_SHIELD_KITE);
-            stock.push_back(IT_STAFF_SAGE);
-            stock.push_back(IT_MACE_HOLY);
-            stock.push_back(IT_ROBE_ARCHMAGE);
+            for (int id : {
+                IT_SWORD_STEEL, IT_HUNTER_BOW, IT_GREAT_SPEAR,
+                IT_ROD_IRON, IT_SILVER_MACE,
+                IT_SCALE_MAIL, IT_ARMOR_PLATE, IT_CLERIC_VESTMENT,
+                IT_SHIELD_SILVER, IT_SHIELD_KITE
+            }) pushUnique(id);
+        }
+        if (zl >= 5 || g.bossDefeated) {
+            for (int id : {
+                IT_SWORD_MYTHRIL, IT_WAR_AXE, IT_ELVEN_BOW,
+                IT_CRYSTAL_ROD, IT_STAFF_SAGE, IT_MACE_HOLY,
+                IT_ARMOR_MYTHRIL, IT_KNIGHT_CUIRASS, IT_ROBE_ARCHMAGE,
+                IT_SHIELD_MYTHRIL
+            }) pushUnique(id);
+        }
+        if (zl >= 8 || g.bossDefeated) {
+            for (int id : { IT_HALBERD, IT_RUNE_BLADE }) pushUnique(id);
+        }
+        // Regional climate specialties!
+        if (isSand) {
+            pushUnique(IT_HUNTER_BOW);
+            pushUnique(IT_ELVEN_BOW);
+            pushUnique(IT_FLAME_BLADE);
+            pushUnique(IT_ROBE_SILK);
+        } else if (isSnow) {
+            pushUnique(IT_HIDE_COAT);
+            pushUnique(IT_SHIELD_SILVER);
+            pushUnique(IT_CRYSTAL_ROD);
+            pushUnique(IT_FROST_BRAND);
+        } else if (zl >= 5) {
+            pushUnique(IT_FLAME_BLADE);
         }
         if (g.quests[QUEST_DEEP].state == QS_DONE) {
-            stock.push_back(IT_RING_WAR);
-            stock.push_back(IT_RING_SAGE);
+            pushUnique(IT_RING_WAR);
+            pushUnique(IT_RING_SAGE);
+            pushUnique(IT_RUNE_BLADE);
         }
         return stock;
     }
-    stock = {
-        IT_POTION, IT_HIPOTION, IT_ETHER, IT_ANTIDOTE, IT_PHOENIX,
-        IT_SWORD_BRONZE, IT_SWORD_IRON,
-        IT_ARMOR_LEATHER, IT_ARMOR_CHAIN,
-        IT_SHIELD_WOOD, IT_SHIELD_IRON,
-        IT_RING_POWER, IT_AMULET_MANA
-    };
-    int zl = townActive() ? (townDangerTier() * 2 - 1) : zoneLevelAt(g.px, g.py);
+
+    // ---- General Town Shop: provisions, basics, regional accessories & tiered gear
+    for (int id : {
+        IT_POTION, IT_HERB_TEA, IT_HIPOTION, IT_ETHER, IT_ANTIDOTE, IT_PHOENIX, IT_SMOKE_BOMB,
+        IT_SWORD_BRONZE, IT_DAGGER, IT_SWORD_IRON,
+        IT_ARMOR_LEATHER, IT_HIDE_COAT, IT_ARMOR_CHAIN,
+        IT_SHIELD_WOOD, IT_SHIELD_BUCKLER,
+        IT_FEATHER_CHARM, IT_RUBY_PENDANT, IT_RING_POWER, IT_AMULET_MANA
+    }) pushUnique(id);
+
     if (zl >= 3 || g.bossDefeated) {
-        stock.push_back(IT_HIETHER);
-        stock.push_back(IT_ELIXIR);
-        stock.push_back(IT_SWORD_MYTHRIL);
-        stock.push_back(IT_ARMOR_MYTHRIL);
+        for (int id : {
+            IT_MAGIC_DROP, IT_REMEDY, IT_HIETHER, IT_TURBO_TONIC,
+            IT_THIEF_DAGGER, IT_BATTLE_AXE, IT_ROD_IRON, IT_SILVER_MACE,
+            IT_SCALE_MAIL, IT_ROBE_SILK, IT_SHIELD_IRON, IT_SHIELD_SILVER,
+            IT_AMULET_GUARD
+        }) pushUnique(id);
     }
-    if (zl >= 4 || g.bossDefeated) {
-        stock.push_back(IT_SMOKE_BOMB);
-        stock.push_back(IT_MEGAPOTION);
-        stock.push_back(IT_REMEDY);
-        stock.push_back(IT_SWORD_STEEL);
-        stock.push_back(IT_ARMOR_PLATE);
-        stock.push_back(IT_HUNTER_BOW);
-        stock.push_back(IT_WAR_AXE);
-        stock.push_back(IT_ROBE_SILK);
-        stock.push_back(IT_HALBERD);
+    if (zl >= 5 || g.bossDefeated) {
+        for (int id : {
+            IT_MEGAPOTION, IT_ELIXIR, IT_STAR_ELIXIR,
+            IT_SWORD_STEEL, IT_SWORD_MYTHRIL, IT_HUNTER_BOW, IT_GREAT_SPEAR,
+            IT_ARMOR_PLATE, IT_ARMOR_MYTHRIL, IT_CLERIC_VESTMENT,
+            IT_SHIELD_KITE, IT_SAPPHIRE_BROOCH, IT_BOOTS_SWIFT
+        }) pushUnique(id);
+    }
+    if (zl >= 8 || g.bossDefeated) {
+        for (int id : {
+            IT_WAR_AXE, IT_HALBERD, IT_ELVEN_BOW, IT_CRYSTAL_ROD,
+            IT_KNIGHT_CUIRASS, IT_ROBE_ARCHMAGE, IT_SHIELD_MYTHRIL,
+            IT_RING_WAR, IT_RING_SAGE
+        }) pushUnique(id);
+    }
+    // Regional flavor items even in modest frontier towns
+    if (isSand) {
+        pushUnique(IT_RUBY_PENDANT);
+        pushUnique(IT_FLAME_BLADE);
+        pushUnique(IT_ROBE_SILK);
+    } else if (isSnow) {
+        pushUnique(IT_HERB_TEA);
+        pushUnique(IT_SAPPHIRE_BROOCH);
+        pushUnique(IT_FROST_BRAND);
     }
     return stock;
 }
 
 static std::vector<int> equippableForSlot(int slot) {
-    ItemKind want = (slot == 0) ? IK_WEAPON : (slot == 1 ? IK_ARMOR : IK_ACCESSORY);
+    ItemKind want = (slot == 0) ? IK_WEAPON
+                  : (slot == 1) ? IK_SHIELD
+                  : (slot == 2) ? IK_ARMOR : IK_ACCESSORY;
     int klass = g.party[std::max(0, std::min(2, g.equipHero))].klass;
     std::vector<int> out;
     for (int i = 0; i < IT_COUNT; i++) {
@@ -685,14 +740,14 @@ void menuUpdate(float dt) {
         return;
     }
 
-    // ---- Page 2: Equip
+    // ---- Page 2: Equip (4 slots: Weapon, Shield, Armor, Accessory)
     if (g.menuPage == 2) {
         g.equipHero = std::max(0, std::min(2, g.equipHero));
-        g.equipSlot = std::max(0, std::min(2, g.equipSlot));
+        g.equipSlot = std::max(0, std::min(3, g.equipSlot));
 
         if (g.equipIndex < 0) {
-            if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.equipSlot = (g.equipSlot + 2) % 3; playSoundIf(g.assets.cursor); }
-            if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.equipSlot = (g.equipSlot + 1) % 3; playSoundIf(g.assets.cursor); }
+            if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.equipSlot = (g.equipSlot + 3) % 4; playSoundIf(g.assets.cursor); }
+            if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.equipSlot = (g.equipSlot + 1) % 4; playSoundIf(g.assets.cursor); }
             if (IsKeyPressed(KEY_A)) { g.equipHero = (g.equipHero + 2) % 3; playSoundIf(g.assets.cursor); }
             if (IsKeyPressed(KEY_D)) { g.equipHero = (g.equipHero + 1) % 3; playSoundIf(g.assets.cursor); }
             if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) {
@@ -705,7 +760,7 @@ void menuUpdate(float dt) {
                         g.equipHero = i; playSoundIf(g.assets.cursor); return;
                     }
                 }
-                for (int s = 0; s < 3; s++) {
+                for (int s = 0; s < 4; s++) {
                     if (CheckCollisionPointRec(m, equipSlotRect(s))) {
                         g.equipSlot = s; g.equipIndex = 0; playSoundIf(g.assets.confirm); return;
                     }
@@ -715,6 +770,7 @@ void menuUpdate(float dt) {
             auto cands = equippableForSlot(g.equipSlot);
             int total = (int)cands.size() + 1;
             if (g.equipIndex >= total) g.equipIndex = 0;
+            int scroll = std::max(0, std::min(std::max(0, total - 8), g.equipIndex - 3));
             if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.equipIndex = (g.equipIndex + total - 1) % total; playSoundIf(g.assets.cursor); }
             if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.equipIndex = (g.equipIndex + 1) % total; playSoundIf(g.assets.cursor); }
             if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) {
@@ -728,10 +784,11 @@ void menuUpdate(float dt) {
                 g.equipIndex = -1;
             }
             if (clicked) {
-                for (int i = 0; i < total && i < 8; i++) {
-                    if (CheckCollisionPointRec(m, equipCandRect(i))) {
-                        if (i < (int)cands.size()) {
-                            equipHeroItem(g.equipHero, g.equipSlot, cands[i]);
+                for (int row = 0; row < 8 && scroll + row < total; row++) {
+                    int idx = scroll + row;
+                    if (CheckCollisionPointRec(m, equipCandRect(row))) {
+                        if (idx < (int)cands.size()) {
+                            equipHeroItem(g.equipHero, g.equipSlot, cands[idx]);
                             playSoundIf(g.assets.confirm);
                         } else {
                             unequipHeroSlot(g.equipHero, g.equipSlot);
@@ -1076,10 +1133,10 @@ void drawMenuScreen() {
         }
     }
 
-    // ---- Page 2: Equip
+    // ---- Page 2: Equip (4 dedicated slots: Weapon, Shield, Armor, Accessory)
     else if (g.menuPage == 2) {
         g.equipHero = std::max(0, std::min(2, g.equipHero));
-        g.equipSlot = std::max(0, std::min(2, g.equipSlot));
+        g.equipSlot = std::max(0, std::min(3, g.equipSlot));
         for (int i = 0; i < 3; i++) {
             Rectangle r = equipHeroRect(i);
             bool sel = (i == g.equipHero);
@@ -1093,32 +1150,58 @@ void drawMenuScreen() {
                  heroAtk(h), heroDef(h), heroMag(h), heroSpd(h));
         drawText(stats, MENU_IN_X, 30, Color{ 165, 235, 180, 255 }, 8);
 
-        const char* sname[3] = { "Weapon", "Armor", "Accessory" };
-        int cur[3] = { h.weapon, h.armor, h.accessory };
-        for (int s = 0; s < 3; s++) {
+        const char* sname[4] = { "Weapon", "Shield", "Armor", "Accessory" };
+        int cur[4] = { h.weapon, h.shield, h.armor, h.accessory };
+        for (int s = 0; s < 4; s++) {
             Rectangle r = equipSlotRect(s);
             bool sel = (g.equipSlot == s);
             drawPixelPanel(r, sel ? Color{ 50, 74, 146, 240 } : Color{ 24, 34, 72, 220 },
                               sel ? Color{ 255, 232, 150, 255 } : Color{ 85, 105, 155, 200 });
             drawText(sname[s], r.x + 4, r.y + 3, Color{ 180, 200, 235, 255 }, 8);
-            const char* eqName = (cur[s] >= 0) ? itemDef(cur[s]).name : "- None -";
-            drawText(fitText(eqName, 126.0f).c_str(), r.x + 4, r.y + 15, WHITE, 8);
+            if (cur[s] >= 0) {
+                drawItemIcon(cur[s], r.x + 4, r.y + 12, 13);
+                drawText(fitText(itemDef(cur[s]).name, 144.0f).c_str(), r.x + 20, r.y + 14, WHITE, 8);
+            } else {
+                drawText("- None -", r.x + 6, r.y + 14, Color{ 140, 156, 192, 210 }, 8);
+            }
+        }
+        if (cur[g.equipSlot] >= 0) {
+            const ItemDef& sd = itemDef(cur[g.equipSlot]);
+            char bonus[64] = "";
+            int pos = 0;
+            if (sd.atk) pos += snprintf(bonus + pos, sizeof(bonus) - (size_t)pos, "ATK+%d ", sd.atk);
+            if (sd.def) pos += snprintf(bonus + pos, sizeof(bonus) - (size_t)pos, "DEF+%d ", sd.def);
+            if (sd.mag) pos += snprintf(bonus + pos, sizeof(bonus) - (size_t)pos, "MAG+%d ", sd.mag);
+            if (sd.spd) pos += snprintf(bonus + pos, sizeof(bonus) - (size_t)pos, "SPD+%d",  sd.spd);
+            if (bonus[0]) {
+                drawText(bonus, MENU_IN_X, 166, Color{ 255, 232, 150, 245 }, 8);
+            }
+            // Show crisp note line below bonuses (strip redundant trailing stat tag if any)
+            std::string note(sd.desc);
+            size_t dot = note.find('.');
+            if (dot != std::string::npos && dot > 4) note = note.substr(0, dot + 1);
+            drawText(fitText(note.c_str(), MENU_IN_W).c_str(),
+                     MENU_IN_X, 179, Color{ 204, 222, 250, 230 }, 8);
         }
         drawText("A/D hero SPACE equip", MENU_IN_X, MENU_FOOT_Y, Color{ 170, 185, 225, 230 }, 8);
 
         if (g.equipIndex >= 0) {
             auto cands = equippableForSlot(g.equipSlot);
             int total = (int)cands.size() + 1;
+            int scroll = std::max(0, std::min(std::max(0, total - 8), g.equipIndex - 3));
             DrawRectangle(24, 48, 208, 164, Fade(BLACK, 0.55f));
             drawWindow({ 28, 48, 200, 160 });
-            drawText("CHOOSE GEAR", 34, 54, Color{ 255, 232, 150, 255 }, 8);
-            for (int i = 0; i < total && i < 8; i++) {
-                Rectangle r = equipCandRect(i);
-                bool sel = (i == g.equipIndex);
+            char hdr[40];
+            snprintf(hdr, sizeof(hdr), "CHOOSE %s", sname[g.equipSlot]);
+            drawText(hdr, 34, 54, Color{ 255, 232, 150, 255 }, 8);
+            for (int row = 0; row < 8 && scroll + row < total; row++) {
+                int idx = scroll + row;
+                Rectangle r = equipCandRect(row);
+                bool sel = (idx == g.equipIndex);
                 if (sel) drawPixelPanel(r, Color{ 56, 86, 164, 255 }, Color{ 255, 232, 150, 255 });
-                if (i < (int)cands.size()) {
-                    drawItemIcon(cands[i], r.x + 4, r.y + 1, 14);
-                    drawText(fitText(itemDef(cands[i]).name, 152.0f).c_str(), r.x + 22, r.y + 4, WHITE, 8);
+                if (idx < (int)cands.size()) {
+                    drawItemIcon(cands[idx], r.x + 4, r.y + 1, 14);
+                    drawText(fitText(itemDef(cands[idx]).name, 152.0f).c_str(), r.x + 22, r.y + 4, WHITE, 8);
                 } else {
                     drawText("[Unequip]", r.x + 6, r.y + 4, Color{ 225, 165, 165, 255 }, 8);
                 }

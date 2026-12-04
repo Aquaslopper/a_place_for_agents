@@ -54,18 +54,36 @@ enum ItemId {
     IT_RING_WAR, IT_RING_SAGE, IT_AMULET_GUARD, IT_BOOTS_SWIFT,
     // key items
     IT_RUSTY_KEY, IT_LOCKET, IT_CROWN, IT_STAR_METAL,
+    // --- Phase 3 expanded catalog (IDs 44..73; keeps V9 save indices 0..43 stable!) ---
+    // consumables (+4)
+    IT_HERB_TEA, IT_MAGIC_DROP, IT_TURBO_TONIC, IT_STAR_ELIXIR,
+    // weapons (+12: heavy, elemental swords, arcane staves, devotional maces, light/ranged)
+    IT_BATTLE_AXE, IT_GREAT_SPEAR, IT_FLAME_BLADE, IT_FROST_BRAND, IT_RUNE_BLADE, IT_SOLAR_BLADE,
+    IT_CRYSTAL_ROD, IT_ASTRAL_STAFF, IT_SILVER_MACE, IT_SERAPH_MACE,
+    IT_THIEF_DAGGER, IT_ELVEN_BOW,
+    // armors (+6: light ranger, mid/heavy plate, vestments & endgame robes)
+    IT_HIDE_COAT, IT_SCALE_MAIL, IT_KNIGHT_CUIRASS, IT_AEGIS_PLATE,
+    IT_CLERIC_VESTMENT, IT_STAR_ROBE,
+    // shields (+4, dedicated IK_SHIELD equipment slot!)
+    IT_SHIELD_BUCKLER, IT_SHIELD_SILVER, IT_SHIELD_MYTHRIL, IT_SHIELD_DRAGON,
+    // accessories (+4)
+    IT_FEATHER_CHARM, IT_RUBY_PENDANT, IT_SAPPHIRE_BROOCH, IT_HERO_CREST,
     IT_COUNT
 };
-enum ItemKind { IK_CONSUMABLE, IK_WEAPON, IK_ARMOR, IK_ACCESSORY, IK_KEY };
+enum ItemKind { IK_CONSUMABLE, IK_WEAPON, IK_SHIELD, IK_ARMOR, IK_ACCESSORY, IK_KEY };
 struct ItemDef {
     const char* name;
     const char* desc;
     int price;
     ItemKind kind;
-    int power;          // heal amount / attack or defence or magic bonus
+    int power;          // primary heal/effect power or headline bonus
     int icon;           // index into the loaded icon atlas
     bool sells;
     uint8_t klassMask;  // KM_* bits; 0 = any class
+    int atk = 0;        // equipment ATK bonus
+    int def = 0;        // equipment DEF bonus
+    int mag = 0;        // equipment MAG bonus
+    int spd = 0;        // equipment SPD bonus
 };
 
 const ItemDef& itemDef(int id);
@@ -77,7 +95,7 @@ struct Hero {
     int level = 1, xp = 0;
     int hp = 1, mp = 0, maxHp = 1, maxMp = 0;
     int atk = 1, def = 1, spd = 1, mag = 1;
-    int weapon = -1, armor = -1, accessory = -1;
+    int weapon = -1, shield = -1, armor = -1, accessory = -1;
     bool ko = false;
     int row = 0;                       // 0 front, 1 back
     bool poisoned = false;
@@ -117,8 +135,14 @@ enum EnemyKind {
     // Additional OpenRTP field and battle sprites; keep the original IDs stable.
     EN_BANDIT, EN_GOBLIN, EN_REAPER, EN_FAERIE, EN_DRAKE, EN_NAGA, EN_SHADE,
     EN_DREAD_KNIGHT, EN_ARCHFIEND, EN_TIGER, EN_PORCUPINE,
+    // Phase 3 expanded unified OpenRTP roster (9 unused CC0 base sprites + 7 elemental species)
+    EN_ZOMBIE, EN_BLOOD_OOZE, EN_BURROWER, EN_HARPY, EN_VAMPIRE, EN_WYVERN,
+    EN_DEATH_FIEND, EN_FLAME_DRAGON, EN_DEMON_LORD,
+    EN_FROST_SLIME, EN_GOLD_SLIME, EN_CINDER_IMP, EN_SHADOW_WOLF,
+    EN_BONE_KNIGHT, EN_FROST_GOLEM, EN_MAGMA_GOLEM,
     EN_COUNT
 };
+int enemyNativeLevel(int tier);
 struct EnemyDef {
     const char* name;
     int hp, atk, def, spd, xp, gil;
@@ -149,7 +173,11 @@ enum MusicCue { MUS_NONE = -1, MUS_TITLE, MUS_VILLAGE, MUS_FIELD, MUS_WOOD, MUS_
     MUS_PASS, MUS_DUNES, MUS_HEARTH, MUS_CHAPEL, MUS_BATTLE, MUS_BOSS, MUS_VICTORY,
     MUS_GAMEOVER, MUS_COUNT };
 
-enum DunTheme : uint8_t { TH_MOSSY=0, TH_ROOTED, TH_AMBER, TH_MIRE, TH_HEATH, TH_FROST, TH_SUNSCORCH, TH_CRYPT, TH_COUNT };
+enum DunTheme : uint8_t {
+    TH_MOSSY = 0, TH_ROOTED, TH_AMBER, TH_MIRE, TH_HEATH, TH_FROST, TH_SUNSCORCH, TH_CRYPT,
+    TH_CRYSTAL, TH_SANCTUM, TH_VOLCANO, TH_MINE,
+    TH_COUNT
+};
 const char* dunThemeName(int theme);
 MusicCue dunThemeMusic(int theme);
 
@@ -737,6 +765,7 @@ const char* townPrompt();
 const char* townCurrentName();
 bool townActive();
 int  townDangerTier();
+int  townClimate();
 void townResetRuntime();
 void townRebuildRuntime(int owTx, int owTy); // restore town geometry after loadGame()
 
