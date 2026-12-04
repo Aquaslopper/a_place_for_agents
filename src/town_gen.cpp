@@ -278,6 +278,142 @@ int townDoorAt(const TownDef& t, int tx, int ty) {
     return -1;
 }
 
+static bool isChokepointTile(TownTileKind k) {
+    return k == TT_BRIDGE || k == TT_STAIRS || k == TT_CASTLE_ARCH || k == TT_GATE_FLOOR;
+}
+
+// Verify every gate, building door, and chest stays reachable from spawn when all placed
+// NPCs (plus optional extra tile (extraX, extraY)) are treated as solid obstacles.
+static bool townAllTargetsReachableWithNpcs(const TownDef& t, int extraX = -1, int extraY = -1,
+                                            std::string* reason = nullptr) {
+    const std::size_t N = static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h);
+    std::vector<std::uint8_t> blocked(N, 0);
+    for (const auto& n : t.npcs) {
+        if (townInBounds(t, n.tx, n.ty))
+            blocked[static_cast<std::size_t>(n.ty) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(n.tx)] = 1;
+    }
+    if (townInBounds(t, extraX, extraY))
+        blocked[static_cast<std::size_t>(extraY) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(extraX)] = 1;
+
+    if (!townInBounds(t, t.spawnTx, t.spawnTy)) return false;
+    std::size_t sIdx = static_cast<std::size_t>(t.spawnTy) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(t.spawnTx);
+    if (blocked[sIdx] || !townCellWalkable(t, t.spawnTx, t.spawnTy)) {
+        if (reason) *reason = "NPC blocks spawn tile";
+        return false;
+    }
+
+    std::vector<std::uint8_t> vis(N, 0);
+    std::queue<std::pair<int, int>> q;
+    vis[sIdx] = 1;
+    q.push({t.spawnTx, t.spawnTy});
+    static const int kDx[4] = { 1, -1, 0, 0 };
+    static const int kDy[4] = { 0, 0, 1, -1 };
+    while (!q.empty()) {
+        auto [x, y] = q.front();
+        q.pop();
+        for (int d = 0; d < 4; ++d) {
+            int nx = x + kDx[d], ny = y + kDy[d];
+            if (!townInBounds(t, nx, ny)) continue;
+            std::size_t idx = static_cast<std::size_t>(ny) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(nx);
+            if (vis[idx] || blocked[idx] || !townCellWalkable(t, nx, ny)) continue;
+            vis[idx] = 1;
+            q.push({nx, ny});
+        }
+    }
+    auto canReach = [&](int x, int y) {
+        return townInBounds(t, x, y) &&
+               vis[static_cast<std::size_t>(y) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(x)] != 0;
+    };
+    for (const auto& g : t.gates) {
+        if (!canReach(g.tx, g.ty) && !canReach(g.spawnTx, g.spawnTy)) {
+            if (reason) *reason = "NPC blocks gate dir " + std::to_string(g.dir);
+            return false;
+        }
+    }
+    for (const auto& b : t.buildings) {
+        if (!canReach(b.doorTx, b.doorTy)) {
+            if (reason) *reason = "NPC blocks building door: " + b.label;
+            return false;
+        }
+    }
+    for (const auto& c : t.chests) {
+        if (!canReach(c.tx, c.ty)) {
+            if (reason) *reason = "NPC blocks chest at (" + std::to_string(c.tx) + "," + std::to_string(c.ty) + ")";
+            return false;
+        }
+    }
+    return true;
+}
+
+// Place an NPC on the nearest spawn-reachable tile that NEVER stands on a bridge/stair/gate/arch/door,
+// avoids narrow 1-tile corridors and choke approaches, and preserves BFS reachability to every door,
+// gate, and chest with all NPCs treated as solid obstacles!
+static void addNpcNonBlocking(TownDef& t, const std::vector<std::uint8_t>& spawnVis,
+                              TownNpcArchetype arch, int tx, int ty, int spriteVar,
+                              int questId, const std::string& name) {
+    auto freeCell = [&](int x, int y) {
+        if (!townCellWalkable(t, x, y)) return false;
+        for (const auto& ex : t.npcs) if (ex.tx == x && ex.ty == y) return false;
+        return true;
+    };
+    auto tryFind = [&](bool strict, int maxR, int& outX, int& outY) -> bool {
+        for (int r = 0; r <= maxR; ++r) {
+            for (int dy = -r; dy <= r; ++dy) {
+                for (int dx = -r; dx <= r; ++dx) {
+                    if (std::max(std::abs(dx), std::abs(dy)) != r) continue;
+                    int nx = tx + dx, ny = ty + dy;
+                    if (!townInBounds(t, nx, ny)) continue;
+                    if (!spawnVis[static_cast<std::size_t>(ny) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(nx)]) continue;
+                    if (nx == t.spawnTx && ny == t.spawnTy) continue;
+                    if (isChokepointTile(townTileAt(t, nx, ny))) continue;
+                    if (townDoorAt(t, nx, ny) >= 0 || townGateAt(t, nx, ny) >= 0) continue;
+                    bool clash = false;
+                    for (const auto& ex : t.npcs)
+                        if (ex.tx == nx && ex.ty == ny) { clash = true; break; }
+                    for (const auto& ch : t.chests)
+                        if (ch.tx == nx && ch.ty == ny) { clash = true; break; }
+                    if (clash) continue;
+                    if (strict) {
+                        // Never plug right beside a bridge/stair/arch/door/gate or pinch a 1-tile lane
+                        static const int kDx[4] = { 1, -1, 0, 0 };
+                        static const int kDy[4] = { 0, 0, 1, -1 };
+                        bool adjChoke = false;
+                        for (int d = 0; d < 4; ++d) {
+                            int ax = nx + kDx[d], ay = ny + kDy[d];
+                            if (!townInBounds(t, ax, ay)) continue;
+                            if (isChokepointTile(townTileAt(t, ax, ay)) ||
+                                townDoorAt(t, ax, ay) >= 0 ||
+                                townGateAt(t, ax, ay) >= 0) {
+                                adjChoke = true; break;
+                            }
+                        }
+                        if (adjChoke) continue;
+                        bool wL = freeCell(nx - 1, ny), wR = freeCell(nx + 1, ny);
+                        bool wU = freeCell(nx, ny - 1), wD = freeCell(nx, ny + 1);
+                        if ((!wL && !wR) || (!wU && !wD)) continue;
+                    }
+                    if (!townAllTargetsReachableWithNpcs(t, nx, ny)) continue;
+                    outX = nx; outY = ny;
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
+    int bx = tx, by = ty;
+    if (!tryFind(true, 7, bx, by) && !tryFind(false, 9, bx, by)) return;
+    TownNpcSpec n;
+    n.id = (static_cast<std::uint64_t>(t.townSeed) << 32) | static_cast<std::uint64_t>(t.npcs.size() + 1);
+    n.archetype = arch;
+    n.tx = bx;
+    n.ty = by;
+    n.spriteVariant = spriteVar;
+    n.questId = questId;
+    n.name = name;
+    t.npcs.push_back(n);
+}
+
 // =========================================================================
 // Lufia II Parcelyte-inspired Royal Castle Citadel & Grand Capital City
 // (68x54 compact SNES scale — 25 enterable buildings across a 3-tier walled
@@ -574,11 +710,13 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
     };
 
     // --- CASTLE PRECINCT (5 enterable buildings!) ---
-    placeCityBld(33, 11, TB_CASTLE, 12,
+    // Shift summit buildings to ty=10 (door at y=11) so BOTH y=11 and y=12 form an open
+    // 2-tile-deep panoramic promenade above the twin waterfalls (never a 1-tile pinch!).
+    placeCityBld(33, 10, TB_CASTLE, 12,
                  t.isStartTown ? "Elmswick Royal Keep" : nullptr);
-    placeCityBld(22, 11, TB_MANOR, 12,
+    placeCityBld(22, 10, TB_MANOR, 12,
                  t.isStartTown ? "Royal Archive & Council" : nullptr);
-    placeCityBld(45, 11, TB_TEMPLE, 12,
+    placeCityBld(45, 10, TB_TEMPLE, 12,
                  t.isStartTown ? "Cathedral of the Dawn" : nullptr);
     placeCityBld(21, 19, pickH(0), 20, "West Knight Barracks");
     placeCityBld(46, 19, pickH(1), 20, "East Royal Armory");
@@ -586,6 +724,7 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
     // Re-stamp castle blue-slate courtyard pads, Tier 3->2 twin waterfall wall, AND Tier 2->1
     // crimson parapet roof cleanly so placeBuildingInLot's cobble apron never cuts into ramparts!
     for (int cx = cX0 + 2; cx <= cX1 - 2; ++cx) {
+        if (townTileAt(t, cx, 11) == TT_COBBLE) setTile(t, cx, 11, TT_COURT);
         if (townTileAt(t, cx, 12) == TT_COBBLE) setTile(t, cx, 12, TT_COURT);
         if (townTileAt(t, cx, 20) == TT_COBBLE) setTile(t, cx, 20, TT_COURT);
     }
@@ -599,14 +738,14 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
     fillRect(t, 30, 15, 37, 16, TT_WATER);
     fillRect(t, cX0 + 1, 21, cX1 - 1, 21, TT_CASTLE_ROOF);
     fillRect(t, mainX, 21, mainX + 1, 22, TT_CASTLE_ARCH);
-    // Keep keep-front statues symmetric outside the twin waterfalls (29 & 38) & clear Barracks/Armory doors
+    // Keep keep-front statues symmetric flanking the keep towers (y=10) leaving y=11..12 wide open!
     t.props.erase(std::remove_if(t.props.begin(), t.props.end(), [&](const TownProp& p) {
-        if (p.ty == 12 && p.kind == TP_STATUE && (p.tx == 31 || p.tx == 35)) return true;
+        if ((p.ty == 11 || p.ty == 12) && p.kind == TP_STATUE && (p.tx == 31 || p.tx == 35)) return true;
         if (p.ty == 20 && (p.tx == 21 || p.tx == 46) && p.solid) return true;
         return false;
     }), t.props.end());
-    addPropSafe(t, TP_STATUE, 29, 12, true);
-    addPropSafe(t, TP_STATUE, 38, 12, true);
+    addPropSafe(t, TP_STATUE, 29, 10, true);
+    addPropSafe(t, TP_STATUE, 37, 10, true);
 
     // --- SIDE ROYAL PARK COTTAGES (2 enterable buildings!) ---
     placeCityBld(7,  24, pickH(2), 27, "Park Keeper's Cottage");
@@ -828,33 +967,16 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
 
     // 11. Living Royal Capital NPCs (Story anchors + Castle Guards + Nobles + Townfolk!)
     auto addNpc = [&](TownNpcArchetype arch, int tx, int ty, int sprVar, int questId, const std::string& name) {
-        int bx = tx, by = ty; bool ok = false;
-        for (int r = 0; r <= 4 && !ok; ++r) {
-            for (int dy = -r; dy <= r && !ok; ++dy) {
-                for (int dx = -r; dx <= r && !ok; ++dx) {
-                    int nx = tx + dx, ny = ty + dy;
-                    if (!isReach(nx, ny) || townDoorAt(t, nx, ny) >= 0 || townGateAt(t, nx, ny) >= 0) continue;
-                    bool clash = false;
-                    for (const auto& ex : t.npcs) if (ex.tx == nx && ex.ty == ny) { clash = true; break; }
-                    if (!clash) { bx = nx; by = ny; ok = true; }
-                }
-            }
-        }
-        if (!ok) return;
-        TownNpcSpec n;
-        n.id = (static_cast<std::uint64_t>(t.townSeed) << 32) | static_cast<std::uint64_t>(t.npcs.size() + 1);
-        n.archetype = arch; n.tx = bx; n.ty = by;
-        n.spriteVariant = sprVar; n.questId = questId; n.name = name;
-        t.npcs.push_back(n);
+        addNpcNonBlocking(t, spawnVis, arch, tx, ty, sprVar, questId, name);
     };
 
     // South city gate guards + Castle gatehouse & upper terrace royal knights!
     addNpc(TNPC_GUARD, mainX - 1, t.h - 3, 2, -1, "Gate Guard");
     addNpc(TNPC_GUARD, mainX + 2, t.h - 3, 2, -1, "City Watch");
-    addNpc(TNPC_GUARD, 32, 24, 2, -1, "Royal Guard");
-    addNpc(TNPC_GUARD, 35, 24, 2, -1, "Royal Guard");
-    addNpc(TNPC_GUARD, 32, 18, 2, -1, "Palace Knight");
-    addNpc(TNPC_GUARD, 35, 12, 2, -1, "Captain Vane");
+    addNpc(TNPC_GUARD, 31, 24, 2, -1, "Royal Guard");
+    addNpc(TNPC_GUARD, 36, 24, 2, -1, "Royal Guard");
+    addNpc(TNPC_GUARD, 31, 18, 2, -1, "Palace Knight");
+    addNpc(TNPC_GUARD, 38, 10, 2, -1, "Captain Vane");
     // Castle nobles & scholars strolling the waterfall terrace
     addNpc(TNPC_VILLAGER, 26, 17, 5, -1, "Lady Isolde");
     addNpc(TNPC_VILLAGER, 41, 17, 1, -1, "Royal Scribe");
@@ -2372,42 +2494,16 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         t.chests.push_back(ch);
     }
 
-    // 10. Populate Living Town NPCs
+    // 10. Populate Living Town NPCs (strictly non-blocking: never plugs bridges, stairs, gates, or doors!)
     auto addNpc = [&](TownNpcArchetype arch, int tx, int ty, int spriteVar, int questId, const std::string& name) {
-        // Find nearest spawn-reachable non-door tile within radius 4
-        int bestX = tx, bestY = ty;
-        bool ok = false;
-        for (int r = 0; r <= 4 && !ok; ++r) {
-            for (int dy = -r; dy <= r && !ok; ++dy) {
-                for (int dx = -r; dx <= r && !ok; ++dx) {
-                    int nx = tx + dx, ny = ty + dy;
-                    if (!isSpawnReach(nx, ny)) continue;
-                    if (townDoorAt(t, nx, ny) >= 0) continue;
-                    if (townGateAt(t, nx, ny) >= 0) continue;
-                    bool clash = false;
-                    for (const auto& ex : t.npcs)
-                        if (ex.tx == nx && ex.ty == ny) { clash = true; break; }
-                    if (clash) continue;
-                    bestX = nx; bestY = ny; ok = true;
-                }
-            }
-        }
-        if (!ok) return;
-        TownNpcSpec n;
-        n.id = (static_cast<std::uint64_t>(t.townSeed) << 32) | static_cast<std::uint64_t>(t.npcs.size() + 1);
-        n.archetype = arch;
-        n.tx = bestX;
-        n.ty = bestY;
-        n.spriteVariant = spriteVar;
-        n.questId = questId;
-        n.name = name;
-        t.npcs.push_back(n);
+        addNpcNonBlocking(t, spawnVis, arch, tx, ty, spriteVar, questId, name);
     };
 
-    // South gate guard
-    addNpc(TNPC_GUARD, mainX - 1, t.h - 3, 2, -1, "Gate Guard");
+    // South gate guard (on walled moat towns, post guards cleanly inside the bastion bridgehead!)
+    int guardY = (layout == TL_MOAT_BASTION) ? std::max(mainY + 2, t.h - 7) : (t.h - 3);
+    addNpc(TNPC_GUARD, mainX - 2, guardY, 2, -1, "Gate Guard");
     if (t.tier != TIER_HAMLET)
-        addNpc(TNPC_GUARD, mainX + 2, t.h - 3, 2, -1, "Town Watch");
+        addNpc(TNPC_GUARD, mainX + 3, guardY, 2, -1, "Town Watch");
 
     // Elder / Mayor in the town square (QuestId: 0=SLIMES, 1=LOCKET, 2=CROWN, 3=DEEP, 4=TIDE)
     addNpc(TNPC_ELDER, mainX + 1, mainY, 0, t.isStartTown ? 2 : -1,
@@ -2529,10 +2625,14 @@ bool townVerify(const TownDef& t, std::string* reason) {
             return fail("building door unreachable: " + b.label);
     }
 
-    // Every NPC spawn must be reachable
+    // Every NPC spawn must be reachable and never occupy a bridge, stair, gate, arch, or doorway
     for (const auto& n : t.npcs) {
         if (!reachable(n.tx, n.ty))
             return fail("NPC unreachable: " + n.name);
+        if (isChokepointTile(townTileAt(t, n.tx, n.ty)))
+            return fail("NPC occupies chokepoint tile: " + n.name);
+        if (townDoorAt(t, n.tx, n.ty) >= 0)
+            return fail("NPC occupies building door: " + n.name);
     }
 
     // Every town chest must be reachable
@@ -2540,6 +2640,11 @@ bool townVerify(const TownDef& t, std::string* reason) {
         if (!reachable(c.tx, c.ty))
             return fail("town chest unreachable at (" + std::to_string(c.tx) + "," + std::to_string(c.ty) + ")");
     }
+
+    // Verify all gates, building doors, and chests remain reachable even with ALL NPCs solid!
+    std::string npcErr;
+    if (!townAllTargetsReachableWithNpcs(t, -1, -1, &npcErr))
+        return fail(npcErr);
 
     return true;
 }

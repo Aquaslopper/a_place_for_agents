@@ -302,11 +302,13 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
     int waterFrame = ((int)(g.totalTime * 2.4f)) & 3;
 
     // Pass 1: Autotiled SNES Ocean, Rounded Coastlines, Biome Overlays, Forests, Mountains, Roads
+    const float camXi = floorf(g.camX + 0.5f);
+    const float camYi = floorf(g.camY + 0.5f);
     for (int ty = y0; ty <= y1; ++ty) {
         for (int tx = x0; tx <= x1; ++tx) {
             auto cell = apfa::owSampleTile(seed, tx, ty);
-            float dx = floorf((float)(tx * TILE) - g.camX);
-            float dy = floorf((float)(ty * TILE) - g.camY);
+            float dx = (float)(tx * TILE) - camXi;
+            float dy = (float)(ty * TILE) - camYi;
 
             // Animated sparkling ocean always laid underneath so rounded shorelines sit over live waves
             if (cell.kind == apfa::OWT_DEEP_SEA) {
