@@ -68,9 +68,6 @@ void drawWorld() {
 }
 
 // ================================================================ HUD
-// The exploration screen carries no HUD furniture: no zone window, no gil
-// counter, no MAP/MENU chips, no quest tracker and no party strip. Only the
-// transient toast message is drawn.
 void drawHUD() {
     drawToast();
 }

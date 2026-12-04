@@ -1,8 +1,4 @@
-// cinema.hpp — the way the game cuts between places
-//
-// A 16-bit JRPG never simply *drops* you into the field. It fades in steps,
-// moves the camera, and names the place in a plate across the screen. This
-// module owns that presentation so no other file has to invent it again.
+// cinema.hpp — area arrival fades, camera glides, and title plates
 #pragma once
 
 #include "game.hpp"

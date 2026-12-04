@@ -194,52 +194,49 @@ enum NpcSprite { NS_VILLAGER0, NS_VILLAGER1, NS_VILLAGER2, NS_VILLAGER3, NS_ELDE
     NS_RANGER, NS_COW, NS_HORSE, NS_FERRYMAN, NS_KIND_COUNT };
 
 struct Assets {
-    Texture2D landscape{}, relief{}, bridge{}, lilies{}, turnips{};
+    Texture2D landscape{}, bridge{}, turnips{};
     // terrain
     Texture2D brickFloor[2]{};
-    Texture2D plankFloor{}, tileFloor{}, stoneFloor{}, carpet{}, stoolTex{};
-    Texture2D tuft[3]{}, flowers[2]{}, pebble{};
-    // dungeon floors — one per theme plus shared overlays (tiles/ 16×16, validator-legal)
+    Texture2D tileFloor{}, stoneFloor{}, carpet{}, stoolTex{};
+    Texture2D tuft[3]{}, flowers[2]{};
+    // dungeon floors — one per theme plus shared overlays
     Texture2D caveFloor[4]{}, caveRock[4]{}, caveFormation[6]{};
     Texture2D dunFloor[TH_COUNT]{};
     Texture2D dunWall[TH_COUNT]{};
-    Texture2D dungeonFloor{}, flagstoneFloor{}, cobbleFloor{}, sandFloor{}, tundraFloor{}, iceFloor{}, snowFloor{}, swampFloor{}, arcaneFloor{}, dirtFloor{};
-    Texture2D iceCrack{};
+    Texture2D dungeonFloor{}, flagstoneFloor{}, cobbleFloor{}, sandFloor{}, tundraFloor{}, iceFloor{}, snowFloor{}, swampFloor{}, dirtFloor{};
     // objects
-    Texture2D tree[3]{}, treeSnow{}, pine[3]{}, deadTree{}, amberOak{}, copperOak{}, willow{}, reeds{}, yucca{}, crate{};
+    Texture2D tree[3]{}, treeSnow{}, pine[3]{}, reeds{}, crate{};
     Texture2D rock[3]{}, boulder{}, crystal{}, crystalCluster{};
     Texture2D bush[2]{}, mushroom{}, plant{}, urn{};
     Texture2D well{}, fountain{}, hedge{}, hedgeFlower{}, gatePost{};
-    Texture2D sign{}, bench{}, torch{}, campfire{}, cauldron{}, bucket{}, flowerbed{};
-    Texture2D fence{}, fencePost{}, fenceGate{}, ladder{};
-    Texture2D statue{}, pillar{}, ruinShrine{}, ruinArch{}, tent{};
+    Texture2D bench{}, torch{}, campfire{}, bucket{}, flowerbed{};
+    Texture2D fence{}, fencePost{};
+    Texture2D statue{}, pillar{}, ruinArch{};
     Texture2D barrel{}, table{}, longtable{}, counter{}, lantern{}, candle{}, keg{}, plate{}, shelf{};
-    Texture2D forgeHearth{}, forgeAnvil{};
-    // the Tidemill Isles: a stone basin with a standing stone behind it
-    Texture2D tidewell{}, tidewellDry{}, tideStone{};
-    Texture2D mailbox{}, noticeboard{};
+    Texture2D forgeAnvil{};
+    // the Tidewell Isles: stone basin
+    Texture2D tidewell{};
+    Texture2D noticeboard{};
     Texture2D chestClosed{}, chestOpen{}, stump{}, bed{};
-    Texture2D cloud{};
     // buildings
     Texture2D house[5]{}, shop{}, inn{}, temple{}, manor{}, castle{}, tower{}, gate{}, smithy{};
-    // Lufia II overworld tileset & miniature site icons
+    // overworld tileset & miniature site icons
     Texture2D owAtlas{};
     Texture2D owHamlet{}, owTown{}, owTownRed{}, owTownSnow{}, owCastleGrey{}, owCastleBlue{};
-    Texture2D owCaveGrass{}, owCaveSand{}, owCaveSnow{}, owTower{}, owTemple{}, owRuins{}, owCamp{}, owGatePass{};
-    // town fortification & signage tiles/sprites + 3-row interior wall atlas
+    Texture2D owCaveGrass{}, owCaveSand{}, owCaveSnow{}, owTower{}, owTemple{}, owRuins{}, owCamp{};
+    // town fortification & signage tiles/sprites + interior/dungeon atlases
     Texture2D grassTile[4]{}, grassDarkTile{}, soilTile{}, waterTile{};
-    Texture2D autoCobble{}, autoFlagstone{}, autoDirt{}, autoSand{}, autoTallgrass{}, autoCanal{};
-    Texture2D townBattlementAtlas{}, townMasonryAtlas{}, interiorWallFaceAtlas{};
+    Texture2D autoCobble{}, autoFlagstone{}, autoDirt{}, autoTallgrass{};
     Texture2D snesInterior{}, snesDungeon{};
     Texture2D townSignGoods{}, townSignInn{}, townSignWeapon{}, townBannerVert{}, townBannerShort{};
     Texture2D townMarketRed{}, townMarketOrange{}, townMarketSacks{}, townRoundTurret{}, townSpireTurret{}, townGateDouble{}, townWallIvy{}, castleRoyal{};
-    // dungeon entrance & stairs
-    Texture2D caveMouth{}, stairDown{}, stairUp{};
-    // the ferry's boat (src/sail.cpp) — native 72x96 character sheet, blue hull
+    // dungeon stairs
+    Texture2D stairDown{}, stairUp{};
+    // boat sprite sheet (72x96, 3 directional rows)
     Texture2D boat{};
-    // pit-lane machines & highway props (Kenney Racing + Pixel Vehicle Packs, CC0) & night mountain horizon
+    // Ridge Racer machines & highway props + night mountain horizon
     Texture2D car[6]{};
-    Texture2D titleCar[4]{}, titleGantry{}, titleBarrier{}, titleLamp{}, titleLampDbl{};
+    Texture2D titleCar[4]{}, titleGantry{}, titleBarrier{}, titleLamp{};
     Texture2D cone{}, barrier{}, barrierWhite{}, tires{}, pitbarrelRed{}, pitbarrelBlue{};
     Texture2D arrowSign{}, ridgeSky{};
     // characters
@@ -254,10 +251,10 @@ struct Assets {
     int crtOutputSizeLoc = -1;
     int crtStrengthLoc = -1;
     // ui
-    Texture2D window{}, windowBody{};
-    Texture2D titleBg{}, titleAtlas{}, gameoverPlate{}, dawn{}, night{};
+    Texture2D window{};
+    Texture2D gameoverPlate{}, night{};
     // fx
-    Texture2D fxSlash{}, fxSpark{}, fxSparkle{}, fxImpact{}, fxPoof{}, fxFireball{}, fxArrow{};
+    Texture2D fxSlash{}, fxSpark{}, fxSparkle{}, fxImpact{}, fxPoof{}, fxFireball{};
     // Native 1:1 disassembled Departure Mono bitmap atlas (16x8 grid of 7x11px cells, SIL OFL 1.1)
     Texture2D fontAtlas{};
     Font fontFallback{};
@@ -626,10 +623,6 @@ constexpr int TIDE_ISLANDS = 3;            // islands that carry a Tidewell
 // ============================================================== ui helpers
 void drawWindow(Rectangle r, bool dimInside = true);
 void drawWindowBlue(Rectangle r);
-// One UI finish (docs/ART_BIBLE.md A6): square-corner navy panel with a
-// 1px dark outline and a 1px inner border — gold when selected, steel-blue
-// otherwise. This is the ONLY panel primitive for menus/buttons/cards;
-// rounded/pill/glass drawing is banned (no DrawRectangleRounded* in src/).
 void drawPixelPanel(Rectangle r, Color fill, Color border);
 void drawPixelPanel(Rectangle r, bool selected);
 void drawText(const char* text, float x, float y, Color c, int size = 8);

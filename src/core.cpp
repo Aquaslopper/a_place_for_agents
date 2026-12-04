@@ -4,7 +4,6 @@
 #include "overworld_gen.hpp"
 #include "town.hpp"
 #include "atlas.hpp"
-#include "map.hpp"
 #include "save_ids.hpp"
 #include "cinema.hpp"
 #include <cstdio>
@@ -513,10 +512,8 @@ bool loadAllAssets() {
 
     // --- terrain
     a.landscape = loadTex(d,"tiles/landscape.png");
-    a.relief = loadTex(d,"tiles/relief.png");
     a.bridge = loadTex(d,"tiles/bridge.png");
     a.turnips = loadTex(d,"tiles/turnips.png");
-    a.lilies = loadTex(d,"tiles/lilies.png");
     for (int i = 0; i < 3; i++) {
         char buf[64];
         snprintf(buf, sizeof(buf), "tiles/tuft_%d.png", i);
@@ -528,12 +525,10 @@ bool loadAllAssets() {
     }
     a.brickFloor[0] = loadTex(d, "tiles/brick.png", false);
     a.brickFloor[1] = loadTex(d, "tiles/brick_dark.png", false);
-    a.plankFloor = loadTex(d, "tiles/plank_floor.png", false);
     a.tileFloor = loadTex(d, "tiles/tile_floor.png", false);
     a.stoneFloor = loadTex(d, "tiles/stone_floor.png", false);
     a.carpet = loadTex(d, "tiles/carpet.png", false);
-    a.pebble = loadTex(d, "tiles/pebble.png", false);
-    // dungeon theme floors — all are existing 16×16 runtime tiles, already in ART_MANIFEST.md
+    // dungeon theme floors
     a.dungeonFloor = loadTex(d, "tiles/dungeon_floor.png", false);
     a.flagstoneFloor = loadTex(d, "tiles/flagstone.png", false);
     a.cobbleFloor = loadTex(d, "tiles/cobble.png", false);
@@ -542,9 +537,7 @@ bool loadAllAssets() {
     a.iceFloor = loadTex(d, "tiles/ice.png", false);
     a.snowFloor = loadTex(d, "tiles/snow.png", false);
     a.swampFloor = loadTex(d, "tiles/swamp.png", false);
-    a.arcaneFloor = loadTex(d, "tiles/arcane.png", false);
     a.dirtFloor = loadTex(d, "tiles/dirt.png", false);
-    a.iceCrack = loadTex(d, "tiles/ice_crack.png", false);
     const char* caveFloors[] = {"tiles/cave_floor_0.png", "tiles/cave_floor_1.png",
                                 "tiles/cave_floor_2.png", "tiles/cave_floor_3.png"};
     const char* caveRocks[] = {"tiles/cave_rock_0.png", "tiles/cave_rock_1.png",
@@ -590,10 +583,6 @@ bool loadAllAssets() {
     a.castleBattlefield = loadTex(d,"backdrops/castle_field.png");
 
     // --- props
-    a.amberOak = loadTex(d,"sprites/amber_oak.png");
-    a.copperOak = loadTex(d,"sprites/copper_oak.png");
-    a.willow = loadTex(d,"sprites/willow.png");
-    a.yucca = loadTex(d,"sprites/yucca.png");
     a.reeds = loadTex(d,"sprites/reeds.png");
     a.crate = loadTex(d,"sprites/crate.png");
     for (int i = 0; i < 3; i++) {
@@ -608,7 +597,6 @@ bool loadAllAssets() {
         snprintf(buf, sizeof(buf), "sprites/house_%d.png", i); a.house[i] = loadTex(d, buf);
     }
     a.treeSnow = loadTex(d, "sprites/tree_snow.png");
-    a.deadTree = loadTex(d, "sprites/dead_tree.png");
     a.boulder = loadTex(d, "sprites/boulder.png");
     a.crystal = loadTex(d, "sprites/crystal.png");
     a.bush[0] = loadTex(d, "sprites/bush.png");
@@ -618,21 +606,15 @@ bool loadAllAssets() {
     a.urn = loadTex(d, "sprites/urn.png");
     a.stump = loadTex(d, "sprites/stump.png", false);
     a.well = loadTex(d, "sprites/well.png");
-    a.sign = loadTex(d, "sprites/sign.png");
     a.bench = loadTex(d, "sprites/bench.png");
     a.torch = loadTex(d, "sprites/torch.png");
     a.campfire = loadTex(d, "sprites/campfire.png");
-    a.cauldron = loadTex(d, "sprites/cauldron.png");
     a.bucket = loadTex(d, "sprites/basin.png", false);
     a.flowerbed = loadTex(d, "sprites/flowerbed.png", false);
     a.fence = loadTex(d, "sprites/fence.png");
     a.fencePost = loadTex(d, "sprites/fence_post.png");
-    a.fenceGate = loadTex(d, "sprites/fence_gate.png");
-    a.ladder = loadTex(d, "sprites/ladder.png");
     a.statue = loadTex(d, "sprites/statue.png");
     a.pillar = loadTex(d, "sprites/pillar.png");
-    a.ruinShrine = loadTex(d, "sprites/monument.png");
-    a.tent = loadTex(d, "sprites/pavilion.png");
     a.ruinArch = loadTex(d, "sprites/ruin_arch.png");
     a.barrel = loadTex(d, "sprites/barrel.png");
     a.table = loadTex(d, "sprites/table.png");
@@ -643,13 +625,11 @@ bool loadAllAssets() {
     a.keg = loadTex(d, "sprites/keg.png");
     a.plate = loadTex(d, "sprites/plate.png");
     a.shelf = loadTex(d, "sprites/shelf.png", false);
-    a.mailbox = loadTex(d, "sprites/mailbox.png", false);
     a.noticeboard = loadTex(d, "sprites/noticeboard.png", false);
     a.chestClosed = loadTex(d, "sprites/chest_closed.png");
     a.chestOpen = loadTex(d, "sprites/chest_open.png");
     a.bed = loadTex(d, "sprites/bed.png", false);
     a.stoolTex = loadTex(d, "sprites/stool.png", false);
-    a.cloud = loadTex(d, "sprites/cloud.png", false);
 
     // --- buildings
     a.shop = loadTex(d, "sprites/shop.png");
@@ -661,17 +641,13 @@ bool loadAllAssets() {
     a.tower = loadTex(d, "sprites/tower.png");
     a.gate = loadTex(d, "sprites/gate.png");
     a.smithy = loadTex(d, "sprites/smithy.png");
-    a.forgeHearth = loadTex(d, "sprites/forge_hearth.png");
     a.forgeAnvil = loadTex(d, "sprites/forge_anvil.png");
-    a.caveMouth = loadTex(d, "sprites/cave_mouth.png");
     a.crystalCluster = loadTex(d, "sprites/cave_crystal_cluster.png");
     a.stairDown = loadTex(d, "sprites/stair_down.png");
     a.stairUp = loadTex(d, "sprites/stair_up.png");
     a.tidewell = loadTex(d, "sprites/tidewell.png");
-    a.tidewellDry = loadTex(d, "sprites/tidewell_dry.png");
-    a.tideStone = loadTex(d, "sprites/tide_stone.png");
 
-    // --- Lufia II overworld tileset & miniature site icons
+    // --- overworld tileset & miniature site icons
     a.owAtlas      = loadTex(d, "tiles/ow_atlas.png");
     a.owHamlet     = loadTex(d, "sprites/ow_hamlet.png");
     a.owTown       = loadTex(d, "sprites/ow_town.png");
@@ -686,9 +662,8 @@ bool loadAllAssets() {
     a.owTemple     = loadTex(d, "sprites/ow_temple.png");
     a.owRuins      = loadTex(d, "sprites/ow_ruins.png");
     a.owCamp       = loadTex(d, "sprites/ow_camp.png");
-    a.owGatePass   = loadTex(d, "sprites/ow_gate_pass.png");
 
-    // --- town fortification, ground, signage & 3-row interior wall atlases
+    // --- town ground & autotiles + interior/dungeon atlases
     for (int i = 0; i < 4; ++i) {
         char buf[64];
         snprintf(buf, sizeof(buf), "tiles/grass_%d.png", i);
@@ -700,12 +675,7 @@ bool loadAllAssets() {
     a.autoCobble            = loadTex(d, "tiles/auto_cobble.png", false);
     a.autoFlagstone         = loadTex(d, "tiles/auto_flagstone.png", false);
     a.autoDirt              = loadTex(d, "tiles/auto_dirt.png", false);
-    a.autoSand              = loadTex(d, "tiles/auto_sand.png", false);
     a.autoTallgrass         = loadTex(d, "tiles/auto_tallgrass.png", false);
-    a.autoCanal             = loadTex(d, "tiles/auto_canal.png", false);
-    a.townBattlementAtlas   = loadTex(d, "tiles/town_battlement_atlas.png");
-    a.townMasonryAtlas      = loadTex(d, "tiles/town_masonry_atlas.png");
-    a.interiorWallFaceAtlas = loadTex(d, "tiles/interior_wall_face_atlas.png");
     a.snesInterior          = loadTex(d, "tiles/snes_interior.png", false);
     a.snesDungeon           = loadTex(d, "tiles/snes_dungeon.png", false);
     a.townSignGoods         = loadTex(d, "sprites/town_sign_goods.png");
@@ -741,7 +711,6 @@ bool loadAllAssets() {
     a.titleGantry  = loadTex(d, "sprites/title_gantry.png", false);
     a.titleBarrier = loadTex(d, "sprites/title_barrier.png", false);
     a.titleLamp    = loadTex(d, "sprites/title_lamp.png", false);
-    a.titleLampDbl = loadTex(d, "sprites/title_lamp_dbl.png", false);
     a.cone = loadTex(d, "sprites/cone.png", false);
     a.barrier = loadTex(d, "sprites/barrier.png", false);
     a.barrierWhite = loadTex(d, "sprites/barrier_white.png", false);
@@ -816,10 +785,7 @@ bool loadAllAssets() {
 
     // --- ui + backdrops
     a.window = loadTex(d, "ui/window_frame.png", false);
-    a.titleBg = loadTex(d, "title_bg.png");
-    a.titleAtlas = loadTex(d, "title_atlas.png", false);
     a.gameoverPlate = loadTex(d, "ui/gameover_plate.png", false);
-    a.dawn = loadTex(d, "ui/dawn.png", false);
     a.night = loadTex(d, "ui/night.png", false);
     a.ridgeSky = loadTex(d, "ui/ridge_sky.png", false);
 
@@ -830,7 +796,6 @@ bool loadAllAssets() {
     a.fxImpact = loadTex(d, "fx/impact.png");
     a.fxPoof = loadTex(d, "fx/poof.png");
     a.fxFireball = loadTex(d, "fx/fireball.png");
-    a.fxArrow = loadTex(d, "fx/arrow.png", false);
 
     // --- fonts (1:1 pixel-snapped Departure Mono v1.500 bitmap atlas, rebuilt via fontTools)
     a.fontAtlas = loadTex(d, "fonts/departure_mono_snes.png", false);
@@ -1632,26 +1597,9 @@ bool saveGame() {
 
     b.checksum = blobChecksum(b);
 
-    apfa::MapSessionSave ms;
-    ms.currentMap.seed = g.worldSeed ? g.worldSeed : 1337u;
-    if (savingInTown) {
-        ms.currentMap.kind = apfa::MapKind::Town;
-        ms.currentMap.wcellX = g.currentTownOwTx;
-        ms.currentMap.wcellY = g.currentTownOwTy;
-    } else {
-        ms.currentMap.kind = apfa::MapKind::AtlasCell;
-        ms.currentMap.wcellX = (int32_t)floorf(savedPx);
-        ms.currentMap.wcellY = (int32_t)floorf(savedPy);
-    }
-    ms.tileX = (int16_t)std::max(-32768, std::min(32767, (int)floorf(savedPx)));
-    ms.tileY = (int16_t)std::max(-32768, std::min(32767, (int)floorf(savedPy)));
-
-    std::vector<uint8_t> mapBytes;
-    apfa::mapSessionSaveSerialize(ms, mapBytes);
-
-    // Complete id lists in the trailing section (W-03): the blob's inline
-    // arrays above hold only the first SAVE_MAX_IDS ids, so without this
-    // section every id past the cap would be dropped on save.
+    // Complete id lists in the trailing section: the blob's inline arrays hold
+    // only the first SAVE_MAX_IDS ids, so append the full opened-chest and
+    // defeated-monster sets.
     std::vector<uint8_t> idBytes;
     bool idsTruncated = false;
     apfa::saveIdsSerialize(g.openedChests, g.defeatedMonsters, idBytes, &idsTruncated);
@@ -1659,11 +1607,9 @@ bool saveGame() {
         TraceLog(LOG_WARNING, "save: id list hit the %u cap; excess ids were not saved",
                  apfa::SAVE_IDS_MAX);
 
-    std::vector<uint8_t> out(sizeof(b) + idBytes.size() + mapBytes.size());
+    std::vector<uint8_t> out(sizeof(b) + idBytes.size());
     memcpy(out.data(), &b, sizeof(b));
     if (!idBytes.empty()) memcpy(out.data() + sizeof(b), idBytes.data(), idBytes.size());
-    if (!mapBytes.empty())
-        memcpy(out.data() + sizeof(b) + idBytes.size(), mapBytes.data(), mapBytes.size());
 
     bool ok = SaveFileData(saveFilePath().c_str(), out.data(), (int)out.size());
     if (ok) g.saveExists = true;
@@ -1676,8 +1622,6 @@ bool loadGame() {
     if (!data) return false;
 
     SaveBlob b{};
-    apfa::MapSessionSave ms{};
-    bool hasMapSession = false;
     bool fromLegacy = false;
     bool worldRedrawn = false;
     // Complete id lists from the trailing section (v9+). When present and
@@ -1702,16 +1646,10 @@ bool loadGame() {
             if (apfa::saveIdsDeserialize(rest, restSize, trailingChests, trailingMonsters,
                                          &consumed)) {
                 hasTrailingIds = true;
-                rest += consumed;
-                restSize -= consumed;
             } else {
                 TraceLog(LOG_ERROR, "save: id section is damaged; loading the inline "
                                     "id lists (first %d each) instead", SAVE_MAX_IDS);
             }
-        }
-        if (restSize > 0) {
-            std::vector<uint8_t> mapBytes(rest, rest + restSize);
-            hasMapSession = apfa::mapSessionSaveDeserialize(mapBytes, ms);
         }
         UnloadFileData(data);
         if (b.magic != SAVE_MAGIC || b.version != SAVE_VERSION || blobChecksum(b) != b.checksum)
@@ -1727,13 +1665,7 @@ bool loadGame() {
             if (apfa::saveIdsDeserialize(rest, restSize, trailingChests, trailingMonsters,
                                          &consumed)) {
                 hasTrailingIds = true;
-                rest += consumed;
-                restSize -= consumed;
             }
-        }
-        if (restSize > 0) {
-            std::vector<uint8_t> mapBytes(rest, rest + restSize);
-            hasMapSession = apfa::mapSessionSaveDeserialize(mapBytes, ms);
         }
         UnloadFileData(data);
         if (o.magic != SAVE_MAGIC || blobChecksumOf(o) != o.checksum) return false;
@@ -1980,16 +1912,6 @@ bool loadGame() {
         g.owLastSiteTy = INT_MIN;
         g.owSiteDebounce = 0.85f;
         pushToast("The world has been redrawn. You wake by Elmswick.");
-    }
-
-    if (!worldRedrawn && hasMapSession) {
-        if (ms.currentMap.kind == apfa::MapKind::Town) {
-            b.savedMode = (int32_t)MODE_TOWN;
-            g.currentTownOwTx = ms.currentMap.wcellX;
-            g.currentTownOwTy = ms.currentMap.wcellY;
-        } else if (ms.currentMap.kind == apfa::MapKind::AtlasCell) {
-            b.savedMode = (int32_t)MODE_OVERWORLD;
-        }
     }
 
     if (!worldRedrawn && (fromLegacy || b.savedMode == (int32_t)MODE_TOWN)) {

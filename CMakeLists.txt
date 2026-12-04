@@ -25,7 +25,6 @@ FetchContent_MakeAvailable(raylib)
 add_executable(aplaceforagents WIN32
     src/main.cpp
     src/music.cpp
-    src/map.cpp
     src/core.cpp
     src/overworld_gen.cpp
     src/town_gen.cpp
@@ -102,16 +101,4 @@ if (APFA_BUILD_TESTS)
         target_compile_options(verify_save_ids PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME verify_save_ids COMMAND verify_save_ids)
-
-    add_executable(verify_world
-        tools/verify_world.cpp
-        src/map.cpp
-    )
-    target_include_directories(verify_world PRIVATE src)
-    if (MSVC)
-        target_compile_options(verify_world PRIVATE /W3 /utf-8)
-    else()
-        target_compile_options(verify_world PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    add_test(NAME verify_world COMMAND verify_world --seeds 6 --radius 2 --outward 60)
 endif()
