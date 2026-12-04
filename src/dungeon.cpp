@@ -25,7 +25,19 @@ enum DunSurf : uint8_t {
     DS_HAZARD = 4,   // recessed subterranean pool (water / lava / abyss chasm in wall bay)
     DS_ICE = 5,      // glossy blue ice sheet on floor (walkable, frost biome)
     DS_WALL_U = 6,   // upper row of 2-row perspective north wall face
-    DS_WALL_L = 7    // lower row of 2-row perspective north wall face
+    DS_WALL_L = 7,   // lower row of 2-row perspective north wall face
+    DS_RAIL_H = 8,   // horizontal CC0 steel-and-tie minecart track (walkable, mine theme)
+    DS_RAIL_V = 9    // vertical CC0 steel-and-tie minecart track (walkable, mine theme)
+};
+
+// 5 distinct deterministic architectural dungeon floor layouts
+enum DunLayout : uint8_t {
+    DL_BSP_CLASSIC = 0,
+    DL_GRAND_HALL = 1,
+    DL_CAVERN_ORGANIC = 2,
+    DL_RING_CATACOMB = 3,
+    DL_MINE_GALLERY = 4,
+    DL_COUNT
 };
 
 // dungeon prop texture ids (mapped onto the shared asset sheet) — diversified per theme
@@ -179,6 +191,10 @@ ThemeVis themeVisual(int th) {
         case TH_FROST:     return { {  8, 12, 22, 255}, { 10, 14, 26, 255}, {120,180,255,255}, {160,180,210,255}, { 38, 48, 72,255}, Color{180,220,255,255} };
         case TH_SUNSCORCH: return { { 18, 14, 10, 255}, { 22, 16, 10, 255}, {255,160, 60,255}, {188,172,144,255}, { 64, 52, 38,255}, Color{255,180, 80,255} };
         case TH_CRYPT:     return { { 10,  8, 14, 255}, { 12,  8, 16, 255}, {200,140,255,255}, {148,138,168,255}, { 42, 38, 52,255}, Color{210,180,255,255} };
+        case TH_CRYSTAL:   return { {  8,  9, 20, 255}, { 12, 10, 28, 255}, {140,185,255,255}, {154,158,218,255}, { 40, 38, 76,255}, Color{175,210,255,255} };
+        case TH_SANCTUM:   return { { 14, 12, 10, 255}, { 18, 14, 10, 255}, {255,216,120,255}, {214,202,172,255}, { 78, 68, 52,255}, Color{255,232,168,255} };
+        case TH_VOLCANO:   return { { 18,  8,  8, 255}, { 24,  9,  8, 255}, {255,112, 42,255}, {162,110,102,255}, { 52, 30, 32,255}, Color{255,148, 76,255} };
+        case TH_MINE:      return { { 12, 10,  8, 255}, { 14, 11,  8, 255}, {255,194, 92,255}, {178,154,122,255}, { 60, 48, 36,255}, Color{255,212,130,255} };
         default:           return { {  8,  8, 14, 255}, {  4,  4, 10, 255}, {255,170, 60,255}, {168,156,176,255}, { 58, 52, 72,255}, WHITE };
     }
 }
@@ -186,19 +202,19 @@ int themeForSite(int siteTx, int siteTy, uint32_t seed) {
     Biome b = worldSurveyTerrain(siteTx, siteTy).biome;
     int th = TH_CRYPT;
     switch (b) {
-        case BI_MEADOW: th = TH_MOSSY; break;
-        case BI_FOREST: th = TH_ROOTED; break;
-        case BI_AMBER:  th = TH_AMBER; break;
-        case BI_FEN:    th = TH_MIRE; break;
-        case BI_HEATH:  th = TH_HEATH; break;
-        case BI_FROST:  th = TH_FROST; break;
-        case BI_DUNES:  th = TH_SUNSCORCH; break;
+        case BI_MEADOW: th = (seed % 4u == 0u) ? TH_MINE : TH_MOSSY; break;
+        case BI_FOREST: th = (seed % 4u == 0u) ? TH_SANCTUM : TH_ROOTED; break;
+        case BI_AMBER:  th = (seed % 4u == 0u) ? TH_MINE : TH_AMBER; break;
+        case BI_FEN:    th = (seed % 4u == 0u) ? TH_SANCTUM : TH_MIRE; break;
+        case BI_HEATH:  th = (seed % 3u == 0u) ? TH_CRYSTAL : ((seed % 3u == 1u) ? TH_MINE : TH_HEATH); break;
+        case BI_FROST:  th = (seed % 3u == 0u) ? TH_CRYSTAL : TH_FROST; break;
+        case BI_DUNES:  th = (seed % 3u == 0u) ? TH_VOLCANO : TH_SUNSCORCH; break;
         default: break;
     }
-    // far wilds sometimes collapse into a true crypt regardless of surface
     int zl = zoneLevelAt((float)siteTx + 0.5f, (float)siteTy + 1.5f);
-    if (zl >= 10 && (seed % 5u) == 0u) th = TH_CRYPT;
-    if (zl >= 14 && (seed % 3u) == 0u) th = TH_CRYPT;
+    if (zl >= 9 && (seed % 5u) == 0u) th = TH_CRYPT;
+    if (zl >= 12 && (seed % 4u) == 1u) th = TH_VOLCANO;
+    if (zl >= 14 && (seed % 4u) == 2u) th = TH_CRYSTAL;
     return th;
 }
 
@@ -226,48 +242,77 @@ const char* cavernNameFor(uint32_t seed) {
     static const char* kHeath[] = {"Stonevault","The Stone Cut","Heath Barrow","Windcut Hollow","Grit Warren","Stone Maw","Heathvault","Rook's Hollow"};
     static const char* kFrost[] = {"Frostvault","Rime Hollow","Ice Maw","Snowcut Warren","Hoarfrost Delve","The White Vault","Chill Warren","Glacier Hollow"};
     static const char* kSun[] = {"Cinder Delve","Sunscorch Cut","Dustvault","Ember Maw","Sand Warren","Sun Hollow","Scorchvault","The Dry Cut"};
-    static const char* kCrypt[] = {"The Bone Gallery","Gloam Warrens","Emberdeep","Whispering Cavern","Murkfall Shaft","The Sunken Vault","Rook's Hollow","Cinder Delve"};
+    static const char* kCrypt[] = {"The Bone Gallery","Gloam Warrens","Emberdeep","Whispering Cavern","Murkfall Shaft","The Sunken Vault","Rook's Hollow","Ashen Crypt"};
+    static const char* kCrystal[] = {"Sapphire Grotto","Prism Cavern","Amethyst Deep","Starshard Hollow","Glittervault","Quartz Maw","Arcane Seam","Azure Geode"};
+    static const char* kSanctum[] = {"Sunken Sanctum","Hall of Pillars","Gilded Reliquary","Elder Nave","Marble Cloister","Shrine of Dawn","Pillared Vault","Temple Underhall"};
+    static const char* kVolcano[] = {"Obsidian Caldera","Magma Rift","Slag Furnace","Brimstone Maw","Pyre Cavern","Basalt Vent","Dragon's Hearth","Cinder Abyss"};
+    static const char* kMine[] = {"Ironvein Drift","Old Pickaxe Cut","Timber Shaft","Deep Ore Gallery","Lantern Adit","Copper Tunnel","Star-Seam Mine","The Rail Bore"};
     int th = D.theme;
     const char** tab = kCrypt;
     if (th==TH_MOSSY) tab=kMossy; else if (th==TH_ROOTED) tab=kRooted; else if (th==TH_AMBER) tab=kAmber;
     else if (th==TH_MIRE) tab=kMire; else if (th==TH_HEATH) tab=kHeath; else if (th==TH_FROST) tab=kFrost;
-    else if (th==TH_SUNSCORCH) tab=kSun;
+    else if (th==TH_SUNSCORCH) tab=kSun; else if (th==TH_CRYSTAL) tab=kCrystal;
+    else if (th==TH_SANCTUM) tab=kSanctum; else if (th==TH_VOLCANO) tab=kVolcano;
+    else if (th==TH_MINE) tab=kMine;
     return tab[(seed >> 8) % 8];
 }
 
 EnemyKind pickDungeonEnemy(Rng& rng, int zl) {
-    // theme-weighted pools — each cavern feels like its surface biome, tier-filtered by depth
-    static const EnemyKind kMossy[] = { EN_SLIME, EN_GOBLIN, EN_BANDIT, EN_WOLF, EN_PORCUPINE, EN_SKELETON, EN_SKELETON, EN_BAT };
-    static const EnemyKind kRooted[] = { EN_BAT, EN_WOLF, EN_FAERIE, EN_GOBLIN, EN_PORCUPINE, EN_SKELETON, EN_TIGER };
-    static const EnemyKind kAmber[] = { EN_HORNET, EN_FAERIE, EN_WOLF, EN_PORCUPINE, EN_GOBLIN, EN_TIGER, EN_DRAKE };
-    static const EnemyKind kMire[] = { EN_WISP, EN_SLIME, EN_SKELETON, EN_GHOST, EN_SHADE, EN_SERPENT, EN_NAGA };
-    static const EnemyKind kHeath[] = { EN_SKELETON, EN_ORC, EN_REAPER, EN_SHADE, EN_BANDIT, EN_GOLEM, EN_PORCUPINE };
-    static const EnemyKind kFrost[] = { EN_WISP, EN_WOLF, EN_SKELETON, EN_GOLEM, EN_TIGER, EN_SHADE, EN_REAPER };
-    static const EnemyKind kSun[] = { EN_HORNET, EN_ORC, EN_SERPENT, EN_NAGA, EN_DRAKE, EN_BANDIT, EN_IMP };
-    static const EnemyKind kCrypt[] = { EN_SKELETON, EN_GHOST, EN_SHADE, EN_REAPER, EN_NIGHT_RIDER, EN_DREAD_KNIGHT, EN_ARCHFIEND, EN_GOLEM, EN_SERPENT };
-    static const EnemyKind kGeneric[] = { EN_SLIME, EN_BAT, EN_IMP, EN_GOBLIN, EN_BANDIT, EN_WOLF, EN_PORCUPINE, EN_SKELETON, EN_GHOST, EN_ORC, EN_SHADE, EN_REAPER, EN_TIGER, EN_NIGHT_RIDER, EN_DREAD_KNIGHT, EN_GOLEM, EN_ARCHFIEND, EN_SERPENT };
-    const EnemyKind* pool = kGeneric; int n = 18;
+    // Theme-weighted pools across all 40 unified CC0 OpenRTP monsters, tier-filtered smoothly by depth
+    static const EnemyKind kMossy[]   = { EN_SLIME, EN_BAT, EN_GOBLIN, EN_WOLF, EN_BANDIT, EN_PORCUPINE, EN_ORC, EN_WYVERN };
+    static const EnemyKind kRooted[]  = { EN_BAT, EN_SLIME, EN_FAERIE, EN_WOLF, EN_GOBLIN, EN_SHADOW_WOLF, EN_TIGER, EN_WYVERN };
+    static const EnemyKind kAmber[]   = { EN_IMP, EN_HORNET, EN_FAERIE, EN_PORCUPINE, EN_HARPY, EN_TIGER, EN_WYVERN, EN_DRAKE };
+    static const EnemyKind kMire[]    = { EN_SLIME, EN_WISP, EN_ZOMBIE, EN_GHOST, EN_BLOOD_OOZE, EN_SHADE, EN_SERPENT, EN_NAGA };
+    static const EnemyKind kHeath[]   = { EN_BAT, EN_BANDIT, EN_BURROWER, EN_SKELETON, EN_ORC, EN_REAPER, EN_GOLEM, EN_BONE_KNIGHT };
+    static const EnemyKind kFrost[]   = { EN_FROST_SLIME, EN_WISP, EN_WOLF, EN_SHADOW_WOLF, EN_TIGER, EN_SHADE, EN_DRAKE, EN_FROST_GOLEM };
+    static const EnemyKind kSun[]     = { EN_IMP, EN_HORNET, EN_CINDER_IMP, EN_PORCUPINE, EN_BURROWER, EN_ORC, EN_SERPENT, EN_DRAKE };
+    static const EnemyKind kCrypt[]   = { EN_ZOMBIE, EN_SKELETON, EN_GHOST, EN_SHADE, EN_REAPER, EN_BONE_KNIGHT, EN_DREAD_KNIGHT, EN_VAMPIRE, EN_DEATH_FIEND, EN_ARCHFIEND };
+    static const EnemyKind kCrystal[] = { EN_FROST_SLIME, EN_WISP, EN_FAERIE, EN_HARPY, EN_SHADE, EN_NAGA, EN_GOLEM, EN_DRAKE, EN_FROST_GOLEM, EN_VAMPIRE };
+    static const EnemyKind kSanctum[] = { EN_WISP, EN_SKELETON, EN_GHOST, EN_HARPY, EN_BONE_KNIGHT, EN_NIGHT_RIDER, EN_DREAD_KNIGHT, EN_VAMPIRE, EN_ARCHFIEND, EN_DEMON_LORD };
+    static const EnemyKind kVolcano[] = { EN_IMP, EN_CINDER_IMP, EN_BLOOD_OOZE, EN_ORC, EN_BURROWER, EN_SERPENT, EN_DRAKE, EN_MAGMA_GOLEM, EN_FLAME_DRAGON, EN_DEMON_LORD };
+    static const EnemyKind kMine[]    = { EN_SLIME, EN_BAT, EN_GOBLIN, EN_BANDIT, EN_BURROWER, EN_ORC, EN_BLOOD_OOZE, EN_GOLEM, EN_NIGHT_RIDER };
+    static const EnemyKind kGeneric[] = {
+        EN_SLIME, EN_BAT, EN_IMP, EN_FROST_SLIME, EN_GOBLIN, EN_BANDIT, EN_WOLF, EN_PORCUPINE,
+        EN_ZOMBIE, EN_CINDER_IMP, EN_SKELETON, EN_GHOST, EN_ORC, EN_BLOOD_OOZE, EN_BURROWER,
+        EN_HARPY, EN_SHADOW_WOLF, EN_SHADE, EN_REAPER, EN_TIGER, EN_SERPENT, EN_NAGA, EN_GOLEM,
+        EN_WYVERN, EN_BONE_KNIGHT, EN_NIGHT_RIDER, EN_DREAD_KNIGHT, EN_DRAKE,
+        EN_VAMPIRE, EN_DEATH_FIEND, EN_FROST_GOLEM, EN_MAGMA_GOLEM, EN_ARCHFIEND, EN_FLAME_DRAGON, EN_DEMON_LORD
+    };
+    // Rare sparkling Gilded Slime sighting on B2+ / mid-tier depths!
+    if (zl >= 5 && (rng.next() % 48u) == 0u) return EN_GOLD_SLIME;
+
+    const EnemyKind* pool = kGeneric; int n = (int)(sizeof(kGeneric) / sizeof(kGeneric[0]));
     switch (D.theme) {
-        case TH_MOSSY: pool=kMossy; n=8; break;
-        case TH_ROOTED: pool=kRooted; n=7; break;
-        case TH_AMBER: pool=kAmber; n=7; break;
-        case TH_MIRE: pool=kMire; n=7; break;
-        case TH_HEATH: pool=kHeath; n=7; break;
-        case TH_FROST: pool=kFrost; n=7; break;
-        case TH_SUNSCORCH: pool=kSun; n=7; break;
-        case TH_CRYPT: pool=kCrypt; n=9; break;
+        case TH_MOSSY:     pool=kMossy;   n=8; break;
+        case TH_ROOTED:    pool=kRooted;  n=8; break;
+        case TH_AMBER:     pool=kAmber;   n=8; break;
+        case TH_MIRE:      pool=kMire;    n=8; break;
+        case TH_HEATH:     pool=kHeath;   n=8; break;
+        case TH_FROST:     pool=kFrost;   n=8; break;
+        case TH_SUNSCORCH: pool=kSun;     n=8; break;
+        case TH_CRYPT:     pool=kCrypt;   n=10; break;
+        case TH_CRYSTAL:   pool=kCrystal; n=10; break;
+        case TH_SANCTUM:   pool=kSanctum; n=10; break;
+        case TH_VOLCANO:   pool=kVolcano; n=10; break;
+        case TH_MINE:      pool=kMine;    n=9; break;
         default: break;
     }
-    int maxTier = std::max(1, std::min(5, 1 + (zl + D.floor) / 3));
-    int minTier = std::max(1, maxTier - 2);
-    int candidates[18], c = 0;
+    int maxTier = std::max(1, std::min(5, 1 + zl / 3));
+    int minTier = std::max(1, maxTier - 1);
+    int candidates[40], c = 0;
     for (int i = 0; i < n; i++) {
         int t = enemyDef(pool[i]).tier;
         if (t >= minTier && t <= maxTier) candidates[c++] = i;
     }
-    // fallback to generic if theme filter was too narrow for this depth
     if (c == 0) {
-        pool = kGeneric; n = 18;
+        minTier = std::max(1, maxTier - 2);
+        for (int i = 0; i < n; i++) {
+            int t = enemyDef(pool[i]).tier;
+            if (t >= minTier && t <= maxTier) candidates[c++] = i;
+        }
+    }
+    if (c == 0) {
+        pool = kGeneric; n = (int)(sizeof(kGeneric) / sizeof(kGeneric[0]));
         for (int i = 0; i < n; i++) {
             int t = enemyDef(pool[i]).tier;
             if (t >= minTier && t <= maxTier) candidates[c++] = i;
@@ -282,30 +327,44 @@ EnemyKind pickDungeonEnemy(Rng& rng, int zl) {
 // never shift with inventory.
 int rollDungeonLoot(uint32_t pick, bool vault) {
     if (vault) {
+        if (D.zoneBase >= 7) {
+            static const int kMythicVault[] = {
+                IT_SWORD_DRAGON, IT_SOLAR_BLADE, IT_ASTRAL_STAFF, IT_SERAPH_MACE,
+                IT_ARMOR_DRAGON, IT_AEGIS_PLATE, IT_STAR_ROBE, IT_SHIELD_DRAGON,
+                IT_HERO_CREST, IT_RUNE_BLADE, IT_STAR_ELIXIR, IT_HALBERD
+            };
+            return kMythicVault[pick % 12u];
+        }
         static const int kVault[] = {
-            IT_SWORD_MYTHRIL, IT_ARMOR_MYTHRIL, IT_ROBE_ARCHMAGE, IT_HALBERD,
-            IT_STAFF_SAGE, IT_MACE_HOLY, IT_ELIXIR, IT_RING_WAR, IT_RING_SAGE, IT_MEGAPOTION
+            IT_SWORD_MYTHRIL, IT_FLAME_BLADE, IT_FROST_BRAND, IT_ELVEN_BOW,
+            IT_ARMOR_MYTHRIL, IT_KNIGHT_CUIRASS, IT_ROBE_ARCHMAGE, IT_SHIELD_MYTHRIL,
+            IT_HALBERD, IT_STAFF_SAGE, IT_MACE_HOLY, IT_SAPPHIRE_BROOCH,
+            IT_RING_WAR, IT_RING_SAGE, IT_STAR_ELIXIR, IT_ELIXIR
         };
-        return kVault[pick % 10u];
+        return kVault[pick % 16u];
     }
     if (D.floor <= 0) {
         static const int kShallow[] = {
-            IT_POTION, IT_POTION, IT_ANTIDOTE, IT_ETHER, IT_PHOENIX, IT_DAGGER, IT_SWORD_BRONZE
+            IT_POTION, IT_HERB_TEA, IT_ANTIDOTE, IT_ETHER, IT_PHOENIX,
+            IT_DAGGER, IT_SWORD_BRONZE, IT_SHIELD_BUCKLER, IT_HIDE_COAT, IT_FEATHER_CHARM
         };
-        return kShallow[pick % 7u];
+        return kShallow[pick % 10u];
     }
     if (D.floor == 1) {
         static const int kMid[] = {
-            IT_HIPOTION, IT_ETHER, IT_HIETHER, IT_REMEDY, IT_SMOKE_BOMB, IT_SWORD_STEEL,
-            IT_ARMOR_CHAIN, IT_SHIELD_KITE, IT_ROBE_SILK, IT_MACE_BRASS
+            IT_HIPOTION, IT_MAGIC_DROP, IT_TURBO_TONIC, IT_REMEDY, IT_SMOKE_BOMB,
+            IT_THIEF_DAGGER, IT_BATTLE_AXE, IT_SWORD_STEEL, IT_SILVER_MACE,
+            IT_SCALE_MAIL, IT_SHIELD_SILVER, IT_SHIELD_KITE, IT_ROBE_SILK, IT_RUBY_PENDANT
         };
-        return kMid[pick % 10u];
+        return kMid[pick % 14u];
     }
     static const int kDeep[] = {
-        IT_MEGAPOTION, IT_HIETHER, IT_ELIXIR, IT_REMEDY, IT_PHOENIX, IT_WAR_AXE,
-        IT_ARMOR_PLATE, IT_ROBE_ARCHMAGE, IT_AMULET_GUARD, IT_BOOTS_SWIFT, IT_HUNTER_BOW
+        IT_MEGAPOTION, IT_HIETHER, IT_TURBO_TONIC, IT_ELIXIR, IT_STAR_ELIXIR,
+        IT_GREAT_SPEAR, IT_WAR_AXE, IT_CRYSTAL_ROD, IT_ELVEN_BOW,
+        IT_ARMOR_PLATE, IT_CLERIC_VESTMENT, IT_ROBE_ARCHMAGE, IT_SHIELD_MYTHRIL,
+        IT_AMULET_GUARD, IT_SAPPHIRE_BROOCH, IT_BOOTS_SWIFT
     };
-    return kDeep[pick % 11u];
+    return kDeep[pick % 16u];
 }
 
 int pickThemeQuietProp(Rng& rng) {
@@ -318,6 +377,10 @@ int pickThemeQuietProp(Rng& rng) {
         case TH_FROST:     return rng.chance(70) ? DP_CRYSTAL : DP_BOULDER;
         case TH_SUNSCORCH: return rng.chance(60) ? DP_URN : DP_BOULDER;
         case TH_CRYPT:     return rng.chance(60) ? DP_URN : DP_CRYSTAL;
+        case TH_CRYSTAL:   return rng.chance(85) ? DP_CRYSTAL : DP_BOULDER;
+        case TH_SANCTUM:   return rng.chance(55) ? DP_URN : DP_PILLAR;
+        case TH_VOLCANO:   return rng.chance(65) ? DP_BOULDER : DP_TORCH;
+        case TH_MINE:      return rng.chance(50) ? DP_CRATE : (rng.chance(50) ? DP_BARREL : DP_BOULDER);
         default:           return rng.chance(50) ? DP_URN : DP_MUSHROOM;
     }
 }
@@ -331,17 +394,25 @@ int pickThemeFurnProp(Rng& rng) {
         case TH_FROST:     { static const int k[]={DP_CRATE,DP_BARREL,DP_CRYSTAL,DP_BOULDER,DP_TABLE,DP_LANTERN,DP_URN}; return k[rng.next()%7]; }
         case TH_SUNSCORCH: { static const int k[]={DP_BARREL,DP_CRATE,DP_URN,DP_KEG,DP_TABLE,DP_BOULDER,DP_PILLAR}; return k[rng.next()%7]; }
         case TH_CRYPT:     { static const int k[]={DP_PILLAR,DP_STATUE,DP_URN,DP_CRATE,DP_TABLE,DP_SHELF,DP_CANDLE}; return k[rng.next()%7]; }
+        case TH_CRYSTAL:   { static const int k[]={DP_CRYSTAL,DP_CRYSTAL,DP_PILLAR,DP_STATUE,DP_BOULDER,DP_URN,DP_CRYSTAL}; return k[rng.next()%7]; }
+        case TH_SANCTUM:   { static const int k[]={DP_PILLAR,DP_STATUE,DP_URN,DP_TORCH,DP_LONGTABLE,DP_SHELF,DP_STATUE}; return k[rng.next()%7]; }
+        case TH_VOLCANO:   { static const int k[]={DP_BOULDER,DP_TORCH,DP_PILLAR,DP_URN,DP_CRATE,DP_STATUE,DP_BOULDER}; return k[rng.next()%7]; }
+        case TH_MINE:      { static const int k[]={DP_CRATE,DP_BARREL,DP_KEG,DP_TABLE,DP_STOOL,DP_BOULDER,DP_TORCH}; return k[rng.next()%7]; }
         default:           { static const int k[]={DP_BARREL,DP_CRATE,DP_KEG,DP_TABLE,DP_STOOL,DP_SHELF,DP_PLANT}; return k[rng.next()%7]; }
     }
 }
 int pickThemeVaultProp(Rng& rng) {
     switch (D.theme) {
-        case TH_FROST: return DP_CRYSTAL;
-        case TH_MIRE:  return rng.chance(50) ? DP_STATUE : DP_URN;
-        case TH_HEATH: return DP_STATUE;
-        case TH_SUNSCORCH: return DP_URN;
-        case TH_CRYPT: return rng.chance(40) ? DP_STATUE : DP_PILLAR;
-        default: return rng.chance(30) ? DP_STATUE : DP_LONGTABLE;
+        case TH_FROST:
+        case TH_CRYSTAL:   return DP_CRYSTAL;
+        case TH_MIRE:      return rng.chance(50) ? DP_STATUE : DP_URN;
+        case TH_HEATH:
+        case TH_SANCTUM:   return rng.chance(60) ? DP_STATUE : DP_PILLAR;
+        case TH_SUNSCORCH:
+        case TH_VOLCANO:   return rng.chance(50) ? DP_TORCH : DP_URN;
+        case TH_MINE:      return rng.chance(50) ? DP_CRATE : DP_BARREL;
+        case TH_CRYPT:     return rng.chance(40) ? DP_STATUE : DP_PILLAR;
+        default:           return rng.chance(30) ? DP_STATUE : DP_LONGTABLE;
     }
 }
 
@@ -432,7 +503,7 @@ uint64_t mobIdAt(int tx, int ty, int floor, int salt) {
 // old placement RNG and objective coordinates must remain untouched: saves
 // store chest and monster IDs derived from those coordinates, not a version.
 void weatherCavern(DunFloor& f) {
-    if (D.theme == TH_CRYPT) return;
+    if (D.theme == TH_CRYPT || D.theme == TH_SANCTUM) return;
     const uint32_t salt = D.seed ^ (0x8128d91u * (uint32_t)(D.floor + 1));
     const std::vector<uint8_t> original = f.tiles;
     // Break up the square BSP outlines with shallow notches. Never cut near
@@ -543,10 +614,46 @@ void weatherCavern(DunFloor& f) {
         // galleries also expose crystals. Large boulders are rarer.
         static const int dry[] = {0, 1, 4, 0, 1, 5};
         static const int wet[] = {0, 1, 2, 3, 2, 5};
+        static const int crys[] = {2, 3, 2, 3, 0, 2};
         int choice = (int)((h >> 8) % 6u);
-        int form = (D.theme == TH_FROST || D.theme == TH_MIRE) ? wet[choice] : dry[choice];
+        int form = (D.theme == TH_CRYSTAL) ? crys[choice]
+                 : (D.theme == TH_FROST || D.theme == TH_MIRE) ? wet[choice] : dry[choice];
         addProp(f, DP_CAVE_FORM0 + form, x, y, 0.5f, 0.5f);
     }
+}
+
+static DunLayout pickFloorLayout(int theme, uint32_t seed, int floor, bool startCavern) {
+    if (startCavern) return DL_BSP_CLASSIC;
+    uint32_t h = hash2i(floor * 17 + theme, (int)(seed & 0xffffu), seed ^ 0x4A70E7u);
+    if (theme == TH_MINE) {
+        return (h % 4u != 0u) ? DL_MINE_GALLERY : DL_BSP_CLASSIC;
+    }
+    if (theme == TH_SANCTUM) {
+        static const DunLayout kS[4] = { DL_GRAND_HALL, DL_RING_CATACOMB, DL_GRAND_HALL, DL_BSP_CLASSIC };
+        return kS[h % 4u];
+    }
+    if (theme == TH_CRYPT || theme == TH_HEATH) {
+        static const DunLayout kC[4] = { DL_RING_CATACOMB, DL_GRAND_HALL, DL_BSP_CLASSIC, DL_RING_CATACOMB };
+        return kC[h % 4u];
+    }
+    if (theme == TH_CRYSTAL || theme == TH_VOLCANO || theme == TH_MIRE || theme == TH_FROST) {
+        static const DunLayout kN[4] = { DL_CAVERN_ORGANIC, DL_CAVERN_ORGANIC, DL_RING_CATACOMB, DL_BSP_CLASSIC };
+        return kN[h % 4u];
+    }
+    static const DunLayout kGen[5] = { DL_BSP_CLASSIC, DL_CAVERN_ORGANIC, DL_GRAND_HALL, DL_RING_CATACOMB, DL_MINE_GALLERY };
+    return kGen[h % 5u];
+}
+
+static void carveRectRoom(std::vector<uint8_t>& tiles, int w, int h, int x, int y, int rw, int rh,
+                          std::vector<Room>& rooms) {
+    x = std::max(2, std::min(w - 5, x));
+    y = std::max(2, std::min(h - 5, y));
+    rw = std::max(3, std::min(w - 2 - x, rw));
+    rh = std::max(3, std::min(h - 2 - y, rh));
+    for (int yy = y; yy < y + rh; ++yy)
+        for (int xx = x; xx < x + rw; ++xx)
+            tiles[dIdx(xx, yy, w)] = DT_FLOOR;
+    rooms.push_back(Room{ x, y, rw, rh });
 }
 
 void generateFloor() {
@@ -555,8 +662,121 @@ void generateFloor() {
     f.w = 56; f.h = 40;
     f.tiles.assign((size_t)f.w * f.h, DT_WALL);
 
+    DunLayout layout = pickFloorLayout(D.theme, D.seed, D.floor, D.startCavern);
     std::vector<Room> rooms;
-    bspCarve(rng, f.tiles, f.w, f.h, 1, 1, f.w - 2, f.h - 2, 0, rooms);
+
+    if (layout == DL_GRAND_HALL) {
+        // Monumental central pillared nave with 6 radiating side-wing chambers!
+        carveRectRoom(f.tiles, f.w, f.h, 17, 12, 22, 16, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 4,  5,  10, 9,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 4,  26, 10, 9,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 42, 5,  10, 9,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 42, 26, 10, 9,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 23, 3,  10, 6,  rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 23, 31, 10, 6,  rooms);
+        // Optional apse alcoves along east/west flanks
+        if (rng.chance(70)) carveRectRoom(f.tiles, f.w, f.h, 5, 16, 8, 8, rooms);
+        if (rng.chance(70)) carveRectRoom(f.tiles, f.w, f.h, 43, 16, 8, 8, rooms);
+        // Wide grand cross-aisles linking every wing to the central nave
+        for (size_t i = 1; i < rooms.size(); ++i) {
+            int ax, ay, bx, by;
+            roomCenter(rooms[0], ax, ay);
+            roomCenter(rooms[i], bx, by);
+            carveCorridor(f.tiles, f.w, f.h, ax, ay, bx, by);
+        }
+        // Carve 4 dramatic twin-block interior stone piers inside the central nave
+        for (int px : { 22, 33 }) for (int py : { 16, 23 }) {
+            f.tiles[dIdx(px, py, f.w)] = DT_WALL;
+        }
+    } else if (layout == DL_RING_CATACOMB) {
+        // Perimeter rectangular catacomb ring surrounding a central fortified shrine island!
+        for (int x = 6; x <= 49; ++x) {
+            for (int dy = 0; dy < 3; ++dy) {
+                f.tiles[dIdx(x, 6 + dy, f.w)] = DT_FLOOR;
+                f.tiles[dIdx(x, 31 + dy, f.w)] = DT_FLOOR;
+            }
+        }
+        for (int y = 6; y <= 33; ++y) {
+            for (int dx = 0; dx < 3; ++dx) {
+                f.tiles[dIdx(6 + dx, y, f.w)] = DT_FLOOR;
+                f.tiles[dIdx(47 + dx, y, f.w)] = DT_FLOOR;
+            }
+        }
+        // Corner vaults & central sanctuary
+        carveRectRoom(f.tiles, f.w, f.h, 4,  4,  9, 8, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 43, 4,  9, 8, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 4,  28, 9, 8, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 43, 28, 9, 8, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 20, 14, 16, 12, rooms);
+        // 4 cardinal causeways into the central shrine
+        carveCorridor(f.tiles, f.w, f.h, 28, 7, 28, 32);
+        carveCorridor(f.tiles, f.w, f.h, 7, 20, 48, 20);
+        // Side mid-ring pockets for extra treasure & variety
+        carveRectRoom(f.tiles, f.w, f.h, 24, 4, 8, 6, rooms);
+        carveRectRoom(f.tiles, f.w, f.h, 24, 30, 8, 6, rooms);
+    } else if (layout == DL_CAVERN_ORGANIC) {
+        // Natural elliptical subterranean chambers eroded with organic jagged rims
+        int pocketCount = 7 + (int)(rng.next() % 3u);
+        for (int p = 0; p < pocketCount; ++p) {
+            int cx = 8 + (int)(rng.next() % (uint32_t)(f.w - 16));
+            int cy = 7 + (int)(rng.next() % (uint32_t)(f.h - 14));
+            int rx = 4 + (int)(rng.next() % 4u);
+            int ry = 3 + (int)(rng.next() % 3u);
+            for (int y = std::max(3, cy - ry - 1); y <= std::min(f.h - 4, cy + ry + 1); ++y) {
+                for (int x = std::max(3, cx - rx - 1); x <= std::min(f.w - 4, cx + rx + 1); ++x) {
+                    float nx = (float)(x - cx) / (float)rx;
+                    float ny = (float)(y - cy) / (float)ry;
+                    float jitter = (float)(hash2i(x, y, D.seed ^ (uint32_t)(p * 97 + D.floor)) % 100u) * 0.0045f;
+                    if (nx * nx + ny * ny <= 1.05f - jitter)
+                        f.tiles[dIdx(x, y, f.w)] = DT_FLOOR;
+                }
+            }
+            rooms.push_back(Room{ std::max(3, cx - rx / 2), std::max(3, cy - ry / 2),
+                                  std::max(3, rx), std::max(3, ry) });
+        }
+        // Sort softly left-to-right for natural winding flow, then connect with broad tunnels
+        std::sort(rooms.begin(), rooms.end(), [](const Room& a, const Room& b) { return a.x < b.x; });
+        for (size_t i = 1; i < rooms.size(); ++i) {
+            int ax, ay, bx, by;
+            roomCenter(rooms[i - 1], ax, ay);
+            roomCenter(rooms[i], bx, by);
+            carveCorridor(f.tiles, f.w, f.h, ax, ay, bx, by);
+            carveCorridor(f.tiles, f.w, f.h, ax, std::min(f.h - 4, ay + 1), bx, std::min(f.h - 4, by + 1));
+        }
+        if (rooms.size() >= 4) {
+            int ax, ay, bx, by;
+            roomCenter(rooms.front(), ax, ay);
+            roomCenter(rooms[rooms.size() / 2], bx, by);
+            carveCorridor(f.tiles, f.w, f.h, ax, ay, bx, by);
+        }
+    } else if (layout == DL_MINE_GALLERY) {
+        // 3 long parallel timber-shored mine haulage drifts joined by staggered cross-cuts & ore bays!
+        const int driftY[3] = { 9, 20, 31 };
+        for (int d = 0; d < 3; ++d) {
+            int y = driftY[d];
+            for (int x = 5; x <= 50; ++x)
+                for (int dy = -1; dy <= 1; ++dy)
+                    f.tiles[dIdx(x, y + dy, f.w)] = DT_FLOOR;
+            // Ore-pocket work bays along each drift
+            for (int bx : { 8, 22, 36, 46 }) {
+                if (d == 1 || rng.chance(78)) {
+                    int by = y + ((rng.next() & 1u) ? -4 : 1);
+                    carveRectRoom(f.tiles, f.w, f.h, bx - 3, by, 7, 6, rooms);
+                }
+            }
+        }
+        // Staggered vertical cross-cut shafts connecting drifts
+        for (int cx : { 10, 26, 42 }) {
+            int sx = cx + (int)(rng.next() % 5u) - 2;
+            for (int y = driftY[0]; y <= driftY[2]; ++y) {
+                f.tiles[dIdx(sx, y, f.w)] = DT_FLOOR;
+                f.tiles[dIdx(sx + 1, y, f.w)] = DT_FLOOR;
+            }
+        }
+    } else {
+        bspCarve(rng, f.tiles, f.w, f.h, 1, 1, f.w - 2, f.h - 2, 0, rooms);
+    }
+
     if (rooms.size() < 2) {                    // degenerate fallback: two halls + link
         rooms = { Room{ 4, 4, 12, 8 }, Room{ 34, 24, 14, 9 } };
         f.tiles.assign((size_t)f.w * f.h, DT_WALL);
@@ -567,26 +787,27 @@ void generateFloor() {
         carveCorridor(f.tiles, f.w, f.h, 10, 8, 41, 28);
     }
 
-    // Connect sibling rooms in BSP order (tree connectivity), then punch loops.
-    for (size_t i = 1; i < rooms.size(); i++) {
-        int ax, ay, bx, by;
-        roomCenter(rooms[i - 1], ax, ay);
-        roomCenter(rooms[i], bx, by);
-        carveCorridor(f.tiles, f.w, f.h, ax, ay, bx, by);
-    }
-    int loops = 1 + (int)(rng.next() % 3u);
-    // theme nudges connectivity: mire is loopier, crypt is more linear, frost is airy
-    if (D.theme == TH_MIRE) loops = 2 + (int)(rng.next() % 2u);
-    else if (D.theme == TH_CRYPT) loops = 1 + (int)(rng.next() % 2u);
-    else if (D.theme == TH_FROST) loops = std::max(1, loops - (rng.chance(50)?1:0));
-    for (int i = 0; i < loops && rooms.size() > 3; i++) {
-        int a = (int)(rng.next() % (uint32_t)rooms.size());
-        int b = (a + 1 + (int)(rng.next() % (uint32_t)(rooms.size() - 1))) % (int)rooms.size();
-        int ax, ay, bx, by;
-        roomCenter(rooms[a], ax, ay);
-        roomCenter(rooms[b], bx, by);
-        if (abs(ax - bx) + abs(ay - by) > 14)
+    if (layout == DL_BSP_CLASSIC) {
+        // Connect sibling rooms in BSP order (tree connectivity), then punch loops.
+        for (size_t i = 1; i < rooms.size(); i++) {
+            int ax, ay, bx, by;
+            roomCenter(rooms[i - 1], ax, ay);
+            roomCenter(rooms[i], bx, by);
             carveCorridor(f.tiles, f.w, f.h, ax, ay, bx, by);
+        }
+        int loops = 1 + (int)(rng.next() % 3u);
+        if (D.theme == TH_MIRE || D.theme == TH_VOLCANO) loops = 2 + (int)(rng.next() % 2u);
+        else if (D.theme == TH_CRYPT) loops = 1 + (int)(rng.next() % 2u);
+        else if (D.theme == TH_FROST) loops = std::max(1, loops - (rng.chance(50)?1:0));
+        for (int i = 0; i < loops && rooms.size() > 3; i++) {
+            int a = (int)(rng.next() % (uint32_t)rooms.size());
+            int b = (a + 1 + (int)(rng.next() % (uint32_t)(rooms.size() - 1))) % (int)rooms.size();
+            int ax, ay, bx, by;
+            roomCenter(rooms[a], ax, ay);
+            roomCenter(rooms[b], bx, by);
+            if (abs(ax - bx) + abs(ay - by) > 14)
+                carveCorridor(f.tiles, f.w, f.h, ax, ay, bx, by);
+        }
     }
 
     // Entry = room nearest the south-west; stairs-down = farthest floor walk
@@ -684,7 +905,7 @@ void generateFloor() {
             }
         } else {                               // guarded hall
             // Crypt themed halls keep true pillared colonnades; others improvise
-            bool pillarTheme = (D.theme == TH_CRYPT || D.theme == TH_HEATH || D.theme == TH_AMBER);
+            bool pillarTheme = (D.theme == TH_CRYPT || D.theme == TH_HEATH || D.theme == TH_AMBER || D.theme == TH_SANCTUM || D.theme == TH_CRYSTAL);
             if (pillarTheme && r.w >= 7 && r.h >= 5) {
                 addProp(F, DP_PILLAR, r.x + 1, r.y + 1);
                 addProp(F, DP_PILLAR, r.x + r.w - 2, r.y + 1);
@@ -837,7 +1058,7 @@ void generateFloor() {
             if (!cellOpen(gx, gy) || dunBlocked(gx + 0.5f, gy + 0.5f, 0.28f)) continue;
             // Draw first, then consult the kill log — a dead guard must not
             // shift the rng stream the rest of the floor is built from.
-            EnemyKind kind = pickDungeonEnemy(rng, D.zoneBase + D.floor * 2 + 2);
+            EnemyKind kind = pickDungeonEnemy(rng, D.zoneBase + D.floor + 1);
             float phase = rng.f() * 6.28f;
             ++placedMobs;
             F.mobAnchors.push_back({gx, gy});
@@ -880,7 +1101,7 @@ void generateFloor() {
         for (auto& c : F.chests) if (c.tx == mx && c.ty == my) onChest = true;
         if (onChest) continue;
         // Full draws before the kill-log check so visits stay aligned.
-        EnemyKind kind = pickDungeonEnemy(rng, D.zoneBase + D.floor * 2);
+        EnemyKind kind = pickDungeonEnemy(rng, D.zoneBase + D.floor);
         float phase = rng.f() * 6.28f;
         uint64_t id = mobIdAt(mx, my, D.floor, 0);
         if (!mobSites.insert(id).second) continue;
@@ -940,7 +1161,8 @@ void generateFloor() {
         //    Carves dramatic glowing basins into wall bays & spans every crossed floor cell with
         //    a crisp walkable wooden plank bridge (100% preserving reachability & save IDs!).
         bool horizStream = ((vsalt & 1u) == 0u);
-        int streamCount = (D.theme == TH_MIRE || D.theme == TH_MOSSY) ? 2 : 1;
+        int streamCount = (D.theme == TH_MIRE || D.theme == TH_MOSSY || D.theme == TH_VOLCANO) ? 2 : 1;
+        if (D.theme == TH_MINE) streamCount = 0; // Abandoned mines feature iron minecart rails instead!
         for (int si = 0; si < streamCount; ++si) {
             uint32_t sh = vsalt ^ ((uint32_t)si * 0x517CC1B7u);
             if (horizStream) {
@@ -1053,6 +1275,34 @@ void generateFloor() {
                 }
             }
         };
+        if (D.theme == TH_SANCTUM && !rooms.empty()) {
+            // Grand crimson nave runners inside Sunken Sanctums!
+            const Room& mainR = rooms[0];
+            int mcx, mcy; roomCenter(mainR, mcx, mcy);
+            paintCarpet(mcx, mcy, std::max(2, mainR.w / 2 - 2), std::max(1, mainR.h / 2 - 2));
+        }
+        if (D.theme == TH_MINE) {
+            // Lay genuine CC0 steel-and-tie minecart rails along horizontal haulage drifts!
+            for (int ry : { 9, 20, 31 }) {
+                for (int x = 5; x <= 50; ++x) {
+                    if (F.tiles[dIdx(x, ry, F.w)] == DT_FLOOR && sAt(x, ry) == DS_NONE &&
+                        !(x == F.entryTx && ry == F.entryTy) && !(x == F.downTx && ry == F.downTy)) {
+                        sAt(x, ry) = DS_RAIL_H;
+                    }
+                }
+            }
+            // And vertical connector tracks along wide N-S cross-cuts
+            for (int x = 8; x < F.w - 8; ++x) {
+                int run = 0;
+                for (int y = 9; y <= 31; ++y)
+                    if (F.tiles[dIdx(x, y, F.w)] == DT_FLOOR) run++;
+                if (run >= 21 && F.tiles[dIdx(x - 1, 14, F.w)] != DT_FLOOR) {
+                    for (int y = 10; y <= 30; ++y)
+                        if (sAt(x, y) == DS_NONE && !(x == F.entryTx && y == F.entryTy) && !(x == F.downTx && y == F.downTy))
+                            sAt(x, y) = DS_RAIL_V;
+                }
+            }
+        }
         paintCarpet(F.entryTx, F.entryTy, 1, 1);
         if (F.downTx >= 0) paintCarpet(F.downTx, F.downTy, 1, 1);
         if (F.vaultTx >= 0) paintCarpet(F.vaultTx, F.vaultTy, 2, 2);
@@ -1195,21 +1445,24 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     int fx, fy; frontierCavernSite(fx, fy);
     D.frontierCavern = siteTx == fx && siteTy == fy;
     D.seed = g.worldSeed ^ hash2i(siteTx, siteTy, 0xD0A6Eu) ^ (startCavern ? 0x57ACu : 0u);
-    static const EnemyKind nearGuardians[] = {EN_WOLF, EN_GOBLIN, EN_BANDIT, EN_PORCUPINE};
-    static const EnemyKind midGuardians[] = {EN_ORC, EN_GHOST, EN_REAPER, EN_SERPENT};
-    static const EnemyKind farGuardians[] = {EN_GOLEM, EN_DREAD_KNIGHT, EN_DRAKE, EN_NAGA};
+    static const EnemyKind nearGuardians[] = {EN_WOLF, EN_GOBLIN, EN_BANDIT, EN_PORCUPINE, EN_ZOMBIE, EN_CINDER_IMP};
+    static const EnemyKind midGuardians[]  = {EN_ORC, EN_GHOST, EN_REAPER, EN_HARPY, EN_BURROWER, EN_SHADOW_WOLF};
+    static const EnemyKind farGuardians[]  = {EN_GOLEM, EN_DREAD_KNIGHT, EN_DRAKE, EN_WYVERN, EN_BONE_KNIGHT, EN_VAMPIRE};
+    static const EnemyKind deepGuardians[] = {EN_VAMPIRE, EN_DEATH_FIEND, EN_FROST_GOLEM, EN_MAGMA_GOLEM, EN_FLAME_DRAGON, EN_DEMON_LORD};
     int tier = apfa::owDangerTier(siteTx, siteTy);
     const EnemyKind* pool = (startCavern || tier <= 1) ? nearGuardians
-                          : (tier <= 3 ? midGuardians : farGuardians);
-    D.guardian = pool[hash2i(siteTx, siteTy, D.seed ^ 0x609d1u) % 4u];
+                          : (tier <= 3 ? midGuardians : (tier <= 5 ? farGuardians : deepGuardians));
+    D.guardian = pool[hash2i(siteTx, siteTy, D.seed ^ 0x609d1u) % 6u];
     if (forcedTheme >= 0 && forcedTheme < TH_COUNT) D.theme = forcedTheme;
     else if (startCavern) D.theme = TH_MOSSY;
     else D.theme = themeForSite(siteTx, siteTy, D.seed);
     D.themeName = dunThemeName(D.theme);
     int baseFloors = startCavern ? 3 : (2 + (int)((D.seed >> 9) & 1u));
     if (!startCavern) {
-        if (D.theme == TH_HEATH || D.theme == TH_CRYPT) baseFloors = std::min(4, baseFloors + (D.seed & 1u ? 1 : 0));
-        else if (D.theme == TH_FROST) baseFloors = std::max(2, baseFloors - (int)(D.seed & 1u));
+        if (D.theme == TH_HEATH || D.theme == TH_CRYPT || D.theme == TH_SANCTUM || D.theme == TH_VOLCANO)
+            baseFloors = std::min(4, baseFloors + (D.seed & 1u ? 1 : 0));
+        else if (D.theme == TH_FROST)
+            baseFloors = std::max(2, baseFloors - (int)(D.seed & 1u));
     }
     D.floors = baseFloors;
     D.floor = 0;
@@ -1406,7 +1659,7 @@ static void dungeonStartBattle(EnemyKind primary, uint64_t monsterId = 0) {
     Rng rng(hash2i(D.stepCounter, g.defeatedCount, D.seed ^ 0xBAD1u));
     std::vector<EnemyKind> group;
     group.push_back(primary);
-    int zl = D.zoneBase + D.floor * 2;
+    int zl = D.zoneBase + D.floor;
     if (zl >= 3 && rng.chance(55)) group.push_back(pickDungeonEnemy(rng, zl));
     if (zl >= 6 && rng.chance(35)) group.push_back(pickDungeonEnemy(rng, zl));
     battleStart(group, zl, monsterId);
@@ -1692,7 +1945,7 @@ static void drawDunRm2k(const Texture2D& tex, float ox, float oy,
 static uint8_t surfAt(int tx, int ty) {
     if (!inBounds(tx, ty)) return DS_NONE;
     size_t idx = (size_t)dIdx(tx, ty, D.F.w);
-    return (idx < D.F.surf.size()) ? D.F.surf[idx] : DS_NONE;
+    return (idx < D.F.surf.size()) ? D.F.surf[idx] : (uint8_t)DS_NONE;
 }
 
 static bool isDunVoid(int tx, int ty) {
@@ -1739,6 +1992,18 @@ static DunBiomeAtlas biomeAtlasFor(int theme) {
         case TH_SUNSCORCH:
             return { 9, 8, 12, 3, 0, 8, 3, 4, 1, false, false,
                      Color{246,202,168,255}, Color{248,196,158,255}, Color{236,184,148,255} };
+        case TH_CRYSTAL:
+            return { 6, 12, 12, 12, 6, 4, 3, 4, 0, false, false,
+                     Color{188,194,248,255}, Color{198,180,255,255}, Color{196,178,255,255} };
+        case TH_SANCTUM:
+            return { 9, 12, 21, 0, 18, 3, 1, 1, 0, false, false,
+                     Color{246,236,208,255}, Color{246,232,198,255}, Color{234,220,188,255} };
+        case TH_VOLCANO:
+            return { 9, 8, 12, 3, 0, 8, 3, 4, 1, false, false,
+                     Color{174,124,120,255}, Color{196,128,118,255}, Color{154,116,120,255} };
+        case TH_MINE:
+            return { 9, 8, 15, 7, 0, 12, 3, 4, 0, false, false,
+                     Color{228,204,172,255}, Color{226,198,162,255}, Color{212,184,148,255} };
         case TH_CRYPT:
         default:
             return { 9, 12, 21, 0, 6, 4, 3, 4, 2, false, true,
@@ -1833,16 +2098,26 @@ void dungeonDraw() {
                 DrawTexturePro(sheet, { fc * 16.0f, fr * 16.0f, 16.0f, 16.0f },
                                { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, ba.floorTint);
 
-                // Subtle mossy flagstone / pebble floor accents for organic hand-tiled SNES richness
-                if (s == DS_NONE && (th % 17u) == 0u && D.theme != TH_FROST && D.theme != TH_SUNSCORCH) {
+                // Theme-specific subtle hand-tiled SNES floor accents (seamless only!)
+                if (s == DS_NONE && D.theme == TH_SANCTUM && ((tx % 4 == 0) && (ty % 4 == 0))) {
+                    DrawTexturePro(sheet, { 19 * 16.0f, 3 * 16.0f, 16.0f, 16.0f },
+                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, Fade(ba.floorTint, 0.85f));
+                } else if (s == DS_NONE && (th % 19u) == 0u &&
+                           (D.theme == TH_MOSSY || D.theme == TH_ROOTED || D.theme == TH_MIRE || D.theme == TH_HEATH || D.theme == TH_CRYPT)) {
                     int dc = (D.theme == TH_CRYPT) ? 19 : (22 + (int)(th & 1u));
-                    int dr = (D.theme == TH_CRYPT) ? 3  : 3;
+                    int dr = 3;
                     DrawTexturePro(sheet, { dc * 16.0f, dr * 16.0f, 16.0f, 16.0f },
-                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, Fade(ba.floorTint, 0.52f));
+                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, Fade(ba.floorTint, 0.35f));
                 }
 
                 // 47-mask verdant moss bed overlay
-                if (s == DS_MOSS) {
+                if (s == DS_RAIL_H) {
+                    DrawTexturePro(sheet, { 26 * 16.0f, 3 * 16.0f, 16.0f, 16.0f },
+                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, Color{ 238, 226, 206, 255 });
+                } else if (s == DS_RAIL_V) {
+                    DrawTexturePro(sheet, { 24 * 16.0f, 4 * 16.0f, 16.0f, 16.0f },
+                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, Color{ 238, 226, 206, 255 });
+                } else if (s == DS_MOSS) {
                     auto isM = [&](int x, int y) { return surfAt(x, y) == DS_MOSS; };
                     drawDunRm2k(sheet, 3 * 16.0f, 12 * 16.0f, sx, sy,
                                 isM(tx, ty - 1), isM(tx + 1, ty), isM(tx, ty + 1), isM(tx - 1, ty),

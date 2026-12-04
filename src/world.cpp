@@ -52,14 +52,26 @@ static Texture2D* siteIconTexture(const apfa::OwSiteInfo& s) {
 static int themeForDungeonSite(const apfa::OwSiteInfo& s) {
     if (s.isStartCavern) return TH_MOSSY;
     if (s.isBossCastle)  return TH_CRYPT;
-    if (s.climate == apfa::OWC_SNOW) return TH_FROST;
-    if (s.climate == apfa::OWC_SAND) return TH_SUNSCORCH;
+    if (s.climate == apfa::OWC_SNOW) {
+        if (s.type == apfa::OWS_TEMPLE) return TH_SANCTUM;
+        return (s.seed % 3u == 0u) ? TH_CRYSTAL : TH_FROST;
+    }
+    if (s.climate == apfa::OWC_SAND) {
+        if (s.type == apfa::OWS_TEMPLE) return TH_SANCTUM;
+        return (s.seed % 3u == 0u) ? TH_VOLCANO : TH_SUNSCORCH;
+    }
     switch (s.type) {
-        case apfa::OWS_CASTLE: return TH_CRYPT;
-        case apfa::OWS_RUINS:  return TH_AMBER;
-        case apfa::OWS_TEMPLE: return TH_HEATH;
-        case apfa::OWS_TOWER:  return TH_CRYPT;
-        default: return (int)(s.seed % 3u); // TH_MOSSY, TH_ROOTED, TH_AMBER
+        case apfa::OWS_CASTLE: return (s.seed & 1u) ? TH_CRYPT : TH_SANCTUM;
+        case apfa::OWS_TEMPLE: return (s.seed % 4u == 0u) ? TH_CRYSTAL : TH_SANCTUM;
+        case apfa::OWS_TOWER:  return (s.seed & 1u) ? TH_CRYSTAL : TH_CRYPT;
+        case apfa::OWS_RUINS: {
+            static const int kRuins[4] = { TH_AMBER, TH_HEATH, TH_SANCTUM, TH_MIRE };
+            return kRuins[s.seed % 4u];
+        }
+        default: {
+            static const int kCaves[6] = { TH_MOSSY, TH_ROOTED, TH_MIRE, TH_MINE, TH_CRYSTAL, TH_VOLCANO };
+            return kCaves[s.seed % 6u];
+        }
     }
 }
 

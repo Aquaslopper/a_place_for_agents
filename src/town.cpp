@@ -644,6 +644,10 @@ int townDangerTier() {
     return sTown.active ? sTown.def.dangerTier : 1;
 }
 
+int townClimate() {
+    return sTown.active ? (int)sTown.def.climate : 0;
+}
+
 void townResetRuntime() {
     sTown.active = false;
     sTown.npcs.clear();
