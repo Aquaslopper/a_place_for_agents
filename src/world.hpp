@@ -104,27 +104,6 @@ enum VillageDeco {
     VD_BUSH, VD_FLOWER_BUSH, VD_ROCK, VD_STUMP, VD_PINE,
     VD_KIND_COUNT
 };
-void villageDecoTexture(int kind, int variant, Texture2D*& tex, int& w, int& h);
-float villageDecoCenterX(const Village::Deco& d);
-bool villageDecoSolid(int kind);
-
-// Individual landmark sub-pieces are Y-sorted independently.
-enum LandmarkPartKind {
-    LP_CASTLE = 0, LP_TOWER, LP_STATUE, LP_PILLAR, LP_TORCH,
-    LP_RUIN_ARCH, LP_MONUMENT, LP_TENT, LP_CAMPFIRE, LP_CAULDRON, LP_BARREL,
-    LP_CAVE, LP_TIDEWELL
-};
-struct LandmarkPart {
-    LandmarkPartKind part = LP_CASTLE;
-    int tx = 0;
-    int ty = 0;
-    int spanW = 1;
-    int spanH = 1;
-    int spriteId = 0;
-};
-void expandLandmarkParts(const Landmark& lm, std::vector<LandmarkPart>& out);
-void landmarksInView(int x0, int y0, int x1, int y1, std::vector<Landmark>& out);
-std::string villageNameFor(int sx, int sy, uint32_t seed);
 
 // World lifecycle & queries
 void worldInit(uint32_t seed);
@@ -146,11 +125,8 @@ const char* worldSitePrompt(int tx, int ty);
 
 // Compatibility helpers expected by existing modules
 SurveyTerrain worldSurveyTerrain(int tx, int ty);
-PropKind propAt(int tx, int ty);
-Texture2D* propTexture(PropKind kind, int* outW = nullptr, int* outH = nullptr);
 bool worldNearSpecialSite(int tx, int ty);
 int worldTrailAt(int tx, int ty);
-Landmark northRoadCavern();
 std::string compassHint(float fromX, float fromY, float toX, float toY);
 int buildingDoorTx(const Building& b);
 int buildingDoorTy(const Building& b);

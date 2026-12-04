@@ -64,6 +64,7 @@ struct BattleState {
     GuardianReward guardianReward = GUARDIAN_NONE;
     int zoneLevel = 1;
     Biome backdropBiome = BI_MEADOW;
+    bool isSeaBattle = false;
 };
 
 static BattleState B;
@@ -299,13 +300,13 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
         B.heroLungeT[i] = 0;
     }
 
-    if (B.isBoss && safeKinds[0] == EN_SLIME_KING) setBanner("The Slime King blocks the gate!", 2.2f);
+    if (B.isBoss && safeKinds[0] == EN_SLIME_KING) setBanner("The Works Phantom blocks the garage!", 2.2f);
     else if (B.isBoss) setBanner(std::string("The vault guardian: ") + enemyDef(safeKinds[0]).name + "!", 2.2f);
     else if (count == 1) setBanner(std::string("A wild ") + enemyDef(safeKinds[0]).name + " draws near!", 1.8f);
     else setBanner("A band of monsters attacks!", 1.8f);
 
-    g.battleReturn = (g.mode == MODE_DUNGEON) ? MODE_DUNGEON
-                   : (g.mode == MODE_SAIL ? MODE_SAIL : MODE_OVERWORLD);
+    g.battleReturn = (g.mode == MODE_DUNGEON) ? MODE_DUNGEON : MODE_OVERWORLD;
+    B.isSeaBattle = (g.battleReturn == MODE_OVERWORLD && !B.isBoss && g.onShip);
     B.backdropBiome = (g.battleReturn == MODE_DUNGEON || B.isBoss)
                     ? BI_MEADOW
                     : worldSurveyTerrain((int)floorf(g.px), (int)floorf(g.py)).biome;
@@ -364,7 +365,8 @@ static void damageFoe(int idx, int dmg, bool crit, bool weak, FxKind fx = FX_SLA
         B.gilGain += f.gil;
         g.defeatedCount++;
         spawnFx(FX_POOF, foeScreenX(f), foeScreenY(f) - 14, 0.45f);
-        if (f.kind == EN_SLIME) {
+        if (f.kind == EN_SLIME || f.kind == EN_FROST_SLIME ||
+            (!f.boss && g.battleReturn == MODE_OVERWORLD && g.quests[QUEST_SLIMES].state == QS_ACTIVE)) {
             g.slimesSlain++;
             if (g.quests[QUEST_SLIMES].state == QS_ACTIVE)
                 g.quests[QUEST_SLIMES].progress = std::min(6, g.slimesSlain);
@@ -419,11 +421,10 @@ static void checkBattleEnd() {
                 B.crownDropped = true;
             }
             if (g.quests[QUEST_CROWN].state == QS_ACTIVE) g.quests[QUEST_CROWN].progress = 1;
-            B.rewards.push_back("Crown found! Far passes open.");
-            B.rewards.push_back("Follow the road beyond the castle.");
+            B.rewards.push_back("Crown reclaimed! Return to Chief Rowan.");
         } else if (B.guardianReward == GUARDIAN_WAYSTONE) {
             g.hasWaystone = true;
-            B.rewards.push_back("Waystone found! Vale passes open.");
+            B.rewards.push_back("Waystone found! Vault cleared.");
         } else if (B.guardianReward == GUARDIAN_FRONTIER) {
             g.frontierGuardian = true;
             addItem(IT_ELIXIR, 1, true);
@@ -441,7 +442,7 @@ static void checkBattleEnd() {
             }
         }
         playSoundIf(g.assets.levelup);
-        setBanner(B.kingKilled ? "The Slime King dissolves into harmless jelly!"
+        setBanner(B.kingKilled ? "The Works Phantom yields the Crown!"
                               : (B.isBoss ? "The vault guardian falls!" : "Victory!"), 4.0f);
     } else if (aliveHeroCount() == 0) {
         B.phase = BP_DEFEAT;
@@ -727,10 +728,10 @@ void battleUpdate(float dt) {
     if (B.phase == BP_VICTORY || B.phase == BP_FLED) {
         B.phaseT = std::max(0.0f, B.phaseT - dt);
         if (B.phaseT <= 0 && (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) || IsMouseButtonPressed(MOUSE_LEFT_BUTTON))) {
-            g.mode = (g.battleReturn == MODE_DUNGEON) ? MODE_DUNGEON
-                   : (g.battleReturn == MODE_SAIL ? MODE_SAIL : MODE_OVERWORLD);
+            g.mode = (g.battleReturn == MODE_DUNGEON) ? MODE_DUNGEON : MODE_OVERWORLD;
             g.fade = 1.0f; g.fadeDir = -1;
             g.encounterGrace = 3.5f;
+            if (g.mode == MODE_DUNGEON) dungeonAfterBattle();
         }
         return;
     }
@@ -1276,6 +1277,93 @@ static void drawBattleBackdrop(float sx, float sy) {
         return;
     }
 
+    // Open-Sea Battle Stage (16-bit twilight ocean + moonlit swells + launch deck)
+    if (B.isSeaBattle) {
+        int ox = (int)floorf(sx);
+        int oy = (int)floorf(sy);
+        const int horizonY = 58 + oy;
+
+        // 1. Deep twilight sky gradient
+        DrawRectangleGradientV(0, 0, g.vw, std::max(1, horizonY),
+                               Color{ 10, 18, 46, 255 }, Color{ 28, 56, 108, 255 });
+        DrawRectangle(0, horizonY - 4, g.vw, 4, Color{ 56, 98, 152, 160 });
+
+        // 2. Twinkling pixel stars + bright crescent-glow moon
+        for (int i = 0; i < 26; ++i) {
+            int stx = (int)(hash2i(i, 11, 0x5ea1u) % (uint32_t)g.vw);
+            int sty = 4 + (int)(hash2i(i, 29, 0x5ea2u) % 44u);
+            float tw = 0.55f + 0.45f * sinf(g.totalTime * 2.4f + (float)i * 1.7f);
+            DrawRectangle(stx + ox / 2, sty + oy / 2, 1, 1, Fade(Color{ 225, 240, 255, 255 }, tw));
+        }
+        int moonX = 112 + ox / 2;
+        int moonY = 24 + oy / 2;
+        DrawCircleGradient(moonX, moonY, 22.0f, Fade(Color{ 180, 220, 255, 255 }, 0.28f), BLANK);
+        DrawCircle(moonX, moonY, 8.0f, Color{ 244, 248, 255, 255 });
+        DrawCircle(moonX + 3, moonY - 2, 7.0f, Color{ 18, 36, 74, 255 });
+
+        // 3. Distant shadowed sea-stack islands along horizon
+        DrawTriangle({ (float)(14 + ox), (float)horizonY },
+                     { (float)(56 + ox), (float)horizonY },
+                     { (float)(34 + ox), (float)(horizonY - 12) }, Color{ 16, 30, 62, 255 });
+        DrawTriangle({ (float)(166 + ox), (float)horizonY },
+                     { (float)(220 + ox), (float)horizonY },
+                     { (float)(190 + ox), (float)(horizonY - 9) }, Color{ 14, 28, 58, 255 });
+
+        // 4. Deep ocean surface + shimmering moonlight path
+        DrawRectangleGradientV(0, horizonY, g.vw, stageH - horizonY + 8,
+                               Color{ 16, 48, 96, 255 }, Color{ 8, 26, 58, 255 });
+        for (int row = 0; row < 12; ++row) {
+            int wy = horizonY + 3 + row * 8;
+            if (wy >= stageH) break;
+            float sway = sinf(g.totalTime * 2.6f + row * 0.75f) * (3.0f + row * 0.4f);
+            int shimmerW = 10 + row * 2;
+            DrawRectangle((int)(moonX - shimmerW / 2 + sway), wy, shimmerW, 2,
+                          Fade(Color{ 195, 232, 255, 255 }, 0.32f - row * 0.018f));
+        }
+
+        // 5. Layered animated pixel wave crests across the sea
+        for (int band = 0; band < 7; ++band) {
+            int wy = horizonY + 8 + band * 14;
+            if (wy >= stageH) break;
+            Color crest = (band % 2 == 0) ? Color{ 68, 138, 198, 255 } : Color{ 44, 102, 162, 255 };
+            float shift = fmodf(g.totalTime * (12.0f + band * 3.5f), 28.0f);
+            for (int x = -28; x < g.vw + 28; x += 28) {
+                int wx = x + (int)shift + ox;
+                DrawRectangle(wx, wy, 14, 2, crest);
+                DrawRectangle(wx + 3, wy - 1, 8, 1, Color{ 158, 214, 248, 200 });
+            }
+        }
+
+        // 6. Launch boat wooden deck on the right half for the party
+        int deckBob = (int)roundf(sinf(g.totalTime * 2.8f) * 1.5f);
+        int deckLeft = 148 + ox;
+        int deckTop = 78 + oy + deckBob;
+        int deckH = stageH - deckTop + 6;
+        // Hull shadow in the water
+        DrawRectangle(deckLeft - 6, deckTop + 10, g.vw - deckLeft + 14, deckH, Fade(Color{ 4, 12, 30, 255 }, 0.55f));
+        // Outer blue-painted gunwale rail
+        DrawRectangle(deckLeft - 3, deckTop - 3, g.vw - deckLeft + 12, 6, Color{ 38, 76, 132, 255 });
+        DrawRectangle(deckLeft - 3, deckTop - 3, g.vw - deckLeft + 12, 2, Color{ 126, 178, 230, 255 });
+        // Warm timber deck planking
+        DrawRectangle(deckLeft, deckTop + 3, g.vw - deckLeft + 10, deckH, Color{ 102, 70, 44, 255 });
+        for (int py = deckTop + 9; py < stageH + 4; py += 9) {
+            DrawRectangle(deckLeft, py, g.vw - deckLeft + 10, 1, Color{ 68, 44, 26, 255 });
+            DrawRectangle(deckLeft, py + 1, g.vw - deckLeft + 10, 1, Color{ 126, 90, 58, 180 });
+        }
+        // Bow vertical hull trim & cleats
+        DrawRectangle(deckLeft - 3, deckTop - 3, 4, deckH + 4, Color{ 46, 86, 144, 255 });
+        DrawRectangle(deckLeft + 1, deckTop + 3, 2, deckH, Color{ 74, 48, 30, 255 });
+        // White wake foam lapping against the hull edge
+        for (int fy = deckTop + 6; fy < stageH; fy += 12) {
+            int foff = (int)(sinf(g.totalTime * 4.0f + fy * 0.25f) * 2.0f);
+            DrawRectangle(deckLeft - 7 + foff, fy, 4, 2, Color{ 205, 236, 255, 210 });
+        }
+
+        DrawRectangleGradientV(0, 0, g.vw, 24, Color{ 6, 10, 24, 86 }, BLANK);
+        DrawRectangleGradientV(0, stageH - 12, g.vw, 12, BLANK, Color{ 6, 8, 18, 72 });
+        return;
+    }
+
     // Overworld / Boss Courtyard native 272x168 1:1 SNES pixel backdrop
     Texture2D tex = B.isBoss ? g.assets.castleBattlefield : g.assets.battlefield[B.backdropBiome];
     if (!tex.id) { ClearBackground(Color{ 30, 40, 70, 255 }); return; }
@@ -1430,8 +1518,8 @@ void battleDraw() {
     }
     if (B.phase == BP_TARGET_FOE || B.phase == BP_TARGET_ALLY) {
         const char* hint = (B.phase == BP_TARGET_FOE)
-            ? "ARROWS / CLICK TO TARGET"
-            : "ARROWS / CLICK: ALLY";
+            ? "CHOOSE TARGET"
+            : "CHOOSE ALLY";
         float hw = std::min((float)g.vw - 8.0f, measureText(hint, 8).x + 20.0f);
         float hy = minMarkerY;
         drawWindowBlue({ floorf(g.vw * 0.5f - hw * 0.5f), hy, hw, 17.0f });
@@ -1658,8 +1746,6 @@ void battleDraw() {
         } else {
             drawTextCentered("ESCAPED!", g.vw * 0.5f, my + 18, Color{ 200, 225, 255, 255 }, 8);
         }
-        drawTextCentered("SPACE / CLICK: continue", g.vw * 0.5f, my + mh - 18,
-                         Color{ 210, 225, 250, 235 }, 8);
     }
     drawToast();
 }

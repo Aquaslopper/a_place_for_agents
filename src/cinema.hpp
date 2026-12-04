@@ -13,12 +13,8 @@
 void cinemaArrive(const std::string& title, const std::string& sub,
                   float panTilesX = 0.0f, float panTilesY = 0.0f);
 
-// Name a place without moving the camera (crossing into a new country, a
-// village you walked into, a shore you beached on).
+// Name a place without moving the camera (a village you walked into, etc.).
 void cinemaAnnounce(const std::string& title, const std::string& sub);
-
-// The plate for the country underfoot, with the right subtitle for it.
-void cinemaAnnounceRegion();
 
 // Name a village the first time the party walks into it (Elmswick is named by
 // the opening shot instead). Called every field frame; costs nothing.

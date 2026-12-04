@@ -2,7 +2,6 @@
 // main loop, audio streams & transitions
 #include "game.hpp"
 #include "world.hpp"
-#include "regions.hpp"
 #include "battle.hpp"
 #include "cinema.hpp"
 #include <algorithm>
@@ -115,7 +114,6 @@ static void gameOverUpdate() {
             hero.mp = hero.maxMp;
         }
         g.onShip = false;
-        g.sailing = false;
         g.travelMap = false;
         g.stepDist = 0.0f;
         g.encounterGrace = 4.0f;
@@ -187,7 +185,7 @@ int main() {
         if (g.regionBannerT > 0) g.regionBannerT = std::max(0.0f, g.regionBannerT - dt);
         bool selfTicks = (g.mode == MODE_OVERWORLD || g.mode == MODE_TOWN ||
                           g.mode == MODE_ROOM || g.mode == MODE_DUNGEON ||
-                          g.mode == MODE_BATTLE || g.mode == MODE_SAIL);
+                          g.mode == MODE_BATTLE);
         if (!selfTicks) {
             g.totalTime += dt;
         }
@@ -199,7 +197,6 @@ int main() {
             case MODE_TOWN:      townUpdate(dt); break;
             case MODE_ROOM:      roomUpdate(dt); break;
             case MODE_DUNGEON:   dungeonUpdate(dt); break;
-            case MODE_SAIL:      sailUpdate(dt); break;
             case MODE_DIALOG:    dialogUpdate(dt); break;
             case MODE_MENU:      menuUpdate(dt); break;
             case MODE_BATTLE:    battleUpdate(dt); break;
@@ -246,15 +243,9 @@ int main() {
                 dungeonDraw();
                 drawCinemaOverlay();
                 break;
-            case MODE_SAIL:
-                sailDraw();
-                drawHUD();
-                drawCinemaOverlay();
-                break;
             case MODE_DIALOG:
                 if (g.dialogReturn == MODE_ROOM) roomDraw();
                 else if (g.dialogReturn == MODE_DUNGEON) dungeonDraw();
-                else if (g.dialogReturn == MODE_SAIL) { sailDraw(); drawHUD(); }
                 else if (g.dialogReturn == MODE_TOWN) { townDraw(); drawHUD(); }
                 else { drawWorld(); drawHUD(); }
                 drawDialogBox();
@@ -262,7 +253,6 @@ int main() {
             case MODE_MENU:
                 if (g.menuReturn == MODE_ROOM) roomDraw();
                 else if (g.menuReturn == MODE_DUNGEON) dungeonDraw();
-                else if (g.menuReturn == MODE_SAIL) { sailDraw(); drawHUD(); }
                 else if (g.menuReturn == MODE_TOWN) { townDraw(); }
                 else { drawWorld(); }
                 drawMenuScreen();

@@ -4,7 +4,6 @@
 #include "overworld_gen.hpp"
 #include "town.hpp"
 #include "atlas.hpp"
-#include "regions.hpp"
 #include "map.hpp"
 #include "save_ids.hpp"
 #include "cinema.hpp"
@@ -394,10 +393,10 @@ static const char* QUEST_TITLES[QUEST_COUNT] = {
 };
 static const char* QUEST_GOALS[QUEST_COUNT] = {
     "Clear 6 street hazards off the paddock shoulder for Tech Hale in Elmswick.",
-    "Recover Tamsin's split-time token at the Last Corner SW of Elmswick for Maren.",
-    "Find the pass transponder in Hollow Tunnel; beat the Works Phantom and reclaim the Crown.",
+    "Recover Tamsin's split-time token at the Last Corner near Elmswick for Maren.",
+    "Clear Hollow Tunnel, then beat the Works Phantom at Elm Works Garage to reclaim the Crown.",
     "Recover Star Metal from Hollow Tunnel's deepest vault for Nell & Bram's Works Garage.",
-    "Hire Skipper Bel's harbor launch, tag the three island checkpoints, and return to Elmswick.",
+    "Hire Skipper Bel's harbor launch, tag the three island Tidewells, and return to Elmswick.",
 };
 const char* questTitle(int id) {
     if (id < 0 || id >= QUEST_COUNT) return "";
@@ -1921,14 +1920,14 @@ bool loadGame() {
         g.partyMask    = 0x7u;
         g.prologueSeen = true;
     }
-    g.sailing          = false;
     g.travelMap        = false;
     g.travelContext    = -1;
     g.hasWaystone      = (b.flags & (1u << 10)) != 0;
     g.frontierGuardian = (b.flags & (1u << 11)) != 0;
     g.legacyFarPass    = (b.flags & (1u << 13)) != 0;
     if (!(b.flags & (1u << 12))) {
-        int oldCountry = regionAt(g.px, g.py);
+        float oldDist = hypotf(g.px, g.py);
+        int oldCountry = (oldDist > 320.0f) ? 2 : (oldDist > 140.0f ? 1 : 0);
         if (oldCountry >= 1 || g.bossDefeated || itemCount(IT_STAR_METAL) > 0 ||
             g.quests[QUEST_DEEP].progress > 0 || g.quests[QUEST_DEEP].state == QS_DONE)
             g.hasWaystone = true;
@@ -1957,7 +1956,6 @@ bool loadGame() {
     clearWalkTargets();
     g.encounterGrace = 3.0f;
     g.stepDist = 0.0f;
-    g.sailing = false;
     worldInit(g.worldSeed);
 
     g.owReturnX = b.owReturnX;
@@ -2072,10 +2070,8 @@ void newGameState(uint32_t seed) {
     g.travelContext = -1;
     g.startVillageSeen = false;
     g.hasBoat = false;
-    g.sailing = false;
     g.tideFound = 0;
     g.tideMask = 0;
-    g.surfT = 0;
     g.menuPage = 0;
     g.journalTab = 0;
     g.menuReturn = MODE_OVERWORLD;

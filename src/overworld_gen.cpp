@@ -922,8 +922,8 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
     };
     std::vector<Candidate> land;
     land.reserve(4096);
-    for (int ly = -HALF + 10; ly < HALF - 10; ++ly) {
-        for (int lx = -HALF + 10; lx < HALF - 10; ++lx) {
+    for (int ly = -HALF + 4; ly < HALF - 4; ++ly) {
+        for (int lx = -HALF + 4; lx < HALF - 4; ++lx) {
             int id = ridx(lx, ly);
             OwTileKind k = static_cast<OwTileKind>(R.kind[id]);
             if (!mainLand[id] || !walkableGroundKind(k)) continue;
@@ -960,12 +960,12 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
         return true;
     };
 
-    // Two-pass blue-noise / sector-stratified site placement so NO quadrant of
-    // any continent is ever left as a barren 100+ tile stretch with zero towns
-    // or dungeons! Divides [-HALF+8, HALF-8) into 7x7 (~43x43 tile) sectors.
-    constexpr int GRID = 7;
-    constexpr int MARGIN = 8;
-    constexpr int SPAN = REGION - 2 * MARGIN; // 304
+    // Two-pass blue-noise / sector-stratified site placement across ALL
+    // procedural continents and islands so NO landmass or border strip is ever
+    // left barren. Divides [-HALF+4, HALF-4) into 10x10 (~31x31 tile) sectors.
+    constexpr int GRID = 10;
+    constexpr int MARGIN = 4;
+    constexpr int SPAN = REGION - 2 * MARGIN; // 312
     std::vector<std::vector<int>> sectorIdx(GRID * GRID);
     for (int i = 0; i < static_cast<int>(land.size()); ++i) {
         int gx = std::max(0, std::min(GRID - 1, (land[i].x + HALF - MARGIN) * GRID / SPAN));
@@ -1010,8 +1010,8 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
         addSite(R, out, p);
     };
 
-    // Pass 1: Shuffle all 49 sectors and guarantee at least 1 site in EVERY
-    // sector with walkable land (unless an existing site is already nearby).
+    // Pass 1: Shuffle all 100 sectors and place a settlement or dungeon/ruin in
+    // EVERY sector that has walkable land so every ~31x31 area has content.
     std::vector<int> order(GRID * GRID);
     for (int i = 0; i < GRID * GRID; ++i) order[i] = i;
     for (int i = GRID * GRID - 1; i > 0; --i) {
@@ -1021,14 +1021,13 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
     for (int sid : order) {
         const auto& bucket = sectorIdx[sid];
         if (bucket.empty()) continue;
-        // Alternate towns & dungeons while keeping sector density balanced
         bool wantTown = (placedSet <= placedDun);
         int tries = std::min(static_cast<int>(bucket.size()), 90);
         Candidate best{-9999, -9999, -1e9f};
         for (int t = 0; t < tries; ++t) {
             const Candidate& c = land[bucket[rng.range(static_cast<int>(bucket.size()))]];
             int d2 = minSiteDist2(c.x, c.y);
-            if (d2 < 14 * 14) continue;
+            if (d2 < 10 * 10) continue;
             float score = rng.f() * 2.5f + std::min(5.0f, std::sqrt(static_cast<float>(d2)) * 0.08f);
             if (wantTown) {
                 if (nearWater(c.x, c.y, 3)) score += 1.8f;
@@ -1042,25 +1041,26 @@ void planGenericSites(Region& R, Rng& rng, OwClimate climate,
         if (best.score > -1000.0f) emitSite(best.x, best.y, wantTown);
     }
 
-    // Pass 2: Farthest-point fill up to target counts so BOTH compact islands
-    // AND massive 100%-land continents stay rich, lively, and evenly populated.
-    int landPct = static_cast<int>(land.size() * 100 / N);
-    int targetSet = std::max(8, static_cast<int>((18 + landPct / 6 + rng.range(5)) * scale));
-    int targetDun = std::max(7, static_cast<int>((16 + landPct / 6 + rng.range(5)) * scale));
+    // Pass 2: Farthest-point fill up to rich target counts proportional to
+    // landmass size so compact islands, mid-size landmasses, and full
+    // continents are all densely populated with towns, caves, ruins, and towers.
+    float landPct = static_cast<float>(land.size()) * 100.0f / static_cast<float>(N);
+    int targetSet = std::max(3, static_cast<int>((10.0f + landPct * 0.72f + static_cast<float>(rng.range(7))) * scale));
+    int targetDun = std::max(3, static_cast<int>((10.0f + landPct * 0.72f + static_cast<float>(rng.range(7))) * scale));
     int totalExtra = std::max(0, (targetSet - placedSet) + (targetDun - placedDun));
     for (int e = 0; e < totalExtra; ++e) {
         bool wantTown = (placedSet < targetSet) &&
                         (placedDun >= targetDun || (placedSet - targetSet) <= (placedDun - targetDun));
-        int minSep = wantTown ? 12 : 10;
+        int minSep = wantTown ? 9 : 8;
         Candidate best{-9999, -9999, -1e9f};
         for (int trial = 0; trial < 220; ++trial) {
             const Candidate& c = land[rng.range(static_cast<int>(land.size()))];
             int d2 = minSiteDist2(c.x, c.y);
             if (d2 < minSep * minSep) continue;
             // Farthest-point distance dominates so extra sites fill the widest open gaps!
-            float score = std::sqrt(static_cast<float>(d2)) * 0.22f + rng.f() * 2.0f;
-            if (wantTown && nearWater(c.x, c.y, 3)) score += 1.2f;
-            if (!wantTown && nearCrag(c.x, c.y, 2)) score += 1.5f;
+            float score = std::sqrt(static_cast<float>(d2)) * 0.28f + rng.f() * 1.5f;
+            if (wantTown && nearWater(c.x, c.y, 3)) score += 1.0f;
+            if (!wantTown && nearCrag(c.x, c.y, 2)) score += 1.2f;
             if (score > best.score) best = {c.x, c.y, score};
         }
         if (best.score < -1000.0f) break;
@@ -2182,10 +2182,10 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
             (long long)std::chrono::duration_cast<std::chrono::milliseconds>(t3-t2).count(),
             (long long)std::chrono::duration_cast<std::chrono::milliseconds>(t4-t3).count());
 
-    // Collect all major land components (mainLand is comp 0; any secondary
-    // island/continent >= 1800 tiles gets populated & linked separately so
-    // distant twin continents are never left completely barren).
-    constexpr int kMinSecondaryLand = 1800;
+    // Collect all major and mid-size land components (mainLand is comp 0; any
+    // secondary island/continent >= 300 tiles gets its own towns, dungeons,
+    // ruins, and road network so offshore islands are never left barren).
+    constexpr int kMinSecondaryLand = 300;
     std::vector<std::vector<std::uint8_t>> landComps;
     landComps.push_back(mainLand);
     {
@@ -2228,7 +2228,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         // The isles cleared a hole in the sea behind them. The mask still
         // describes the continents, and planGenericSites also asks the tile
         // kind, so nothing can be planned onto what is now open water.
-        planGenericSites(R, rng, OWC_TEMPERATE, mainLand, plans, 0.70f);
+        planGenericSites(R, rng, OWC_TEMPERATE, mainLand, plans, 1.0f);
     } else {
         planGenericSites(R, rng, climate, mainLand, plans);
     }

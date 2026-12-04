@@ -157,7 +157,9 @@ struct EnemyDef {
 };
 const EnemyDef& enemyDef(int kind);
 EnemyKind rollBiomeEnemy(int tx, int ty, int zoneLevel);
+EnemyKind rollSeaEnemy(int tx, int ty, int zoneLevel);
 std::vector<EnemyKind> buildEncounterGroup(EnemyKind primary, int tx, int ty, int zoneLevel);
+std::vector<EnemyKind> buildSeaEncounterGroup(EnemyKind primary, int tx, int ty, int zoneLevel);
 
 // ============================================================== assets
 enum IconId {
@@ -328,22 +330,12 @@ struct Village {
     bool startVillage = false;
 };
 
-void villageLoadAt(float x, float y);
-bool inVillage(float x, float y);
-bool nearStartVillage(float x, float y);
-
-// collision + navigation
-bool cellWalkable(int tx, int ty);
-bool cellSailable(int tx, int ty);   // shallow water: a hull may cross it
-bool positionBlocked(float x, float y, float r);
 struct WalkPath {
     std::vector<std::pair<int, int>> cells;
     int doorBuilding = -1;
     bool reachable = false;
     void clear() { cells.clear(); doorBuilding = -1; reachable = false; }
 };
-bool findWalkPath(float fromX, float fromY, int toTx, int toTy, WalkPath& out);
-void nearestWalkable(int tx, int ty, int& outTx, int& outTy);
 
 // npcs
 enum NpcRole { NPC_VILLAGER, NPC_ELDER, NPC_CHILD, NPC_GUARD, NPC_SHOPKEEP, NPC_INNKEEP,
@@ -365,9 +357,6 @@ struct Npc {
     std::string name;
     int lineSet = 0;
 };
-void npcsLoadFor(float x, float y, bool force = false);
-int  npcNear(float x, float y, float radius, float* outDist = nullptr);
-const char* npcLine(const Npc& npc, int index);
 
 // chests
 struct Chest {
@@ -375,31 +364,9 @@ struct Chest {
     int tx = 0, ty = 0;
     int item = -1, amount = 1, gil = 0;
 };
-void chestsLoadFor(float x, float y);
-extern std::vector<Chest> gChestsInView;
 
-// landmarks
-enum LandmarkKind { LK_NONE = 0, LK_RUINS, LK_TOWER, LK_CASTLE, LK_STONES, LK_CAMP, LK_CAVERN };
-struct Landmark { LandmarkKind kind = LK_NONE; int tx = 0, ty = 0; uint32_t seed = 0; };
-bool landmarkNear(int tx, int ty, Landmark& out);
-bool inBossArena(float x, float y);
-
-// dungeon entrances (world.cpp) — deterministic cavern mouths in the wilds
-bool startCavernSite(int& outTx, int& outTy);              // Hollow Hill, always present
-
-// field monsters
-struct FieldMonster {
-    uint64_t id = 0;
-    EnemyKind kind = EN_SLIME;
-    float x = 0, y = 0;
-    float anchorX = 0, anchorY = 0, phase = 0;
-};
-void fieldMonstersInView(float x, float y, std::vector<FieldMonster>& out);
+// zone scaling + noise helpers
 int  zoneLevelAt(float x, float y);
-const char* zoneNameAt(float x, float y);
-float moistureAt(float x, float y);
-
-// noise helpers
 uint32_t hash2i(int x, int y, uint32_t seed);
 float hashf(int x, int y, uint32_t seed);
 float smoothNoise(float x, float y, uint32_t seed);
@@ -435,7 +402,7 @@ bool roomBlocked(const Room& room, float x, float y, float r);
 // ============================================================== modes
 enum Mode {
     MODE_TITLE = 0, MODE_OVERWORLD, MODE_TOWN, MODE_BATTLE, MODE_MENU, MODE_DIALOG,
-    MODE_ROOM, MODE_GAMEOVER, MODE_INTRO, MODE_DUNGEON, MODE_SAIL
+    MODE_ROOM, MODE_GAMEOVER, MODE_INTRO, MODE_DUNGEON
 };
 
 // ============================================================== dialog
@@ -447,7 +414,7 @@ struct DialogLine {
 enum DialogAction {
     DLG_NONE = 0, DLG_SHOP, DLG_INN, DLG_TEMPLE, DLG_START_QUEST_SLIMES,
     DLG_FINISH_QUEST_SLIMES, DLG_START_QUEST_LOCKET, DLG_FINISH_QUEST_LOCKET,
-    DLG_START_QUEST_CROWN, DLG_GIVE_KEY, DLG_HEAL, DLG_CROWN_REWARD,
+    DLG_START_QUEST_CROWN, DLG_HEAL, DLG_CROWN_REWARD,
     DLG_BOSS_SLIME_KING, DLG_SAVE_TIP,
     DLG_START_QUEST_DEEP, DLG_FINISH_QUEST_DEEP,
     DLG_BUY_BOAT, DLG_SAIL_TIDE,
@@ -519,16 +486,12 @@ struct Game {
     uint64_t npcKey = ~0ull;
     std::vector<Npc> npcs;
 
-    // ---- the Open Water (src/sail.cpp) --------------------------------------
-    // The boat is a ferryman's promise, not an item: once he has been paid you
-    // can board at any dock. Boarding swaps the whole overworld for a sail on
-    // the water; stepping onto a beach swaps it back.
-    bool hasBoat = false;          // the ferryman has sold you the boat (flag bit7)
-    bool sailing = false;          // true while the party is afloat
-    float boatTrail = 0;           // seconds since the last landing (for the wake)
-    int tideFound = 0;             // islands' Tidewells found, 0..3 (quest progress)
+    // ---- Open Water / Boat (overworld.cpp + world.cpp) -----------------------
+    // Once Skipper Bel hands over the launch, walking onto coastal water boards
+    // automatically and stepping onto shore disembarks.
+    bool hasBoat = false;          // Skipper Bel has sold you the boat (flag bit7)
+    int tideFound = 0;             // island Tidewells found, 0..3 (quest progress)
     int tideMask = 0;              // bit i = isle i's Tidewell has been lit (flags bits 14..16)
-    float surfT = 0;               // animation clock for the shoreline
 
     // chests & world flags
     std::unordered_set<uint64_t> openedChests;
@@ -652,43 +615,13 @@ void clearWalkTargets();          // walkQueue + hasMoveTarget + interaction tar
 void drawClickFlash();
 void drawBlockedPulse(float wx = -1.0f, float wy = -1.0f);
 void openPauseMenu(Mode returnTo);
-void sailWhistleForDock();        // F key and the FERRY chip: pole back to the last dock
 void loadScore(const std::string& dir);
 void updateScore(float dt);
 MusicCue playingCue();
 const char* cueTitle(MusicCue cue);
 void unloadScore();
 
-// ============================================================== the Open Water
-// world.cpp owns the shoreline; sail.cpp owns everything that happens on it.
-float shoreRadius();                       // this seed's mean distance to the sea
-bool  inOpenSea(float x, float y);         // past the coast: deep, and no hull goes there
-struct Dock {
-    bool valid = false;
-    int tx = 0, ty = 0;      // the plank the party stands on
-    int wx = 0, wy = 0;      // the first water tile the boat slips into
-};
-bool dockFind(bool sailing, Dock& out);    // nearest dock; afloat = nearest harbour
 constexpr int TIDE_ISLANDS = 3;            // islands that carry a Tidewell
-struct TideIsle { int tx = 0, ty = 0; bool well = false; };
-void tideIslands();
-int  tideIslandCount();
-bool tideIslandAt(int i, TideIsle& out);
-const char* tideIslandName(int i);
-float tideIslandWellX(int i), tideIslandWellY(int i);
-
-// sail.cpp
-bool sailCanBoard();                       // standing beside open water, boat in hand
-void sailEnter();                          // push off from the nearest bank
-void sailExit();                           // step ashore onto the nearest beach
-void sailUpdate(float dt);                 // movement, wake, landings, encounters
-void sailDraw();                           // the water, the boat, the shore
-bool sailPrompt(const char** text);        // "SPACE: land at ..." style prompt
-void sailInteract();                       // land, or found a Tidewell
-bool tideTryInteract();                    // light a Tidewell the party is standing at
-bool tidePrompt(const char** text);
-const char* sailZoneName();                // the name of the water under the hull
-extern float gSailX, gSailY, gSailFacing;
 
 // ============================================================== ui helpers
 void drawWindow(Rectangle r, bool dimInside = true);
@@ -740,12 +673,10 @@ void overworldSnapCamera();
 void overworldInteract();
 void pulseBlocked();
 const char* interactionPrompt();
-extern std::vector<FieldMonster> gFieldMonsters;
 
 // render.cpp
 void updateClouds(float dt);
 void drawWorld();
-void drawFieldMonsters();
 void drawHUD();
 void drawDialogBox();
 void drawTitleScreen();
@@ -788,6 +719,7 @@ void dungeonDraw();
 const char* dungeonPrompt();          // bottom interaction hint, or nullptr
 bool dungeonActive();                 // true while MODE_DUNGEON state is live
 void dungeonResetRuntime();
+void dungeonAfterBattle();            // reset step-ambush state upon returning from combat
 void dungeonLeaveToOverworld();       // climb out (restores field position)
 int dungeonTheme();                   // TH_* or -1 when not in a dungeon
 const char* dungeonThemeName();       // e.g. "Mossy Warren" for HUD

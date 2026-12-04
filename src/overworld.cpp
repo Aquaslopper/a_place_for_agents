@@ -10,9 +10,6 @@
 #include <cmath>
 #include <vector>
 
-std::vector<FieldMonster> gFieldMonsters;
-std::vector<Chest> gChestsInView;
-
 void overworldSnapCamera() {
     g.camX = g.px * TILE - (float)g.vw * 0.5f;
     g.camY = g.py * TILE - (float)g.vh * 0.5f;
@@ -22,9 +19,9 @@ void pulseBlocked() {
     g.blockedFx = 0.25f;
 }
 
-static bool owClickWalkable(bool onShip, int tx, int ty) {
+static bool owClickWalkable(bool canSail, int tx, int ty) {
     auto cell = apfa::owSampleTile(g.worldSeed ? g.worldSeed : 1337u, tx, ty);
-    if (onShip) return apfa::owIsSailable(cell.kind) || apfa::owIsWalkableOnFoot(cell.kind);
+    if (canSail) return apfa::owIsSailable(cell.kind) || apfa::owIsWalkableOnFoot(cell.kind);
     return apfa::owIsWalkableOnFoot(cell.kind);
 }
 
@@ -42,10 +39,11 @@ static void overworldClickMove() {
         worldEnterSiteAt(sx, sy);
         return;
     }
-    bool onShip = g.onShip;
+    bool canSail = g.onShip || g.hasBoat;
+    if (!owClickWalkable(canSail, tx, ty)) { pulseBlocked(); return; }
     std::vector<std::pair<int, int>> path;
     bool ok = gridFindPath(sx, sy, tx, ty, 12000,
-                           [onShip](int x, int y) { return owClickWalkable(onShip, x, y); },
+                           [canSail](int x, int y) { return owClickWalkable(canSail, x, y); },
                            path);
     if (!ok) { pulseBlocked(); return; }
     g.walkQueue = std::move(path);
@@ -108,7 +106,6 @@ void overworldUpdate(float dt) {
     g.totalTime += dt;
     g.runTime += dt;
     if (g.owSiteDebounce > 0.0f) g.owSiteDebounce -= dt;
-    if (g.encounterGrace > 0.0f) g.encounterGrace -= dt;
     if (g.blockedFx > 0.0f) g.blockedFx -= dt;
     if (g.clickFlashT > 0.0f) g.clickFlashT = std::max(0.0f, g.clickFlashT - dt);
 
@@ -120,7 +117,7 @@ void overworldUpdate(float dt) {
     }
     if (g.travelMap) {
         if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_X) || IsKeyPressed(KEY_TAB) ||
-            IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
+            IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
             IsMouseButtonPressed(MOUSE_LEFT_BUTTON) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
             g.travelMap = false;
             playSoundIf(g.assets.cancel);
@@ -141,8 +138,8 @@ void overworldUpdate(float dt) {
         else pushToast("Save failed.");
     }
 
-    // Explicit site entry button (Z / Enter / Space)
-    if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
+    // Explicit site entry button (Space / Enter)
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
         int tx = (int)floorf(g.px);
         int ty = (int)floorf(g.py);
         if (worldEnterSiteAt(tx, ty)) return;
@@ -216,19 +213,27 @@ void overworldUpdate(float dt) {
             float nx = g.px + dx * speed * dt;
             float ny = g.py + dy * speed * dt;
 
+            bool wasOnShip = g.onShip;
             bool board = false, disembark = false;
 
             // Try sliding on X and Y independently for crisp overworld navigation
             if (dx != 0.0f && canMoveToOw(nx, g.py, board, disembark)) {
                 g.px = nx; moved = true;
-                if (board) { g.onShip = true; pushToast("Set sail!"); }
-                else if (disembark) { g.onShip = false; }
             }
             board = disembark = false;
             if (dy != 0.0f && canMoveToOw(g.px, ny, board, disembark)) {
                 g.py = ny; moved = true;
-                if (board) { g.onShip = true; pushToast("Set sail!"); }
-                else if (disembark) { g.onShip = false; }
+            }
+            if (moved) {
+                auto endCell = apfa::owSampleTile(g.worldSeed ? g.worldSeed : 1337u,
+                                                  (int)floorf(g.px), (int)floorf(g.py));
+                if (!wasOnShip && g.hasBoat && apfa::owIsWater(endCell.kind)) {
+                    g.onShip = true;
+                    pushToast("Set sail!");
+                } else if (wasOnShip && apfa::owIsWalkableOnFoot(endCell.kind) &&
+                           !apfa::owIsSailable(endCell.kind)) {
+                    g.onShip = false;
+                }
             }
         }
 
@@ -269,28 +274,35 @@ void overworldUpdate(float dt) {
                 }
             }
 
-            // Step-based wild encounters (never within 2 tiles of any settlement!)
+            // Step-based wild encounters (never within 3 tiles of any settlement!)
+            if (g.encounterGrace > 0.0f) g.encounterGrace = std::max(0.0f, g.encounterGrace - dt);
             apfa::OwSiteInfo nearTown;
             bool sitesComplete = true;
             bool safeNearTown = apfa::owNearestSiteCached(g.worldSeed ? g.worldSeed : 1337u,
-                                                          curTx, curTy, 2, nearTown,
+                                                          curTx, curTy, 3, nearTown,
                                                           true, false, &sitesComplete);
             // Incomplete answer (continent still generating): skip this frame's
             // roll rather than blocking; the prefetch is already running.
             if (sitesComplete && !safeNearTown && g.encounterGrace <= 0.0f) {
                 auto cell = apfa::owSampleTile(g.worldSeed ? g.worldSeed : 1337u, curTx, curTy);
-                float rateMul = cell.hasRoad ? 0.45f
+                bool atSea = g.onShip || apfa::owIsWater(cell.kind);
+                float rateMul = atSea ? 0.65f
+                              : (cell.hasRoad ? 0.45f
                               : (cell.kind == apfa::OWT_FOREST_LEAF || cell.kind == apfa::OWT_FOREST_PINE ||
-                                 cell.kind == apfa::OWT_FOREST_SNOW || cell.kind == apfa::OWT_SWAMP ? 1.35f : 1.0f);
+                                 cell.kind == apfa::OWT_FOREST_SNOW || cell.kind == apfa::OWT_SWAMP ? 1.30f : 1.0f));
                 g.stepDist += dist * rateMul;
-                if (g.stepDist >= 23.0f) {
+                uint32_t eh = hash2i(g.stepCounter, g.defeatedCount, (g.worldSeed ? g.worldSeed : 1337u) ^ 0x91e3u);
+                float threshold = 26.0f + (float)(eh % 9u); // 26..34 land (~40..52 sea)
+                if (g.stepDist >= threshold) {
                     g.stepDist = 0.0f;
                     g.stepCounter++;
-                    g.encounterGrace = 4.0f;
+                    g.encounterGrace = 3.5f;
                     int tier = apfa::owDangerTier(curTx, curTy);
                     int zoneLv = std::max(1, tier * 2 - 1);
-                    EnemyKind lead = rollBiomeEnemy(curTx, curTy, zoneLv);
-                    auto group = buildEncounterGroup(lead, curTx, curTy, zoneLv);
+                    EnemyKind lead = atSea ? rollSeaEnemy(curTx, curTy, zoneLv)
+                                           : rollBiomeEnemy(curTx, curTy, zoneLv);
+                    auto group = atSea ? buildSeaEncounterGroup(lead, curTx, curTy, zoneLv)
+                                       : buildEncounterGroup(lead, curTx, curTy, zoneLv);
                     g.battleReturn = MODE_OVERWORLD;
                     g.owReturnX = g.px;
                     g.owReturnY = g.py;

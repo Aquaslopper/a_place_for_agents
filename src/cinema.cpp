@@ -6,7 +6,6 @@
 // name and no beat. Nothing here changes what the world is; it changes how the
 // world is *presented*, which is most of what makes a 16-bit game read as one.
 #include "cinema.hpp"
-#include "regions.hpp"
 #include "world.hpp"
 #include <algorithm>
 #include <cmath>
@@ -63,14 +62,6 @@ void beginShot(const std::string& title, const std::string& sub,
     gShot.stage = pans ? SHOT_ESTABLISH : (withPlate ? SHOT_PLATE_IN : SHOT_NONE);
 }
 
-const char* regionSubtitle(float x, float y) {
-    switch (regionAt(x, y)) {
-        case 0: return "midnight paddock sector";
-        case 1: return "beyond the mountain pass";
-        default: return "past the Last Corner";
-    }
-}
-
 } // namespace
 
 void cinemaClear() {
@@ -97,10 +88,6 @@ void cinemaVillageTick() {
     gNamedVillage = g.villageKey;
     if (g.village.startVillage) return;      // the opening shot already said it
     cinemaAnnounce(g.village.name, "pit lane on the mountain highway");
-}
-
-void cinemaAnnounceRegion() {
-    cinemaAnnounce(regionNameAt(g.px, g.py), regionSubtitle(g.px, g.py));
 }
 
 void cinemaUpdate(float dt) {

@@ -354,12 +354,20 @@ static void talkToTownNpc(LiveTownNpc& n) {
                     "You took the Last Corner flat and brought back Tamsin's split-time token — here's your crew bonus!" });
                 act = DLG_FINISH_QUEST_LOCKET;
             } else if (q.state <= QS_OFFERED) {
-                lines.push_back({ FACE_WOMAN, "Maren",
-                    "I dropped my sister Tamsin's split-time token out at the Last Corner, south-west of Elmswick Paddock. Could you run down and recover it?" });
+                auto lk = apfa::owLocketSite(g.worldSeed ? g.worldSeed : 1337u);
+                char buf[220];
+                std::snprintf(buf, sizeof(buf),
+                    "I dropped my sister Tamsin's split-time token out at the Last Corner, %s of Elmswick Paddock. Could you run out and recover it?",
+                    compassDir(lk.tx, lk.ty).c_str());
+                lines.push_back({ FACE_WOMAN, "Maren", buf });
                 act = DLG_START_QUEST_LOCKET;
             } else {
-                lines.push_back({ FACE_WOMAN, "Maren",
-                    "The Last Corner lies south-west of Elmswick Paddock — follow the asphalt loop out the west or south gate." });
+                auto lk = apfa::owLocketSite(g.worldSeed ? g.worldSeed : 1337u);
+                char buf[200];
+                std::snprintf(buf, sizeof(buf),
+                    "The Last Corner lies %s of Elmswick Paddock — head out the gates and check your map.",
+                    compassDir(lk.tx, lk.ty).c_str());
+                lines.push_back({ FACE_WOMAN, "Maren", buf });
             }
             g.dialogReturn = MODE_TOWN;
             startDialog(lines, act);
@@ -375,11 +383,15 @@ static void talkToTownNpc(LiveTownNpc& n) {
                     "Real Star Metal straight from Hollow Tunnel's deep vault! Bram's forge is hot — take your cut and check our upgraded stock inside!" });
                 act = DLG_FINISH_QUEST_DEEP;
             } else if (q.state <= QS_OFFERED) {
-                lines.push_back({ FACE_VILLAGER2, "Nell",
-                    "Bram's Works Garage needs Star Metal from the deepest vault of Hollow Tunnel, north-west of Elmswick Paddock. Bring an ingot and we'll open our custom alloy stock!" });
+                auto cave = apfa::owStartCavern(g.worldSeed ? g.worldSeed : 1337u);
+                char buf[220];
+                std::snprintf(buf, sizeof(buf),
+                    "Bram's Works Garage needs Star Metal from the deepest vault of Hollow Tunnel, %s of Elmswick Paddock. Bring an ingot and we'll open our custom alloy stock!",
+                    compassDir(cave.tx, cave.ty).c_str());
+                lines.push_back({ FACE_VILLAGER2, "Nell", buf });
                 act = DLG_START_QUEST_DEEP;
             } else {
-                auto cave = apfa::owStartCavern(g.worldSeed);
+                auto cave = apfa::owStartCavern(g.worldSeed ? g.worldSeed : 1337u);
                 char buf[200];
                 std::snprintf(buf, sizeof(buf),
                     "Star Metal rests in the deepest vault of Hollow Tunnel, %s of Elmswick Paddock.",
@@ -391,23 +403,36 @@ static void talkToTownNpc(LiveTownNpc& n) {
             return;
         }
         if (n.spec.archetype == apfa::TNPC_FERRYMAN) {
+            uint32_t sd = g.worldSeed ? g.worldSeed : 1337u;
+            int nextIsle = 0;
+            for (int i = 0; i < TIDE_ISLANDS; ++i) {
+                if (!(g.tideMask & (1 << i))) { nextIsle = i; break; }
+            }
+            auto ti = apfa::owTideIsland(sd, nextIsle);
+            std::string tideDir = compassDir(ti.tx, ti.ty);
             if (g.quests[QUEST_TIDE].state != QS_DONE && g.tideFound >= TIDE_ISLANDS) {
                 lines.push_back({ FACE_RANGER, "Skipper Bel",
                     "All three bay checkpoints are lit bright across the water! Take this harbour prize for running the full circuit." });
                 act = DLG_SAIL_TIDE;
             } else if (g.hasBoat) {
-                char buf[220];
+                char buf[240];
                 std::snprintf(buf, sizeof(buf),
-                    "Harbor launch is fuelled and yours! On the coastal highway, roll onto any harbor ramp to cross the bay. Checkpoints tagged: %d / 3.",
-                    g.tideFound);
+                    "Harbor launch is fuelled and yours! Step off any coast to sail — next unlit Tidewell (%s) lies %s. Tagged: %d / 3.",
+                    ti.name.c_str(), tideDir.c_str(), g.tideFound);
                 lines.push_back({ FACE_RANGER, "Skipper Bel", buf });
             } else if (g.gil >= 40) {
-                lines.push_back({ FACE_RANGER, "Skipper Bel",
-                    "Need a fast crossing across the midnight bay south of Elmswick? For 40 Gil I'll charter my launch — drive onto any coast to launch!" });
+                char buf[240];
+                std::snprintf(buf, sizeof(buf),
+                    "Need a fast crossing to the island Tidewells %s of Elmswick? For 40 Gil I'll charter my launch — step onto any coast to launch!",
+                    tideDir.c_str());
+                lines.push_back({ FACE_RANGER, "Skipper Bel", buf });
                 act = DLG_BUY_BOAT;
             } else {
-                lines.push_back({ FACE_RANGER, "Skipper Bel",
-                    "Bring 40 Gil and I'll open my harbor launch so you can cross the bay to the three island checkpoints!" });
+                char buf[220];
+                std::snprintf(buf, sizeof(buf),
+                    "Bring 40 Gil and I'll charter my harbor launch so you can sail %s to the three island Tidewells!",
+                    tideDir.c_str());
+                lines.push_back({ FACE_RANGER, "Skipper Bel", buf });
             }
             g.dialogReturn = MODE_TOWN;
             startDialog(lines, act);
@@ -664,6 +689,12 @@ static void townClickMove() {
         }
     }
 
+    bool isInteractive = (talkN >= 0 || doorB >= 0 || chestId != 0 || propIdx >= 0);
+    if (!isInteractive && !apfa::townCellWalkable(sTown.def, goalTx, goalTy)) {
+        pulseBlocked();
+        return;
+    }
+
     std::vector<std::pair<int, int>> path;
     int sx = (int)floorf(g.px), sy = (int)floorf(g.py);
     bool ok = gridFindPath(sx, sy, goalTx, goalTy, 6000,
@@ -846,8 +877,6 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
             "Elmswick Paddock... made it in on half a tank and a single bronze blade!" });
         intro.push_back({ FACE_KNIGHT, "Aldric",
             "First lap: find Pip just ahead in the square, then say hi to Chief Rowan before cruising Route 765." });
-        intro.push_back({ -1, "PIT RADIO",
-            "WASD / Arrows / Click to move  |  SPACE to talk  |  ESC / TAB for Menu & Stat." });
         g.dialogReturn = MODE_TOWN;
         startDialog(intro, DLG_NONE);
     }
@@ -920,18 +949,18 @@ const char* townPrompt() {
     int bIdx = apfa::townDoorAt(t, ptx, pty);
     if (bIdx < 0) bIdx = apfa::townDoorAt(t, ftx, fty);
     if (bIdx >= 0 && bIdx < (int)t.buildings.size()) {
-        sTown.promptBuf = "[Z / Click] Enter " + t.buildings[bIdx].label;
+        sTown.promptBuf = "Enter " + t.buildings[bIdx].label;
         return sTown.promptBuf.c_str();
     }
     for (const auto& c : t.chests) {
         if (g.openedChests.count(c.id)) continue;
         float dx = g.px - (c.tx + 0.5f), dy = g.py - (c.ty + 0.5f);
-        if (dx * dx + dy * dy < 1.55f * 1.55f) return "[Z / Click] Open Chest";
+        if (dx * dx + dy * dy < 1.55f * 1.55f) return "Open Chest";
     }
     for (const auto& n : sTown.npcs) {
         float dx = g.px - n.x, dy = g.py - n.y;
         if (dx * dx + dy * dy < 1.65f * 1.65f) {
-            sTown.promptBuf = "[Z / Click] Talk to " + n.spec.name;
+            sTown.promptBuf = "Talk to " + n.spec.name;
             return sTown.promptBuf.c_str();
         }
     }
@@ -939,11 +968,11 @@ const char* townPrompt() {
         float dx = g.px - (p.tx + 0.5f), dy = g.py - (p.ty + 0.5f);
         if (dx * dx + dy * dy > 1.75f * 1.75f) continue;
         if (p.kind == apfa::TP_WELL) {
-            if (p.variant == 1) return "[Z / Click] Refresh at Fountain";
-            if (p.variant == 2) return "[Z / Click] Drink from Spring";
-            return "[Z / Click] Drink from Well";
+            if (p.variant == 1) return "Refresh at Fountain";
+            if (p.variant == 2) return "Drink from Spring";
+            return "Drink from Well";
         }
-        if (p.kind == apfa::TP_NOTICEBOARD) return "[Z / Click] Read Noticeboard";
+        if (p.kind == apfa::TP_NOTICEBOARD) return "Read Noticeboard";
     }
     return nullptr;
 }
@@ -971,8 +1000,8 @@ void townUpdate(float dt) {
         else pushToast("Save failed.");
     }
 
-    // Interact button (Z / Enter / Space)
-    if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
+    // Interact button (Space / Enter)
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
         if (tryTownInteract()) return;
     }
 
