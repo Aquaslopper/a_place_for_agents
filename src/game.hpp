@@ -193,6 +193,7 @@ struct Assets {
     Texture2D owCaveGrass{}, owCaveSand{}, owCaveSnow{}, owTower{}, owTemple{}, owRuins{}, owCamp{}, owGatePass{};
     // town fortification & signage tiles/sprites + 3-row interior wall atlas
     Texture2D grassTile[4]{}, grassDarkTile{}, soilTile{}, waterTile{};
+    Texture2D autoCobble{}, autoFlagstone{}, autoDirt{}, autoSand{}, autoTallgrass{}, autoCanal{};
     Texture2D townBattlementAtlas{}, townMasonryAtlas{}, interiorWallFaceAtlas{};
     Texture2D townSignGoods{}, townSignInn{}, townSignWeapon{}, townBannerVert{}, townBannerShort{};
     Texture2D townMarketRed{}, townMarketOrange{}, townMarketSacks{}, townRoundTurret{}, townGateDouble{}, townWallIvy{};
@@ -200,8 +201,9 @@ struct Assets {
     Texture2D caveMouth{}, stairDown{}, stairUp{};
     // the ferry's boat (src/sail.cpp) — native 72x96 character sheet, blue hull
     Texture2D boat{};
-    // pit-lane machines & highway props (Kenney Racing Pack, CC0) & night mountain horizon
+    // pit-lane machines & highway props (Kenney Racing + Pixel Vehicle Packs, CC0) & night mountain horizon
     Texture2D car[6]{};
+    Texture2D titleCar[4]{}, titleGantry{}, titleBarrier{}, titleLamp{}, titleLampDbl{};
     Texture2D cone{}, barrier{}, barrierWhite{}, tires{}, pitbarrelRed{}, pitbarrelBlue{};
     Texture2D arrowSign{}, ridgeSky{};
     // characters

@@ -982,146 +982,263 @@ void townUpdate(float dt) {
     g.camY += (desiredY - g.camY) * k;
 }
 
+// 47-mask RPG Maker 2000 8x8 quadrant autotile renderer from a 48x64 (3x4) CC0 sheet.
+static void drawRm2kAuto(const Texture2D& tex, float sx, float sy,
+                         bool hN, bool hE, bool hS, bool hW,
+                         bool hNW, bool hNE, bool hSW, bool hSE,
+                         Color tint) {
+    for (int qy = 0; qy < 2; ++qy) {
+        for (int qx = 0; qx < 2; ++qx) {
+            bool hs = (qx == 0) ? hW : hE;
+            bool vs = (qy == 0) ? hN : hS;
+            bool ds = (qx == 0) ? ((qy == 0) ? hNW : hSW) : ((qy == 0) ? hNE : hSE);
+            float ux, uy;
+            if (!hs && !vs) {
+                ux = qx ? 40.0f : 0.0f;
+                uy = qy ? 56.0f : 16.0f;
+            } else if (!hs && vs) {
+                ux = qx ? 40.0f : 0.0f;
+                uy = 32.0f + qy * 8.0f;
+            } else if (hs && !vs) {
+                ux = 16.0f + qx * 8.0f;
+                uy = qy ? 56.0f : 16.0f;
+            } else if (!ds) {
+                ux = 32.0f + qx * 8.0f;
+                uy = qy * 8.0f;
+            } else {
+                ux = 16.0f + qx * 8.0f;
+                uy = 32.0f + qy * 8.0f;
+            }
+            DrawTexturePro(tex, { ux, uy, 8.0f, 8.0f },
+                           { sx + qx * 8.0f, sy + qy * 8.0f, 8.0f, 8.0f },
+                           { 0, 0 }, 0.0f, tint);
+        }
+    }
+}
+
 void townDraw() {
     if (!sTown.active) return;
     const auto& t = sTown.def;
 
-    ClearBackground(Color{ 4, 6, 14, 255 });
+    ClearBackground(Color{ 22, 34, 28, 255 });
 
     int x0 = std::max(0, (int)floorf(g.camX / TILE) - 1);
     int y0 = std::max(0, (int)floorf(g.camY / TILE) - 1);
     int x1 = std::min(t.w - 1, (int)ceilf((g.camX + (float)g.vw) / TILE) + 1);
     int y1 = std::min(t.h - 1, (int)ceilf((g.camY + (float)g.vh) / TILE) + 1);
 
-    // 1. Night Paddock Ground, Wet Pit-Lane Asphalt, Kerbs & Perimeter Walls
-    auto isPave = [](apfa::TownTileKind k) {
+    // Clear 16-bit twilight SNES lighting: lush emerald grass, crisp beveled stone curbs,
+    // warm gabled roofs, and golden sodium doorway glow pools (no crushed blue mud!).
+    const Color gndTint { 226, 232, 238, 255 };
+    const Color wallTint{ 218, 224, 236, 255 };
+    const Color bldTint { 238, 240, 248, 255 };
+    const Color propTint{ 234, 238, 244, 255 };
+    const Color chrTint { 244, 246, 252, 255 };
+
+    auto sampleAt = [&](int tx, int ty) -> apfa::TownTileKind {
+        if (tx < 0 || ty < 0 || tx >= t.w || ty >= t.h) return apfa::TT_GRASS;
+        return apfa::townTileAt(t, tx, ty);
+    };
+    auto isCobbleGroup = [](apfa::TownTileKind k) {
+        return k == apfa::TT_COBBLE || k == apfa::TT_GATE_FLOOR;
+    };
+    auto isDirtGroup = [](apfa::TownTileKind k) {
         return k == apfa::TT_ROAD || k == apfa::TT_COBBLE || k == apfa::TT_COURT || k == apfa::TT_GATE_FLOOR;
     };
+    auto isCourtGroup = [](apfa::TownTileKind k) {
+        return k == apfa::TT_COURT;
+    };
+    auto isTallGrass = [](apfa::TownTileKind k) {
+        return k == apfa::TT_GRASS_DARK;
+    };
+
+    // 1. Autotiled SNES Ground (47-mask rounded paths, beveled stone curbs, lush meadow)
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
             apfa::TownTileKind tk = apfa::townTileAt(t, x, y);
-            uint8_t var = t.tileVar[static_cast<std::size_t>(y) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(x)];
+            uint32_t th = apfa::owHash2(x, y, t.townSeed ^ 0x5EED16u);
             float sx = floorf((float)(x * TILE) - g.camX);
             float sy = floorf((float)(y * TILE) - g.camY);
 
-            Texture2D* tex = &g.assets.grassTile[0];
-            Rectangle src{ 0, 0, 16, 16 };
-            Color tint{ 104, 118, 152, 255 }; // Cool midnight lighting
-
-            switch (tk) {
-                case apfa::TT_GRASS:
-                    if (t.climate == apfa::OWC_SAND) tex = &g.assets.sandFloor;
-                    else if (t.climate == apfa::OWC_SNOW) tex = &g.assets.snowFloor;
-                    else tex = (var == 0) ? &g.assets.grassTile[3] : &g.assets.grassTile[0];
-                    tint = Color{ 78, 92, 122, 255 };
-                    break;
-                case apfa::TT_GRASS_DARK:
-                    if (t.climate == apfa::OWC_SAND) tex = &g.assets.sandFloor;
-                    else if (t.climate == apfa::OWC_SNOW) tex = &g.assets.tundraFloor;
-                    else tex = &g.assets.grassDarkTile;
-                    tint = Color{ 68, 82, 112, 255 };
-                    break;
-                case apfa::TT_ROAD:
-                    tex = &g.assets.cobbleFloor;
-                    tint = Color{ 62, 68, 86, 255 };   // Wet pit-lane asphalt
-                    break;
-                case apfa::TT_COBBLE:
-                    tex = &g.assets.cobbleFloor;
-                    tint = Color{ 74, 80, 98, 255 };   // Pit apron asphalt
-                    break;
-                case apfa::TT_COURT:
-                    tex = &g.assets.flagstoneFloor;
-                    tint = Color{ 90, 96, 118, 255 };  // Paddock paddock court
-                    break;
-                case apfa::TT_SOIL:
-                    tex = &g.assets.soilTile;
-                    tint = Color{ 88, 92, 114, 255 };
-                    break;
-                case apfa::TT_WATER:
-                    tex = &g.assets.waterTile;
-                    tint = Color{ 72, 92, 148, 255 };
-                    break;
-                case apfa::TT_BRIDGE:
-                    tex = &g.assets.bridge;
-                    tint = Color{ 118, 124, 146, 255 };
-                    break;
-                case apfa::TT_WALL_TOP:
-                    tex = &g.assets.townBattlementAtlas;
-                    src = { (float)((x & 1) * 16), 0, 16, 16 };
-                    tint = Color{ 110, 122, 150, 255 };
-                    break;
-                case apfa::TT_WALL_FACE:
-                    tex = &g.assets.townMasonryAtlas;
-                    src = { (float)((x & 1) * 16), 0, 16, 16 };
-                    tint = Color{ 114, 124, 152, 255 };
-                    break;
-                case apfa::TT_GATE_FLOOR:
-                    tex = &g.assets.cobbleFloor;
-                    tint = Color{ 66, 72, 92, 255 };
-                    break;
+            bool isGreenClimate = (t.climate != apfa::OWC_SAND && t.climate != apfa::OWC_SNOW);
+            bool drewAuto = false;
+            if (isGreenClimate) {
+                if (tk == apfa::TT_GRASS_DARK && g.assets.autoTallgrass.id != 0) {
+                    drawRm2kAuto(g.assets.autoTallgrass, sx, sy,
+                        isTallGrass(sampleAt(x, y - 1)), isTallGrass(sampleAt(x + 1, y)),
+                        isTallGrass(sampleAt(x, y + 1)), isTallGrass(sampleAt(x - 1, y)),
+                        isTallGrass(sampleAt(x - 1, y - 1)), isTallGrass(sampleAt(x + 1, y - 1)),
+                        isTallGrass(sampleAt(x - 1, y + 1)), isTallGrass(sampleAt(x + 1, y + 1)),
+                        gndTint);
+                    drewAuto = true;
+                } else if (tk == apfa::TT_ROAD && g.assets.autoDirt.id != 0) {
+                    drawRm2kAuto(g.assets.autoDirt, sx, sy,
+                        isDirtGroup(sampleAt(x, y - 1)), isDirtGroup(sampleAt(x + 1, y)),
+                        isDirtGroup(sampleAt(x, y + 1)), isDirtGroup(sampleAt(x - 1, y)),
+                        isDirtGroup(sampleAt(x - 1, y - 1)), isDirtGroup(sampleAt(x + 1, y - 1)),
+                        isDirtGroup(sampleAt(x - 1, y + 1)), isDirtGroup(sampleAt(x + 1, y + 1)),
+                        gndTint);
+                    drewAuto = true;
+                } else if ((tk == apfa::TT_COBBLE || tk == apfa::TT_GATE_FLOOR) && g.assets.autoCobble.id != 0) {
+                    drawRm2kAuto(g.assets.autoCobble, sx, sy,
+                        isCobbleGroup(sampleAt(x, y - 1)), isCobbleGroup(sampleAt(x + 1, y)),
+                        isCobbleGroup(sampleAt(x, y + 1)), isCobbleGroup(sampleAt(x - 1, y)),
+                        isCobbleGroup(sampleAt(x - 1, y - 1)), isCobbleGroup(sampleAt(x + 1, y - 1)),
+                        isCobbleGroup(sampleAt(x - 1, y + 1)), isCobbleGroup(sampleAt(x + 1, y + 1)),
+                        gndTint);
+                    drewAuto = true;
+                } else if (tk == apfa::TT_COURT && g.assets.autoFlagstone.id != 0) {
+                    drawRm2kAuto(g.assets.autoFlagstone, sx, sy,
+                        isCourtGroup(sampleAt(x, y - 1)), isCourtGroup(sampleAt(x + 1, y)),
+                        isCourtGroup(sampleAt(x, y + 1)), isCourtGroup(sampleAt(x - 1, y)),
+                        isCourtGroup(sampleAt(x - 1, y - 1)), isCourtGroup(sampleAt(x + 1, y - 1)),
+                        isCourtGroup(sampleAt(x - 1, y + 1)), isCourtGroup(sampleAt(x + 1, y + 1)),
+                        gndTint);
+                    drewAuto = true;
+                }
+            } else if ((tk == apfa::TT_COBBLE || tk == apfa::TT_GATE_FLOOR) && g.assets.autoCobble.id != 0) {
+                drawRm2kAuto(g.assets.autoCobble, sx, sy,
+                    isCobbleGroup(sampleAt(x, y - 1)), isCobbleGroup(sampleAt(x + 1, y)),
+                    isCobbleGroup(sampleAt(x, y + 1)), isCobbleGroup(sampleAt(x - 1, y)),
+                    isCobbleGroup(sampleAt(x - 1, y - 1)), isCobbleGroup(sampleAt(x + 1, y - 1)),
+                    isCobbleGroup(sampleAt(x - 1, y + 1)), isCobbleGroup(sampleAt(x + 1, y + 1)),
+                    t.climate == apfa::OWC_SNOW ? Color{ 226, 234, 248, 255 } : Color{ 238, 228, 206, 255 });
+                drewAuto = true;
+            } else if (tk == apfa::TT_COURT && g.assets.autoFlagstone.id != 0) {
+                drawRm2kAuto(g.assets.autoFlagstone, sx, sy,
+                    isCourtGroup(sampleAt(x, y - 1)), isCourtGroup(sampleAt(x + 1, y)),
+                    isCourtGroup(sampleAt(x, y + 1)), isCourtGroup(sampleAt(x - 1, y)),
+                    isCourtGroup(sampleAt(x - 1, y - 1)), isCourtGroup(sampleAt(x + 1, y - 1)),
+                    isCourtGroup(sampleAt(x - 1, y + 1)), isCourtGroup(sampleAt(x + 1, y + 1)),
+                    gndTint);
+                drewAuto = true;
             }
 
-            if (tex && tex->id != 0) {
-                DrawTexturePro(*tex, src, { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, tint);
-            } else {
-                DrawRectangle((int)sx, (int)sy, 16, 16, Color{ 26, 32, 46, 255 });
+            if (!drewAuto) {
+                Texture2D* tex = &g.assets.grassTile[0];
+                Rectangle src{ 0, 0, 16, 16 };
+                Color tint = gndTint;
+                switch (tk) {
+                    case apfa::TT_GRASS:
+                        if (t.climate == apfa::OWC_SAND) tex = &g.assets.sandFloor;
+                        else if (t.climate == apfa::OWC_SNOW) tex = &g.assets.snowFloor;
+                        else {
+                            uint32_t r = th % 12u;
+                            tex = (r == 0) ? &g.assets.grassTile[3]
+                                : (r <= 2) ? &g.assets.grassTile[2]
+                                : (r <= 4) ? &g.assets.grassTile[1]
+                                           : &g.assets.grassTile[0];
+                        }
+                        break;
+                    case apfa::TT_GRASS_DARK:
+                        tex = (t.climate == apfa::OWC_SAND) ? &g.assets.sandFloor
+                            : (t.climate == apfa::OWC_SNOW ? &g.assets.tundraFloor : &g.assets.grassDarkTile);
+                        break;
+                    case apfa::TT_ROAD:
+                        tex = &g.assets.dirtFloor;
+                        break;
+                    case apfa::TT_COBBLE:
+                    case apfa::TT_GATE_FLOOR:
+                        tex = &g.assets.cobbleFloor;
+                        break;
+                    case apfa::TT_COURT:
+                        tex = &g.assets.flagstoneFloor;
+                        break;
+                    case apfa::TT_SOIL:
+                        tex = &g.assets.soilTile;
+                        break;
+                    case apfa::TT_WATER:
+                        tex = &g.assets.waterTile;
+                        tint = Color{ 210, 224, 248, 255 };
+                        break;
+                    case apfa::TT_BRIDGE:
+                        tex = &g.assets.bridge;
+                        tint = Color{ 230, 230, 236, 255 };
+                        break;
+                    case apfa::TT_WALL_TOP:
+                        tex = &g.assets.townBattlementAtlas;
+                        src = { (float)((x & 1) * 16), 0, 16, 16 };
+                        tint = wallTint;
+                        break;
+                    case apfa::TT_WALL_FACE:
+                        tex = &g.assets.townMasonryAtlas;
+                        src = { (float)((x & 1) * 16), 0, 16, 16 };
+                        tint = wallTint;
+                        break;
+                }
+                if (tex && tex->id != 0)
+                    DrawTexturePro(*tex, src, { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, tint);
+                else
+                    DrawRectangle((int)sx, (int)sy, 16, 16, Color{ 52, 94, 48, 255 });
             }
 
-            // Red/white FIA pit-lane kerbs & sodium dashed centerlines on asphalt streets
-            if (tk == apfa::TT_ROAD || tk == apfa::TT_COBBLE || tk == apfa::TT_GATE_FLOOR) {
-                const Color kRed  { 196, 42, 42, 210 };
-                const Color kWhite{ 222, 224, 220, 210 };
-                if (y > 0 && !isPave(apfa::townTileAt(t, x, y - 1))) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)sx + s, (int)sy, 4, 2, ((x * 4 + s / 4) & 1) ? kRed : kWhite);
+            // Scattered wildflowers & white daisies on quiet meadow grass (openrtp reference feel!)
+            if (tk == apfa::TT_GRASS && isGreenClimate) {
+                uint32_t fh = apfa::owHash2(x, y, t.townSeed ^ 0xF10FE7u);
+                if ((fh % 11u) == 0u && g.assets.flowers[1].id != 0) {
+                    DrawTexturePro(g.assets.flowers[1], { 0, 0, 16, 16 },
+                                   { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, gndTint);
+                } else if ((fh % 17u) == 0u && g.assets.flowers[0].id != 0) {
+                    DrawTexturePro(g.assets.flowers[0], { 0, 0, 16, 16 },
+                                   { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, gndTint);
                 }
-                if (y + 1 < t.h && !isPave(apfa::townTileAt(t, x, y + 1))) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)sx + s, (int)sy + 14, 4, 2, ((x * 4 + s / 4) & 1) ? kWhite : kRed);
-                }
-                if (x > 0 && !isPave(apfa::townTileAt(t, x - 1, y))) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)sx, (int)sy + s, 2, 4, ((y * 4 + s / 4) & 1) ? kRed : kWhite);
-                }
-                if (x + 1 < t.w && !isPave(apfa::townTileAt(t, x + 1, y))) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)sx + 14, (int)sy + s, 2, 4, ((y * 4 + s / 4) & 1) ? kWhite : kRed);
-                }
-                // Dashed amber pit-lane divider along main E-W and N-S lanes
-                if (tk == apfa::TT_COBBLE && (x & 1) == 0 && y > 0 && y + 1 < t.h &&
-                    apfa::townTileAt(t, x, y - 1) != apfa::TT_COBBLE &&
-                    apfa::townTileAt(t, x, y + 1) == apfa::TT_COBBLE)
-                    DrawRectangle((int)sx + 3, (int)sy + 15, 9, 1, Color{ 238, 188, 86, 175 });
-                if (tk == apfa::TT_COBBLE && (y & 1) == 0 && x == t.spawnTx)
-                    DrawRectangle((int)sx + 15, (int)sy + 3, 1, 9, Color{ 238, 188, 86, 175 });
             }
 
+            // Clean stone canal quay edge along northern bank of water tiles
             if (tk == apfa::TT_WATER) {
+                if (y > 0 && sampleAt(x, y - 1) != apfa::TT_WATER && sampleAt(x, y - 1) != apfa::TT_BRIDGE) {
+                    DrawRectangle((int)sx, (int)sy, 16, 3, Color{ 78, 92, 114, 210 });
+                    DrawRectangle((int)sx, (int)sy + 3, 16, 2, Color{ 24, 44, 88, 130 });
+                }
                 float wave = sinf(g.totalTime * 2.4f + (float)x * 0.9f + (float)y * 1.3f);
-                if (wave > 0.45f)
-                    DrawRectangle((int)sx + 3, (int)sy + 6 + (x & 3), 6, 1, Fade(Color{ 180, 215, 255, 255 }, 0.35f));
+                if (wave > 0.42f)
+                    DrawRectangle((int)sx + 3, (int)sy + 7 + (x & 3), 6, 1, Fade(Color{ 210, 236, 255, 255 }, 0.52f));
             }
             if (tk == apfa::TT_SOIL && g.assets.turnips.id != 0) {
                 DrawTexturePro(g.assets.turnips,
                     { 0, 0, (float)g.assets.turnips.width, (float)g.assets.turnips.height },
-                    { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, Color{ 118, 132, 158, 255 });
+                    { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, gndTint);
             }
-            // Lit green/gold exit strip on pit exit gates
+
+            // Subtle Ridge Racer pit-lane accents ONLY at town exit gates (clean beveled
+            // cobblestones everywhere else, matching openrtp_hometown_editor.png!)
             if (tk == apfa::TT_GATE_FLOOR) {
-                float pulse = 0.45f + 0.35f * sinf(g.totalTime * 3.5f);
-                DrawRectangle((int)sx + 4, (int)sy + 6, 8, 4, Fade(Color{ 130, 248, 164, 255 }, pulse * 0.55f));
+                const Color kRed  { 196, 48, 44, 220 };
+                const Color kWhite{ 238, 236, 228, 220 };
+                if (!isCobbleGroup(sampleAt(x - 1, y))) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)sx, (int)sy + s, 2, 4, ((y * 4 + s / 4) & 1) ? kRed : kWhite);
+                }
+                if (!isCobbleGroup(sampleAt(x + 1, y))) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)sx + 14, (int)sy + s, 2, 4, ((y * 4 + s / 4) & 1) ? kWhite : kRed);
+                }
+                if (!isCobbleGroup(sampleAt(x, y - 1))) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)sx + s, (int)sy, 4, 2, ((x * 4 + s / 4) & 1) ? kRed : kWhite);
+                }
+                if (!isCobbleGroup(sampleAt(x, y + 1))) {
+                    for (int s = 0; s < 16; s += 4)
+                        DrawRectangle((int)sx + s, (int)sy + 14, 4, 2, ((x * 4 + s / 4) & 1) ? kWhite : kRed);
+                }
+                float pulse = 0.40f + 0.30f * sinf(g.totalTime * 3.2f);
+                DrawRectangle((int)sx + 4, (int)sy + 6, 8, 3, Fade(Color{ 255, 220, 120, 255 }, pulse * 0.55f));
+            }
+            // Soft cast shadow immediately below perimeter south-facing stone walls
+            if (y > 0 && sampleAt(x, y - 1) == apfa::TT_WALL_FACE && tk != apfa::TT_WALL_FACE) {
+                DrawRectangle((int)sx, (int)sy, 16, 4, Fade(Color{ 14, 22, 34, 255 }, 0.32f));
             }
         }
     }
 
-    // Sodium doorway & pit-lane floodlights cast onto ground before buildings/cars draw
+    // Soft warm golden doorway welcome glow pools (subtle evening hearth warmth)
     for (const auto& b : t.buildings) {
         float dx = ((float)b.doorTx + 0.5f) * TILE - g.camX;
-        float dy = ((float)b.doorTy + 0.4f) * TILE - g.camY;
-        DrawCircleGradient((int)dx, (int)dy, 24.0f, Fade(Color{ 255, 182, 74, 255 }, 0.28f), BLANK);
+        float dy = ((float)b.doorTy + 0.3f) * TILE - g.camY;
+        DrawCircleGradient((int)dx, (int)dy, 20.0f, Fade(Color{ 255, 204, 112, 255 }, 0.16f), BLANK);
     }
 
-    // 2. Y-Sorted Garages/Buildings, Pit Props, Crates, Crew & Hero
+    // 2. Y-Sorted Buildings, Flora/Props, Chests, NPCs & Hero
     struct DrawItem {
         float sortY;
         int kind; // 0=building, 1=prop, 2=chest, 3=npc, 4=hero
@@ -1157,15 +1274,16 @@ void townDraw() {
                 default: tex = &g.assets.house[std::max(0, std::min(4, (int)b.kind))]; break;
             }
             if (!tex || tex->id == 0) continue;
-            float cx = ((float)b.tx + 0.5f) * TILE - g.camX;
-            float fy = (float)(b.ty + 1) * TILE - g.camY;
-            DrawEllipse((int)cx, (int)fy - 2, (float)(b.w * TILE) * 0.44f, 4.5f, Fade(BLACK, 0.38f));
-            texFootT(*tex, cx, fy, Color{ 156, 168, 200, 255 });
-            // Warm lit garage/shop door beacon
-            float doorCx = ((float)b.doorTx + 0.5f) * TILE - g.camX;
-            float doorFy = (float)(b.ty + 1) * TILE - g.camY;
-            DrawCircleGradient((int)doorCx, (int)(doorFy - 5.0f), 11.0f,
-                               Fade(Color{ 255, 210, 120, 255 }, 0.32f), BLANK);
+            float cx = floorf(((float)b.tx + 0.5f) * TILE - g.camX);
+            float fy = floorf((float)(b.ty + 1) * TILE - g.camY);
+            // Authentic SNES ground ambient occlusion & east-side diagonal cast drop shadow!
+            float halfW = (float)tex->width * 0.5f;
+            DrawRectangle((int)(cx - halfW + 3.0f), (int)(fy - 2.0f),
+                          tex->width, 5, Fade(Color{ 14, 24, 34, 255 }, 0.34f));
+            DrawRectangle((int)(cx + halfW - 1.0f), (int)(fy - (float)tex->height * 0.52f),
+                          5, (int)((float)tex->height * 0.52f) + 3,
+                          Fade(Color{ 14, 24, 34, 255 }, 0.26f));
+            texFootT(*tex, cx, fy, bldTint);
         } else if (it.kind == 1) {
             const auto& p = t.props[it.idx];
             Texture2D* tex = nullptr;
@@ -1211,63 +1329,58 @@ void townDraw() {
                 int rot = (int)(p.variant % 2); // 0 north-south, 1 east-west
                 Texture2D& carTex = g.assets.car[carIdx];
                 if (carTex.id == 0) continue;
-                float cx = ((float)p.tx + 0.5f) * TILE - g.camX;
-                float fy = ((float)p.ty + 0.5f) * TILE - g.camY;
-                float sw = rot ? 32.0f : 17.0f;
-                float sh = rot ? 17.0f : 32.0f;
-                float rw = rot ? sh : sw;
-                float rh = rot ? sw : sh;
-                // Painted pit-bay box & warm sodium flood pool under parked machine
-                DrawRectangleLines((int)(cx - sw * 0.55f), (int)(fy - sh * 0.55f),
-                                   (int)(sw * 1.10f), (int)(sh * 1.10f),
-                                   Color{ 240, 192, 74, 150 });
-                DrawCircleGradient((int)cx, (int)fy, 24.0f,
-                                   Fade(Color{ 255, 184, 76, 255 }, 0.24f), BLANK);
-                DrawEllipse((int)cx, (int)(fy + sh * 0.38f), sw * 0.45f, 3.0f,
-                            Fade(BLACK, 0.42f));
-                DrawTexturePro(carTex, { 0, 0, (float)carTex.width, (float)carTex.height },
-                               { cx, fy - sh * 0.08f, rw, rh },
-                               { rw * 0.5f, rh * 0.5f },
-                               rot ? 90.0f : 0.0f, Color{ 234, 238, 248, 255 });
+                float cx = floorf(((float)p.tx + 0.5f) * TILE - g.camX);
+                float fy = floorf(((float)p.ty + 0.5f) * TILE - g.camY);
+                float rw = (float)carTex.width;   // native pixel-snapped 20x34!
+                float rh = (float)carTex.height;
+                float sw = rot ? rh : rw;
+                float sh = rot ? rw : rh;
+                DrawEllipse((int)(cx + 1.0f), (int)(fy + sh * 0.36f), sw * 0.44f, 3.5f,
+                            Fade(Color{ 10, 16, 26, 255 }, 0.46f));
+                DrawTexturePro(carTex, { 0, 0, rw, rh },
+                               { cx, fy - 2.0f, rw * 0.85f, rh * 0.85f },
+                               { rw * 0.425f, rh * 0.425f },
+                               rot ? 90.0f : 0.0f, Color{ 244, 246, 252, 255 });
                 continue;
             }
             if (!tex || tex->id == 0) continue;
-            float cx = ((float)p.tx + 0.5f) * TILE - g.camX;
-            float fy = (float)(p.ty + 1) * TILE - g.camY;
+            float cx = floorf(((float)p.tx + 0.5f) * TILE - g.camX);
+            float fy = floorf((float)(p.ty + 1) * TILE - g.camY);
             if (p.kind == apfa::TP_BARRIER) {
-                // Sleek pit-wall guardrail sizing
                 DrawTexturePro(*tex, { 0, 0, (float)tex->width, (float)tex->height },
-                               { cx - 15.0f, fy - 9.0f, 30.0f, 8.0f }, { 0, 0 }, 0.0f, WHITE);
+                               { cx - 14.0f, fy - 7.0f, 28.0f, 7.0f }, { 0, 0 }, 0.0f, WHITE);
                 continue;
             }
             if (p.kind == apfa::TP_GATE_DOUBLE) cx += 8.0f;
-            if (p.solid && p.kind != apfa::TP_FENCE_H)
-                DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.30f, 2.5f, Fade(BLACK, 0.32f));
+            if (p.solid && p.kind != apfa::TP_FENCE_H) {
+                float rad = (p.kind == apfa::TP_TREE || p.kind == apfa::TP_PINE)
+                            ? (float)tex->width * 0.36f : (float)tex->width * 0.30f;
+                DrawEllipse((int)(cx + 1.0f), (int)fy - 1, rad, 3.0f, Fade(Color{ 14, 24, 30, 255 }, 0.34f));
+            }
             bool litProp = (p.kind == apfa::TP_CONE || p.kind == apfa::TP_TIRES ||
                             p.kind == apfa::TP_PITBARREL || p.kind == apfa::TP_TORCH);
-            texFootT(*tex, cx, fy, litProp ? WHITE : Color{ 168, 178, 206, 255 });
+            texFootT(*tex, cx, fy, litProp ? WHITE : propTint);
             if (p.kind == apfa::TP_TORCH) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.6f + (float)p.tx);
-                DrawCircleGradient((int)cx, (int)(fy - 10), 26.0f + pulse * 6.0f,
-                                   Fade(Color{ 255, 180, 68, 255 }, 0.32f), BLANK);
+                DrawCircleGradient((int)cx, (int)(fy - 10), 22.0f + pulse * 5.0f,
+                                   Fade(Color{ 255, 190, 82, 255 }, 0.24f), BLANK);
             }
         } else if (it.kind == 2) {
             const auto& c = t.chests[it.idx];
             bool opened = g.openedChests.count(c.id) > 0;
             Texture2D& tex = opened ? g.assets.chestOpen : g.assets.chestClosed;
-            float cx = ((float)c.tx + 0.5f) * TILE - g.camX;
-            float fy = (float)(c.ty + 1) * TILE - g.camY;
+            float cx = floorf(((float)c.tx + 0.5f) * TILE - g.camX);
+            float fy = floorf((float)(c.ty + 1) * TILE - g.camY);
             DrawEllipse((int)cx, (int)fy - 1, 6.0f, 2.5f, Fade(BLACK, 0.30f));
-            texFootT(tex, cx, fy, Color{ 210, 218, 236, 255 });
+            texFootT(tex, cx, fy, chrTint);
         } else if (it.kind == 3) {
             const auto& n = sTown.npcs[it.idx];
             Texture2D& sheet = g.assets.npc[std::max(0, std::min((int)NS_KIND_COUNT - 1, n.npcSprite))];
             int frame = n.moving ? (1 + ((int)(n.animT * 6.0f) & 1)) : 0;
-            float cx = n.x * TILE - g.camX;
-            float fy = (n.y + 0.35f) * TILE - g.camY;
+            float cx = floorf(n.x * TILE - g.camX);
+            float fy = floorf((n.y + 0.35f) * TILE - g.camY);
             DrawEllipse((int)cx, (int)fy - 2, 5.5f, 2.5f, Fade(BLACK, 0.32f));
-            drawCharT(sheet, n.facing, frame, cx, fy, n.facing == 2 && n.sideFlip,
-                      Color{ 214, 222, 242, 255 });
+            drawCharT(sheet, n.facing, frame, cx, fy, n.facing == 2 && n.sideFlip, chrTint);
             if (t.isStartTown && n.spec.questId >= 0) {
                 char qm = 0;
                 int qid = n.spec.questId;
@@ -1302,12 +1415,11 @@ void townDraw() {
             int klass = std::max(0, std::min(2, g.party[0].klass));
             Texture2D& sheet = g.assets.heroWalk[klass];
             int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
-            float cx = g.px * TILE - g.camX;
-            float fy = (g.py + 0.35f) * TILE - g.camY;
+            float cx = floorf(g.px * TILE - g.camX);
+            float fy = floorf((g.py + 0.35f) * TILE - g.camY);
             if (g.interactT > 0.0f) fy -= sinf((0.22f - g.interactT) * 14.0f) * 2.0f;
             DrawEllipse((int)cx, (int)fy - 2, 6.0f, 3.0f, Fade(BLACK, 0.34f));
-            drawCharT(sheet, g.facing, frame, cx, fy, g.facing == 2 && g.sideFlip,
-                      Color{ 226, 232, 248, 255 });
+            drawCharT(sheet, g.facing, frame, cx, fy, g.facing == 2 && g.sideFlip, chrTint);
         }
     }
 

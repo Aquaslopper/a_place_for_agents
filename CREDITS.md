@@ -118,12 +118,25 @@ copied). No drawing: crop, alpha-key and colour ramp only.
 Lufia II reference screenshots in reference/lufia2/ are © Taito/Alfa System/Nintendo,
 collected for internal art-direction reference only; not shipped as game assets.
 
-### OpenRTP town building rebuild
+### OpenRTP & CC0 SNES town, flora, vehicle and overworld rebuild
 
-The five houses, shop, inn, smithy, temple and manor are assembled from
-OpenRTP `ChipSet/Exterior.png` (Jason Perry / finalbossblues, CC0) and
-`CharSet/Object1.png` (Tom Lemmens and Blarumyrran, CC0). The recipe is
-`tools/build_openrtp_buildings.py`; the original sheets and full attribution are
-under `assets/source/openrtp/`. Previous building sprites are preserved in
-`assets/source/legacy_buildings/`. Unused earlier Ansimuz and LimeZu source
-packs remain under `assets/source/` with their respective license information.
+All 11 walking-scale town buildings (`inn`, `shop`, `smithy`, `temple`, `manor`,
+`house_0..4`, `castle`) are assembled by `tools/build_openrtp_buildings.py` from
+verified CC0 pixel sheets using crop, alpha-key, layer composite, luminance
+shading, and HSV palette ramps (zero procedural drawing):
+
+- **Tiny RPG Town** — Luis Zuno (`@ansimuz`), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), vendored at `assets/source/ansimuz_town/transparent-bg-tiles.png`.
+- **OpenRTP `ChipSet/Exterior.png` & `ChipSet/World.png`** — Jason Perry (`finalbossblues`), CC0 1.0, vendored at `assets/source/openrtp/ChipSet/`. Also supplies the 48×64 RM2K autotile blocks (`auto_cobble`, `auto_flagstone`, `auto_dirt`, `auto_sand`, `auto_tallgrass`, `auto_canal`), base meadow tiles, and the rounded broadleaf/pine/snow forest and mountain rows in `assets/tiles/ow_atlas.png`.
+- **OpenRTP `ChipSet/retro_Exterior.png` hanging trade signs** — CC0 contributions per `assets/source/openrtp/AUTHORS.md`.
+- **OpenRTP `CharSet/Object1.png` doors** — Tom Lemmens & Blarumyrran, CC0 1.0.
+- **ArMM1998 Zelda-like tileset (`Overworld.png`)** — CC0 1.0, striped market awning crop on `shop.png`.
+
+Additional newly vendored CC0 1.0 asset packs adapted by `tools/build_snes_world_art.py`:
+
+| Pack & vendored path | Author / upstream source | License | Runtime use |
+|---|---|---|---|
+| `assets/source/oga_forest_tiles/` | OpenGameArt [`forest-tiles`](https://opengameart.org/content/forest-tiles) (via `mizael107/2d-assets` `fantasy/oga-forest-tiles`, see `SOURCE.md`) | CC0 1.0 | `tree_0..2`, `pine_0..2`, `bush`, `bush_plain`, `stump`, `rock_0..1` |
+| `assets/source/kenney_pixel_vehicles/` | **Kenney** — Pixel Car / Vehicle Pack (`kenney.nl`, see `License.txt`) | CC0 1.0 | Side-view title screen racers (`title_car_red/yellow/race/formula`) and highway props (`title_gantry`, `title_barrier`, `title_lamp`, `title_lamp_dbl`) |
+| `assets/source/kenney_rpg_urban/` | **Kenney** — RPG Urban Pack (`kenney.nl`, see `License.txt`) | CC0 1.0 | Vendored reference/urban road & curb tilemap |
+
+Previous building sprites remain preserved in `assets/source/legacy_buildings/`. Unused LimeZu source files remain under `assets/source/serene_village/` with their attribution note.

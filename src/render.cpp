@@ -852,7 +852,7 @@ void drawTitleScreen() {
 
     // The wordmark is stacked so it stays inside the 256px SNES frame.
     float bob = sinf(g.titleT * 1.6f) * 1.0f;
-    float logoY = floorf(26.0f + bob);
+    float logoY = floorf(18.0f + bob);
     const char* l1 = "A PLACE FOR";
     const char* l2 = "AGENTS";
     drawTextCentered(l1, g.vw * 0.5f + 2, logoY + 2, Color{ 8, 10, 20, 255 }, 16);
@@ -861,18 +861,18 @@ void drawTitleScreen() {
     drawTextCentered(l2, g.vw * 0.5f + 2, logoY + 20, Color{ 8, 10, 20, 255 }, 16);
     drawTextCentered(l2, g.vw * 0.5f + 1, logoY + 19, Color{ 195, 62, 48, 255 }, 16);
     drawTextCentered(l2, g.vw * 0.5f,     logoY + 18, Color{ 255, 232, 156, 255 }, 16);
-    drawTextCentered("midnight mountain highway", g.vw * 0.5f, logoY + 42,
-                     Color{ 208, 224, 255, 245 }, 8);
-    drawTextCentered("the last corner", g.vw * 0.5f, logoY + 53,
-                     Color{ 190, 204, 240, 220 }, 8);
+    drawTextCentered("MIDNIGHT ROUTE 765", g.vw * 0.5f, logoY + 41,
+                     Color{ 214, 228, 255, 248 }, 8);
+    drawTextCentered("the last corner", g.vw * 0.5f, logoY + 51,
+                     Color{ 255, 198, 128, 230 }, 8);
 
-    float menuTop = floorf(112.0f);
+    float menuTop = floorf(88.0f);
     const char* opts[3] = { "START RUN", "CONTINUE LAP", "QUIT" };
     for (int i = 0; i < 3; i++) {
         bool sel = (g.titleIndex == i);
         bool disabled = (i == 1 && !g.saveExists);
         float w = 144.0f;
-        Rectangle box{ floorf(g.vw * 0.5f - w * 0.5f), menuTop + i * 21.0f, w, 18.0f };
+        Rectangle box{ floorf(g.vw * 0.5f - w * 0.5f), menuTop + i * 19.0f, w, 17.0f };
         if (sel && !disabled) drawWindowBlue(box);
         else drawWindow(box);
         Color c = disabled ? Color{ 140, 150, 178, 190 }
@@ -881,48 +881,70 @@ void drawTitleScreen() {
         if (sel && !disabled) drawCursor(box.x + 8.0f, box.y + 5.0f);
     }
     if (fmodf(g.titleT * 1.4f, 1.0f) < 0.65f)
-        drawTextCentered("PRESS START", g.vw * 0.5f, menuTop + 68.0f, Color{ 255, 212, 120, 255 }, 8);
+        drawTextCentered("PRESS START", g.vw * 0.5f, menuTop + 62.0f, Color{ 255, 218, 130, 255 }, 8);
 
-    // Mid & Near field: midnight asphalt straight with FIA kerbs, sodium pools & racing machines
+    // Mid & Near field: Ridge Racer midnight mountain highway with native 1:1 CC0
+    // Kenney Pixel Vehicle overhead gantry, sodium lamps, red/white barriers & side-view racers!
     float roadY = (float)g.vh - 34.0f;
-    DrawRectangle(0, (int)roadY, g.vw, 20, Color{ 22, 26, 36, 255 });
+    // Sodium streetlamps & highway gantry anchored cleanly along the far shoulder
+    for (int lx = 26; lx < g.vw; lx += 68) {
+        DrawCircleGradient(lx + 3, (int)roadY - 22, 24.0f, Fade(Color{ 255, 186, 80, 255 }, 0.24f), BLANK);
+        if (g.assets.titleLamp.id)
+            DrawTexturePro(g.assets.titleLamp,
+                           { 0, 0, (float)g.assets.titleLamp.width, (float)g.assets.titleLamp.height },
+                           { (float)lx, roadY - 27.0f, (float)g.assets.titleLamp.width, 27.0f },
+                           { 0, 0 }, 0.0f, Color{ 216, 224, 244, 255 });
+    }
+    if (g.assets.titleGantry.id) {
+        DrawTexturePro(g.assets.titleGantry,
+                       { 0, 0, (float)g.assets.titleGantry.width, (float)g.assets.titleGantry.height },
+                       { 204.0f, roadY - 30.0f, 32.0f, 31.0f },
+                       { 0, 0 }, 0.0f, Color{ 222, 232, 248, 255 });
+    }
+    // Crisp pixel-art red/white highway guardrails across the horizon shoulder
+    if (g.assets.titleBarrier.id) {
+        for (int bx = 0; bx < g.vw; bx += 26)
+            DrawTexturePro(g.assets.titleBarrier,
+                           { 0, 0, (float)g.assets.titleBarrier.width, (float)g.assets.titleBarrier.height },
+                           { (float)bx, roadY - 6.0f, 25.0f, 7.0f },
+                           { 0, 0 }, 0.0f, Color{ 218, 224, 238, 255 });
+    }
+
+    // Wet slate-blue multi-lane midnight asphalt straight with scrolling dashed lane stripes
+    DrawRectangle(0, (int)roadY, g.vw, 22, Color{ 26, 30, 44, 255 });
+    DrawRectangle(0, (int)roadY + 1, g.vw, 2, Color{ 44, 52, 74, 255 });
+    int dashShift = ((int)(g.titleT * 64.0f)) & 31;
+    for (int x = -32; x < g.vw + 32; x += 32)
+        DrawRectangle(x - dashShift, (int)roadY + 10, 14, 1, Color{ 246, 198, 92, 215 });
     for (int x = 0; x < g.vw; x += 8) {
         bool alt = ((x / 8) & 1) != 0;
-        DrawRectangle(x, (int)roadY, 8, 2, alt ? Color{ 208, 44, 42, 255 } : Color{ 234, 234, 226, 255 });
-        DrawRectangle(x, (int)roadY + 18, 8, 2, alt ? Color{ 234, 234, 226, 255 } : Color{ 208, 44, 42, 255 });
-        if ((x % 32) == 0) DrawRectangle(x, (int)roadY + 9, 12, 2, Color{ 236, 186, 84, 210 });
+        DrawRectangle(x, (int)roadY + 20, 8, 2, alt ? Color{ 236, 234, 226, 255 } : Color{ 208, 46, 42, 255 });
     }
-    for (int lx = 48; lx < g.vw; lx += 112) {
-        DrawCircleGradient(lx, (int)roadY + 10, 26.0f, Fade(Color{ 255, 174, 68, 255 }, 0.24f), BLANK);
-    }
-    if (g.assets.barrier.id) {
-        for (int bx = 16; bx < g.vw; bx += 64) {
-            Texture2D& bt = (((bx / 64) & 1) && g.assets.barrierWhite.id) ? g.assets.barrierWhite : g.assets.barrier;
-            DrawTexturePro(bt, { 0, 0, (float)bt.width, (float)bt.height },
-                           { (float)bx, roadY - 6.0f, 24.0f, 6.0f }, { 0, 0 }, 0.0f, WHITE);
-        }
-    }
-    if (g.assets.cone.id) {
-        for (int cx = 52; cx < g.vw; cx += 96)
-            DrawTexturePro(g.assets.cone, { 0, 0, 16, 16 },
-                           { (float)cx, roadY - 8.0f, 8, 8 }, { 0, 0 }, 0.0f, WHITE);
-    }
+    for (int lx = 29; lx < g.vw; lx += 68)
+        DrawCircleGradient(lx, (int)roadY + 10, 26.0f, Fade(Color{ 255, 178, 72, 255 }, 0.20f), BLANK);
 
-    // Drift machines streaking along the wet tarmac
+    // Native 1:1 CC0 side-view pixel-art Ridge Racer sports cars streaking across both lanes!
     {
-        float leadX = fmodf(g.titleT * 54.0f + g.vw * 0.42f, (float)(g.vw + 140)) - 56.0f;
-        const int cars[3] = { 3, 1, 5 };
+        const float speeds[3]  = { 48.0f, 62.0f, 54.0f };
+        const float offsets[3] = { 34.0f, 128.0f, 206.0f };
+        const float laneY[3]   = { roadY + 1.0f, roadY + 8.0f, roadY + 6.0f };
+        const int   idx[3]     = { 1, 0, 2 }; // yellow sports, red sports, winged GT racer
         for (int i = 0; i < 3; i++) {
-            Texture2D& ct = g.assets.car[cars[i]];
+            Texture2D& ct = g.assets.titleCar[idx[i]];
             if (ct.id == 0) continue;
-            float cx = fmodf(leadX - i * 48.0f + (float)(g.vw + 140), (float)(g.vw + 140)) - 56.0f;
-            float cy = roadY + 7.0f + (i % 2) * 6.0f;
-            DrawTriangle({ cx + 11.0f, cy }, { cx + 42.0f, cy - 6.0f }, { cx + 42.0f, cy + 6.0f },
-                         Fade(Color{ 255, 240, 185, 255 }, 0.25f));
-            DrawCircleGradient((int)(cx - 11.0f), (int)cy, 7.0f, Fade(Color{ 255, 42, 34, 255 }, 0.36f), BLANK);
-            DrawEllipse((int)cx, (int)(cy + 2.0f), 11.0f, 3.0f, Fade(BLACK, 0.48f));
-            DrawTexturePro(ct, { 0, 0, (float)ct.width, (float)ct.height },
-                           { cx, cy, 12.0f, 22.0f }, { 6.0f, 11.0f }, 90.0f, WHITE);
+            float span = (float)(g.vw + 80);
+            float cx = floorf(fmodf(g.titleT * speeds[i] + offsets[i], span) - 40.0f);
+            float cy = floorf(laneY[i]);
+            float cw = (float)ct.width;
+            float ch = (float)ct.height;
+            // Subtle warm headlight beam & twin crimson taillight streaks
+            DrawCircleGradient((int)(cx + cw + 12.0f), (int)(cy + ch - 4.0f),
+                               16.0f, Fade(Color{ 255, 240, 180, 255 }, 0.26f), BLANK);
+            DrawRectangle((int)(cx - 12.0f), (int)(cy + ch - 6.0f), 12, 2,
+                          Fade(Color{ 255, 48, 38, 255 }, 0.52f));
+            DrawEllipse((int)(cx + cw * 0.5f), (int)(cy + ch), cw * 0.46f, 2.0f,
+                        Fade(BLACK, 0.52f));
+            DrawTexturePro(ct, { 0, 0, cw, ch }, { cx, cy, cw, ch }, { 0, 0 }, 0.0f, WHITE);
         }
     }
 

@@ -69,9 +69,9 @@ static void titleUpdate(float dt) {
         return;
     }
     Vector2 m = getVirtualMouse();
-    const float menuTop = 112.0f;
+    const float menuTop = 88.0f;
     for (int i = 0; i < 3; i++) {
-        Rectangle box{ std::floor(g.vw * 0.5f - 72.0f), menuTop + i * 21.0f, 144.0f, 18.0f };
+        Rectangle box{ std::floor(g.vw * 0.5f - 72.0f), menuTop + i * 19.0f, 144.0f, 17.0f };
         if (CheckCollisionPointRec(m, box)) {
             g.titleIndex = i;
             if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
@@ -90,7 +90,7 @@ static void introUpdate(float dt) {
         // Begin the adventure inside the bounded, walled town of Elmswick!
         // Stepping out any town gate opens onto the Lufia II miniature World Map.
         townEnterAtCoords(0, 0, 2);
-        cinemaArrive("ELMSWICK", "walk out any gate to reach the World Map", 0.0f, -4.0f);
+        cinemaArrive("ELMSWICK", "Route 765 - paddock gate", 0.0f, -4.0f);
         playSoundIf(g.assets.confirm);
     }
 }

@@ -417,55 +417,62 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 drawAtlasCell(rmask, 15, dx, dy);
 
                 // Red & cream FIA apex kerbs along non-road boundaries
-                const Color kRed  { 208, 44, 42, 230 };
-                const Color kWhite{ 232, 232, 224, 230 };
-                if (!(rmask & 1)) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)dx + s, (int)dy, 4, 2, ((tx * 4 + s / 4) & 1) ? kRed : kWhite);
-                }
-                if (!(rmask & 4)) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)dx + s, (int)dy + 14, 4, 2, ((tx * 4 + s / 4) & 1) ? kWhite : kRed);
-                }
-                if (!(rmask & 8)) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)dx, (int)dy + s, 2, 4, ((ty * 4 + s / 4) & 1) ? kRed : kWhite);
-                }
-                if (!(rmask & 2)) {
-                    for (int s = 0; s < 16; s += 4)
-                        DrawRectangle((int)dx + 14, (int)dy + s, 2, 4, ((ty * 4 + s / 4) & 1) ? kWhite : kRed);
-                }
-
-                // Dashed sodium-amber road centerline
-                if ((rmask & 5) == 5 && (ty & 1) == 0)
-                    DrawRectangle((int)dx + 7, (int)dy + 2, 2, 9, Color{ 236, 186, 86, 180 });
-                if ((rmask & 10) == 10 && (tx & 1) == 0)
-                    DrawRectangle((int)dx + 2, (int)dy + 7, 9, 2, Color{ 236, 186, 86, 180 });
-
-                // Sodium streetlamp glow at periodic tiles and corners
+                // Clean corner-only FIA apex kerbs on turns (hairpins pop like Ridge Racer
+                // without zig-zagging red/white candy-cane around every straight tile!)
                 bool isCorner = (rmask == 3 || rmask == 6 || rmask == 9 || rmask == 12);
-                if (isCorner || (((tx * 7 + ty * 13) & 7) == 0)) {
-                    DrawCircleGradient((int)(dx + 8.0f), (int)(dy + 8.0f), 22.0f,
-                                       Fade(Color{ 255, 176, 66, 255 }, isCorner ? 0.30f : 0.20f), BLANK);
+                if (isCorner) {
+                    const Color kRed  { 208, 46, 42, 225 };
+                    const Color kWhite{ 238, 236, 228, 225 };
+                    if (!(rmask & 1)) {
+                        for (int s = 0; s < 16; s += 4)
+                            DrawRectangle((int)dx + s, (int)dy, 4, 2, ((tx * 4 + s / 4) & 1) ? kRed : kWhite);
+                    }
+                    if (!(rmask & 4)) {
+                        for (int s = 0; s < 16; s += 4)
+                            DrawRectangle((int)dx + s, (int)dy + 14, 4, 2, ((tx * 4 + s / 4) & 1) ? kWhite : kRed);
+                    }
+                    if (!(rmask & 8)) {
+                        for (int s = 0; s < 16; s += 4)
+                            DrawRectangle((int)dx, (int)dy + s, 2, 4, ((ty * 4 + s / 4) & 1) ? kRed : kWhite);
+                    }
+                    if (!(rmask & 2)) {
+                        for (int s = 0; s < 16; s += 4)
+                            DrawRectangle((int)dx + 14, (int)dy + s, 2, 4, ((ty * 4 + s / 4) & 1) ? kWhite : kRed);
+                    }
+                }
+
+                // Crisp dashed sodium-amber highway centerline
+                if ((rmask & 5) == 5 && (ty & 1) == 0)
+                    DrawRectangle((int)dx + 7, (int)dy + 3, 2, 8, Color{ 244, 198, 96, 190 });
+                if ((rmask & 10) == 10 && (tx & 1) == 0)
+                    DrawRectangle((int)dx + 3, (int)dy + 7, 8, 2, Color{ 244, 198, 96, 190 });
+
+                // Warm sodium streetlamp glow at corners and milestone intervals
+                if (isCorner || (((tx * 7 + ty * 13) & 15) == 0)) {
+                    DrawCircleGradient((int)(dx + 8.0f), (int)(dy + 8.0f), 19.0f,
+                                       Fade(Color{ 255, 184, 78, 255 }, isCorner ? 0.24f : 0.14f), BLANK);
                 }
 
                 // Highway near-field shoulder props (kept off the centerline)
                 uint32_t hh = apfa::owHash2(tx, ty, seed ^ 0xC0FFEEu);
                 if (isCorner && g.assets.arrowSign.id && (hh % 3u) == 0u) {
-                    float sx = (rmask & 8) ? dx + 15.0f : dx - 14.0f;
-                    float sy = (rmask & 1) ? dy + 13.0f : dy - 13.0f;
-                    DrawTexturePro(g.assets.arrowSign, { 0, 0, 16, 16 },
-                                   { sx, sy, 12, 12 }, { 0, 0 }, 0.0f, WHITE);
+                    float sx = (rmask & 8) ? dx + 15.0f : dx - 12.0f;
+                    float sy = (rmask & 1) ? dy + 13.0f : dy - 11.0f;
+                    DrawTexturePro(g.assets.arrowSign,
+                                   { 0, 0, (float)g.assets.arrowSign.width, (float)g.assets.arrowSign.height },
+                                   { sx, sy, 10, 10 }, { 0, 0 }, 0.0f, WHITE);
                 } else if (!(rmask & 1) && (hh % 19u) == 0u && g.assets.barrier.id) {
                     Texture2D& bt = ((tx & 1) && g.assets.barrierWhite.id) ? g.assets.barrierWhite : g.assets.barrier;
                     DrawTexturePro(bt, { 0, 0, (float)bt.width, (float)bt.height },
                                    { dx - 6.0f, dy - 7.0f, 28.0f, 7.0f }, { 0, 0 }, 0.0f, WHITE);
                 } else if (!(rmask & 2) && (hh % 23u) == 0u && g.assets.cone.id) {
-                    DrawTexturePro(g.assets.cone, { 0, 0, 16, 16 },
-                                   { dx + 8.0f, dy + 2.0f, 12.0f, 12.0f }, { 0, 0 }, 0.0f, WHITE);
+                    DrawTexturePro(g.assets.cone,
+                                   { 0, 0, (float)g.assets.cone.width, (float)g.assets.cone.height },
+                                   { dx + 9.0f, dy + 3.0f, 9.0f, 9.0f }, { 0, 0 }, 0.0f, WHITE);
                 } else if (!(rmask & 8) && (hh % 29u) == 0u && g.assets.tires.id) {
-                    DrawTexturePro(g.assets.tires, { 0, 0, 16, 16 },
-                                   { dx - 6.0f, dy + 2.0f, 12.0f, 12.0f }, { 0, 0 }, 0.0f, WHITE);
+                    DrawTexturePro(g.assets.tires,
+                                   { 0, 0, (float)g.assets.tires.width, (float)g.assets.tires.height },
+                                   { dx - 5.0f, dy + 3.0f, 10.0f, 10.0f }, { 0, 0 }, 0.0f, WHITE);
                 }
             }
         }
@@ -511,7 +518,7 @@ void worldDrawOverworld() {
             DrawTexturePro(*tex, { 0, 0, (float)tex->width, (float)tex->height },
                            { floorf(cx - (float)tex->width * 0.5f), floorf(fy - (float)tex->height),
                              (float)tex->width, (float)tex->height },
-                           { 0, 0 }, 0.0f, Color{ 212, 218, 236, 255 });
+                           { 0, 0 }, 0.0f, Color{ 238, 242, 250, 255 });
 
             bool questGlint = (s.isLocketSite && !g.locketFound) ||
                               (s.isTowerSite && !g.towerChestOpened) ||
@@ -557,24 +564,20 @@ void worldDrawOverworld() {
                     float angle = (g.facing == 1) ? 0.0f
                                 : (g.facing == 0) ? 180.0f
                                 : (g.sideFlip ? 270.0f : 90.0f);
-                    float carY = fy - 8.0f;
-                    // Headlight beams cutting forward into the night highway
-                    Vector2 h0{ cx + dirX * 14.0f, carY + dirY * 14.0f };
-                    Vector2 pL{ -dirY * 16.0f, dirX * 16.0f };
-                    DrawTriangle(h0,
-                                 { h0.x + dirX * 56.0f + pL.x, h0.y + dirY * 56.0f + pL.y },
-                                 { h0.x + dirX * 56.0f - pL.x, h0.y + dirY * 56.0f - pL.y },
-                                 Fade(Color{ 255, 242, 188, 255 }, 0.24f));
-                    DrawCircleGradient((int)(h0.x + dirX * 18.0f), (int)(h0.y + dirY * 18.0f),
-                                       22.0f, Fade(Color{ 255, 232, 165, 255 }, 0.26f), BLANK);
-                    // Red taillight glow behind
-                    DrawCircleGradient((int)(cx - dirX * 16.0f), (int)(carY - dirY * 16.0f),
-                                       12.0f, Fade(Color{ 255, 42, 34, 255 }, 0.34f), BLANK);
+                    float carY = floorf(fy - 5.0f);
+                    // Soft layered radial headlight pools cutting ahead (no flat giant triangle!)
+                    DrawCircleGradient((int)(cx + dirX * 16.0f), (int)(carY + dirY * 16.0f),
+                                       16.0f, Fade(Color{ 255, 240, 180, 255 }, 0.28f), BLANK);
+                    DrawCircleGradient((int)(cx + dirX * 28.0f), (int)(carY + dirY * 28.0f),
+                                       22.0f, Fade(Color{ 255, 232, 165, 255 }, 0.14f), BLANK);
+                    // Crisp crimson taillight glow behind
+                    DrawCircleGradient((int)(cx - dirX * 11.0f), (int)(carY - dirY * 11.0f),
+                                       8.0f, Fade(Color{ 255, 48, 38, 255 }, 0.38f), BLANK);
 
-                    float dw = 22.0f, dh = 40.0f;
-                    DrawEllipse((int)cx, (int)carY + 2, 11.0f, 5.0f, Fade(BLACK, 0.45f));
+                    float dw = 14.0f, dh = 24.0f;
+                    DrawEllipse((int)cx, (int)carY + 2, 7.5f, 3.5f, Fade(BLACK, 0.48f));
                     DrawTexturePro(carTex, { 0, 0, (float)carTex.width, (float)carTex.height },
-                                   { cx, carY, dw, dh },
+                                   { floorf(cx), carY, dw, dh },
                                    { dw * 0.5f, dh * 0.5f }, angle, WHITE);
                 } else {
                     Texture2D& sheet = g.assets.heroWalk[klass];
@@ -585,7 +588,7 @@ void worldDrawOverworld() {
                         if (g.facing == 2 && g.sideFlip) src.width = -24.0f;
                         float dw = 19.0f, dh = 25.0f;
                         DrawTexturePro(sheet, src, { floorf(cx - dw * 0.5f), floorf(fy - dh), dw, dh },
-                                       { 0, 0 }, 0.0f, Color{ 216, 224, 244, 255 });
+                                       { 0, 0 }, 0.0f, Color{ 238, 242, 252, 255 });
                     }
                 }
             }
@@ -669,25 +672,25 @@ void worldDrawOverviewMap() {
             auto kind = (apfa::OwTileKind)cache.kind[(size_t)r * mapCols + c];
             Color col{ 18, 28, 22, 255 };
             switch (kind) {
-                case apfa::OWT_DEEP_SEA:      col = Color{ 8, 16, 36, 255 }; break;
-                case apfa::OWT_SEA:           col = Color{ 16, 36, 68, 255 }; break;
-                case apfa::OWT_GRASS:         col = Color{ 18, 32, 24, 255 }; break;
+                case apfa::OWT_DEEP_SEA:      col = Color{ 16, 40, 112, 255 }; break;
+                case apfa::OWT_SEA:           col = Color{ 32, 76, 168, 255 }; break;
+                case apfa::OWT_GRASS:         col = Color{ 54, 128, 62, 255 }; break;
                 case apfa::OWT_FOREST_LEAF:
-                case apfa::OWT_FOREST_PINE:   col = Color{ 12, 22, 18, 255 }; break;
-                case apfa::OWT_SAND:          col = Color{ 68, 56, 38, 255 }; break;
-                case apfa::OWT_SNOW:          col = Color{ 130, 146, 174, 255 }; break;
-                case apfa::OWT_FOREST_SNOW:   col = Color{ 78, 96, 122, 255 }; break;
-                case apfa::OWT_SWAMP:         col = Color{ 16, 30, 28, 255 }; break;
-                case apfa::OWT_MOUNTAIN:      col = Color{ 28, 32, 44, 255 }; break;
-                case apfa::OWT_MOUNTAIN_SNOW: col = Color{ 106, 120, 148, 255 }; break;
+                case apfa::OWT_FOREST_PINE:   col = Color{ 28, 86, 42, 255 }; break;
+                case apfa::OWT_SAND:          col = Color{ 196, 168, 104, 255 }; break;
+                case apfa::OWT_SNOW:          col = Color{ 204, 218, 238, 255 }; break;
+                case apfa::OWT_FOREST_SNOW:   col = Color{ 126, 162, 192, 255 }; break;
+                case apfa::OWT_SWAMP:         col = Color{ 44, 84, 72, 255 }; break;
+                case apfa::OWT_MOUNTAIN:      col = Color{ 128, 102, 78, 255 }; break;
+                case apfa::OWT_MOUNTAIN_SNOW: col = Color{ 176, 186, 206, 255 }; break;
                 case apfa::OWT_BRIDGE_H:
-                case apfa::OWT_BRIDGE_V:      col = Color{ 78, 86, 102, 255 }; break;
+                case apfa::OWT_BRIDGE_V:      col = Color{ 180, 164, 132, 255 }; break;
                 case apfa::OWT_PASS_H:
-                case apfa::OWT_PASS_V:        col = Color{ 96, 102, 118, 255 }; break;
+                case apfa::OWT_PASS_V:        col = Color{ 176, 154, 124, 255 }; break;
                 default: break;
             }
             if (cache.road[(size_t)r * mapCols + c] && !apfa::owIsWater(kind))
-                col = Color{ 56, 62, 78, 255 };
+                col = Color{ 222, 198, 138, 255 };
             DrawRectangle((int)(ox + c * cellPx), (int)(oy + r * cellPx), cellPx, cellPx, col);
         }
     }
