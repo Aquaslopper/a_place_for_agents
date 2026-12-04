@@ -405,12 +405,12 @@ void sailUpdate(float dt) {
     // wake ages
     for (int i = 0; i < wakeN; i++) wakeAge[i] += dt;
 
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB)) {
+    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) ||
+        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         openPauseMenu(MODE_SAIL);
         return;
     }
-    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER) ||
-        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
+    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER)) {
         sailInteract();
         return;
     }

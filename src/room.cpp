@@ -1198,13 +1198,13 @@ void roomUpdate(float dt) {
         return;
     }
 
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB)) {
+    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) ||
+        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         openPauseMenu(MODE_ROOM);
         return;
     }
 
-    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER) ||
-        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
+    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER)) {
         float dx = g.roomPx - r.npcX, dy = g.roomPy - r.npcY;
         if (dx * dx + dy * dy < 3.4f * 3.4f) {
             talkToKeeper();

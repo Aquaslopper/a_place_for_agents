@@ -125,8 +125,9 @@ void overworldUpdate(float dt) {
         return;
     }
 
-    // Pause menu
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_X)) {
+    // Pause menu (ESC / Tab / X / right-click)
+    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_X) ||
+        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         openPauseMenu(MODE_OVERWORLD);
         return;
     }
@@ -137,9 +138,8 @@ void overworldUpdate(float dt) {
         else pushToast("Save failed.");
     }
 
-    // Explicit site entry button (Z / Enter / Space, or right-click)
-    if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
-        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
+    // Explicit site entry button (Z / Enter / Space)
+    if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
         int tx = (int)floorf(g.px);
         int ty = (int)floorf(g.py);
         if (worldEnterSiteAt(tx, ty)) return;

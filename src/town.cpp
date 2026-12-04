@@ -828,8 +828,9 @@ void townUpdate(float dt) {
     if (g.interactT > 0.0f) g.interactT -= dt;
     if (g.clickFlashT > 0.0f) g.clickFlashT = std::max(0.0f, g.clickFlashT - dt);
 
-    // Pause menu & Quicksave
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_X)) {
+    // Pause menu (ESC / Tab / X / right-click) & Quicksave
+    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_X) ||
+        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
         openPauseMenu(MODE_TOWN);
         return;
     }
@@ -838,9 +839,8 @@ void townUpdate(float dt) {
         else pushToast("Save failed.");
     }
 
-    // Interact button (Z / Enter / Space, or right-click)
-    if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
-        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
+    // Interact button (Z / Enter / Space)
+    if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
         if (tryTownInteract()) return;
     }
 
