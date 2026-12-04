@@ -283,7 +283,7 @@ void overworldUpdate(float dt) {
                               : (cell.kind == apfa::OWT_FOREST_LEAF || cell.kind == apfa::OWT_FOREST_PINE ||
                                  cell.kind == apfa::OWT_FOREST_SNOW || cell.kind == apfa::OWT_SWAMP ? 1.35f : 1.0f);
                 g.stepDist += dist * rateMul;
-                if (g.stepDist >= 11.5f) {
+                if (g.stepDist >= 23.0f) {
                     g.stepDist = 0.0f;
                     g.stepCounter++;
                     g.encounterGrace = 4.0f;

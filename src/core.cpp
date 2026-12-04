@@ -150,7 +150,9 @@ bool heroCanEquip(const Hero& h, int itemId) {
     return (d.klassMask & (1 << h.klass)) != 0;
 }
 int xpToNext(const Hero& h) {
-    return (int)(40.0f + 52.0f * powf((float)h.level, 1.45f));
+    // Classic SNES JRPG leveling curve (Lufia II / FFVI pacing):
+    // Lv1->2: 205, Lv2->3: 436, Lv3->4: 781, Lv5->6: 1778, Lv10->11: 5834
+    return (int)roundf(110.0f + 95.0f * powf((float)std::max(1, h.level), 1.78f));
 }
 const char* klassName(int klass) {
     switch (klass) {

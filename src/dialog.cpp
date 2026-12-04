@@ -13,13 +13,20 @@ static inline float uiOy() { return floorf((g.vh - BASE_VH) * 0.5f); }
 
 // ---- 256x224 UI layout (SNES frame) --------------------------------------
 // Every clickable rectangle lives here so drawing and hit-testing cannot drift.
-constexpr float MENU_TAB_X = 9.0f,  MENU_TAB_Y = 32.0f, MENU_TAB_W = 54.0f, MENU_TAB_H = 20.0f;
+constexpr int   MENU_TAB_COUNT = 6;
+constexpr int   kMenuTabPages[MENU_TAB_COUNT] = { 0, 8, 1, 2, 3, 4 };
+constexpr float MENU_TAB_X = 9.0f,  MENU_TAB_Y = 26.0f, MENU_TAB_W = 54.0f, MENU_TAB_H = 18.0f;
 constexpr float MENU_RETURN_X = 9.0f, MENU_RETURN_Y = 194.0f, MENU_RETURN_W = 54.0f, MENU_RETURN_H = 16.0f;
 constexpr float MENU_BODY_X = 66.0f, MENU_BODY_W = 186.0f;
 constexpr float MENU_IN_X = 72.0f,   MENU_IN_W = 174.0f;
 constexpr float MENU_FOOT_Y = 204.0f;
 
-static inline Rectangle menuTabRect(int i) { return { MENU_TAB_X, MENU_TAB_Y + i * 22.0f, MENU_TAB_W, MENU_TAB_H }; }
+static inline int menuTabSlotForPage(int page) {
+    for (int i = 0; i < MENU_TAB_COUNT; ++i)
+        if (kMenuTabPages[i] == page) return i;
+    return 0;
+}
+static inline Rectangle menuTabRect(int i) { return { MENU_TAB_X, MENU_TAB_Y + i * 20.0f, MENU_TAB_W, MENU_TAB_H }; }
 static inline Rectangle menuReturnRect() { return { MENU_RETURN_X, MENU_RETURN_Y, MENU_RETURN_W, MENU_RETURN_H }; }
 static inline Rectangle partyCardRect(int i) { return { MENU_IN_X, 12.0f + i * 62.0f, MENU_IN_W, 58.0f }; }
 static inline Rectangle itemRowRect(int row) { return { MENU_IN_X, 24.0f + row * 16.0f, MENU_IN_W, 15.0f }; }
@@ -656,13 +663,19 @@ void menuUpdate(float dt) {
     bool inSub = (g.menuPage == 1 && g.menuItem >= 0) || (g.menuPage == 2 && g.equipIndex >= 0);
     if (!inSub) {
         if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_Q)) {
-            g.menuPage = (g.menuPage + 4) % 5;
+            int prevPage = g.menuPage;
+            int slot = (menuTabSlotForPage(g.menuPage) + MENU_TAB_COUNT - 1) % MENU_TAB_COUNT;
+            g.menuPage = kMenuTabPages[slot];
+            if (g.menuPage == 8 && prevPage == 0) g.equipHero = std::max(0, std::min(2, g.menuIndex));
             g.menuIndex = 0; g.menuItem = -1; g.equipIndex = -1;
             playSoundIf(g.assets.cursor);
             return;
         }
         if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_E)) {
-            g.menuPage = (g.menuPage + 1) % 5;
+            int prevPage = g.menuPage;
+            int slot = (menuTabSlotForPage(g.menuPage) + 1) % MENU_TAB_COUNT;
+            g.menuPage = kMenuTabPages[slot];
+            if (g.menuPage == 8 && prevPage == 0) g.equipHero = std::max(0, std::min(2, g.menuIndex));
             g.menuIndex = 0; g.menuItem = -1; g.equipIndex = -1;
             playSoundIf(g.assets.cursor);
             return;
@@ -680,14 +693,40 @@ void menuUpdate(float dt) {
             else { g.mode = g.menuReturn; playSoundIf(g.assets.cancel); }
             return;
         }
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < MENU_TAB_COUNT; i++) {
             if (CheckCollisionPointRec(m, menuTabRect(i))) {
-                g.menuPage = i;
+                int prevPage = g.menuPage;
+                g.menuPage = kMenuTabPages[i];
+                if (g.menuPage == 8 && prevPage == 0) g.equipHero = std::max(0, std::min(2, g.menuIndex));
                 g.menuIndex = 0; g.menuItem = -1; g.equipIndex = -1;
                 playSoundIf(g.assets.cursor);
                 return;
             }
         }
+    }
+
+    // ---- Page 8: Character Status & Level / XP sheet
+    if (g.menuPage == 8) {
+        g.equipHero = std::max(0, std::min(2, g.equipHero));
+        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) {
+            g.equipHero = (g.equipHero + 2) % 3;
+            playSoundIf(g.assets.cursor);
+        }
+        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S) ||
+            IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) {
+            g.equipHero = (g.equipHero + 1) % 3;
+            playSoundIf(g.assets.cursor);
+        }
+        if (clicked) {
+            for (int i = 0; i < 3; i++) {
+                if (CheckCollisionPointRec(m, equipHeroRect(i))) {
+                    g.equipHero = i;
+                    playSoundIf(g.assets.cursor);
+                    break;
+                }
+            }
+        }
+        return;
     }
 
     // ---- Page 0: Party
@@ -1118,25 +1157,154 @@ void drawMenuScreen() {
 
     DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 8, 12, 26, 255 }, 0.85f));
     drawWindow({ 4, 4, 60, 216 });
-    drawTextCentered("MENU", 34, 13, Color{ 255, 232, 150, 255 }, 8);
+    drawTextCentered("MENU", 34, 11, Color{ 255, 232, 150, 255 }, 8);
 
-    const char* tabs[5] = { "Party", "Items", "Equip", "Quest", "Opts" };
-    for (int i = 0; i < 5; i++) {
-        bool sel = (i == g.menuPage);
+    const char* tabs[MENU_TAB_COUNT] = { "Party", "Stat", "Items", "Equip", "Quest", "Opts" };
+    for (int i = 0; i < MENU_TAB_COUNT; i++) {
+        bool sel = (kMenuTabPages[i] == g.menuPage);
         Rectangle r = menuTabRect(i);
         if (sel) drawPixelPanel(r, Color{ 56, 86, 164, 255 }, Color{ 255, 232, 150, 255 });
-        drawTextCentered(tabs[i], r.x + r.width * 0.5f, r.y + 6,
+        drawTextCentered(tabs[i], r.x + r.width * 0.5f, r.y + 5,
                          sel ? Color{ 255, 236, 176, 255 } : Color{ 215, 225, 248, 255 }, 8);
     }
     char gbuf[32]; snprintf(gbuf, sizeof(gbuf), "%d", g.gil);
-    drawText("Gil", 10, 156, Color{ 170, 185, 225, 255 }, 8);
-    drawText(gbuf, 10, 166, Color{ 255, 232, 150, 255 }, 8);
+    drawText("Gil", 10, 158, Color{ 170, 185, 225, 255 }, 8);
+    drawText(gbuf, 10, 168, Color{ 255, 232, 150, 255 }, 8);
     drawButton("Back", menuReturnRect(), 8);
 
     drawWindow({ MENU_BODY_X, 4, MENU_BODY_W, 216 });
 
+    // ---- Page 8: Character Stat Sheet (level, XP to next level, stats, gear, skills)
+    if (g.menuPage == 8) {
+        g.equipHero = std::max(0, std::min(2, g.equipHero));
+        for (int i = 0; i < 3; i++) {
+            Rectangle r = equipHeroRect(i);
+            bool sel = (i == g.equipHero);
+            drawPixelPanel(r, sel);
+            drawTextCentered(heroName(g.party[i].klass), r.x + r.width * 0.5f, r.y + 4,
+                             sel ? Color{ 255, 236, 176, 255 } : WHITE, 8);
+        }
+        const Hero& h = g.party[g.equipHero];
+
+        // 1. Portrait, class, level, status & HP/MP bars
+        Rectangle hdr{ MENU_IN_X, 29, MENU_IN_W, 48 };
+        drawPixelPanel(hdr, Color{ 24, 36, 82, 235 }, Color{ 96, 120, 178, 225 });
+        int faceIdx = (h.klass == KLASS_KNIGHT) ? FACE_KNIGHT
+                    : (h.klass == KLASS_MAGE ? FACE_MAGE : FACE_CLERIC);
+        Texture2D& f = g.assets.face[faceIdx];
+        if (f.id) DrawTexturePro(f, { 0, 0, (float)f.width, (float)f.height },
+                                 { hdr.x + 4, hdr.y + 8, 32, 32 }, { 0, 0 }, 0.0f,
+                                 h.ko ? Color{ 130, 130, 160, 255 } : WHITE);
+        char buf[96];
+        snprintf(buf, sizeof(buf), "%s - %s", heroName(h.klass), klassName(h.klass));
+        drawText(fitText(buf, 96.0f).c_str(), hdr.x + 40, hdr.y + 3, Color{ 255, 236, 176, 255 }, 8);
+        const char* rowLbl = (h.row == 0) ? "FRONT" : "BACK";
+        float rw = measureText(rowLbl, 8).x;
+        drawText(rowLbl, hdr.x + hdr.width - rw - 4, hdr.y + 3,
+                 h.row == 0 ? Color{ 150, 235, 175, 255 } : Color{ 160, 200, 255, 255 }, 8);
+
+        snprintf(buf, sizeof(buf), "Lv.%d", h.level);
+        drawText(buf, hdr.x + 40, hdr.y + 13, Color{ 255, 224, 122, 255 }, 8);
+        const char* stLbl = h.ko ? "K.O." : (h.poisoned ? "PSN" : "OK");
+        Color stCol = h.ko ? Color{ 255, 110, 110, 255 }
+                    : (h.poisoned ? Color{ 195, 130, 255, 255 } : Color{ 150, 235, 175, 255 });
+        float sw = measureText(stLbl, 8).x;
+        drawText(stLbl, hdr.x + hdr.width - sw - 4, hdr.y + 13, stCol, 8);
+
+        snprintf(buf, sizeof(buf), "HP %d/%d", h.hp, h.maxHp);
+        drawText(buf, hdr.x + 40, hdr.y + 22, WHITE, 8);
+        drawBar(hdr.x + 40, hdr.y + 31, hdr.width - 45, 3,
+                (float)h.hp / (float)std::max(1, h.maxHp),
+                Color{ 96, 220, 120, 255 }, Color{ 18, 26, 56, 255 });
+
+        snprintf(buf, sizeof(buf), "MP %d/%d", h.mp, h.maxMp);
+        drawText(buf, hdr.x + 40, hdr.y + 36, Color{ 180, 210, 255, 255 }, 8);
+        drawBar(hdr.x + 40, hdr.y + 43, hdr.width - 45, 3,
+                (float)h.mp / (float)std::max(1, h.maxMp),
+                Color{ 96, 160, 255, 255 }, Color{ 18, 26, 56, 255 });
+
+        // 2. Experience & Next Level progress bar
+        int need = std::max(1, xpToNext(h));
+        int rem  = std::max(0, need - h.xp);
+        float xpPct = std::max(0.0f, std::min(1.0f, (float)h.xp / (float)need));
+        Rectangle xpBox{ MENU_IN_X, 81, MENU_IN_W, 27 };
+        drawPixelPanel(xpBox, Color{ 20, 30, 68, 230 }, Color{ 85, 108, 164, 215 });
+        snprintf(buf, sizeof(buf), "EXP %d/%d", h.xp, need);
+        drawText(fitText(buf, 96.0f).c_str(), xpBox.x + 5, xpBox.y + 4, Color{ 245, 234, 192, 255 }, 8);
+        snprintf(buf, sizeof(buf), "NEXT %d", rem);
+        float nw = measureText(buf, 8).x;
+        drawText(buf, xpBox.x + xpBox.width - nw - 5, xpBox.y + 4, Color{ 255, 216, 106, 255 }, 8);
+        drawBar(xpBox.x + 5, xpBox.y + 15, xpBox.width - 10, 6, xpPct,
+                Color{ 244, 198, 72, 255 }, Color{ 16, 22, 46, 255 });
+        DrawRectangleLines((int)(xpBox.x + 5), (int)(xpBox.y + 15),
+                           (int)(xpBox.width - 10), 6, Color{ 130, 148, 196, 175 });
+
+        // 3. Total combat stats + equipment bonuses
+        Rectangle stBox{ MENU_IN_X, 112, MENU_IN_W, 33 };
+        drawPixelPanel(stBox, Color{ 20, 30, 68, 230 }, Color{ 85, 108, 164, 215 });
+        int totA = heroAtk(h), totD = heroDef(h), totM = heroMag(h), totS = heroSpd(h);
+        auto drawStatCell = [&](float cx, float cy, const char* lbl, int tot, int base) {
+            int bonus = tot - base;
+            drawText(lbl, cx, cy, Color{ 170, 194, 236, 255 }, 8);
+            char vb[24]; snprintf(vb, sizeof(vb), "%d", tot);
+            drawText(vb, cx + 26, cy, WHITE, 8);
+            if (bonus > 0) {
+                char bb[24]; snprintf(bb, sizeof(bb), "+%d", bonus);
+                drawText(bb, cx + 26 + measureText(vb, 8).x + 3, cy, Color{ 140, 238, 168, 255 }, 8);
+            }
+        };
+        drawStatCell(stBox.x + 6,  stBox.y + 6,  "ATK", totA, h.atk);
+        drawStatCell(stBox.x + 92, stBox.y + 6,  "DEF", totD, h.def);
+        drawStatCell(stBox.x + 6,  stBox.y + 19, "MAG", totM, h.mag);
+        drawStatCell(stBox.x + 92, stBox.y + 19, "SPD", totS, h.spd);
+        DrawLine((int)(stBox.x + 86), (int)(stBox.y + 4),
+                 (int)(stBox.x + 86), (int)(stBox.y + stBox.height - 4),
+                 Color{ 76, 98, 148, 180 });
+
+        // 4. Compact 2x2 equipped gear summary
+        Rectangle eqBox{ MENU_IN_X, 149, MENU_IN_W, 27 };
+        drawPixelPanel(eqBox, Color{ 20, 30, 68, 230 }, Color{ 85, 108, 164, 215 });
+        const char* slotTag[4] = { "W:", "S:", "A:", "R:" };
+        int eqIds[4] = { h.weapon, h.shield, h.armor, h.accessory };
+        for (int s = 0; s < 4; s++) {
+            float ex = eqBox.x + 5 + (s & 1) * 85.0f;
+            float ey = eqBox.y + 4 + (s >> 1) * 11.0f;
+            drawText(slotTag[s], ex, ey, Color{ 165, 188, 232, 255 }, 8);
+            if (eqIds[s] >= 0) {
+                drawText(fitText(itemDef(eqIds[s]).name, 69.0f).c_str(),
+                         ex + 12, ey, Color{ 232, 240, 255, 255 }, 8);
+            } else {
+                drawText("--", ex + 12, ey, Color{ 126, 142, 178, 200 }, 8);
+            }
+        }
+
+        // 5. Known skills + next unlock level
+        Rectangle skBox{ MENU_IN_X, 180, MENU_IN_W, 21 };
+        drawPixelPanel(skBox, Color{ 20, 30, 68, 230 }, Color{ 85, 108, 164, 215 });
+        SpellList known = spellsFor(h.klass, h.level);
+        SpellList all   = spellsFor(h.klass, 99);
+        std::string sline;
+        for (int i = 0; i < known.count; i++) {
+            if (i > 0) sline += ", ";
+            sline += known.spells[i].name;
+        }
+        drawText("SKL", skBox.x + 5, skBox.y + 2, Color{ 255, 224, 122, 255 }, 8);
+        drawText(fitText(sline.empty() ? "None" : sline.c_str(), skBox.width - 30.0f).c_str(),
+                 skBox.x + 25, skBox.y + 2, Color{ 208, 228, 255, 255 }, 8);
+        if (known.count < all.count && all.spells) {
+            const SpellDef& nxt = all.spells[known.count];
+            snprintf(buf, sizeof(buf), "Next: %s (Lv.%d)", nxt.name, nxt.level);
+            drawText(fitText(buf, skBox.width - 10.0f).c_str(),
+                     skBox.x + 5, skBox.y + 11, Color{ 162, 184, 226, 235 }, 8);
+        } else {
+            drawText("All skills learned", skBox.x + 5, skBox.y + 11, Color{ 148, 230, 172, 230 }, 8);
+        }
+
+        drawText("UP/DN hero  L/R tab", MENU_IN_X, MENU_FOOT_Y, Color{ 170, 185, 225, 230 }, 8);
+    }
+
     // ---- Page 0: Party
-    if (g.menuPage == 0) {
+    else if (g.menuPage == 0) {
         for (int i = 0; i < 3; i++) {
             const Hero& h = g.party[i];
             Rectangle card = partyCardRect(i);

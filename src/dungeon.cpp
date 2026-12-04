@@ -2140,7 +2140,7 @@ void dungeonUpdate(float dt) {
             D.stepDist -= 5.0f;
             D.stepCounter++;
             int zl = D.zoneBase + D.floor * 2;
-            float chance = std::min(0.30f, 0.13f + 0.012f * (float)zl);
+            float chance = std::min(0.15f, 0.065f + 0.006f * (float)zl);
             float roll = hashf(D.stepCounter * 17, (int)(D.px + D.py) * 19 + g.defeatedCount * 7,
                                D.seed ^ 0x3ec1u);
             if (roll < chance) {
