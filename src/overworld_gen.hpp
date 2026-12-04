@@ -143,6 +143,7 @@ OwSiteInfo owStartCavern(std::uint32_t seed);
 OwSiteInfo owBossCastle(std::uint32_t seed);
 OwSiteInfo owLocketSite(std::uint32_t seed);
 OwSiteInfo owTowerSite(std::uint32_t seed);
+OwSiteInfo owFrontierCavern(std::uint32_t seed);
 OwSiteInfo owTideIsland(std::uint32_t seed, int idx); // idx = 0..2
 
 } // namespace apfa

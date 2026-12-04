@@ -486,15 +486,15 @@ void roomCenter(const Room& r, int& cx, int& cy) {
 
 uint64_t chestIdAt(int tx, int ty, int floor) {
     return (1ull << 62) ^
-           ((uint64_t)(uint32_t)D.siteTx << 40) ^
-           ((uint64_t)(uint32_t)D.siteTy << 24) ^
+           ((uint64_t)((uint32_t)D.siteTx & 0x3FFFFFu) << 40) ^
+           ((uint64_t)((uint32_t)D.siteTy & 0xFFFFu) << 24) ^
            ((uint64_t)(uint32_t)(floor + 1) << 12) ^
            (uint64_t)hash2i(tx, ty, D.seed ^ 0xC4EAu);
 }
 uint64_t mobIdAt(int tx, int ty, int floor, int salt) {
     return (1ull << 63) ^
-           ((uint64_t)(uint32_t)D.siteTx << 40) ^
-           ((uint64_t)(uint32_t)D.siteTy << 24) ^
+           ((uint64_t)((uint32_t)D.siteTx & 0x3FFFFFu) << 40) ^
+           ((uint64_t)((uint32_t)D.siteTy & 0xFFFFu) << 24) ^
            ((uint64_t)(uint32_t)(floor + 1) << 12) ^
            (uint64_t)hash2i(tx + salt * 131, ty - salt * 17, D.seed ^ 0xF00Du);
 }
@@ -1442,8 +1442,10 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     D.active = true;
     D.siteTx = siteTx; D.siteTy = siteTy;
     D.startCavern = startCavern;
-    int fx, fy; frontierCavernSite(fx, fy);
-    D.frontierCavern = siteTx == fx && siteTy == fy;
+    auto fc = apfa::owFrontierCavern(g.worldSeed ? g.worldSeed : 1337u);
+    D.frontierCavern = (!startCavern && siteTx == fc.tx && siteTy == fc.ty);
+    g.onShip = false;
+    g.sailing = false;
     D.seed = g.worldSeed ^ hash2i(siteTx, siteTy, 0xD0A6Eu) ^ (startCavern ? 0x57ACu : 0u);
     static const EnemyKind nearGuardians[] = {EN_WOLF, EN_GOBLIN, EN_BANDIT, EN_PORCUPINE, EN_ZOMBIE, EN_CINDER_IMP};
     static const EnemyKind midGuardians[]  = {EN_ORC, EN_GHOST, EN_REAPER, EN_HARPY, EN_BURROWER, EN_SHADOW_WOLF};

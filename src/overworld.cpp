@@ -160,6 +160,8 @@ void overworldUpdate(float dt) {
                    IsKeyDown(KEY_UP) || IsKeyDown(KEY_W) || IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
     if (kbInput && !g.walkQueue.empty()) clearWalkTargets();   // keyboard takes back control
 
+    bool snapped = false;
+    float snapOldX = g.px, snapOldY = g.py;
     if (!g.walkQueue.empty()) {
         const auto& wp = g.walkQueue.front();
         float cx = wp.first + 0.5f, cy = wp.second + 0.5f;
@@ -167,7 +169,21 @@ void overworldUpdate(float dt) {
         float dist = hypotf(ddx, ddy);
         float step = speed * dt;
         if (dist <= step + 0.03f) {
-            g.px = cx; g.py = cy;
+            bool board = false, disembark = false;
+            if (canMoveToOw(cx, cy, board, disembark)) {
+                if (dist > 0.001f) {
+                    if (fabsf(ddx) >= fabsf(ddy)) {
+                        g.facing = 2;
+                        g.sideFlip = (ddx < 0.0f);
+                    } else {
+                        g.facing = (ddy > 0.0f) ? 0 : 1;
+                    }
+                }
+                g.px = cx; g.py = cy;
+                if (board) { g.onShip = true; pushToast("Set sail!"); }
+                else if (disembark) { g.onShip = false; }
+                snapped = true;
+            }
             g.walkQueue.erase(g.walkQueue.begin());
             if (g.walkQueue.empty()) g.hasMoveTarget = false;
         } else {
@@ -180,33 +196,37 @@ void overworldUpdate(float dt) {
         if (IsKeyDown(KEY_UP)    || IsKeyDown(KEY_W)) dy -= 1.0f;
     }
 
-    if (dx != 0.0f || dy != 0.0f) {
-        if (dx != 0.0f && dy != 0.0f) { dx *= 0.7071f; dy *= 0.7071f; }
-        if (fabsf(dx) >= fabsf(dy)) {
-            g.facing = 2;
-            g.sideFlip = (dx < 0.0f);
-        } else {
-            g.facing = (dy > 0.0f) ? 0 : 1;
-        }
+    if (snapped || dx != 0.0f || dy != 0.0f) {
+        float oldX = snapped ? snapOldX : g.px;
+        float oldY = snapped ? snapOldY : g.py;
+        bool moved = snapped;
 
-        float oldX = g.px, oldY = g.py;
-        float nx = g.px + dx * speed * dt;
-        float ny = g.py + dy * speed * dt;
+        if (!snapped) {
+            if (dx != 0.0f && dy != 0.0f) { dx *= 0.7071f; dy *= 0.7071f; }
+            if (fabsf(dx) >= fabsf(dy)) {
+                g.facing = 2;
+                g.sideFlip = (dx < 0.0f);
+            } else {
+                g.facing = (dy > 0.0f) ? 0 : 1;
+            }
 
-        bool moved = false;
-        bool board = false, disembark = false;
+            float nx = g.px + dx * speed * dt;
+            float ny = g.py + dy * speed * dt;
 
-        // Try sliding on X and Y independently for crisp overworld navigation
-        if (dx != 0.0f && canMoveToOw(nx, g.py, board, disembark)) {
-            g.px = nx; moved = true;
-            if (board) { g.onShip = true; pushToast("Set sail!"); }
-            else if (disembark) { g.onShip = false; }
-        }
-        board = disembark = false;
-        if (dy != 0.0f && canMoveToOw(g.px, ny, board, disembark)) {
-            g.py = ny; moved = true;
-            if (board) { g.onShip = true; pushToast("Set sail!"); }
-            else if (disembark) { g.onShip = false; }
+            bool board = false, disembark = false;
+
+            // Try sliding on X and Y independently for crisp overworld navigation
+            if (dx != 0.0f && canMoveToOw(nx, g.py, board, disembark)) {
+                g.px = nx; moved = true;
+                if (board) { g.onShip = true; pushToast("Set sail!"); }
+                else if (disembark) { g.onShip = false; }
+            }
+            board = disembark = false;
+            if (dy != 0.0f && canMoveToOw(g.px, ny, board, disembark)) {
+                g.py = ny; moved = true;
+                if (board) { g.onShip = true; pushToast("Set sail!"); }
+                else if (disembark) { g.onShip = false; }
+            }
         }
 
         g.moving = moved;

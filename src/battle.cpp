@@ -463,12 +463,21 @@ static void executeHeroSpellOnFoe(int hi, const SpellDef& sp, int fi) {
     setBanner(b, 1.3f);
     FxKind fx = spellFxKind(sp.fx);
 
+    bool isShieldBash = (strcmp(sp.name, "Shield Bash") == 0);
+    if (isShieldBash) B.defending[hi] = true;
+
     auto hitOne = [&](int idx) {
         bool weak = (sp.school != SCH_NONE) && ((B.foes[idx].weak & (1 << sp.school)) != 0);
         if (sp.school == SCH_PHYS) {
             bool crit = false;
             int dmg = physicalDamage(heroAtk(h) + sp.power / 2, B.foes[idx].def, false, false, crit);
             damageFoe(idx, dmg, crit, weak, fx);
+            if (isShieldBash && B.foes[idx].alive) {
+                float delay = B.foes[idx].boss ? 0.35f : 0.55f;
+                B.foes[idx].atb = std::max(0.0f, B.foes[idx].atb - delay);
+                spawnFloater("STAGGER!", foeScreenX(B.foes[idx]), foeScreenY(B.foes[idx]) - 36,
+                             Color{ 148, 224, 255, 255 });
+            }
         } else {
             int dmg = magicDamage(heroMag(h), sp.power, B.foes[idx].def, weak);
             damageFoe(idx, dmg, false, weak, fx);

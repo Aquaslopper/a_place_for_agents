@@ -119,6 +119,7 @@ static void gameOverUpdate() {
         g.travelMap = false;
         g.stepDist = 0.0f;
         g.encounterGrace = 4.0f;
+        dungeonResetRuntime();
         clearWalkTargets();
         townEnterAtCoords(0, 0, 2);
         pushToast("Rescued to Elmswick. Recovery cost: " + std::to_string(recoveryFee) + " gil.");
