@@ -38,7 +38,10 @@ static void overworldClickMove() {
     int tx = (int)floorf((m.x + g.camX) / TILE);
     int ty = (int)floorf((m.y + g.camY) / TILE);
     int sx = (int)floorf(g.px), sy = (int)floorf(g.py);
-    if (tx == sx && ty == sy) return;
+    if (tx == sx && ty == sy) {
+        worldEnterSiteAt(sx, sy);
+        return;
+    }
     bool onShip = g.onShip;
     std::vector<std::pair<int, int>> path;
     bool ok = gridFindPath(sx, sy, tx, ty, 12000,

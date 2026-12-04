@@ -524,11 +524,13 @@ static void townClickMove() {
         goalTy = (int)floorf(sTown.npcs[talkN].y);
     } else {
         doorB = apfa::townDoorAt(t, tx, ty);
-        if (doorB < 0) {   // clicking the building body walks to its door
+        if (doorB < 0) {   // clicking anywhere on the building body/roof walks to its door
             for (int i = 0; i < (int)t.buildings.size(); ++i) {
                 const auto& b = t.buildings[i];
                 int leftX = b.tx - b.w / 2, rightX = leftX + b.w - 1;
-                if (tx >= leftX && tx <= rightX && ty >= b.ty - b.h + 1 && ty <= b.ty) { doorB = i; break; }
+                if (tx >= leftX && tx <= rightX && ty >= b.ty - std::max(b.h, 3) && ty <= b.ty) {
+                    doorB = i; break;
+                }
             }
         }
         if (doorB >= 0) {
@@ -542,7 +544,22 @@ static void townClickMove() {
             if (chestId == 0) {
                 for (int i = 0; i < (int)t.props.size(); ++i) {
                     const auto& p = t.props[i];
-                    if (p.tx == tx && p.ty == ty && townInteractiveProp(p)) { propIdx = i; break; }
+                    if (p.tx == tx && p.ty == ty && townInteractiveProp(p)) {
+                        propIdx = i;
+                        if (!apfa::townCellWalkable(t, goalTx, goalTy)) {
+                            static const int dx4[4] = { 0, 0, -1, 1 };
+                            static const int dy4[4] = { 1, -1, 0, 0 };
+                            float bestD2 = 1e9f;
+                            for (int d = 0; d < 4; ++d) {
+                                int nx = p.tx + dx4[d], ny = p.ty + dy4[d];
+                                if (!apfa::townCellWalkable(t, nx, ny)) continue;
+                                float ddx = (nx + 0.5f) - g.px, ddy = (ny + 0.5f) - g.py;
+                                float d2 = ddx * ddx + ddy * ddy;
+                                if (d2 < bestD2) { bestD2 = d2; goalTx = nx; goalTy = ny; }
+                            }
+                        }
+                        break;
+                    }
                 }
             }
         }
@@ -588,14 +605,16 @@ static bool townResolveArrivals() {
     }
     if (g.walkDoorBuilding >= 0) {
         if (g.walkDoorBuilding < (int)t.buildings.size()) {
-            const auto& b = t.buildings[g.walkDoorBuilding];
+            const int bIdx = g.walkDoorBuilding;
+            const auto& b = t.buildings[bIdx];
             float dx = g.px - ((float)b.doorTx + 0.5f);
             float dy = g.py - ((float)b.doorTy + 0.5f);
-            if (fabsf(dx) < 0.7f && fabsf(dy) < 0.85f) {
+            if (fabsf(dx) < 0.85f && fabsf(dy) < 0.95f) {
                 clearWalkTargets();
+                sTown.doorDebounce = 0.55f;
                 g.interactT = 0.22f;
                 playSoundIf(g.assets.door);
-                enterBuilding(g.walkDoorBuilding);
+                enterBuilding(bIdx);
                 return true;
             }
         } else {
@@ -866,7 +885,12 @@ void townUpdate(float dt) {
         if (dist <= step + 0.03f) {
             g.px = cx; g.py = cy;
             g.walkQueue.erase(g.walkQueue.begin());
-            if (g.walkQueue.empty()) g.hasMoveTarget = false;
+            if (g.walkQueue.empty()) {
+                if (townResolveArrivals()) return;
+                bool hasPending = (g.walkTargetNpc >= 0 || g.walkDoorBuilding >= 0 ||
+                                   g.walkTargetChest != 0 || g.walkTargetProp >= 0);
+                if (!hasPending) g.hasMoveTarget = false;
+            }
         } else {
             dx = ddx / dist; dy = ddy / dist;
         }
