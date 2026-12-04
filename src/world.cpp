@@ -204,6 +204,7 @@ bool worldEnterSiteAt(int tx, int ty) {
             playSoundIf(g.assets.chime);
             for (int i = 0; i < 3; ++i) {
                 g.party[i].ko = false;
+                g.party[i].poisoned = false;
                 g.party[i].hp = g.party[i].maxHp;
                 g.party[i].mp = g.party[i].maxMp;
             }
@@ -777,7 +778,8 @@ void worldDrawOverviewMap() {
 // ================================================================ Legacy compat helpers
 SurveyTerrain worldSurveyTerrain(int tx, int ty) {
     SurveyTerrain st;
-    auto t = apfa::owSampleTile(activeSeed(), tx, ty);
+    uint32_t seed = activeSeed();
+    auto t = apfa::owSampleTile(seed, tx, ty);
     st.terrain = toLegacyTerrain(t.kind);
     st.water = apfa::owIsWater(t.kind);
     st.deep = (t.kind == apfa::OWT_DEEP_SEA);
@@ -789,8 +791,18 @@ SurveyTerrain worldSurveyTerrain(int tx, int ty) {
     if (t.kind == apfa::OWT_SAND) st.biome = BI_DUNES;
     else if (t.kind == apfa::OWT_SNOW || t.kind == apfa::OWT_FOREST_SNOW || t.kind == apfa::OWT_MOUNTAIN_SNOW) st.biome = BI_FROST;
     else if (t.kind == apfa::OWT_SWAMP) st.biome = BI_FEN;
+    else if (t.kind == apfa::OWT_PASS_H || t.kind == apfa::OWT_PASS_V || st.crag) st.biome = BI_HEATH;
+    else if (t.kind == apfa::OWT_FOREST_LEAF &&
+             apfa::owFbm((float)tx * 0.032f + 11.0f, (float)ty * 0.032f - 7.0f, seed ^ 0xA4BE5u, 3) > 0.56f)
+        st.biome = BI_AMBER;
     else if (st.forest) st.biome = BI_FOREST;
-    else st.biome = BI_MEADOW;
+    else {
+        bool nearMtn = false;
+        for (int dy = -2; dy <= 2 && !nearMtn; ++dy)
+            for (int dx = -2; dx <= 2; ++dx)
+                if (apfa::owIsMountain(apfa::owSampleTile(seed, tx + dx, ty + dy).kind)) { nearMtn = true; break; }
+        st.biome = nearMtn ? BI_HEATH : BI_MEADOW;
+    }
     st.elevation = st.water ? -0.3f : (st.crag ? 0.9f : 0.4f);
     return st;
 }

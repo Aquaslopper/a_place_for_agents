@@ -1567,7 +1567,7 @@ bool saveGame() {
     Mode curScene = (g.mode == MODE_MENU) ? g.menuReturn
                   : (g.mode == MODE_DIALOG ? g.dialogReturn : g.mode);
     bool savingInTown = (curScene == MODE_TOWN) || (curScene == MODE_ROOM && townActive());
-    bool savingInDungeon = (curScene == MODE_DUNGEON) || dungeonActive();
+    bool savingInDungeon = !savingInTown && ((curScene == MODE_DUNGEON) || dungeonActive());
     float savedPx = savingInDungeon ? g.owReturnX : g.px;
     float savedPy = savingInDungeon ? g.owReturnY : g.py;
     b.px = savedPx;
@@ -1829,7 +1829,7 @@ bool loadGame() {
         h.armor = (b.heroes[i].armor >= -1 && b.heroes[i].armor < IT_COUNT) ? b.heroes[i].armor : -1;
         h.accessory = (b.heroes[i].accessory >= -1 && b.heroes[i].accessory < IT_COUNT) ? b.heroes[i].accessory : -1;
         h.ko = b.heroes[i].ko != 0 || h.hp == 0;
-        h.row = b.heroes[i].row;
+        h.row = (b.heroes[i].row != 0) ? 1 : 0;
         h.poisoned = b.heroes[i].poisoned != 0;
     }
     for (int q = 0; q < QUEST_COUNT; q++) {

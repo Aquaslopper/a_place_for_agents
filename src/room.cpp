@@ -1094,9 +1094,13 @@ static void talkToKeeper() {
     } else if (g.roomNpcFace == FACE_ELDER && g.villageLoaded && g.village.startVillage) {
         if (g.quests[QUEST_CROWN].state == QS_DONE) {
             lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The Crown gleams once more in Elmswick. The road beyond is yours.\"" });
-            if (!g.frontierGuardian)
-                lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Beyond the castle, follow the road through the far pass to a guardian's cavern.\"" });
-            else
+            if (!g.frontierGuardian) {
+                auto fc = apfa::owFrontierCavern(g.worldSeed ? g.worldSeed : 1337u);
+                std::string fhint = compassHint((float)g.currentTownOwTx, (float)g.currentTownOwTy,
+                                                (float)fc.tx, (float)fc.ty);
+                lines.push_back({ g.roomNpcFace, g.roomNpcName,
+                    "\"Beyond the castle, head " + fhint + " to " + fc.name + " — a frontier guardian waits in its vault.\"" });
+            } else
                 lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The far cavern's guardian has fallen, and our maps have grown.\"" });
         } else if (itemCount(IT_CROWN) > 0 || g.bossDefeated) {
             lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"You reclaimed the Crown of Elm from the Works Garage! Take this Dragon Scale chassis plate and 500 gil!\"" });

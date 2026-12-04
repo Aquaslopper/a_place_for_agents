@@ -69,6 +69,37 @@ BfsResult flood(std::uint32_t seed, int rx, int ry, int sx, int sy) {
     return r;
 }
 
+BfsResult floodLand(std::uint32_t seed, int rx, int ry, int sx, int sy) {
+    // Flood across all non-water tiles (ignoring mountains) to tell whether two
+    // sites sit on the same landmass versus separate offshore islands.
+    BfsResult r;
+    r.seen.assign(static_cast<std::size_t>(REGION) * REGION, 0);
+    int baseX = rx * REGION, baseY = ry * REGION;
+    std::vector<int> q;
+    q.reserve(4096);
+    if (apfa::owIsWater(apfa::owSampleTile(seed, sx, sy).kind)) return r;
+    q.push_back(localIndex(sx - baseX, sy - baseY));
+    r.seen[q[0]] = 1;
+    static const int dx4[4] = {1, -1, 0, 0};
+    static const int dy4[4] = {0, 0, 1, -1};
+    for (std::size_t head = 0; head < q.size(); ++head) {
+        int id = q[head];
+        int ly = id / REGION - HALF;
+        int lx = id % REGION - HALF;
+        for (int d = 0; d < 4; ++d) {
+            int nx = lx + dx4[d], ny = ly + dy4[d];
+            if (nx < -HALF || nx >= HALF || ny < -HALF || ny >= HALF) continue;
+            int ni = localIndex(nx, ny);
+            if (r.seen[ni]) continue;
+            if (apfa::owIsWater(apfa::owSampleTile(seed, baseX + nx, baseY + ny).kind))
+                continue;
+            r.seen[ni] = 1;
+            q.push_back(ni);
+        }
+    }
+    return r;
+}
+
 std::vector<apfa::OwSiteInfo> sitesOfRegion(std::uint32_t seed, int rx, int ry) {
     int cx = rx * REGION, cy = ry * REGION;
     std::vector<apfa::OwSiteInfo> raw, out;
@@ -234,8 +265,13 @@ int main() {
             for (int ry = -1; ry <= 1; ++ry) {
                 for (int rx = -1; rx <= 1; ++rx) {
                     auto sites = sitesOfRegion(seed, rx, ry);
-                    BfsResult flood0;
-                    bool haveFlood = false;
+                    struct CompFlood {
+                        BfsResult foot;
+                        BfsResult land;
+                        int count = 0;
+                        std::string firstName;
+                    };
+                    std::vector<CompFlood> comps;
                     int settlements = 0, dungeons = 0;
                     for (const auto& s : sites) {
                         auto t = apfa::owSampleTile(seed, s.tx, s.ty);
@@ -256,20 +292,45 @@ int main() {
                         } else if (isDungeonKind(s.type)) {
                             ++dungeons;
                         }
-                        if (!haveFlood) {
-                            flood0 = flood(seed, rx, ry, s.tx, s.ty);
-                            haveFlood = true;
-                            if (flood0.seen.empty()) {
-                                std::fprintf(stderr, "FAIL seed=%u region(%d,%d): flood failed at '%s'\n",
-                                             seed, rx, ry, s.name.c_str());
+                        int lx = s.tx - rx * REGION, ly = s.ty - ry * REGION;
+                        int li = localIndex(lx, ly);
+                        int matchedFoot = -1;
+                        for (int ci = 0; ci < static_cast<int>(comps.size()); ++ci) {
+                            if (comps[ci].foot.seen[li]) { matchedFoot = ci; break; }
+                        }
+                        if (matchedFoot >= 0) {
+                            ++comps[matchedFoot].count;
+                            continue;
+                        }
+                        // If it shares a landmass with an earlier component yet
+                        // cannot be reached on foot, a range or cliff blocked it.
+                        for (const auto& cf : comps) {
+                            if (cf.land.seen[li]) {
+                                std::fprintf(stderr,
+                                    "FAIL seed=%u region(%d,%d): '%s' (%d,%d) unreachable on foot from '%s'\n",
+                                    seed, rx, ry, s.name.c_str(), s.tx, s.ty, cf.firstName.c_str());
                                 return 1;
                             }
                         }
-                        int lx = s.tx - rx * REGION, ly = s.ty - ry * REGION;
-                        if (!flood0.seen[localIndex(lx, ly)]) {
+                        CompFlood cf;
+                        cf.foot = flood(seed, rx, ry, s.tx, s.ty);
+                        cf.land = floodLand(seed, rx, ry, s.tx, s.ty);
+                        cf.count = 1;
+                        cf.firstName = s.name;
+                        if (cf.foot.seen.empty()) {
+                            std::fprintf(stderr, "FAIL seed=%u region(%d,%d): flood failed at '%s'\n",
+                                         seed, rx, ry, s.name.c_str());
+                            return 1;
+                        }
+                        comps.push_back(std::move(cf));
+                    }
+                    // Every populated island/continent must have at least 2
+                    // mutually-reachable sites (catches orphan unbridged pockets).
+                    for (const auto& cf : comps) {
+                        if (cf.count < 2 && (settlements + dungeons) >= 2) {
                             std::fprintf(stderr,
-                                "FAIL seed=%u region(%d,%d): '%s' (%d,%d) unreachable on foot\n",
-                                seed, rx, ry, s.name.c_str(), s.tx, s.ty);
+                                "FAIL seed=%u region(%d,%d): '%s' is stranded alone on its foot-component\n",
+                                seed, rx, ry, cf.firstName.c_str());
                             return 1;
                         }
                     }

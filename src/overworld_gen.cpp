@@ -201,8 +201,8 @@ OwClimate continentClimate(std::uint32_t seed, int rx, int ry) {
     std::uint32_t h = owHash2(rx * 7 + 13, ry * 11 - 5, seed ^ 0xC11A7Eu);
     float jx = static_cast<float>(h % 60u) - 30.0f;
     float jy = static_cast<float>((h >> 8) % 60u) - 30.0f;
-    return climateAtWorld(seed, static_cast<float>(rx * REGION) + 160.0f + jx,
-                          static_cast<float>(ry * REGION) + 160.0f + jy);
+    return climateAtWorld(seed, static_cast<float>(rx * REGION) + jx,
+                          static_cast<float>(ry * REGION) + jy);
 }
 
 OwTileKind plainForClimate(OwClimate c) {
@@ -262,16 +262,16 @@ void buildLand(Region& R, std::uint32_t seed) {
             float wxWorld = static_cast<float>(lx + baseX);
             float wyWorld = static_cast<float>(ly + baseY);
             float wx = wxWorld +
-                       (fbm(wxWorld * 0.018f + 31.0f, wyWorld * 0.018f - 11.0f, 0x51A9u, 2) - 0.5f) * 52.0f;
+                       (fbm(wxWorld * 0.018f + 31.0f, wyWorld * 0.018f - 11.0f, seed ^ 0x51A9u, 2) - 0.5f) * 52.0f;
             float wy = wyWorld +
-                       (fbm(wxWorld * 0.018f - 7.0f, wyWorld * 0.018f + 23.0f, 0x77C3u, 2) - 0.5f) * 52.0f;
+                       (fbm(wxWorld * 0.018f - 7.0f, wyWorld * 0.018f + 23.0f, seed ^ 0x77C3u, 2) - 0.5f) * 52.0f;
 
             // The continent field, read at the warped world position.
             float shape = landField(seed, wx, wy);
 
             // Coast detail, and extra detail only close to the waterline so
             // the interior stays solid.
-            float detail = (fbm(wxWorld * 0.075f + 5.0f, wyWorld * 0.075f + 17.0f, 0xC0A57u, 3) - 0.5f) * 0.16f;
+            float detail = (fbm(wxWorld * 0.075f + 5.0f, wyWorld * 0.075f + 17.0f, seed ^ 0xC0A57u, 3) - 0.5f) * 0.16f;
             float v = shape + detail;
 
             OwTileKind k = OWT_DEEP_SEA;
@@ -901,6 +901,7 @@ struct SitePlan {
     bool story = false;
     bool island = false;
     int islandIdx = -1;
+    int compId = 0;
     const char* fixedName = nullptr;
 };
 
@@ -1691,12 +1692,18 @@ void stampRoad(Region& R, const RoadPath& path, OwClimate climate) {
         } else if (isMountainKind(k)) {
             R.kind[id] = static_cast<std::uint8_t>(horizontal ? OWT_PASS_H : OWT_PASS_V);
         } else {
-            if (k == OWT_FOREST_LEAF || k == OWT_FOREST_PINE || k == OWT_FOREST_SNOW ||
-                k == OWT_SWAMP) {
-                R.kind[id] = static_cast<std::uint8_t>(
-                    climate == OWC_SNOW ? OWT_SNOW : (climate == OWC_SAND ? OWT_SAND : OWT_GRASS));
+            if (k == OWT_FOREST_SNOW) {
+                R.kind[id] = static_cast<std::uint8_t>(OWT_SNOW);
+            } else if (k == OWT_FOREST_LEAF || k == OWT_FOREST_PINE) {
+                R.kind[id] = static_cast<std::uint8_t>(OWT_GRASS);
+            } else if (k == OWT_SWAMP) {
+                OwClimate tc = climateAtWorld(R.seed,
+                                              static_cast<float>(x + R.rx * REGION),
+                                              static_cast<float>(y + R.ry * REGION));
+                R.kind[id] = static_cast<std::uint8_t>(plainForClimate(tc));
             }
         }
+        (void)climate;
         R.road[id] = 1;
     }
 }
@@ -2175,6 +2182,44 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
             (long long)std::chrono::duration_cast<std::chrono::milliseconds>(t3-t2).count(),
             (long long)std::chrono::duration_cast<std::chrono::milliseconds>(t4-t3).count());
 
+    // Collect all major land components (mainLand is comp 0; any secondary
+    // island/continent >= 1800 tiles gets populated & linked separately so
+    // distant twin continents are never left completely barren).
+    constexpr int kMinSecondaryLand = 1800;
+    std::vector<std::vector<std::uint8_t>> landComps;
+    landComps.push_back(mainLand);
+    {
+        std::vector<std::uint8_t> seen = mainLand;
+        std::vector<int> q;
+        q.reserve(4096);
+        static const int dx4[4] = {1, -1, 0, 0};
+        static const int dy4[4] = {0, 0, 1, -1};
+        for (int i = 0; i < N; ++i) {
+            if (!landMask[i] || seen[i]) continue;
+            q.clear();
+            q.push_back(i);
+            seen[i] = 1;
+            for (std::size_t h = 0; h < q.size(); ++h) {
+                int cur = q[h];
+                int cy = cur / REGION - HALF;
+                int cx = cur % REGION - HALF;
+                for (int d = 0; d < 4; ++d) {
+                    int nx = cx + dx4[d], ny = cy + dy4[d];
+                    if (!inRegion(nx, ny)) continue;
+                    int ni = ridx(nx, ny);
+                    if (seen[ni] || !landMask[ni]) continue;
+                    seen[ni] = 1;
+                    q.push_back(ni);
+                }
+            }
+            if (static_cast<int>(q.size()) >= kMinSecondaryLand) {
+                std::vector<std::uint8_t> cm(N, 0);
+                for (int id : q) cm[id] = 1;
+                landComps.push_back(std::move(cm));
+            }
+        }
+    }
+
     // ---- sites
     std::vector<SitePlan> plans;
     if (start) {
@@ -2188,20 +2233,50 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         planGenericSites(R, rng, climate, mainLand, plans);
     }
 
-    // Drop plans that landed outside the main component (a dungeon chosen on a
-    // tide islet would be unreachable and the quest compass would lie).
+    // Drop main-continent plans that landed outside mainLand (a dungeon chosen
+    // on a tide islet would be unreachable and the quest compass would lie).
     std::vector<SitePlan> kept;
-    for (const SitePlan& p : plans) {
-        if (!p.island) {
-            int id = ridx(p.x, p.y);
-            if (!inRegion(p.x, p.y)) continue;
-            if (!mainLand[id]) continue;
+    std::vector<std::pair<int, int>> tidePts;
+    for (SitePlan& p : plans) {
+        if (p.island) {
+            p.compId = -1;
+            tidePts.push_back({p.x, p.y});
+            kept.push_back(p);
+            continue;
         }
+        if (!inRegion(p.x, p.y)) continue;
+        if (!mainLand[ridx(p.x, p.y)]) continue;
+        p.compId = 0;
         kept.push_back(p);
     }
     plans.swap(kept);
 
+    // Populate secondary large landmasses (>= 1800 tiles) with their own towns,
+    // dungeons, and internal road networks.
+    for (int ci = 1; ci < static_cast<int>(landComps.size()); ++ci) {
+        std::vector<SitePlan> secPlans;
+        planGenericSites(R, rng, climate, landComps[ci], secPlans);
+        std::vector<SitePlan> validSec;
+        for (SitePlan& p : secPlans) {
+            if (!inRegion(p.x, p.y)) continue;
+            if (!landComps[ci][ridx(p.x, p.y)]) continue;
+            bool nearTide = false;
+            for (const auto& tp : tidePts) {
+                int dx = p.x - tp.first, dy = p.y - tp.second;
+                if (dx * dx + dy * dy < 18 * 18) { nearTide = true; break; }
+            }
+            if (nearTide) continue;
+            p.compId = ci;
+            validSec.push_back(p);
+        }
+        if (validSec.size() >= 2) {
+            for (const SitePlan& p : validSec) plans.push_back(p);
+        }
+    }
+
     // ---- pack into OwSiteInfo, clear pads
+    std::vector<int> siteComp;
+    siteComp.reserve(plans.size());
     int salt = 0;
     for (const SitePlan& p : plans) {
         if (!inRegion(p.x, p.y)) continue;
@@ -2233,21 +2308,40 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         }
         clearSitePad(R, s);
         R.sites.push_back(s);
+        siteComp.push_back(p.compId);
         ++salt;
     }
 
-    // ---- roads
+    // ---- roads (planned and repaired per land component so disconnected
+    // islands never spawn absurd trans-oceanic bridges)
     auto tRoads0 = std::chrono::steady_clock::now();
-    std::vector<Link> links = planLinks(R.sites, start);
+    std::size_t totalLinks = 0;
     int linkIndex = 0;
-    for (const Link& link : links) {
-        const OwSiteInfo& a = R.sites[link.a];
-        const OwSiteInfo& b = R.sites[link.b];
-        ++linkIndex;
-        if (a.tideIslandIdx >= 0 || b.tideIslandIdx >= 0) continue;
-        RoadPath path = routeMeander(R, a.tx, a.ty, b.tx, b.ty,
-                                     static_cast<std::uint32_t>(linkIndex) * 0x9E3779B9u);
-        if (path.ok) stampRoad(R, path, climate);
+    for (int ci = 0; ci < static_cast<int>(landComps.size()); ++ci) {
+        std::vector<int> members;
+        std::vector<OwSiteInfo> subSites;
+        for (int i = 0; i < static_cast<int>(R.sites.size()); ++i) {
+            if (siteComp[i] == ci && R.sites[i].tideIslandIdx < 0) {
+                members.push_back(i);
+                subSites.push_back(R.sites[i]);
+            }
+        }
+        if (members.size() < 2) continue;
+        std::vector<Link> subLinks = planLinks(subSites, start && ci == 0);
+        if (subLinks.empty()) {
+            // Secondary island with dungeons only: spur them from its first site
+            for (int k = 1; k < static_cast<int>(subSites.size()); ++k)
+                subLinks.push_back({0, k});
+        }
+        totalLinks += subLinks.size();
+        for (const Link& link : subLinks) {
+            const OwSiteInfo& a = R.sites[members[link.a]];
+            const OwSiteInfo& b = R.sites[members[link.b]];
+            ++linkIndex;
+            RoadPath path = routeMeander(R, a.tx, a.ty, b.tx, b.ty,
+                                         static_cast<std::uint32_t>(linkIndex) * 0x9E3779B9u);
+            if (path.ok) stampRoad(R, path, climate);
+        }
     }
 
     if (std::getenv("APFA_TIME")) {
@@ -2267,16 +2361,20 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         std::fprintf(stderr, "[world] roads %dx%d: %lld ms (%zu sites, %zu links)\n", rx, ry,
                      (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
                          std::chrono::steady_clock::now() - tRoads0).count(),
-                     R.sites.size(), links.size());
-    // ---- repair: guarantee every mainland site can be walked to from the
-    // first settlement. A river with no bridge is a bug, not a feature.
-    int hub = -1;
-    for (int i = 0; i < static_cast<int>(R.sites.size()); ++i)
-        if (owIsSettlement(R.sites[i].type) && R.sites[i].tideIslandIdx < 0) { hub = i; break; }
-    if (hub >= 0) {
+                     R.sites.size(), totalLinks);
+    // ---- repair: guarantee every site in a land component can be walked to
+    // from that component's hub. A river with no bridge is a bug, not a feature.
+    for (int ci = 0; ci < static_cast<int>(landComps.size()); ++ci) {
+        int hub = -1;
+        for (int i = 0; i < static_cast<int>(R.sites.size()); ++i) {
+            if (siteComp[i] != ci || R.sites[i].tideIslandIdx >= 0) continue;
+            if (owIsSettlement(R.sites[i].type)) { hub = i; break; }
+            if (hub < 0) hub = i;
+        }
+        if (hub < 0) continue;
         for (int i = 0; i < static_cast<int>(R.sites.size()); ++i) {
             const OwSiteInfo& s = R.sites[i];
-            if (i == hub || s.tideIslandIdx >= 0) continue;
+            if (i == hub || siteComp[i] != ci || s.tideIslandIdx >= 0) continue;
             if (regionBfsReachable(R, R.sites[hub].tx, R.sites[hub].ty, s.tx, s.ty)) continue;
             RoadPath path = routeRoad(R, R.sites[hub].tx, R.sites[hub].ty, s.tx, s.ty, true);
             stampRoad(R, path, climate);
@@ -2301,7 +2399,10 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         Province p;
         p.x = static_cast<int>(std::round(rng.frange(-70.0f, 70.0f)));
         p.y = static_cast<int>(std::round(rng.frange(-70.0f, 70.0f)));
-        p.name = provinceNameFor(seed, rx, ry, i, climate);
+        OwClimate pc = climateAtWorld(seed,
+                                      static_cast<float>(p.x + rx * REGION),
+                                      static_cast<float>(p.y + ry * REGION));
+        p.name = provinceNameFor(seed, rx, ry, i, pc);
         R.provinces.push_back(p);
     }
     if (start) {
@@ -2717,6 +2818,36 @@ OwSiteInfo owTowerSite(std::uint32_t seed) {
     s.cellX = floorDiv(s.tx, OW_CELL_SIZE);
     s.cellY = floorDiv(s.ty, OW_CELL_SIZE);
     return s;
+}
+
+OwSiteInfo owFrontierCavern(std::uint32_t seed) {
+    OwSiteInfo bc = owBossCastle(seed);
+    std::vector<OwSiteInfo> list;
+    // Search homeland north of Elm Works Garage plus the adjacent northern region
+    // so every seed gets a real, enterable procedural frontier dungeon.
+    owSitesInRect(seed, -155, -280, 155, bc.ty - 16, list);
+    const OwSiteInfo* best = nullptr;
+    int bestD2 = INT_MAX;
+    for (const auto& s : list) {
+        if (!owIsDungeonSite(s.type) || s.isStartCavern || s.isBossCastle || s.isLocketSite)
+            continue;
+        int dx = s.tx - bc.tx;
+        int dy = s.ty - (bc.ty - 75);
+        int d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) { bestD2 = d2; best = &s; }
+    }
+    if (best) return *best;
+    // Fallback: farthest non-story dungeon in the northern hemisphere of homeland
+    list.clear();
+    owSitesInRect(seed, -155, -155, 155, 155, list);
+    int maxD2 = -1;
+    for (const auto& s : list) {
+        if (!owIsDungeonSite(s.type) || s.isStartCavern || s.isBossCastle || s.isLocketSite)
+            continue;
+        int d2 = s.tx * s.tx + s.ty * s.ty;
+        if (d2 > maxD2) { maxD2 = d2; best = &s; }
+    }
+    return best ? *best : owTowerSite(seed);
 }
 
 OwSiteInfo owTideIsland(std::uint32_t seed, int idx) {

@@ -713,7 +713,7 @@ void menuUpdate(float dt) {
             }
             if (clicked) {
                 int scroll = std::max(0, g.menuIndex - 8);
-                for (int row = 0; row < 10 && scroll + row < n; row++) {
+                for (int row = 0; row < 9 && scroll + row < n; row++) {
                     if (CheckCollisionPointRec(m, itemRowRect(row))) {
                         g.menuIndex = scroll + row;
                         int id = items[g.menuIndex];
@@ -824,10 +824,9 @@ void menuUpdate(float dt) {
         return;
     }
 
-    // ---- Page 3: Quests + the Survey
+    // ---- Page 3: Quests + the Survey (LEFT/RIGHT switch top-level menu tabs; A/D flips subtab)
     if (g.menuPage == 3) {
-        if (IsKeyPressed(KEY_A) || IsKeyPressed(KEY_LEFT) ||
-            IsKeyPressed(KEY_D) || IsKeyPressed(KEY_RIGHT)) {
+        if (IsKeyPressed(KEY_A) || IsKeyPressed(KEY_D)) {
             g.journalTab = 1 - g.journalTab;
             playSoundIf(g.assets.cursor);
         }
@@ -1284,6 +1283,11 @@ void drawMenuScreen() {
             prog = (itemCount(IT_CROWN) > 0 || g.bossDefeated)
                  ? "Return to Chief Rowan"
                  : "Works Garage: " + compassHint(owX, owY, (float)bc2.tx, (float)bc2.ty);
+        } else if (q == QUEST_DEEP && st == QS_ACTIVE) {
+            auto sc = apfa::owStartCavern(seed);
+            prog = (itemCount(IT_STAR_METAL) > 0 || g.quests[QUEST_DEEP].progress > 0)
+                 ? "Return to Nell at the forge"
+                 : "Hollow Tunnel: " + compassHint(owX, owY, (float)sc.tx, (float)sc.ty);
         } else if (q == QUEST_TIDE && st == QS_ACTIVE)
             prog = "Tidewells " + std::to_string(g.tideFound) + "/" + std::to_string(TIDE_ISLANDS)
                  + (g.hasBoat ? " - launch" : " - see Bel");
