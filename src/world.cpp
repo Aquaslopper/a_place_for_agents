@@ -441,8 +441,7 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 drawAtlasCell(11, 0, dx, dy);
             }
 
-            // Pillar 1 — The Road: wet night asphalt ribbon, cambered kerbs,
-            // centerline lane dashes, sodium lighting, and shoulder furniture.
+            // Highway roads: asphalt, apex kerbs, centerline dashes, lamps, and shoulder props
             if (cell.hasRoad && !apfa::owIsWater(cell.kind) &&
                 cell.kind != apfa::OWT_BRIDGE_H && cell.kind != apfa::OWT_BRIDGE_V &&
                 cell.kind != apfa::OWT_PASS_H && cell.kind != apfa::OWT_PASS_V) {
@@ -591,8 +590,8 @@ void worldDrawOverworld() {
                 Rectangle dst{ floorf(cx - 11.0f), floorf(fy - 25.0f + bob), 22.0f, 28.0f };
                 DrawTexturePro(g.assets.boat, src, dst, { 0, 0 }, 0.0f, Color{ 214, 224, 242, 255 });
             } else {
-                // Pillar 2 — The Machine: on highway roads/bridges/passes, drive the car
-                // with twin warm headlights & red taillights; off-road, scout on foot.
+                // On highway roads/bridges/passes, drive the car with headlights & taillights;
+                // off-road, walk on foot.
                 auto here = apfa::owSampleTile(activeSeed(), (int)floorf(g.px), (int)floorf(g.py));
                 bool onHighway = here.hasRoad ||
                                  here.kind == apfa::OWT_BRIDGE_H || here.kind == apfa::OWT_BRIDGE_V ||

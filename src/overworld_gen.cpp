@@ -1,30 +1,14 @@
-// overworld_gen.cpp — the Lufia II world: bounded continents, drawn geography.
+// overworld_gen.cpp — seeded continent-scale overworld generator.
 //
-// The previous pass generated terrain as continuous fBm noise and stitched a
-// site and a road into every 24×24 macro-cell. That is a field, not a world: a
-// coastline was wherever the noise happened to cross the sea level, roads met
-// at right angles on a lattice, and a "continent" was confetti.
-//
-// This generator works at the scale a world map is designed at. The world is
-// divided into WORLD_REGION-sized cells; each cell holds one continent,
-// generated from a seeded recipe:
-//
-//   1. a landmass built from a handful of overlapping, noise-warped blobs
-//      (bays, peninsulas and a real coast instead of a threshold);
-//   2. mountain ranges drawn as polylines across the land, with passes carved
-//      only where a road crosses them;
-//   3. rivers drawn from a highland source to a coastal mouth, with bridges
-//      where the roads cross them;
-//   4. biomes from latitude, elevation and moisture, with a beach along the sea;
-//   5. settlements in valleys, on riverbanks and at harbours; dungeons in
-//      mountains, deep woods and remote ruins;
-//   6. a minimum-spanning road network, A*-routed around water and through
-//      passes, so every settlement and every dungeon can be walked to.
-//
-// Every continent is a pure function of (worldSeed, regionX, regionY): the same
-// seed always draws the same coast. The world stays endless — the ring beyond
-// the horizon is simply the next continent — but it is a world of places now,
-// not an infinite field of noise.
+// The world is divided into REGION-sized continent cells; each cell is a pure
+// function of (worldSeed, regionX, regionY) generating:
+//   1. landmasses, bays, peninsulas and offshore islands;
+//   2. mountain ranges with carved road passes;
+//   3. rivers from highlands to coast with road bridges;
+//   4. biomes from latitude, elevation and moisture;
+//   5. dense settlements, dungeons, caves, towers, temples and ruins across
+//      all continents and secondary islands;
+//   6. a minimum-spanning road network routed around water and through passes.
 #include "overworld_gen.hpp"
 
 #include <algorithm>
