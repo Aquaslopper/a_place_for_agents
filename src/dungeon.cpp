@@ -15,6 +15,19 @@ namespace {
 // ================================================================ types
 enum DunTile : uint8_t { DT_WALL = 0, DT_FLOOR = 1 };
 
+// Visual surface enrichment layered deterministically after BSP/chests/runes
+// (never alters chest/mob/rune save IDs or breaks floor reachability!)
+enum DunSurf : uint8_t {
+    DS_NONE = 0,
+    DS_MOSS = 1,     // 47-mask verdant cave moss bed (walkable)
+    DS_CARPET = 2,   // 9-slice gold-trimmed crimson shrine carpet (walkable)
+    DS_BRIDGE = 3,   // wooden plank bridge spanning an underground channel (walkable)
+    DS_HAZARD = 4,   // recessed subterranean pool (water / lava / abyss chasm in wall bay)
+    DS_ICE = 5,      // glossy blue ice sheet on floor (walkable, frost biome)
+    DS_WALL_U = 6,   // upper row of 2-row perspective north wall face
+    DS_WALL_L = 7    // lower row of 2-row perspective north wall face
+};
+
 // dungeon prop texture ids (mapped onto the shared asset sheet) — diversified per theme
 enum DunPropTex {
     DP_BARREL = 0, DP_CRATE, DP_PILLAR, DP_STATUE, DP_URN, DP_TORCH,
@@ -33,6 +46,7 @@ struct Room     { int x, y, w, h; };
 struct DunFloor {
     int w = 0, h = 0;
     std::vector<uint8_t> tiles;
+    std::vector<uint8_t> surf;      // DunSurf layer for SNES 2-row walls, water, bridges & carpets
     int entryTx = 0, entryTy = 0;
     int downTx = -1, downTy = -1;
     int vaultTx = -1, vaultTy = -1;
@@ -913,6 +927,155 @@ void generateFloor() {
             if (bestX >= 0) F.runes.push_back({bestX, bestY});
         }
     }
+
+    // --- SNES visual architecture pass (independent deterministic hash stream):
+    //     subterranean water/lava/abyss channels with wooden bridges, lush moss beds,
+    //     glossy ice patches, ornate crimson shrine carpets, and 2-row perspective walls!
+    F.surf.assign((size_t)F.w * (size_t)F.h, DS_NONE);
+    {
+        auto sAt = [&](int x, int y) -> uint8_t& { return F.surf[dIdx(x, y, F.w)]; };
+        uint32_t vsalt = D.seed ^ ((uint32_t)(D.floor + 1) * 0x9E3779B9u) ^ 0xD046E04u;
+
+        // 1. Subterranean water / lava / abyss chasm stream meandering horizontally or vertically.
+        //    Carves dramatic glowing basins into wall bays & spans every crossed floor cell with
+        //    a crisp walkable wooden plank bridge (100% preserving reachability & save IDs!).
+        bool horizStream = ((vsalt & 1u) == 0u);
+        int streamCount = (D.theme == TH_MIRE || D.theme == TH_MOSSY) ? 2 : 1;
+        for (int si = 0; si < streamCount; ++si) {
+            uint32_t sh = vsalt ^ ((uint32_t)si * 0x517CC1B7u);
+            if (horizStream) {
+                int baseY = 8 + (int)(sh % (uint32_t)std::max(1, F.h - 16));
+                for (int x = 2; x < F.w - 2; ++x) {
+                    int wy = baseY + (int)std::round(std::sin((float)x * 0.19f + (float)(sh & 31u)) * 2.4f);
+                    for (int dy = 0; dy <= 1; ++dy) {
+                        int y = wy + dy;
+                        if (y < 3 || y >= F.h - 2) continue;
+                        if (F.tiles[dIdx(x, y, F.w)] == DT_FLOOR) {
+                            sAt(x, y) = DS_BRIDGE;
+                        } else {
+                            // Only reveal basin near walkable dungeon areas so void stays clean
+                            bool nearFloor = false;
+                            for (int ny = -4; ny <= 4 && !nearFloor; ++ny)
+                                for (int nx = -4; nx <= 4 && !nearFloor; ++nx)
+                                    if (cellOpen(x + nx, y + ny)) nearFloor = true;
+                            if (nearFloor) sAt(x, y) = DS_HAZARD;
+                        }
+                    }
+                }
+            } else {
+                int baseX = 10 + (int)(sh % (uint32_t)std::max(1, F.w - 20));
+                for (int y = 3; y < F.h - 2; ++y) {
+                    int wx = baseX + (int)std::round(std::sin((float)y * 0.21f + (float)(sh & 31u)) * 2.6f);
+                    for (int dx = 0; dx <= 1; ++dx) {
+                        int x = wx + dx;
+                        if (x < 2 || x >= F.w - 2) continue;
+                        if (F.tiles[dIdx(x, y, F.w)] == DT_FLOOR) {
+                            sAt(x, y) = DS_BRIDGE;
+                        } else {
+                            bool nearFloor = false;
+                            for (int ny = -4; ny <= 4 && !nearFloor; ++ny)
+                                for (int nx = -4; nx <= 4 && !nearFloor; ++nx)
+                                    if (cellOpen(x + nx, y + ny)) nearFloor = true;
+                            if (nearFloor) sAt(x, y) = DS_HAZARD;
+                        }
+                    }
+                }
+            }
+            horizStream = !horizStream;
+        }
+
+        // 2. Scenic side alcove water/lava pools tucked next to wider chambers
+        for (const Room& r : rooms) {
+            uint32_t rh = hash2i(r.x, r.y, vsalt ^ 0x7711u);
+            if ((rh % 3u) != 0u) continue;
+            int px = (rh & 4u) ? (r.x - 3) : (r.x + r.w + 1);
+            int py = r.y + r.h / 2 - 1;
+            for (int dy = 0; dy < 3; ++dy) {
+                for (int dx = 0; dx < 3; ++dx) {
+                    int x = px + dx, y = py + dy;
+                    if (x >= 2 && y >= 3 && x < F.w - 2 && y < F.h - 2 &&
+                        F.tiles[dIdx(x, y, F.w)] == DT_WALL) {
+                        sAt(x, y) = DS_HAZARD;
+                    }
+                }
+            }
+        }
+
+        // 3. Lush 47-mask moss patches (or glossy blue ice sheets in frost caverns)
+        bool wantMoss = (D.theme == TH_MOSSY || D.theme == TH_ROOTED || D.theme == TH_MIRE || D.theme == TH_HEATH);
+        bool wantIce = (D.theme == TH_FROST);
+        if (wantMoss || wantIce) {
+            for (int y = 2; y < F.h - 2; ++y) {
+                for (int x = 2; x < F.w - 2; ++x) {
+                    if (F.tiles[dIdx(x, y, F.w)] != DT_FLOOR || sAt(x, y) != DS_NONE) continue;
+                    uint32_t mh = hash2i(x / 2, y / 2, vsalt ^ 0x4055u);
+                    if ((mh % (D.theme == TH_MIRE ? 3u : 5u)) == 0u) {
+                        sAt(x, y) = wantIce ? DS_ICE : DS_MOSS;
+                    }
+                }
+            }
+            // Also feather moss near chamber walls for natural dampness
+            for (int y = 2; y < F.h - 2; ++y) {
+                for (int x = 2; x < F.w - 2; ++x) {
+                    if (F.tiles[dIdx(x, y, F.w)] != DT_FLOOR || sAt(x, y) != DS_NONE) continue;
+                    bool adjWall = !cellOpen(x, y - 1) || !cellOpen(x - 1, y) || !cellOpen(x + 1, y);
+                    if (adjWall && (hash2i(x, y, vsalt ^ 0x33u) % 4u) == 0u) {
+                        sAt(x, y) = wantIce ? DS_ICE : DS_MOSS;
+                    }
+                }
+            }
+        }
+
+        // 4. Prune dry boardwalks: keep DS_BRIDGE only where it spans close to visible DS_HAZARD!
+        std::vector<uint8_t> keepBridge(F.surf.size(), 0);
+        for (int y = 1; y < F.h - 1; ++y) {
+            for (int x = 1; x < F.w - 1; ++x) {
+                if (sAt(x, y) != DS_BRIDGE) continue;
+                bool nearHaz = false;
+                for (int dy = -3; dy <= 3 && !nearHaz; ++dy)
+                    for (int dx = -3; dx <= 3 && !nearHaz; ++dx)
+                        if (inBounds(x + dx, y + dy) && sAt(x + dx, y + dy) == DS_HAZARD)
+                            nearHaz = true;
+                if (nearHaz) keepBridge[dIdx(x, y, F.w)] = 1;
+            }
+        }
+        for (size_t i = 0; i < F.surf.size(); ++i)
+            if (F.surf[i] == DS_BRIDGE && !keepBridge[i]) F.surf[i] = DS_NONE;
+
+        // 5. Ornate gold-trimmed crimson shrine carpets around entry, stairs down & guardian vault!
+        auto paintCarpet = [&](int cx, int cy, int rx, int ry) {
+            for (int y = cy - ry; y <= cy + ry; ++y) {
+                for (int x = cx - rx; x <= cx + rx; ++x) {
+                    if (x >= 1 && y >= 1 && x < F.w - 1 && y < F.h - 1 &&
+                        F.tiles[dIdx(x, y, F.w)] == DT_FLOOR && sAt(x, y) != DS_BRIDGE) {
+                        sAt(x, y) = DS_CARPET;
+                    }
+                }
+            }
+        };
+        paintCarpet(F.entryTx, F.entryTy, 1, 1);
+        if (F.downTx >= 0) paintCarpet(F.downTx, F.downTy, 1, 1);
+        if (F.vaultTx >= 0) paintCarpet(F.vaultTx, F.vaultTy, 2, 2);
+
+        // 5. Promote 2 rows of vertical 3/4 SNES perspective walls directly north of open floor or pools!
+        auto isOpenOrPool = [&](int x, int y) {
+            if (!inBounds(x, y)) return false;
+            return F.tiles[dIdx(x, y, F.w)] == DT_FLOOR || sAt(x, y) == DS_HAZARD;
+        };
+        for (int y = 1; y < F.h - 1; ++y) {
+            for (int x = 1; x < F.w - 1; ++x) {
+                if (isOpenOrPool(x, y)) continue;
+                if (isOpenOrPool(x, y + 1)) sAt(x, y) = DS_WALL_L;
+            }
+        }
+        for (int y = 0; y < F.h - 1; ++y) {
+            for (int x = 1; x < F.w - 1; ++x) {
+                if (isOpenOrPool(x, y) || sAt(x, y) == DS_WALL_L) continue;
+                if (sAt(x, y + 1) == DS_WALL_L) sAt(x, y) = DS_WALL_U;
+            }
+        }
+    }
+
     D.encounterGrace = 2.0f;
 }
 
@@ -1491,6 +1654,136 @@ void dungeonUpdate(float dt) {
     dungeonClickMove();
 }
 
+// 47-mask RM2K 8x8 quadrant autotile renderer operating on any 48x64 sub-block
+static void drawDunRm2k(const Texture2D& tex, float ox, float oy,
+                        float sx, float sy,
+                        bool hN, bool hE, bool hS, bool hW,
+                        bool hNW, bool hNE, bool hSW, bool hSE,
+                        Color tint = WHITE) {
+    for (int qy = 0; qy < 2; ++qy) {
+        for (int qx = 0; qx < 2; ++qx) {
+            bool hs = (qx == 0) ? hW : hE;
+            bool vs = (qy == 0) ? hN : hS;
+            bool ds = (qx == 0) ? ((qy == 0) ? hNW : hSW) : ((qy == 0) ? hNE : hSE);
+            float ux, uy;
+            if (!hs && !vs) {
+                ux = qx ? 40.0f : 0.0f;
+                uy = qy ? 56.0f : 16.0f;
+            } else if (!hs && vs) {
+                ux = qx ? 40.0f : 0.0f;
+                uy = 32.0f + qy * 8.0f;
+            } else if (hs && !vs) {
+                ux = 16.0f + qx * 8.0f;
+                uy = qy ? 56.0f : 16.0f;
+            } else if (!ds) {
+                ux = 32.0f + qx * 8.0f;
+                uy = qy * 8.0f;
+            } else {
+                ux = 16.0f + qx * 8.0f;
+                uy = 32.0f + qy * 8.0f;
+            }
+            DrawTexturePro(tex, { ox + ux, oy + uy, 8.0f, 8.0f },
+                           { sx + qx * 8.0f, sy + qy * 8.0f, 8.0f, 8.0f },
+                           { 0, 0 }, 0.0f, tint);
+        }
+    }
+}
+
+static uint8_t surfAt(int tx, int ty) {
+    if (!inBounds(tx, ty)) return DS_NONE;
+    size_t idx = (size_t)dIdx(tx, ty, D.F.w);
+    return (idx < D.F.surf.size()) ? D.F.surf[idx] : DS_NONE;
+}
+
+static bool isDunVoid(int tx, int ty) {
+    if (!inBounds(tx, ty)) return true;
+    if (D.F.tiles[dIdx(tx, ty, D.F.w)] == DT_FLOOR) return false;
+    uint8_t s = surfAt(tx, ty);
+    return s != DS_HAZARD && s != DS_WALL_U && s != DS_WALL_L;
+}
+
+// Biome-matched CC0 snes_dungeon.png atlas palette
+struct DunBiomeAtlas {
+    int rimCol, rimRow;       // 48x64 ceiling-cap rim autotile
+    int wallCol, wallRow;     // 48x32 (3x2 tile) 2-row perspective north wall face
+    int flrCol, flrRow;       // primary floor block origin
+    int flrW, flrH;           // tile span (1x1 or 3x2 variation)
+    int hazardKind;           // 0 = sapphire water, 1 = molten lava, 2 = abyss chasm
+    bool vines;               // hanging cave vines on upper north walls
+    bool prisonBars;          // dungeon bars on select crypt walls
+    Color floorTint;
+    Color wallTint;
+    Color rimTint;
+};
+
+static DunBiomeAtlas biomeAtlasFor(int theme) {
+    switch (theme) {
+        case TH_MOSSY:
+            return { 6, 8, 15, 7, 0, 12, 3, 4, 0, true,  false,
+                     Color{226,236,214,255}, Color{226,232,216,255}, Color{215,222,204,255} };
+        case TH_ROOTED:
+            return { 6, 8, 15, 7, 0, 12, 3, 4, 0, true,  false,
+                     Color{242,222,198,255}, Color{234,214,192,255}, Color{220,202,184,255} };
+        case TH_AMBER:
+            return { 9, 8, 12, 3, 0, 8, 3, 4, 1, false, false,
+                     Color{246,214,168,255}, Color{248,208,162,255}, Color{234,200,156,255} };
+        case TH_MIRE:
+            return { 9, 12, 21, 0, 6, 4, 3, 4, 0, true, false,
+                     Color{188,228,208,255}, Color{198,228,214,255}, Color{188,216,208,255} };
+        case TH_HEATH:
+            return { 6, 8, 15, 7, 6, 4, 3, 4, 0, false, false,
+                     Color{224,220,206,255}, Color{216,218,214,255}, Color{208,210,206,255} };
+        case TH_FROST:
+            return { 6, 12, 12, 12, 6, 0, 3, 4, 0, false, false,
+                     Color{226,240,255,255}, Color{228,242,255,255}, Color{210,232,255,255} };
+        case TH_SUNSCORCH:
+            return { 9, 8, 12, 3, 0, 8, 3, 4, 1, false, false,
+                     Color{246,202,168,255}, Color{248,196,158,255}, Color{236,184,148,255} };
+        case TH_CRYPT:
+        default:
+            return { 9, 12, 21, 0, 6, 4, 3, 4, 2, false, true,
+                     Color{214,218,236,255}, Color{222,226,244,255}, Color{206,212,232,255} };
+    }
+}
+
+static bool drawSnesDungeonProp(const Texture2D& sheet, const DunProp& p, float cx, float fy, int theme) {
+    int col = -1, row = -1, cw = 1, ch = 1;
+    uint32_t ph = hash2i((int)(p.x * 13.0f), (int)(p.y * 17.0f), D.seed ^ 0x44AAu);
+    switch (p.tex) {
+        case DP_TORCH:      col = 23; row = 8;  cw = 1; ch = 2; break; // standing tripod brazier!
+        case DP_STATUE:     col = (theme == TH_CRYPT || theme == TH_SUNSCORCH) ? 26 : 25;
+                            row = 4;  cw = 1; ch = 2; break;           // goddess / gargoyle statue
+        case DP_PILLAR:     col = 26; row = 14; cw = 1; ch = 2; break; // carved dungeon column
+        case DP_CRYSTAL:    if (ph & 1u) { col = 20; row = 10; cw = 2; ch = 2; }
+                            else         { col = 22; row = 8;  cw = 1; ch = 2; } break;
+        case DP_BOULDER:    col = 22; row = 10; cw = 2; ch = 2; break; // sculpted cavern boulder
+        case DP_BARREL:     col = 27; row = 13; cw = 1; ch = 1; break;
+        case DP_URN:        col = 28; row = 13; cw = 1; ch = 1; break;
+        case DP_KEG:        col = 29; row = 13; cw = 1; ch = 1; break;
+        case DP_CRATE:      col = 29; row = 12; cw = 1; ch = 1; break;
+        case DP_TABLE:      col = 26; row = 10; cw = 1; ch = 1; break;
+        case DP_LONGTABLE:  col = 25; row = 12; cw = 3; ch = 1; break;
+        case DP_STOOL:      col = 26; row = 11; cw = 1; ch = 1; break;
+        case DP_SHELF:      col = 29; row = 10; cw = 1; ch = 2; break;
+        case DP_CAVE_FORM0: col = 21; row = 8;  cw = 1; ch = 2; break; // tall grey stalagmite
+        case DP_CAVE_FORM1: col = 18; row = 10; cw = 2; ch = 2; break; // rocky rubble mound
+        case DP_CAVE_FORM2: col = 19; row = 9;  cw = 1; ch = 1; break; // blue crystal spike
+        case DP_CAVE_FORM3: col = 22; row = 8;  cw = 1; ch = 2; break; // tall crystal spire
+        case DP_CAVE_FORM4: col = (theme == TH_CRYPT) ? 27 : 29;
+                            row = (theme == TH_CRYPT) ? 4  : 9;
+                            cw = 1; ch = 1; break;                     // tombstone / skull & bones!
+        case DP_CAVE_FORM5: col = 20; row = 9;  cw = 1; ch = 1; break; // rounded cave rock
+        default: return false;
+    }
+    float sw = cw * 16.0f, sh = ch * 16.0f;
+    float dx = floorf(cx - sw * 0.5f);
+    float dy = floorf(fy - sh);
+    DrawEllipse((int)cx, (int)fy - 1, sw * 0.34f, 2.5f, Fade(BLACK, 0.28f));
+    DrawTexturePro(sheet, { col * 16.0f, row * 16.0f, sw, sh },
+                   { dx, dy, sw, sh }, { 0, 0 }, 0.0f, WHITE);
+    return true;
+}
+
 // ================================================================ draw
 void dungeonDraw() {
     float shakeX = 0, shakeY = 0;
@@ -1501,115 +1794,210 @@ void dungeonDraw() {
     float camX = roundf(D.camX - shakeX);
     float camY = roundf(D.camY - shakeY);
     ThemeVis vis = themeVisual(D.theme);
-    ClearBackground(vis.clear);
+    // Pure crisp SNES void black matching our harmonized 47-mask ceiling rim caps
+    ClearBackground(Color{ 8, 9, 13, 255 });
 
     int x0 = (int)floorf(camX / TILE) - 1;
-    int y0 = (int)floorf(camY / TILE) - 1;
+    int y0 = (int)floorf(camY / TILE) - 2;
     int x1 = x0 + g.vw / TILE + 3;
-    int y1 = y0 + g.vh / TILE + 3;
+    int y1 = y0 + g.vh / TILE + 4;
 
-    Texture2D floorTex = g.assets.dunFloor[D.theme];
-    if (floorTex.id == 0) floorTex = g.assets.stoneFloor.id ? g.assets.stoneFloor : g.assets.tileFloor;
-    Texture2D brickTex = g.assets.dunWall[D.theme];
-    if (brickTex.id == 0) brickTex = g.assets.brickFloor[1].id ? g.assets.brickFloor[1] : g.assets.brickFloor[0];
+    const Texture2D& sheet = g.assets.snesDungeon;
+    const bool useSnes = (sheet.id != 0 && D.F.surf.size() == D.F.tiles.size());
+    const DunBiomeAtlas ba = biomeAtlasFor(D.theme);
+    const int waterFrame = (int)(g.totalTime * 3.2f) % 3;
 
-    // Mineral tints preserve a shared rock material while making the seven
-    // natural biomes distinct. The Deep Crypt keeps its existing masonry.
-    const Color caveTint[TH_COUNT] = {
-        {175,190,158,255}, {184,169,151,255}, {220,192,150,255},
-        {143,182,165,255}, {183,186,181,255}, {168,196,222,255},
-        {226,194,153,255}, WHITE
-    };
-    bool natural = D.theme != TH_CRYPT && g.assets.caveFloor[0].id && g.assets.caveRock[0].id;
-    // --- ground layer
+    // --- 1. Ground, recessed subterranean water/lava/chasm, 2-row north walls & 47-mask ceiling rims
     for (int ty = y0; ty <= y1; ty++) {
         for (int tx = x0; tx <= x1; tx++) {
             float sx = tx * TILE - camX, sy = ty * TILE - camY;
-            if (natural && inBounds(tx, ty)) {
-                uint32_t material = hash2i(tx, ty, D.seed ^ (uint32_t)D.floor * 1877u);
-                Color tint = caveTint[D.theme];
-                if (cellOpen(tx, ty)) {
-                    Texture2D t = g.assets.caveFloor[material % 4u];
-                    if (!t.id) t = g.assets.caveFloor[0];
-                    DrawTexturePro(t, {0,0,(float)t.width,(float)t.height},
-                                   {sx,sy,TILE,TILE}, {0,0}, 0, tint);
-                    // Narrow contact shadows make the boundary read as rock
-                    // overhanging a floor, without changing collision.
-                    if (!cellOpen(tx, ty-1))
-                        DrawRectangle((int)sx, (int)sy, TILE, 3, Fade(BLACK, 0.32f));
-                    if (!cellOpen(tx-1, ty))
-                        DrawRectangle((int)sx, (int)sy, 2, TILE, Fade(BLACK, 0.18f));
-                    if (D.theme == TH_FROST && material % 19u == 0u && g.assets.iceCrack.id)
-                        DrawTexturePro(g.assets.iceCrack, {0,0,(float)g.assets.iceCrack.width,(float)g.assets.iceCrack.height},
-                                       {sx,sy,TILE,TILE}, {0,0}, 0, Fade(WHITE,0.45f));
-                } else {
-                    bool exposed = cellOpen(tx,ty+1) || cellOpen(tx-1,ty) || cellOpen(tx+1,ty) || cellOpen(tx,ty-1);
-                    Texture2D t = g.assets.caveRock[material % 4u];
-                    if (!t.id) t = g.assets.caveRock[0];
-                    Color rock = exposed ? tint : Color{(unsigned char)(tint.r * 0.54f),
-                        (unsigned char)(tint.g * 0.54f), (unsigned char)(tint.b * 0.54f), 255};
-                    DrawTexturePro(t, {0,0,(float)t.width,(float)t.height},
-                                   {sx,sy,TILE,TILE}, {0,0}, 0, rock);
-                    if (cellOpen(tx,ty+1))
-                        DrawRectangle((int)sx, (int)sy + 14, TILE, 2, Fade(BLACK, 0.35f));
-                }
-            } else if (cellOpen(tx, ty)) {
-                if (floorTex.id)
-                    DrawTexturePro(floorTex, { 0, 0, (float)floorTex.width, (float)floorTex.height },
-                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
-                else
+            if (!useSnes) {
+                if (cellOpen(tx, ty))
                     DrawRectangle((int)sx, (int)sy, TILE, TILE, Color{ 84, 76, 92, 255 });
-                if (((tx + ty) & 1) == 0)
-                    DrawRectangle((int)sx, (int)sy, TILE, TILE, Fade(Color{ 0, 0, 8, 255 }, 0.08f));
-                // theme-tinted floor variance: cracks, moss tufts, sand ripples drawn as subtle overlay
-                uint32_t fh = hash2i(tx, ty, D.seed ^ (uint32_t)D.theme * 7919u);
-                if ((fh % 23u) == 0u && g.assets.iceCrack.id && D.theme == TH_FROST) {
-                    DrawTexturePro(g.assets.iceCrack, {0,0,(float)g.assets.iceCrack.width,(float)g.assets.iceCrack.height},
-                                   {sx,sy,TILE,TILE},{0,0},0.0f, Fade(WHITE,0.35f));
-                } else if ((fh % 31u)==0u && g.assets.pebble.id && (D.theme==TH_HEATH || D.theme==TH_MOSSY)) {
-                    DrawTexturePro(g.assets.pebble, {0,0,(float)g.assets.pebble.width,(float)g.assets.pebble.height},
-                                   {sx+2,sy+4,12,8},{0,0},0.0f, Fade(WHITE,0.28f));
-                } else if ((fh % 29u)==0u && g.assets.tundraFloor.id && D.theme==TH_HEATH) {
-                    DrawTexturePro(g.assets.tundraFloor,{0,0,(float)g.assets.tundraFloor.width,(float)g.assets.tundraFloor.height},
-                                   {sx,sy,TILE,TILE},{0,0},0.0f, Fade(Color{200,190,170,255},0.18f));
+                continue;
+            }
+            if (!inBounds(tx, ty)) continue;
+
+            uint8_t s = surfAt(tx, ty);
+            bool open = cellOpen(tx, ty);
+            uint32_t th = hash2i(tx, ty, D.seed ^ (uint32_t)D.floor * 1877u);
+
+            if (open) {
+                // Base biome dungeon floor tile (varied organically inside tile span)
+                int fc = ba.flrCol + (int)((tx * 3 + ty * 5) % ba.flrW);
+                int fr = ba.flrRow + (int)((tx + ty * 2) % ba.flrH);
+                // Avoid volcanic crack center tile (13,1) repeating too often; sprinkle naturally
+                if (ba.flrCol == 12 && ba.flrRow == 0 && fc == 13 && fr == 1 && (th % 7u) != 0u) fc = 12;
+                if (ba.flrCol == 15 && ba.flrRow == 4 && fc == 16 && fr == 5 && (th % 6u) != 0u) fc = 15;
+                if (ba.flrCol == 15 && ba.flrRow == 13 && fc == 16 && (th % 5u) != 0u) fc = 15;
+                DrawTexturePro(sheet, { fc * 16.0f, fr * 16.0f, 16.0f, 16.0f },
+                               { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, ba.floorTint);
+
+                // Subtle mossy flagstone / pebble floor accents for organic hand-tiled SNES richness
+                if (s == DS_NONE && (th % 17u) == 0u && D.theme != TH_FROST && D.theme != TH_SUNSCORCH) {
+                    int dc = (D.theme == TH_CRYPT) ? 19 : (22 + (int)(th & 1u));
+                    int dr = (D.theme == TH_CRYPT) ? 3  : 3;
+                    DrawTexturePro(sheet, { dc * 16.0f, dr * 16.0f, 16.0f, 16.0f },
+                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, Fade(ba.floorTint, 0.52f));
                 }
-            } else if (inBounds(tx, ty)) {
-                bool face = cellOpen(tx, ty + 1);
-                if (face && brickTex.id) {
-                    // south-facing wall face catches theme light
-                    DrawTexturePro(brickTex, { 0, 0, (float)brickTex.width, (float)brickTex.height },
-                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f,
-                                   vis.wallLight);
-                    DrawRectangle((int)sx, (int)sy, TILE, 3, Fade(vis.wallLight, 0.95f));
-                    DrawRectangle((int)sx, (int)(sy + TILE - 4), TILE, 4, vis.wallDark);
-                } else if (brickTex.id) {
-                    DrawTexturePro(brickTex, { 0, 0, (float)brickTex.width, (float)brickTex.height },
-                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f,
-                                   vis.wallDark);
+
+                // 47-mask verdant moss bed overlay
+                if (s == DS_MOSS) {
+                    auto isM = [&](int x, int y) { return surfAt(x, y) == DS_MOSS; };
+                    drawDunRm2k(sheet, 3 * 16.0f, 12 * 16.0f, sx, sy,
+                                isM(tx, ty - 1), isM(tx + 1, ty), isM(tx, ty + 1), isM(tx - 1, ty),
+                                isM(tx - 1, ty - 1), isM(tx + 1, ty - 1),
+                                isM(tx - 1, ty + 1), isM(tx + 1, ty + 1),
+                                Color{ 214, 232, 206, 235 });
+                } else if (s == DS_ICE) {
+                    auto isI = [&](int x, int y) { return surfAt(x, y) == DS_ICE; };
+                    drawDunRm2k(sheet, 9 * 16.0f, 0.0f, sx, sy,
+                                isI(tx, ty - 1), isI(tx + 1, ty), isI(tx, ty + 1), isI(tx - 1, ty),
+                                isI(tx - 1, ty - 1), isI(tx + 1, ty - 1),
+                                isI(tx - 1, ty + 1), isI(tx + 1, ty + 1),
+                                ba.floorTint);
+                } else if (s == DS_BRIDGE) {
+                    // Draw glowing hazard peek right underneath bridge rails, then wooden plank bridge!
+                    if (ba.hazardKind == 0) {
+                        DrawTexturePro(sheet, { waterFrame * 16.0f, 4 * 16.0f, 16.0f, 16.0f },
+                                       { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
+                    } else if (ba.hazardKind == 1) {
+                        DrawTexturePro(sheet, { 4 * 16.0f, 10 * 16.0f, 16.0f, 16.0f },
+                                       { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
+                    } else {
+                        DrawRectangle((int)sx, (int)sy, TILE, TILE, Color{ 10, 11, 18, 255 });
+                    }
+                    bool hzStream = (surfAt(tx - 1, ty) == DS_HAZARD || surfAt(tx + 1, ty) == DS_HAZARD);
+                    if (hzStream) {
+                        // Horizontal river -> vertical bridge planks (col 21, rows 5..6)
+                        DrawTexturePro(sheet, { 21 * 16.0f, 5 * 16.0f, 16.0f, 16.0f },
+                                       { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
+                    } else {
+                        // Vertical river -> horizontal bridge planks (cols 22, row 4)
+                        DrawTexturePro(sheet, { 22 * 16.0f, 4 * 16.0f, 16.0f, 16.0f },
+                                       { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
+                    }
+                } else if (s == DS_CARPET) {
+                    // 9-slice ornate gold-trimmed crimson shrine carpet (cols 18..20, rows 4..6)!
+                    bool cN = surfAt(tx, ty - 1) == DS_CARPET;
+                    bool cS = surfAt(tx, ty + 1) == DS_CARPET;
+                    bool cW = surfAt(tx - 1, ty) == DS_CARPET;
+                    bool cE = surfAt(tx + 1, ty) == DS_CARPET;
+                    int cc = !cW ? 18 : (!cE ? 20 : 19);
+                    int cr = !cN ? 4  : (!cS ? 6  : 5);
+                    if (!cW && !cE) cc = 19;
+                    if (!cN && !cS) cr = 5;
+                    DrawTexturePro(sheet, { cc * 16.0f, cr * 16.0f, 16.0f, 16.0f },
+                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
+                }
+
+                // Crisp SNES ambient-occlusion contact shadows cast by surrounding walls
+                if (!cellOpen(tx, ty - 1) && surfAt(tx, ty - 1) != DS_HAZARD)
+                    DrawRectangle((int)sx, (int)sy, TILE, 4, Fade(BLACK, 0.34f));
+                if (!cellOpen(tx - 1, ty) && surfAt(tx - 1, ty) != DS_HAZARD)
+                    DrawRectangle((int)sx, (int)sy, 3, TILE, Fade(BLACK, 0.22f));
+                if (!cellOpen(tx + 1, ty) && surfAt(tx + 1, ty) != DS_HAZARD)
+                    DrawRectangle((int)sx + TILE - 2, (int)sy, 2, TILE, Fade(BLACK, 0.16f));
+            } else if (s == DS_HAZARD) {
+                auto isH = [&](int x, int y) {
+                    uint8_t k = surfAt(x, y);
+                    return k == DS_HAZARD || k == DS_BRIDGE;
+                };
+                if (ba.hazardKind == 0) {
+                    // Deep animated sapphire subterranean water + crisp dark shoreline rim!
+                    DrawTexturePro(sheet, { waterFrame * 16.0f, 4 * 16.0f, 16.0f, 16.0f },
+                                   { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, Color{ 222, 236, 255, 255 });
+                    if (!isH(tx, ty - 1)) DrawRectangle((int)sx, (int)sy, TILE, 3, Color{ 16, 42, 82, 210 });
+                    if (!isH(tx, ty + 1)) DrawRectangle((int)sx, (int)sy + TILE - 2, TILE, 2, Color{ 102, 166, 224, 150 });
+                    if (!isH(tx - 1, ty)) DrawRectangle((int)sx, (int)sy, 2, TILE, Color{ 16, 42, 82, 190 });
+                    if (!isH(tx + 1, ty)) DrawRectangle((int)sx + TILE - 2, (int)sy, 2, TILE, Color{ 16, 42, 82, 190 });
+                } else if (ba.hazardKind == 1) {
+                    // 47-mask glowing molten lava autotile (cols 3..5, rows 8..11)!
+                    float pulse = 0.92f + 0.08f * sinf(g.totalTime * 3.8f + (float)(tx + ty));
+                    Color lt{ 255, (unsigned char)(238 * pulse), (unsigned char)(215 * pulse), 255 };
+                    drawDunRm2k(sheet, 3 * 16.0f, 8 * 16.0f, sx, sy,
+                                isH(tx, ty - 1), isH(tx + 1, ty), isH(tx, ty + 1), isH(tx - 1, ty),
+                                isH(tx - 1, ty - 1), isH(tx + 1, ty - 1),
+                                isH(tx - 1, ty + 1), isH(tx + 1, ty + 1), lt);
                 } else {
-                    DrawRectangle((int)sx, (int)sy, TILE, TILE, vis.wallDark);
+                    // 47-mask deep abyss chasm autotile (cols 9..11, rows 4..7)!
+                    drawDunRm2k(sheet, 9 * 16.0f, 4 * 16.0f, sx, sy,
+                                isH(tx, ty - 1), isH(tx + 1, ty), isH(tx, ty + 1), isH(tx - 1, ty),
+                                isH(tx - 1, ty - 1), isH(tx + 1, ty - 1),
+                                isH(tx - 1, ty + 1), isH(tx + 1, ty + 1), WHITE);
+                }
+            } else if (s == DS_WALL_U || s == DS_WALL_L) {
+                // TRUE 2-row (32px) perspective vertical north wall face!
+                int wc = ba.wallCol + (std::abs(tx) % 3);
+                int wr = ba.wallRow + ((s == DS_WALL_L) ? 1 : 0);
+                DrawTexturePro(sheet, { wc * 16.0f, wr * 16.0f, 16.0f, 16.0f },
+                               { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, ba.wallTint);
+                if (s == DS_WALL_U) {
+                    // Crisp overhanging rim lip shadow right beneath ceiling cap
+                    DrawRectangle((int)sx, (int)sy, TILE, 2, Fade(BLACK, 0.38f));
+                    if (ba.vines && (th % 7u) == 0u) {
+                        int vc = 27 + (int)(th % 3u);
+                        DrawTexturePro(sheet, { vc * 16.0f, 5 * 16.0f, 16.0f, 16.0f },
+                                       { sx, sy + 2.0f, 16.0f, 16.0f }, { 0, 0 }, 0.0f, WHITE);
+                    } else if (ba.prisonBars && (th % 13u) == 0u && surfAt(tx, ty + 1) == DS_WALL_L) {
+                        DrawTexturePro(sheet, { 24 * 16.0f, 6 * 16.0f, 16.0f, 32.0f },
+                                       { sx, sy, 16.0f, 32.0f }, { 0, 0 }, 0.0f, WHITE);
+                    } else if ((th % 19u) == 0u) {
+                        DrawTexturePro(sheet, { 27 * 16.0f, 8 * 16.0f, 16.0f, 16.0f },
+                                       { sx, sy + 4.0f, 16.0f, 16.0f }, { 0, 0 }, 0.0f, Fade(WHITE, 0.78f));
+                    }
+                } else {
+                    // Grounded plinth shadow meeting floor
+                    DrawRectangle((int)sx, (int)sy + TILE - 2, TILE, 2, Fade(BLACK, 0.44f));
                 }
             } else {
-                DrawRectangle((int)sx, (int)sy, TILE, TILE, Fade(vis.clear, 0.9f));
+                // Solid void ceiling cap — draw 47-mask beveled rim ONLY on tiles adjacent to interior!
+                bool adj = false;
+                for (int dy = -1; dy <= 1 && !adj; ++dy)
+                    for (int dx = -1; dx <= 1 && !adj; ++dx)
+                        if ((dx || dy) && !isDunVoid(tx + dx, ty + dy)) adj = true;
+                if (adj) {
+                    drawDunRm2k(sheet, ba.rimCol * 16.0f, ba.rimRow * 16.0f, sx, sy,
+                                isDunVoid(tx, ty - 1), isDunVoid(tx + 1, ty),
+                                isDunVoid(tx, ty + 1), isDunVoid(tx - 1, ty),
+                                isDunVoid(tx - 1, ty - 1), isDunVoid(tx + 1, ty - 1),
+                                isDunVoid(tx - 1, ty + 1), isDunVoid(tx + 1, ty + 1),
+                                ba.rimTint);
+                }
             }
         }
     }
 
-    // Sconces are fixtures, not invisible light sources — tinted per theme
+    // --- 2. Wall-mounted torches right on south-facing 2-row north walls
     for (const auto& sc : D.F.sconces) {
-        if (!g.assets.torch.id) break;
-        float cx = (sc.first + 0.5f) * TILE - camX;
-        float fy = (sc.second + 1.0f) * TILE - camY;
-        // frost shows crystal sparkle, mire uses lantern green, sunscorch warm brazier
-        Texture2D sconceTex = g.assets.torch;
-        Color sconceTint = vis.sconceTint;
-        if (D.theme == TH_FROST && g.assets.crystal.id) { sconceTex = g.assets.crystal; sconceTint = Color{180,220,255,255}; }
-        else if (D.theme == TH_MIRE && g.assets.lantern.id) { sconceTex = g.assets.lantern; sconceTint = Color{170,255,150,255}; }
-        else if (D.theme == TH_SUNSCORCH && g.assets.candle.id) { sconceTex = g.assets.candle; sconceTint = Color{255,200,120,255}; }
-        texFootLocal(sconceTex, cx, fy, sconceTint);
+        if (!useSnes) break;
+        if (!cellOpen(sc.first, sc.second + 1)) continue; // keep torches mounted on clean vertical faces!
+        float sx = sc.first * TILE - camX;
+        float sy = sc.second * TILE - camY;
+        if (sx < -24 || sx > g.vw + 24 || sy < -24 || sy > g.vh + 24) continue;
+        if (D.theme == TH_FROST) {
+            DrawTexturePro(sheet, { 28 * 16.0f, 3 * 16.0f, 16.0f, 16.0f },
+                           { sx, sy - 6.0f, 16.0f, 16.0f }, { 0, 0 }, 0.0f, Color{ 195, 232, 255, 255 });
+        } else {
+            DrawTexturePro(sheet, { 24 * 16.0f, 8 * 16.0f, 16.0f, 16.0f },
+                           { sx, sy - 6.0f, 16.0f, 16.0f }, { 0, 0 }, 0.0f, WHITE);
+        }
     }
 
-    // --- stair decals (drawn on the floor, revealed by torchlight)
+    // --- 3. Glowing arcane magic circles underneath unawakened/lit rune stones!
+    if (useSnes && !guardianCleared()) {
+        for (size_t i = 0; i < D.F.runes.size(); ++i) {
+            float rx = (D.F.runes[i].first + 0.5f) * TILE - camX;
+            float ry = (D.F.runes[i].second + 0.5f) * TILE - camY;
+            bool lit = (D.runeMask & (1 << (int)i)) != 0;
+            Color rc = lit ? Color{ 255, 224, 128, 215 } : Color{ 138, 194, 255, 185 };
+            DrawTexturePro(sheet, { 21 * 16.0f, 14 * 16.0f, 48.0f, 32.0f },
+                           { floorf(rx - 24.0f), floorf(ry - 16.0f), 48.0f, 32.0f },
+                           { 0, 0 }, 0.0f, rc);
+        }
+    }
+
+    // --- 4. Stair decals (with carved stone entrance framing)
     if (g.assets.stairUp.id) {
         float sx = D.F.entryTx * TILE - camX, sy = D.F.entryTy * TILE - camY;
         DrawTexturePro(g.assets.stairUp, { 0, 0, (float)g.assets.stairUp.width, (float)g.assets.stairUp.height },
@@ -1620,8 +2008,8 @@ void dungeonDraw() {
         DrawTexturePro(g.assets.stairDown, { 0, 0, (float)g.assets.stairDown.width, (float)g.assets.stairDown.height },
                        { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
         float pulse = 0.5f + 0.5f * sinf(g.totalTime * 3.0f);
-        DrawCircleGradient((int)(sx + 8), (int)(sy + 8), 14 + pulse * 4,
-                           Fade(Color{ 120, 160, 255, 255 }, 0.20f), BLANK);
+        DrawCircleGradient((int)(sx + 8), (int)(sy + 8), 16 + pulse * 4,
+                           Fade(Color{ 120, 175, 255, 255 }, 0.26f), BLANK);
     }
 
     // --- click flash
@@ -1631,7 +2019,7 @@ void dungeonDraw() {
                            Fade(Color{ 255, 232, 150, 255 }, D.clickFlashT));
     }
 
-    // --- Y-sorted actors & props
+    // --- 5. Y-sorted actors & CC0 SNES props
     struct Item { float footY; int kind; int idx; };
     static std::vector<Item> list;
     list.clear();
@@ -1653,17 +2041,24 @@ void dungeonDraw() {
     for (const auto& it : list) {
         if (it.kind == 0) {
             const DunProp& p = D.F.props[it.idx];
-            Texture2D* t = dunPropTexture(p.tex);
-            if (!t || t->id == 0) continue;
             float cx = p.x * TILE - camX;
             float fy = (p.y + 0.45f) * TILE - camY;
-            if (p.tex != DP_MUSHROOM && p.tex != DP_CANDLE && p.tex != DP_LANTERN)
-                DrawEllipse((int)cx, (int)fy - 1, t->width * 0.28f, 2.5f, Fade(BLACK, 0.22f));
-            texFootLocal(*t, cx, fy);
+            if (cx < -48 || cx > g.vw + 48 || fy < -48 || fy > g.vh + 48) continue;
+            if (!useSnes || !drawSnesDungeonProp(sheet, p, cx, fy, D.theme)) {
+                Texture2D* t = dunPropTexture(p.tex);
+                if (!t || t->id == 0) continue;
+                if (p.tex != DP_MUSHROOM && p.tex != DP_CANDLE && p.tex != DP_LANTERN)
+                    DrawEllipse((int)cx, (int)fy - 1, t->width * 0.28f, 2.5f, Fade(BLACK, 0.25f));
+                texFootLocal(*t, cx, fy);
+            }
             if (p.tex == DP_TORCH || p.tex == DP_LANTERN) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.0f + p.x);
-                DrawCircleGradient((int)cx, (int)(fy - t->height * 0.6f), 18 + pulse * 5,
-                                   Fade(Color{ 255, 170, 60, 255 }, 0.20f), BLANK);
+                DrawCircleGradient((int)cx, (int)(fy - 18), 22 + pulse * 5,
+                                   Fade(Color{ 255, 172, 64, 255 }, 0.22f), BLANK);
+            } else if (p.tex == DP_CRYSTAL) {
+                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 3.4f + p.y);
+                DrawCircleGradient((int)cx, (int)(fy - 14), 20 + pulse * 4,
+                                   Fade(Color{ 120, 200, 255, 255 }, 0.20f), BLANK);
             }
         } else if (it.kind == 1) {
             const DunChest& c = D.F.chests[it.idx];
@@ -1671,12 +2066,12 @@ void dungeonDraw() {
             Texture2D& t = opened ? g.assets.chestOpen : g.assets.chestClosed;
             float cx = (c.tx + 0.5f) * TILE - camX;
             float fy = (c.ty + 1.0f) * TILE - camY;
-            DrawEllipse((int)cx, (int)fy - 1, 6.0f, 2.5f, Fade(BLACK, 0.25f));
-            texFootLocal(t, cx, fy, opened ? WHITE : Color{ 255, 240, 200, 255 });
+            DrawEllipse((int)cx, (int)fy - 1, 6.0f, 2.5f, Fade(BLACK, 0.28f));
+            texFootLocal(t, cx, fy, opened ? WHITE : Color{ 255, 242, 204, 255 });
             if (!opened) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.0f + (float)c.tx);
-                DrawCircleGradient((int)cx, (int)(fy - 8), 12 + pulse * 3,
-                                   Fade(Color{ 255, 220, 120, 255 }, 0.22f), BLANK);
+                DrawCircleGradient((int)cx, (int)(fy - 8), 14 + pulse * 3,
+                                   Fade(Color{ 255, 224, 126, 255 }, 0.24f), BLANK);
             }
         } else if (it.kind == 2) {
             const DunMob& m = D.F.mobs[it.idx];
@@ -1686,7 +2081,7 @@ void dungeonDraw() {
             float bob = sinf(ph * 3.0f) * 1.5f;
             float sx = m.x * TILE - camX;
             float sy = (m.y + 0.35f) * TILE - camY;
-            DrawEllipse((int)sx, (int)sy - 1, t.width * 0.28f, 3.0f, Fade(BLACK, 0.25f));
+            DrawEllipse((int)sx, (int)sy - 1, t.width * 0.28f, 3.0f, Fade(BLACK, 0.28f));
             texFootLocal(t, sx, sy + bob, WHITE, 0.62f);
             float dx = D.px - m.x, dy = D.py - m.y;
             if (dx * dx + dy * dy < 9.0f && fmodf(g.totalTime * 2.0f, 1.0f) < 0.6f)
@@ -1697,68 +2092,85 @@ void dungeonDraw() {
             float sx = (rune.first + 0.5f) * TILE - camX;
             float sy = (rune.second + 0.85f) * TILE - camY;
             bool lit = (D.runeMask & (1 << it.idx)) != 0;
-            DrawCircleGradient((int)sx, (int)(sy - 8), 20,
-                               Fade(lit ? Color{255, 222, 128, 255} : Color{120, 180, 255, 255}, 0.35f), BLANK);
-            texFootLocal(g.assets.crystal, sx, sy, lit ? Color{255, 232, 145, 255} : Color{170, 205, 255, 255});
+            DrawCircleGradient((int)sx, (int)(sy - 10), 22,
+                               Fade(lit ? Color{255, 222, 128, 255} : Color{120, 190, 255, 255}, 0.36f), BLANK);
+            if (useSnes) {
+                DrawTexturePro(sheet, { 29 * 16.0f, 3 * 16.0f, 16.0f, 32.0f },
+                               { floorf(sx - 8.0f), floorf(sy - 30.0f), 16.0f, 32.0f },
+                               { 0, 0 }, 0.0f, lit ? Color{ 255, 234, 140, 255 } : Color{ 175, 220, 255, 255 });
+            } else {
+                texFootLocal(g.assets.crystal, sx, sy, lit ? Color{255, 232, 145, 255} : Color{170, 205, 255, 255});
+            }
             float dx = D.px - rune.first - 0.5f, dy = D.py - rune.second - 0.5f;
             if (dx * dx + dy * dy < 16.0f)
-                drawWorldLabel(lit ? "AWAKE" : "RUNE", sx, sy - 35, Color{210, 228, 255, 255}, 8);
+                drawWorldLabel(lit ? "AWAKE" : "RUNE", sx, sy - 35, Color{215, 232, 255, 255}, 8);
         } else if (it.kind == 5) {
             Texture2D& t = g.assets.enemy[D.guardian];
             float sx = (D.F.vaultTx + 0.5f) * TILE - camX;
             float sy = (D.F.vaultTy + 0.65f) * TILE - camY;
-            DrawCircleGradient((int)sx, (int)(sy - 12), 23,
-                               Fade(Color{210, 95, 105, 255}, 0.28f), BLANK);
+            DrawCircleGradient((int)sx, (int)(sy - 12), 26,
+                               Fade(Color{224, 96, 108, 255}, 0.30f), BLANK);
             if (t.id) texFootLocal(t, sx, sy, WHITE, 0.74f);
             float dx = D.px - D.F.vaultTx - 0.5f, dy = D.py - D.F.vaultTy - 0.5f;
             if (dx * dx + dy * dy < 36.0f)
                 drawWorldLabel(runesLit() ? "GUARDIAN" : "SEALED VAULT", sx, sy - 48,
-                               Color{255, 209, 148, 255}, 8);
+                               Color{255, 214, 152, 255}, 8);
         } else {
-            Texture2D& sheet = g.assets.heroWalk[std::max(0, std::min(2, g.party[0].klass))];
+            Texture2D& hero = g.assets.heroWalk[std::max(0, std::min(2, g.party[0].klass))];
             int row = (D.facing == 0) ? 0 : (D.facing == 1 ? 1 : 2);
             int frame = D.moving ? (1 + ((int)(D.animT * 7.0f) & 1)) : 0;
             float cx = D.px * TILE - camX;
             float fy = (D.py + 0.35f) * TILE - camY;
-            DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.28f));
+            DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.30f));
             Rectangle src{ (float)(frame * 24), (float)(row * 32), 24, 32 };
             if (D.facing == 2 && D.sideFlip) src.width = -24;
-            DrawTexturePro(sheet, src, { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 },
+            DrawTexturePro(hero, src, { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 },
                            { 0, 0 }, 0.0f, WHITE);
         }
     }
 
-    // --- darkness & torchlight — theme tints the fog and every glow
-    DrawRectangle(0, 0, g.vw, g.vh, Fade(vis.fog, 0.34f));
+    // --- 6. Crisp SNES atmospheric tint + warm flickering torchlight & lava glows (never muddy!)
+    DrawRectangle(0, 0, g.vw, g.vh, Fade(vis.fog, 0.11f));
     BeginBlendMode(BLEND_ADDITIVE);
     for (auto& sc : D.F.sconces) {
+        if (!cellOpen(sc.first, sc.second + 1)) continue;
         float cx = (sc.first + 0.5f) * TILE - camX;
-        float cy = (sc.second + 1.0f) * TILE - camY;
-        if (cx < -40 || cx > g.vw + 40 || cy < -40 || cy > g.vh + 40) continue;
-        float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.0f + (float)(sc.first * 7 + sc.second));
-        DrawCircleGradient((int)cx, (int)cy, 30 + pulse * 7,
-                           Fade(vis.torchGlow, 0.32f), BLANK);
+        float cy = (sc.second + 0.3f) * TILE - camY;
+        if (cx < -44 || cx > g.vw + 44 || cy < -44 || cy > g.vh + 44) continue;
+        float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.2f + (float)(sc.first * 7 + sc.second));
+        Color glow = (D.theme == TH_FROST) ? Color{ 140, 210, 255, 255 } : vis.torchGlow;
+        DrawCircleGradient((int)cx, (int)cy, 34 + pulse * 7, Fade(glow, 0.26f), BLANK);
     }
     for (auto& p : D.F.props) {
         if (p.tex != DP_TORCH && p.tex != DP_LANTERN && p.tex != DP_CANDLE && p.tex != DP_CRYSTAL) continue;
         float cx = p.x * TILE - camX;
-        float cy = (p.y + 0.2f) * TILE - camY;
+        float cy = (p.y - 0.1f) * TILE - camY;
+        if (cx < -44 || cx > g.vw + 44 || cy < -44 || cy > g.vh + 44) continue;
         float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.5f + p.x * 3.0f);
-        Color glow = vis.torchGlow;
-        if (p.tex == DP_CRYSTAL) glow = Color{160,210,255,255};
-        DrawCircleGradient((int)cx, (int)cy, 26 + pulse * 6,
-                           Fade(glow, 0.30f), BLANK);
+        Color glow = (p.tex == DP_CRYSTAL) ? Color{ 140, 210, 255, 255 } : vis.torchGlow;
+        DrawCircleGradient((int)cx, (int)cy, 28 + pulse * 6, Fade(glow, 0.24f), BLANK);
+    }
+    if (useSnes && ba.hazardKind == 1) {
+        // Warm molten shimmer radiating softly above visible lava pools
+        for (int ty = y0; ty <= y1; ty += 2) {
+            for (int tx = x0; tx <= x1; tx += 2) {
+                if (surfAt(tx, ty) != DS_HAZARD) continue;
+                float cx = (tx + 0.5f) * TILE - camX;
+                float cy = (ty + 0.5f) * TILE - camY;
+                DrawCircleGradient((int)cx, (int)cy, 26, Fade(Color{ 255, 118, 38, 255 }, 0.14f), BLANK);
+            }
+        }
     }
     {
-        // the party's own lantern
+        // Party's gentle personal lantern halo
         float cx = D.px * TILE - camX;
-        float cy = (D.py + 0.1f) * TILE - camY;
-        DrawCircleGradient((int)cx, (int)cy, 66, Fade(vis.torchGlow, 0.13f), BLANK);
+        float cy = (D.py + 0.05f) * TILE - camY;
+        DrawCircleGradient((int)cx, (int)cy, 62, Fade(vis.torchGlow, 0.10f), BLANK);
     }
     if (D.F.downTx >= 0) {
         float cx = (D.F.downTx + 0.5f) * TILE - camX;
         float cy = (D.F.downTy + 0.5f) * TILE - camY;
-        DrawCircleGradient((int)cx, (int)cy, 26, Fade(Color{ 110, 150, 255, 255 }, 0.16f), BLANK);
+        DrawCircleGradient((int)cx, (int)cy, 26, Fade(Color{ 110, 175, 255, 255 }, 0.18f), BLANK);
     }
     EndBlendMode();
 

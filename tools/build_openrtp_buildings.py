@@ -201,12 +201,36 @@ def main() -> None:
     sign_wpn = crop(rext, (22 * 16, 14 * 16, 23 * 16, 15 * 16), True)
     sign_cross = crop(rext, (23 * 16, 13 * 16, 24 * 16, 14 * 16), True)
 
+    door_panel = crop(obj1, (4, 64, 20, 96), True)          # exact 16x32 rich beveled oak panel door
     door_plank = crop(obj1, (72, 64, 96, 96), True)
     door_iron = crop(obj1, (144, 64, 168, 96), True)
+    door_iron_leaf = crop(obj1, (148, 64, 164, 96), True)   # exact 16x32 iron-bound oak leaf
+    door_steel_leaf = crop(obj1, (220, 64, 236, 96), True)  # exact 16x32 heavy steel fortress leaf
+
+    # Compose genuine SNES double cathedral & fortress doors (1:1 crisp CC0 pixel art!)
+    def make_double_door(leaf_16x32: Image.Image, frame_src: Image.Image,
+                         leaf_h: int = 26, frame_tint=(1.0, 1.0, 1.0)) -> Image.Image:
+        out = Image.new("RGBA", (38, leaf_h + 5))
+        # Carved stone lintel & side jambs cropped straight from Exterior stone masonry
+        jamb = recolor_wall(frame_src.crop((0, 0, 3, leaf_h + 1)), frame_tint, 0.35, 0.96)
+        lintel = recolor_wall(frame_src.crop((0, 0, 38, 4)), frame_tint, 0.35, 1.04)
+        out.alpha_composite(jamb, (0, 4))
+        out.alpha_composite(jamb.transpose(Image.FLIP_LEFT_RIGHT), (35, 4))
+        out.alpha_composite(lintel, (0, 0))
+        shade_band(out, 0, 3, 38, 4, 0.45)  # crisp bevel line under lintel
+        # Left & right mirrored native 16px door leaves — both handles meet at center seam
+        l_leaf = leaf_16x32.crop((0, 32 - leaf_h, 16, 32))
+        r_leaf = l_leaf.transpose(Image.FLIP_LEFT_RIGHT)
+        out.alpha_composite(l_leaf, (3, 4))
+        out.alpha_composite(r_leaf, (19, 4))
+        # Subtle shadow cast under stone lintel onto top of wood doors
+        shade_band(out, 3, 4, 35, 6, 0.68)
+        return out
 
     ext_cream_brick = crop(ext, (14 * 16, 10 * 16, 18 * 16, 12 * 16))
     ext_castle_wall = crop(ext, (21 * 16, 0, 24 * 16, 3 * 16))
-    ext_castle_gate = crop(ext, (28 * 16, 8 * 16, 30 * 16, 10 * 16), True)
+    temple_double_door = make_double_door(door_panel, ext_cream_brick, 25, (1.02, 1.02, 1.08))
+    castle_double_door = make_double_door(door_iron_leaf, ext_castle_wall, 25, (0.90, 0.92, 0.98))
     ext_turret = crop(ext, (24 * 16, 0, 26 * 16, 2 * 16), True)
     ext_turret_wall = crop(ext, (22 * 16, 4 * 16, 24 * 16, 5 * 16))
 
@@ -383,13 +407,17 @@ def main() -> None:
     temple.alpha_composite(t_tower, (27, 0))
     for wx in (8, 72):
         temple.alpha_composite(stained_glass, (wx, 54))
+    for wx in (3, 77):
         temple.alpha_composite(stained_glass, (wx, 82))
-    temple.alpha_composite(banner_red, (22, 76))
-    temple.alpha_composite(banner_red, (58, 76))
+    temple.alpha_composite(banner_red, (16, 76))
+    temple.alpha_composite(banner_red, (64, 76))
     temple.alpha_composite(ivy_a, (1, 72))
     temple.alpha_composite(ivy_b, (79, 72))
-    temple.alpha_composite(ext_castle_gate, (32, 76))
-    temple.alpha_composite(recolor_wall(a_lo_door.crop((0, 28, 32, 36)), w_marble, 0.35, 1.06), (32, 104))
+    # Proper recessed stone-framed oak cathedral double doors + clean base sill
+    temple.alpha_composite(temple_double_door, (29, 77))
+    sill = recolor_wall(ext_cream_brick.crop((0, 0, 38, 4)), w_marble, 0.25, 1.12)
+    temple.alpha_composite(sill, (29, 107))
+    shade_band(temple, 29, 110, 67, 112, 0.52)
     temple.save(OUT / "temple.png")
 
     # ================================================================
@@ -582,12 +610,15 @@ def main() -> None:
         cast_alpha_shadow(castle, tw, tx, 20, 2 if tx == 0 else -2, 2, 0.56)
         castle.alpha_composite(tw, (tx, 20))
     castle.alpha_composite(stained_glass, (48, 44))
-    castle.alpha_composite(banner_red, (28, 62))
-    castle.alpha_composite(banner_red, (68, 62))
+    castle.alpha_composite(banner_red, (24, 62))
+    castle.alpha_composite(banner_red, (72, 62))
     castle.alpha_composite(ivy_a, (8, 74))
     castle.alpha_composite(ivy_b, (88, 74))
-    castle.alpha_composite(ext_castle_gate, (40, 78))
-    castle.alpha_composite(recolor_wall(a_lo_door.crop((0, 28, 32, 36)), (0.88, 0.90, 0.96), 0.3, 0.95), (40, 104))
+    # Iron-bound oak double fortress doors + flat stone threshold
+    castle.alpha_composite(castle_double_door, (37, 78))
+    csill = recolor_wall(ext_castle_wall.crop((0, 0, 38, 4)), (0.88, 0.90, 0.96), 0.25, 1.05)
+    castle.alpha_composite(csill, (37, 108))
+    shade_band(castle, 37, 110, 75, 112, 0.50)
     castle.save(OUT / "castle.png")
 
     print("Rebuilt all 11 polished SNES town building sprites in", OUT)
