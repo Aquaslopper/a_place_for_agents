@@ -94,6 +94,84 @@ static inline float btTrayY() { return (float)g.vh - 66.0f; }
 
 static float foeScreenX(const BattleEnemy& f) { return btOx() + f.x; }
 static float foeScreenY(const BattleEnemy& f) { return f.y; }
+
+static const Texture2D& foeTexture(const BattleEnemy& f) {
+    return (g.assets.enemyBig[f.kind].id ? g.assets.enemyBig[f.kind] : g.assets.enemy[f.kind]);
+}
+
+// Classic SNES (Lufia II / FFVI) 256x224 battle sprite proportions relative to 24x32 heroes:
+// small critters stay compact, humanoids/beasts match heroes, elites are imposing, and
+// bosses tower dramatically over regular monsters instead of every foe drawing boss-sized.
+static void foeDrawSize(const BattleEnemy& f, float& outW, float& outH) {
+    const Texture2D& t = foeTexture(f);
+    if (t.width <= 0 || t.height <= 0) { outW = 24.0f; outH = 24.0f; return; }
+    float targetH = 32.0f;
+    switch (f.kind) {
+        // Tiny critters (~18-24px tall)
+        case EN_SLIME:
+        case EN_FROST_SLIME:
+        case EN_GOLD_SLIME:   targetH = 18.0f; break;
+        case EN_BAT:          targetH = 21.0f; break;
+        case EN_WISP:         targetH = 23.0f; break;
+        // Small foes (~26-30px tall)
+        case EN_PORCUPINE:    targetH = 26.0f; break;
+        case EN_HORNET:
+        case EN_BLOOD_OOZE:   targetH = 27.0f; break;
+        case EN_IMP:
+        case EN_CINDER_IMP:
+        case EN_FAERIE:
+        case EN_GOBLIN:       targetH = 29.0f; break;
+        // Medium humanoids & beasts (~29-37px tall, hero scale = 32px)
+        case EN_WOLF:
+        case EN_SHADOW_WOLF:  targetH = 28.0f; break;
+        case EN_TIGER:
+        case EN_GHOST:        targetH = 31.0f; break;
+        case EN_BURROWER:
+        case EN_SHADE:        targetH = 32.0f; break;
+        case EN_BANDIT:
+        case EN_SKELETON:
+        case EN_ZOMBIE:
+        case EN_VAMPIRE:
+        case EN_REAPER:
+        case EN_HARPY:        targetH = 34.0f; break;
+        case EN_ORC:          targetH = 37.0f; break;
+        // Large / elite heavy monsters (~40-46px tall)
+        case EN_BONE_KNIGHT:
+        case EN_DREAD_KNIGHT: targetH = 40.0f; break;
+        case EN_GOLEM:
+        case EN_FROST_GOLEM:
+        case EN_MAGMA_GOLEM:  targetH = 42.0f; break;
+        case EN_DRAKE:
+        case EN_WYVERN:
+        case EN_NAGA:
+        case EN_SERPENT:
+        case EN_NIGHT_RIDER:  targetH = 44.0f; break;
+        // Towering boss / endgame fiends (~46-66px tall)
+        case EN_SLIME_KING:   targetH = 46.0f; break;
+        case EN_ARCHFIEND:
+        case EN_DEATH_FIEND:  targetH = 54.0f; break;
+        case EN_FLAME_DRAGON: targetH = 58.0f; break;
+        case EN_DEMON_LORD:   targetH = 64.0f; break;
+        default:              targetH = 32.0f; break;
+    }
+    if (f.boss && f.kind != EN_SLIME_KING && f.kind != EN_DEMON_LORD && f.kind != EN_FLAME_DRAGON) {
+        targetH = std::min((float)t.height, std::max(targetH * 1.24f, 46.0f));
+    }
+    float scale = std::min(1.0f, targetH / (float)t.height);
+    // Keep very wide quadrupeds/fliers sleek so 3-4 foe formations never crowd on 256px wide frame
+    float maxW = f.boss ? 58.0f : 38.0f;
+    if ((float)t.width * scale > maxW) scale = maxW / (float)t.width;
+    outW = std::max(14.0f, roundf((float)t.width * scale));
+    outH = std::max(14.0f, roundf((float)t.height * scale));
+}
+
+static Rectangle foeHitRect(const BattleEnemy& f, float pad = 5.0f) {
+    float dw, dh;
+    foeDrawSize(f, dw, dh);
+    float w = std::max(28.0f, dw + pad * 2.0f);
+    float h = std::max(28.0f, dh + pad * 2.0f);
+    return { foeScreenX(f) - w * 0.5f, foeScreenY(f) - h + pad, w, h };
+}
 static float heroX(int i) { return btOx() + 194.0f + (g.party[i].row == 1 ? 10.0f : 0.0f) + i * 14.0f; }
 static float heroY(int i) { return 88.0f + i * 24.0f; }
 
@@ -245,12 +323,14 @@ static void damageFoe(int idx, int dmg, bool crit, bool weak, FxKind fx = FX_SLA
     if (!f.alive) return;
     f.hp = std::max(0, f.hp - dmg);
     f.hitT = 0.26f;
-    spawnFx(crit ? FX_IMPACT : fx, foeScreenX(f), foeScreenY(f) - 16);
+    float dw = 0.0f, dh = 0.0f;
+    foeDrawSize(f, dw, dh);
+    spawnFx(crit ? FX_IMPACT : fx, foeScreenX(f), foeScreenY(f) - dh * 0.50f);
     char buf[32];
     snprintf(buf, sizeof(buf), crit ? "%d!" : "%d", dmg);
     Color col = weak ? Color{ 255, 224, 96, 255 } : (crit ? Color{ 255, 232, 130, 255 } : WHITE);
-    spawnFloater(buf, foeScreenX(f), foeScreenY(f) - 24, col);
-    if (weak) spawnFloater("WEAK!", foeScreenX(f), foeScreenY(f) - 38, Color{ 255, 185, 80, 255 });
+    spawnFloater(buf, foeScreenX(f), foeScreenY(f) - dh * 0.72f - 4.0f, col);
+    if (weak) spawnFloater("WEAK!", foeScreenX(f), foeScreenY(f) - dh * 0.72f - 17.0f, Color{ 255, 185, 80, 255 });
     playSoundIf(fx == FX_SLASH ? g.assets.sword : g.assets.spell);
     if (f.hp <= 0) {
         f.alive = false;
@@ -747,7 +827,7 @@ void battleUpdate(float dt) {
             }
             for (int i = 0; i < (int)B.foes.size(); i++) {
                 if (!B.foes[i].alive) continue;
-                if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 24, foeScreenY(B.foes[i]) - 44, 48, 48 })) {
+                if (CheckCollisionPointRec(m, foeHitRect(B.foes[i], 6.0f))) {
                     executeHeroAttack(B.activeHero, i);
                     return;
                 }
@@ -888,13 +968,13 @@ void battleUpdate(float dt) {
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) { commitFoe(B.targetCursor); return; }
         for (int i = 0; i < (int)B.foes.size(); i++) {
             if (!B.foes[i].alive) continue;
-            if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 20, foeScreenY(B.foes[i]) - 44, 40, 48 }))
+            if (CheckCollisionPointRec(m, foeHitRect(B.foes[i], 6.0f)))
                 { B.targetCursor = i; g.hotButtons++; }
         }
         if (clicked) {
             for (int i = 0; i < (int)B.foes.size(); i++) {
                 if (!B.foes[i].alive) continue;
-                if (CheckCollisionPointRec(m, { foeScreenX(B.foes[i]) - 20, foeScreenY(B.foes[i]) - 44, 40, 48 })) {
+                if (CheckCollisionPointRec(m, foeHitRect(B.foes[i], 6.0f))) {
                     commitFoe(i);
                     return;
                 }
@@ -1228,26 +1308,28 @@ void battleDraw() {
     });
     for (int i : foeOrder) {
         const BattleEnemy& f = B.foes[i];
-        Texture2D& t = (g.assets.enemyBig[f.kind].id ? g.assets.enemyBig[f.kind] : g.assets.enemy[f.kind]);
+        const Texture2D& t = foeTexture(f);
         float lunge = (f.lungeT > 0) ? sinf(f.lungeT / 0.24f * 3.14159f) * 14.0f : 0.0f;
-        float bob = sinf(g.totalTime * 3.2f + i * 1.3f) * 1.4f;
+        float bob = sinf(g.totalTime * 3.2f + i * 1.3f) * 1.2f;
         float ex = foeScreenX(f) + lunge + sx;
         float ey = foeScreenY(f) + sy;
-        float drawW = (float)t.width;
-        float drawH = (float)t.height;
+        float drawW = 0.0f, drawH = 0.0f;
+        foeDrawSize(f, drawW, drawH);
         bool targeted = (B.phase == BP_TARGET_FOE && B.targetCursor == i);
-        // Grounded two-tier oval shadow so sprites read firmly planted on arena floor
-        DrawEllipse((int)ex, (int)ey - 1, drawW * 0.40f, 4.5f, Fade(BLACK, 0.36f));
-        DrawEllipse((int)ex, (int)ey - 1, drawW * 0.26f, 2.5f, Fade(BLACK, 0.28f));
+        // Grounded two-tier oval shadow scaled proportionally to the SNES monster footprint
+        float shR = std::max(7.0f, drawW * 0.42f);
+        float shH = f.boss ? 4.5f : 3.2f;
+        DrawEllipse((int)ex, (int)ey - 1, shR, shH, Fade(BLACK, 0.36f));
+        DrawEllipse((int)ex, (int)ey - 1, shR * 0.65f, shH * 0.62f, Fade(BLACK, 0.28f));
         if (targeted) {
             float p = 0.55f + 0.35f * sinf(g.totalTime * 9.0f);
-            DrawEllipseLines((int)ex, (int)ey - 1, drawW * 0.44f, 5.5f, Fade(Color{ 255, 232, 118, 255 }, p));
+            DrawEllipseLines((int)ex, (int)ey - 1, shR + 2.0f, shH + 1.0f, Fade(Color{ 255, 232, 118, 255 }, p));
         }
         Color tint = (f.hitT > 0 && ((int)(f.hitT * 30) & 1)) ? Color{ 255, 130, 130, 255 } : WHITE;
         DrawTexturePro(t, { 0, 0, (float)t.width, (float)t.height },
                        { floorf(ex - drawW * 0.5f), floorf(ey - drawH + bob), drawW, drawH },
                        { 0, 0 }, 0.0f, tint);
-        float bw = f.boss ? 54.0f : 32.0f;
+        float bw = f.boss ? 48.0f : std::max(22.0f, std::min(34.0f, drawW + 4.0f));
         float hpPct = (float)f.hp / std::max(1, f.maxHp);
         Color barCol = f.boss ? Color{ 255, 192, 68, 255 }
                               : (hpPct > 0.35f ? Color{ 232, 88, 88, 255 } : Color{ 255, 148, 64, 255 });
@@ -1326,7 +1408,8 @@ void battleDraw() {
     if (B.phase == BP_TARGET_FOE && B.targetCursor >= 0 && B.targetCursor < (int)B.foes.size()) {
         const BattleEnemy& f = B.foes[B.targetCursor];
         if (f.alive) {
-            Texture2D& t = (g.assets.enemyBig[f.kind].id ? g.assets.enemyBig[f.kind] : g.assets.enemy[f.kind]);
+            float dw = 0.0f, dh = 0.0f;
+            foeDrawSize(f, dw, dh);
             float ex = foeScreenX(f) + sx;
             float ey = foeScreenY(f) + sy;
             float ptrBob = sinf(g.totalTime * 8.0f) * 2.0f;
@@ -1339,7 +1422,7 @@ void battleDraw() {
             // Clamp tag center horizontally inside screen bounds so edge enemies never clip
             float tw = measureText(foeTag, 8).x + 10.0f;
             float labelCx = std::max(tw * 0.5f + 2.0f, std::min((float)g.vw - tw * 0.5f - 2.0f, ex));
-            float labelY = std::max(minMarkerY + 2.0f, ey - (float)t.height - 20.0f + ptrBob);
+            float labelY = std::max(minMarkerY + 2.0f, ey - dh - 18.0f + ptrBob);
             drawWorldLabel(foeTag, labelCx, labelY, Color{ 255, 240, 180, 255 }, 8);
             float ax = floorf(ex);
             float ay = labelY + 13.0f;

@@ -308,7 +308,7 @@ static void sailStep(float dt) {
                                (int)floorf(gSailY) * 17 + g.defeatedCount * 5,
                                g.worldSeed ^ 0x5a110u);
             int zl = std::max(2, zoneLevelAt(gSailX, gSailY));
-            float chance = std::min(0.20f, 0.08f + 0.008f * (float)zl);
+            float chance = std::min(0.10f, 0.04f + 0.004f * (float)zl);
             if (roll < chance) {
                 static const EnemyKind sea[4] = { EN_SERPENT, EN_NAGA, EN_DRAKE, EN_NAGA };
                 EnemyKind k = sea[(hash2i((int)gSailX, (int)gSailY, g.worldSeed) >> 3) & 3];

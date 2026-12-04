@@ -573,7 +573,7 @@ struct Game {
 
     // menu
     Mode menuReturn = MODE_OVERWORLD;
-    int menuPage = 0;              // 0 party, 1 items, 2 equip, 3 quests, 4 options, 5 shop, 6 inn
+    int menuPage = 0;              // 0 party, 1 items, 2 equip, 3 quests, 4 options, 5 shop, 6 inn, 7 sound room, 8 stat
     int menuIndex = 0;
     int menuItem = -1;
     int menuUseHero = 0;
