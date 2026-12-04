@@ -226,7 +226,7 @@ struct Assets {
     Texture2D townBattlementAtlas{}, townMasonryAtlas{}, interiorWallFaceAtlas{};
     Texture2D snesInterior{}, snesDungeon{};
     Texture2D townSignGoods{}, townSignInn{}, townSignWeapon{}, townBannerVert{}, townBannerShort{};
-    Texture2D townMarketRed{}, townMarketOrange{}, townMarketSacks{}, townRoundTurret{}, townGateDouble{}, townWallIvy{};
+    Texture2D townMarketRed{}, townMarketOrange{}, townMarketSacks{}, townRoundTurret{}, townSpireTurret{}, townGateDouble{}, townWallIvy{}, castleRoyal{};
     // dungeon entrance & stairs
     Texture2D caveMouth{}, stairDown{}, stairUp{};
     // the ferry's boat (src/sail.cpp) — native 72x96 character sheet, blue hull

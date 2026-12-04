@@ -1089,10 +1089,10 @@ void townDraw() {
         return k == apfa::TT_COBBLE || k == apfa::TT_GATE_FLOOR;
     };
     auto isDirtGroup = [](apfa::TownTileKind k) {
-        return k == apfa::TT_ROAD || k == apfa::TT_COBBLE || k == apfa::TT_COURT || k == apfa::TT_GATE_FLOOR;
+        return k == apfa::TT_ROAD || k == apfa::TT_COBBLE || k == apfa::TT_COURT || k == apfa::TT_GATE_FLOOR || k == apfa::TT_CASTLE_ARCH;
     };
     auto isCourtGroup = [](apfa::TownTileKind k) {
-        return k == apfa::TT_COURT;
+        return k == apfa::TT_COURT || k == apfa::TT_CASTLE_ARCH;
     };
     auto isTallGrass = [](apfa::TownTileKind k) {
         return k == apfa::TT_GRASS_DARK;
@@ -1221,6 +1221,10 @@ void townDraw() {
                         break;
                     case apfa::TT_LEDGE:
                     case apfa::TT_STAIRS:
+                    case apfa::TT_CASTLE_WALL:
+                    case apfa::TT_CASTLE_ROOF:
+                    case apfa::TT_WATERFALL:
+                    case apfa::TT_CASTLE_ARCH:
                         tex = &g.assets.cobbleFloor;
                         break;
                 }
@@ -1315,6 +1319,143 @@ void townDraw() {
                     DrawRectangle(ix + 14, iy, 2, 16, cheek);
                     DrawRectangle(ix + 15, iy, 1, 16, Color{ 74, 66, 56, 215 });
                 }
+            }
+
+            // Parcelyte Castle crenellated ashlar fortress rampart (TT_CASTLE_WALL)
+            // Warm terracotta-brick matching castle_royal.png (or cool slate on blue-roof cities!)
+            if (tk == apfa::TT_CASTLE_WALL) {
+                int ix = (int)sx, iy = (int)sy;
+                bool warmStone = t.isStartTown || t.roofPalette == 0 || t.roofPalette == 4;
+                Color ink    = Color{ 24, 15, 11, 255 };
+                Color capHi  = warmStone ? Color{ 216, 176, 138, 255 } : Color{ 194, 208, 226, 255 };
+                Color brickL = warmStone ? Color{ 176, 134, 102, 255 } : Color{ 144, 160, 182, 255 };
+                Color brickM = warmStone ? Color{ 142, 102, 74, 255 }  : Color{ 110, 126, 148, 255 };
+                Color brickD = warmStone ? Color{ 96, 66, 48, 255 }    : Color{ 74, 88, 108, 255 };
+                Color mortar = warmStone ? Color{ 56, 36, 26, 255 }    : Color{ 44, 54, 68, 255 };
+                apfa::TownTileKind northK = (y > 0) ? sampleAt(x, y - 1) : apfa::TT_GRASS;
+                bool showMerlons = (northK != apfa::TT_CASTLE_WALL && northK != apfa::TT_CASTLE_ROOF);
+                DrawRectangle(ix, iy, 16, 16, brickM);
+                // Crisp staggered running-bond ashlar courses
+                for (int r = 0; r < 3; ++r) {
+                    int ry = iy + 4 + r * 4;
+                    DrawRectangle(ix, ry, 16, 1, mortar);
+                    int off = ((r + x) & 1) ? 4 : 8;
+                    DrawRectangle(ix + off, ry + 1, 1, 3, mortar);
+                    DrawRectangle(ix + ((off + 8) & 15), ry + 1, 1, 3, mortar);
+                    DrawRectangle(ix + ((off + 1) & 15), ry + 1, 5, 1, brickL);
+                }
+                if (showMerlons) {
+                    // Crenellated sunlit parapet walkway & twin merlons
+                    DrawRectangle(ix, iy, 16, 4, mortar);
+                    DrawRectangle(ix, iy, 6, 4, brickL);
+                    DrawRectangle(ix + 1, iy, 4, 2, capHi);
+                    DrawRectangle(ix + 9, iy, 6, 4, brickL);
+                    DrawRectangle(ix + 10, iy, 4, 2, capHi);
+                    DrawRectangle(ix, iy + 4, 16, 1, capHi);
+                    DrawRectangle(ix, iy + 5, 16, 1, ink);
+                } else {
+                    DrawRectangle(ix, iy, 16, 1, capHi);
+                }
+                // Molded dark plinth shadow along base of south-facing walls
+                apfa::TownTileKind southK = (y + 1 < t.h) ? sampleAt(x, y + 1) : apfa::TT_GRASS;
+                if (southK != apfa::TT_CASTLE_WALL) {
+                    DrawRectangle(ix, iy + 13, 16, 2, brickD);
+                    DrawRectangle(ix, iy + 15, 16, 1, ink);
+                    if (isGreenClimate && ((th % 4u) == 0u)) {
+                        DrawRectangle(ix + 2 + (int)(th & 7u), iy + 12, 3, 3, Color{ 44, 114, 46, 255 });
+                        DrawRectangle(ix + 3 + (int)(th & 7u), iy + 11, 2, 2, Color{ 82, 162, 66, 255 });
+                    }
+                }
+            }
+            // Crisp ground drop shadow immediately south of castle walls!
+            if (tk != apfa::TT_CASTLE_WALL && tk != apfa::TT_WATERFALL && tk != apfa::TT_STAIRS &&
+                y > 0 && sampleAt(x, y - 1) == apfa::TT_CASTLE_WALL) {
+                DrawRectangle((int)sx, (int)sy, 16, 4, Color{ 14, 16, 24, 88 });
+            }
+
+            // Parcelyte crimson-shingled battlement parapet eave roof (TT_CASTLE_ROOF)
+            if (tk == apfa::TT_CASTLE_ROOF) {
+                int ix = (int)sx, iy = (int)sy;
+                bool warmRoof = t.isStartTown || t.roofPalette == 0 || t.roofPalette == 4;
+                Color ink = Color{ 26, 12, 10, 255 };
+                Color rHi = warmRoof ? Color{ 216, 78, 52, 255 } : Color{ 104, 146, 206, 255 };
+                Color rMd = warmRoof ? Color{ 168, 44, 30, 255 } : Color{ 68, 104, 164, 255 };
+                Color rDk = warmRoof ? Color{ 106, 24, 18, 255 } : Color{ 40, 64, 112, 255 };
+                Color lip = warmRoof ? Color{ 214, 174, 136, 255 } : Color{ 192, 206, 224, 255 };
+                DrawRectangle(ix, iy, 16, 16, rMd);
+                DrawRectangle(ix, iy, 16, 1, ink);
+                DrawRectangle(ix, iy + 1, 16, 1, rHi);
+                for (int r = 0; r < 3; ++r) {
+                    int ry = iy + 2 + r * 4;
+                    DrawRectangle(ix, ry + 3, 16, 1, rDk);
+                    int off = ((r + x) & 1) ? 3 : 7;
+                    for (int bx = 0; bx < 16; bx += 5) {
+                        int sx0 = (bx + off) & 15;
+                        DrawRectangle(ix + sx0, ry, 1, 3, rDk);
+                        if (sx0 + 1 < 15) DrawRectangle(ix + sx0 + 1, ry + 1, 2, 1, rHi);
+                    }
+                }
+                DrawRectangle(ix, iy + 14, 16, 1, lip);
+                DrawRectangle(ix, iy + 15, 16, 1, ink);
+            }
+
+            // Animated sparkling Parcelyte twin castle waterfall (TT_WATERFALL)
+            if (tk == apfa::TT_WATERFALL) {
+                int ix = (int)sx, iy = (int)sy;
+                int scroll = (int)(g.totalTime * 28.0f) & 15;
+                Color rim  = Color{ 82, 62, 48, 255 };
+                Color wDk  = Color{ 28, 86, 172, 255 };
+                Color wMd  = Color{ 62, 146, 228, 255 };
+                Color wLt  = Color{ 148, 218, 255, 255 };
+                Color foam = Color{ 238, 250, 255, 255 };
+                DrawRectangle(ix, iy, 16, 16, wDk);
+                DrawRectangle(ix, iy, 2, 16, rim);
+                DrawRectangle(ix + 14, iy, 2, 16, rim);
+                DrawRectangle(ix + 2, iy, 12, 16, wMd);
+                // Vertical scrolling sunlit cascade streams
+                for (int py = 0; py < 16; py += 4) {
+                    int fy = iy + ((py + scroll) & 15);
+                    int fh = std::min(3, (iy + 16) - fy);
+                    DrawRectangle(ix + 4, fy, 2, fh, wLt);
+                    DrawRectangle(ix + 10, fy, 2, fh, wLt);
+                    int fy2 = iy + ((py + scroll + 2) & 15);
+                    int fh2 = std::min(2, (iy + 16) - fy2);
+                    DrawRectangle(ix + 7, fy2, 2, fh2, foam);
+                }
+                // Top crest lip & bottom billowing white splash foam!
+                if (y > 0 && sampleAt(x, y - 1) != apfa::TT_WATERFALL) {
+                    DrawRectangle(ix + 2, iy, 12, 2, foam);
+                    DrawRectangle(ix + 3, iy + 2, 10, 1, wLt);
+                }
+                if (y + 1 < t.h && sampleAt(x, y + 1) == apfa::TT_WATER) {
+                    int pulse = ((int)(g.totalTime * 8.0f) + x) & 1;
+                    DrawRectangle(ix + 1, iy + 13 - pulse, 14, 3 + pulse, foam);
+                    DrawRectangle(ix + 2, iy + 12, 12, 1, wLt);
+                }
+            }
+
+            // Walkable open Parcelyte stone castle gatehouse threshold + archway header (TT_CASTLE_ARCH)
+            if (tk == apfa::TT_CASTLE_ARCH) {
+                int ix = (int)sx, iy = (int)sy;
+                bool warmStone = t.isStartTown || t.roofPalette == 0 || t.roofPalette == 4;
+                Color capHi  = warmStone ? Color{ 216, 176, 138, 255 } : Color{ 194, 208, 226, 255 };
+                Color brickM = warmStone ? Color{ 142, 102, 74, 255 }  : Color{ 110, 126, 148, 255 };
+                Color ink    = Color{ 24, 15, 11, 255 };
+                // Crisp recessed arch floor shadow + stone jamb pillars
+                DrawRectangle(ix, iy, 16, 16, Color{ 18, 22, 34, 48 });
+                bool isLeft = (sampleAt(x - 1, y) != apfa::TT_CASTLE_ARCH);
+                bool isRight = (sampleAt(x + 1, y) != apfa::TT_CASTLE_ARCH);
+                bool isTop = (sampleAt(x, y - 1) != apfa::TT_CASTLE_ARCH);
+                if (isTop) {
+                    // Crenellated overhead stone arch lintel & radial voussoir keystones!
+                    DrawRectangle(ix, iy, 16, 4, brickM);
+                    DrawRectangle(ix + 1, iy, 5, 2, capHi);
+                    DrawRectangle(ix + 10, iy, 5, 2, capHi);
+                    DrawRectangle(ix, iy + 4, 16, 1, capHi);
+                    DrawRectangle(ix, iy + 5, 16, 1, ink);
+                }
+                if (isLeft)  DrawRectangle(ix, iy, 2, 16, brickM);
+                if (isRight) DrawRectangle(ix + 14, iy, 2, 16, brickM);
             }
 
             // Arched stone/timber bridge balustrades along water-facing edges (Lufia II canal/moat feel!)
@@ -1427,7 +1568,12 @@ void townDraw() {
                 case apfa::TB_INN:    tex = &g.assets.inn; break;
                 case apfa::TB_TEMPLE: tex = &g.assets.temple; break;
                 case apfa::TB_MANOR:  tex = &g.assets.manor; break;
-                case apfa::TB_CASTLE: tex = &g.assets.castle; break;
+                case apfa::TB_CASTLE: {
+                    bool useRoyal = (g.assets.castleRoyal.id != 0) &&
+                                    (t.isStartTown || t.roofPalette == 0 || t.roofPalette == 4);
+                    tex = useRoyal ? &g.assets.castleRoyal : &g.assets.castle;
+                    break;
+                }
                 case apfa::TB_SMITHY: tex = &g.assets.smithy; break;
                 default: tex = &g.assets.house[std::max(0, std::min(4, (int)b.kind))]; break;
             }
@@ -1486,7 +1632,10 @@ void townDraw() {
                 case apfa::TP_ROCK:                  tex = &g.assets.rock[p.variant % 3]; break;
                 case apfa::TP_FENCE_H:               tex = &g.assets.fence; break;
                 case apfa::TP_FENCE_POST:            tex = &g.assets.fencePost; break;
-                case apfa::TP_TURRET:                tex = &g.assets.townRoundTurret; break;
+                case apfa::TP_TURRET:
+                    tex = (p.variant == 1 && g.assets.townSpireTurret.id != 0)
+                        ? &g.assets.townSpireTurret : &g.assets.townRoundTurret;
+                    break;
                 case apfa::TP_GATE_DOUBLE:           tex = &g.assets.townGateDouble; break;
                 case apfa::TP_WALL_IVY:              tex = &g.assets.townWallIvy; break;
                 case apfa::TP_STATUE:                tex = &g.assets.statue; break;
@@ -1539,7 +1688,12 @@ void townDraw() {
             bool litProp = (p.kind == apfa::TP_CONE || p.kind == apfa::TP_TIRES ||
                             p.kind == apfa::TP_PITBARREL || p.kind == apfa::TP_TORCH ||
                             p.kind == apfa::TP_GATE_POST || p.kind == apfa::TP_CAMPFIRE);
-            texFootT(*tex, cx, fy, litProp ? WHITE : propTint);
+            Color thisPropTint = litProp ? WHITE : propTint;
+            if (p.kind == apfa::TP_TURRET || p.kind == apfa::TP_GATE_DOUBLE) {
+                bool warmStone = t.isStartTown || t.roofPalette == 0 || t.roofPalette == 4;
+                thisPropTint = warmStone ? WHITE : Color{ 196, 214, 240, 255 };
+            }
+            texFootT(*tex, cx, fy, thisPropTint);
             if (p.kind == apfa::TP_WELL && p.variant >= 1) {
                 // Gentle animated water sparkle glints on plaza fountains & spring basins
                 int phase = ((int)(g.totalTime * 4.5f) + p.tx * 3) & 3;

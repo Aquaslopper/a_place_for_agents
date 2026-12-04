@@ -611,6 +611,7 @@ bool loadAllAssets() {
     a.temple = loadTex(d, "sprites/temple.png");
     a.manor = loadTex(d, "sprites/manor.png");
     a.castle = loadTex(d, "sprites/castle.png");
+    a.castleRoyal = loadTex(d, "sprites/castle_royal.png");
     a.tower = loadTex(d, "sprites/tower.png");
     a.gate = loadTex(d, "sprites/gate.png");
     a.smithy = loadTex(d, "sprites/smithy.png");
@@ -670,6 +671,7 @@ bool loadAllAssets() {
     a.townMarketOrange      = loadTex(d, "sprites/town_market_flowers_orange.png");
     a.townMarketSacks       = loadTex(d, "sprites/town_market_sacks.png");
     a.townRoundTurret       = loadTex(d, "sprites/town_round_turret.png");
+    a.townSpireTurret       = loadTex(d, "sprites/town_spire_turret.png");
     a.townGateDouble        = loadTex(d, "sprites/town_gate_double.png");
     a.townWallIvy           = loadTex(d, "sprites/town_wall_ivy.png");
     a.fountain              = loadTex(d, "sprites/fountain.png");

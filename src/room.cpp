@@ -607,60 +607,154 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         addP(SP_PIANO,        16.8f, 6.3f, true, 2.2f, 0.75f); // chapel organ!
     } else if (b.kind == 9) {
         // ============================================================
-        // CASTLE / WORKS HQ — Monumental Royal Throne Hall
+        // CASTLE / ROYAL KEEP — 6-Room Interconnected Parcelyte Suite
+        // Tight SNES scale (33x27) inspired by Lufia II Parcelyte Castle:
+        //   F: North Summit Royal Throne Hall (raised dais + crimson carpet)
+        //   C: NW Royal Library & Study       E: NE Royal Sleeping Chambers
+        //   B: Central Colonnaded Gallery
+        //   G: SW Armoury & Treasure Vault    D: SE Banquet & Council Hall
+        //   A: South Gatehouse Entry Vestibule
         // ============================================================
-        initGrid(23, 15, WS_KEEP_STONE, FS_MARBLE, FS_SLATE, true);
+        initGrid(33, 27, WS_KEEP_STONE, FS_MARBLE, FS_SLATE, true);
         room.kind = ROOM_HOUSE;
-        room.title = vname + " Keep — Throne Hall";
+        bool isElmswickKeep = (vname == "Elmswick");
+        room.title = isElmswickKeep ? "Elmswick Royal Keep" : (vname + " Keep — Royal Suite");
         g.roomNpcSprite = NS_ELDER;
         g.roomNpcFace = FACE_ELDER;
-        g.roomNpcName = "Castellan Aldous";
+        g.roomNpcName = isElmswickKeep ? "King Aldric" : "Castellan Aldous";
 
-        // Wide royal dais + colonnaded grand hall + side guard alcoves + south gate vestibule
-        planFillFloor(sPlan, 6, 3, 16, 5, IC_FLOOR);
-        planFillFloor(sPlan, 2, 6, 20, 11, IC_FLOOR);
-        planFillFloor(sPlan, 2, 6, 4, 11, IC_FLOOR_ALT);
-        planFillFloor(sPlan, 18, 6, 20, 11, IC_FLOOR_ALT);
-        planFillFloor(sPlan, 10, 12, 12, 13, IC_FLOOR);
-        planFillFloor(sPlan, 10, 13, 12, 13, IC_EXIT);
+        // F: North Summit Royal Throne Hall + raised dais (y=3..10, x=11..21)
+        planFillFloor(sPlan, 13, 3, 19, 5, IC_FLOOR);
+        planFillFloor(sPlan, 11, 6, 21, 10, IC_FLOOR);
+        planFillFloor(sPlan, 11, 6, 12, 10, IC_FLOOR_ALT);
+        planFillFloor(sPlan, 20, 6, 21, 10, IC_FLOOR_ALT);
+
+        // C: NW Royal Library & Archive (x=2..8, y=5..10) + east archway to Throne Hall
+        planFillFloor(sPlan, 2, 5, 8, 10, IC_FLOOR_ALT);
+        planFillFloor(sPlan, 9, 8, 10, 9, IC_FLOOR);
+
+        // E: NE Royal Sleeping Chambers (x=24..30, y=5..10) + west archway to Throne Hall
+        planFillFloor(sPlan, 24, 5, 30, 10, IC_FLOOR_ALT);
+        planFillFloor(sPlan, 22, 8, 23, 9, IC_FLOOR);
+
+        // Central grand stair corridor (F <-> B) + twin outer wing stair corridors (C <-> G, E <-> D)
+        planFillFloor(sPlan, 15, 11, 17, 14, IC_FLOOR);
+        planFillFloor(sPlan, 5, 11, 6, 14, IC_FLOOR);
+        planFillFloor(sPlan, 26, 11, 27, 14, IC_FLOOR);
+
+        // B: Central Colonnaded Gallery (x=10..22, y=15..19)
+        planFillFloor(sPlan, 10, 15, 22, 19, IC_FLOOR);
+
+        // G: SW Armoury & Treasure Vault (x=2..7, y=15..19) + archway to Gallery
+        planFillFloor(sPlan, 2, 15, 7, 19, IC_FLOOR_ALT);
+        planFillFloor(sPlan, 8, 17, 9, 18, IC_FLOOR);
+
+        // D: SE Royal Banquet & Council Hall (x=25..30, y=15..19) + archway to Gallery
+        planFillFloor(sPlan, 25, 15, 30, 19, IC_FLOOR_ALT);
+        planFillFloor(sPlan, 23, 17, 24, 18, IC_FLOOR);
+
+        // A: South Gatehouse Entry Vestibule (x=13..19, y=23..25) + stair hall to Gallery
+        planFillFloor(sPlan, 15, 20, 17, 22, IC_FLOOR);
+        planFillFloor(sPlan, 13, 23, 19, 25, IC_FLOOR);
+        planFillFloor(sPlan, 15, 25, 17, 25, IC_EXIT);
+
         planBakeWalls(sPlan);
 
-        room.exitX = 11.5f; room.exitY = 13.1f;
-        room.npcX = 11.5f;  room.npcY = 4.9f;
+        room.exitX = 16.5f; room.exitY = 24.9f;
+        room.npcX = 16.5f;  room.npcY = 5.1f;
 
-        // Grand imperial crimson carpet spanning throne to front doors!
-        sPlan.rugs.push_back({ 8, 3, 14, 5, true });
-        sPlan.rugs.push_back({ 10, 6, 12, 13, true });
-        sPlan.stairs.push_back({ 10, 6, 3 });
+        // Grand imperial crimson carpet runner leading from South Gate right up to the Golden Throne!
+        sPlan.rugs.push_back({ 14, 3, 18, 5, true });
+        sPlan.rugs.push_back({ 15, 6, 17, 25, true });
+        sPlan.rugs.push_back({ 25, 6, 29, 9, true });  // Royal bedroom plush crimson rug
+        sPlan.rugs.push_back({ 3,  6, 7,  9, false }); // Library woven study rug
+        sPlan.stairs.push_back({ 15, 6, 3 });
+        sPlan.stairs.push_back({ 15, 13, 3 });
+        sPlan.stairs.push_back({ 15, 21, 3 });
+        sPlan.stairs.push_back({ 5, 13, 2 });
+        sPlan.stairs.push_back({ 26, 13, 2 });
 
-        // Stained glass, crimson banners & blazing wall torches
-        addWall(24, 4, 1, 1, 11.0f, 1.05f, false, false, true);
-        addWall(22, 4, 2, 2, 6.2f, 1.0f);
-        addWall(22, 4, 2, 2, 14.8f, 1.0f);
-        addWall(24, 0, 1, 1, 9.2f, 1.3f, false, true, false);
-        addWall(24, 0, 1, 1, 12.8f, 1.3f, false, true, false);
-        addWall(24, 0, 1, 1, 3.0f, 4.3f, false, true, false);
-        addWall(24, 0, 1, 1, 19.0f, 4.3f, false, true, false);
+        // Wall decals: stained glass rose windows, crimson banners & blazing sconces across all rooms
+        addWall(24, 4, 1, 1, 16.0f, 1.05f, false, false, true);
+        addWall(22, 4, 2, 2, 13.1f, 1.0f);
+        addWall(22, 4, 2, 2, 17.9f, 1.0f);
+        addWall(24, 0, 1, 1, 14.3f, 1.3f, false, true, false);
+        addWall(24, 0, 1, 1, 17.7f, 1.3f, false, true, false);
+        addWall(24, 4, 1, 1, 5.0f,  3.1f, false, false, true);
+        addWall(24, 4, 1, 1, 27.0f, 3.1f, false, false, true);
+        addWall(24, 0, 1, 1, 11.4f, 13.3f, false, true, false);
+        addWall(24, 0, 1, 1, 20.6f, 13.3f, false, true, false);
+        addWall(24, 0, 1, 1, 3.4f,  13.3f, false, true, false);
+        addWall(24, 0, 1, 1, 28.6f, 13.3f, false, true, false);
+        addWall(24, 0, 1, 1, 13.5f, 21.3f, false, true, false);
+        addWall(24, 0, 1, 1, 18.5f, 21.3f, false, true, false);
 
-        // Royal Golden Throne flanked by velvet noble chairs & marble goddesses
-        addP(SP_THRONE,       11.5f, 3.8f, true, 2.4f, 0.9f);
-        addP(SP_VELVET_CHAIR,  8.8f, 4.0f, true, 0.85f, 0.8f);
-        addP(SP_VELVET_CHAIR, 14.2f, 4.0f, true, 0.85f, 0.8f);
-        addP(SP_ARMOR_STATUE,  6.7f, 4.1f, true, 0.85f, 0.8f);
-        addP(SP_ARMOR_STATUE, 16.3f, 4.1f, true, 0.85f, 0.8f);
+        // --- F: Royal Throne Hall ---
+        addP(SP_THRONE,       16.5f, 3.8f, true, 2.4f, 0.9f);
+        addP(SP_VELVET_CHAIR, 14.1f, 4.0f, true, 0.85f, 0.8f);
+        addP(SP_VELVET_CHAIR, 18.9f, 4.0f, true, 0.85f, 0.8f);
+        addP(SP_GODDESS,      11.8f, 6.4f, true, 0.9f, 0.8f);
+        addP(SP_GODDESS,      21.2f, 6.4f, true, 0.9f, 0.8f);
+        addP(SP_PILLAR,       13.5f, 7.6f, true, 0.8f, 0.7f);
+        addP(SP_PILLAR,       19.5f, 7.6f, true, 0.8f, 0.7f);
+        addP(SP_ARMOR_STATUE, 13.5f, 10.1f, true, 0.8f, 0.7f);
+        addP(SP_ARMOR_STATUE, 19.5f, 10.1f, true, 0.8f, 0.7f);
 
-        // Twin colonnades of marble pillars & gleaming knight armor statues
-        for (int i = 0; i < 2; ++i) {
-            float py = 7.6f + i * 2.8f;
-            addP(SP_PILLAR,       7.5f, py, true, 0.8f, 0.7f);
-            addP(SP_PILLAR,      15.5f, py, true, 0.8f, 0.7f);
-            addP(SP_ARMOR_STATUE, 3.3f, py, true, 0.8f, 0.7f);
-            addP(SP_ARMOR_STATUE,19.7f, py, true, 0.8f, 0.7f);
-        }
-        addP(SP_PLANT_PALM, 5.4f, 6.4f, true, 0.7f, 0.6f);
-        addP(SP_PLANT_PALM, 17.6f, 6.4f, true, 0.7f, 0.6f);
-        addP(SP_BOOKSHELF_TALL, 4.0f, 6.0f, true, 2.4f, 0.6f);
-        addP(SP_CLOCK, 18.2f, 6.2f, true, 0.8f, 0.7f);
+        // --- C: NW Royal Library & Archive ---
+        addP(SP_BOOKSHELF_TALL, 3.6f, 5.1f, true, 2.4f, 0.6f);
+        addP(SP_BOOKSHELF_TALL, 7.2f, 5.1f, true, 2.4f, 0.6f);
+        addP(SP_TABLE_ROUND,    5.5f, 7.8f, true, 1.0f, 0.85f);
+        addP(SP_CRYSTAL_BALL,   5.5f, 7.3f, false, 0.5f, 0.5f);
+        addP(SP_VELVET_CHAIR,   4.1f, 7.8f, true, 0.8f, 0.7f);
+        addP(SP_PLANT_PALM,     2.6f, 9.8f, true, 0.7f, 0.6f);
+        addP(SP_BOOKSHELF_SM,   7.8f, 9.9f, true, 0.9f, 0.6f);
+
+        // --- E: NE Royal Sleeping Chambers ---
+        addP(SP_BED_V,      25.3f, 6.2f, true, 0.95f, 1.5f);
+        addP(SP_BED_V,      29.2f, 6.2f, true, 0.95f, 1.5f);
+        addP(SP_TABLE_SQ,   27.3f, 5.7f, true, 0.85f, 0.7f);
+        addP(SP_CANDLE,     27.3f, 5.2f, false, 0.4f, 0.4f);
+        addP(SP_WARDROBE,   24.5f, 9.6f, true, 0.9f, 0.7f);
+        addP(SP_CLOCK,      30.2f, 5.5f, true, 0.8f, 0.7f);
+        addP(SP_PIANO,      28.8f, 9.8f, true, 2.1f, 0.75f);
+
+        // --- B: Central Colonnaded Gallery ---
+        addP(SP_PILLAR,       12.2f, 16.0f, true, 0.8f, 0.7f);
+        addP(SP_PILLAR,       20.8f, 16.0f, true, 0.8f, 0.7f);
+        addP(SP_PILLAR,       12.2f, 18.8f, true, 0.8f, 0.7f);
+        addP(SP_PILLAR,       20.8f, 18.8f, true, 0.8f, 0.7f);
+        addP(SP_ARMOR_STATUE, 14.0f, 15.6f, true, 0.8f, 0.7f);
+        addP(SP_ARMOR_STATUE, 19.0f, 15.6f, true, 0.8f, 0.7f);
+        addP(SP_PLANT_PALM,   10.7f, 15.6f, true, 0.7f, 0.6f);
+        addP(SP_PLANT_PALM,   22.3f, 15.6f, true, 0.7f, 0.6f);
+
+        // --- G: SW Armoury & Treasure Vault ---
+        addP(SP_ARMOR_STATUE, 2.8f, 15.6f, true, 0.8f, 0.7f);
+        addP(SP_ARMOR_STATUE, 4.1f, 15.6f, true, 0.8f, 0.7f);
+        addP(SP_CABINET,      7.1f, 15.4f, true, 0.9f, 0.7f);
+        addP(SP_CRATE,        2.7f, 18.8f, true, 0.8f, 0.7f);
+        addP(SP_CRATE,        3.8f, 19.0f, true, 0.8f, 0.7f);
+        addP(SP_BARREL,       2.7f, 17.6f, true, 0.8f, 0.7f);
+        addP(SP_TABLE_SQ,     5.5f, 18.6f, true, 0.85f, 0.7f);
+        addP(SP_OPEN_BOOK,    5.5f, 18.1f, false, 0.4f, 0.4f);
+
+        // --- D: SE Royal Banquet & Council Hall ---
+        addP(SP_TABLE_LONG_H, 27.6f, 17.4f, true, 2.8f, 0.85f);
+        addP(SP_ROAST,        27.6f, 16.9f, false, 0.5f, 0.4f);
+        addP(SP_WINE,         26.6f, 16.9f, false, 0.4f, 0.4f);
+        addP(SP_PLATES,       28.6f, 16.9f, false, 0.4f, 0.4f);
+        addP(SP_CHAIR_S,      26.8f, 16.4f, false, 0.6f, 0.5f);
+        addP(SP_CHAIR_S,      28.4f, 16.4f, false, 0.6f, 0.5f);
+        addP(SP_CHAIR_N,      26.8f, 18.4f, false, 0.6f, 0.5f);
+        addP(SP_CHAIR_N,      28.4f, 18.4f, false, 0.6f, 0.5f);
+        addP(SP_BARREL,       30.1f, 15.8f, true, 0.8f, 0.7f);
+        addP(SP_PLANT_PALM,   30.1f, 19.0f, true, 0.7f, 0.6f);
+
+        // --- A: South Gatehouse Entry Vestibule ---
+        addP(SP_ARMOR_STATUE, 13.7f, 23.6f, true, 0.8f, 0.7f);
+        addP(SP_ARMOR_STATUE, 19.3f, 23.6f, true, 0.8f, 0.7f);
+        addP(SP_PLANT_PALM,   13.7f, 25.0f, true, 0.7f, 0.6f);
+        addP(SP_PLANT_PALM,   19.3f, 25.0f, true, 0.7f, 0.6f);
     } else if (b.kind == 8) {
         // ============================================================
         // MANOR / ELDER'S HALL — Grand Library & Council Study

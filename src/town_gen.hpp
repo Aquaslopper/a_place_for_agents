@@ -30,7 +30,11 @@ enum TownTileKind : std::uint8_t {
     TT_WALL_FACE,
     TT_GATE_FLOOR,
     TT_LEDGE,        // non-walkable Lufia II stone terrace retaining wall
-    TT_STAIRS        // walkable stone stair flight climbing a retaining wall
+    TT_STAIRS,       // walkable stone stair flight climbing a retaining wall
+    TT_CASTLE_WALL,  // non-walkable Parcelyte crenellated ashlar fortress rampart
+    TT_CASTLE_ROOF,  // non-walkable Parcelyte crimson-shingled battlement eave roof
+    TT_WATERFALL,    // non-walkable animated sparkling twin castle waterfall
+    TT_CASTLE_ARCH   // walkable open arched stone castle gatehouse threshold
 };
 
 // Building kinds align with legacy Building::kind (0..4 houses, 5 shop, 6 inn,
@@ -156,7 +160,7 @@ struct TownDef {
     OwClimate climate = OWC_TEMPERATE;
     bool isStartTown = false;
     int dangerTier = 1;
-    std::uint8_t layoutStyle = 0;   // 0..11 TownLayout archetype (incl. Elcid canal, moat bastion, hill terrace)
+    std::uint8_t layoutStyle = 0;   // 0..12 TownLayout archetype (12 = Parcelyte-style Royal Citadel City)
     std::uint8_t borderStyle = 0;   // 0=woodland treeline, 1=garden hedge, 2=rustic fence, 3=alpine/desert rocks, 4=moat bastion wall
     std::uint8_t roofPalette = 0;   // 0=terracotta, 1=slate blue, 2=indigo violet, 3=alpine spruce, 4=warm ochre
     std::string name;
