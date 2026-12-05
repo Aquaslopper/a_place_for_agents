@@ -225,6 +225,8 @@ struct EnemyDef {
     int tier;        // 1..5, where it starts appearing
 };
 const EnemyDef& enemyDef(int kind);
+bool enemyIsFlying(int kind);
+int enemyPadBot(int kind, bool battle);
 EnemyKind rollBiomeEnemy(int tx, int ty, int zoneLevel);
 EnemyKind rollSeaEnemy(int tx, int ty, int zoneLevel);
 std::vector<EnemyKind> buildEncounterGroup(EnemyKind primary, int tx, int ty, int zoneLevel);

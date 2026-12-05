@@ -468,6 +468,27 @@ const EnemyDef& enemyDef(int kind) {
     return ENEMIES[kind];
 }
 
+bool enemyIsFlying(int kind) {
+    switch (kind) {
+        case EN_BAT:
+        case EN_HORNET:
+        case EN_WISP:
+        case EN_GHOST:
+        case EN_FAERIE:
+        case EN_HARPY:
+        case EN_DEATH_FIEND:
+            return true;
+        default:
+            return false;
+    }
+}
+
+int enemyPadBot(int kind, bool battle) {
+    // All OpenRTP enemy PNGs carry a 2px transparent outer margin (3px on slime_king_battle.png).
+    if (battle && kind == EN_SLIME_KING) return 3;
+    return 2;
+}
+
 // ================================================================ quests
 static const char* QUEST_TITLES[QUEST_COUNT] = {
     "Track Sweep",

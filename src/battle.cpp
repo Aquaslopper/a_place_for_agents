@@ -1465,25 +1465,29 @@ void battleDraw() {
     for (int i : foeOrder) {
         const BattleEnemy& f = B.foes[i];
         const Texture2D& t = foeTexture(f);
+        const bool isBig = (g.assets.enemyBig[f.kind].id != 0);
+        const bool flying = enemyIsFlying(f.kind);
         float lunge = (f.lungeT > 0) ? sinf(f.lungeT / 0.24f * 3.14159f) * 14.0f : 0.0f;
-        float bob = sinf(g.totalTime * 3.2f + i * 1.3f) * 1.2f;
+        float bob = flying ? (-3.0f + sinf(g.totalTime * 3.2f + i * 1.3f) * 1.5f) : 0.0f;
         float ex = foeScreenX(f) + lunge + sx;
         float ey = foeScreenY(f) + sy;
         float drawW = 0.0f, drawH = 0.0f;
         foeDrawSize(f, drawW, drawH);
+        float padPx = (t.height > 0) ? ((float)enemyPadBot(f.kind, isBig) * (drawH / (float)t.height)) : 0.0f;
         bool targeted = (B.phase == BP_TARGET_FOE && B.targetCursor == i);
         // Grounded two-tier oval shadow scaled proportionally to the SNES monster footprint
         float shR = std::max(7.0f, drawW * 0.42f);
         float shH = f.boss ? 4.5f : 3.2f;
-        DrawEllipse((int)ex, (int)ey - 1, shR, shH, Fade(BLACK, 0.36f));
-        DrawEllipse((int)ex, (int)ey - 1, shR * 0.65f, shH * 0.62f, Fade(BLACK, 0.28f));
+        float shAlpha = flying ? 0.26f : 0.38f;
+        DrawEllipse((int)ex, (int)ey - 1, shR, shH, Fade(BLACK, shAlpha));
+        DrawEllipse((int)ex, (int)ey - 1, shR * 0.65f, shH * 0.62f, Fade(BLACK, shAlpha * 0.78f));
         if (targeted) {
             float p = 0.55f + 0.35f * sinf(g.totalTime * 9.0f);
             DrawEllipseLines((int)ex, (int)ey - 1, shR + 2.0f, shH + 1.0f, Fade(Color{ 255, 232, 118, 255 }, p));
         }
         Color tint = (f.hitT > 0 && ((int)(f.hitT * 30) & 1)) ? Color{ 255, 130, 130, 255 } : WHITE;
         DrawTexturePro(t, { 0, 0, (float)t.width, (float)t.height },
-                       { floorf(ex - drawW * 0.5f), floorf(ey - drawH + bob), drawW, drawH },
+                       { floorf(ex - drawW * 0.5f), floorf(ey - drawH + padPx + bob), drawW, drawH },
                        { 0, 0 }, 0.0f, tint);
         float bw = f.boss ? 48.0f : std::max(22.0f, std::min(34.0f, drawW + 4.0f));
         float hpPct = (float)f.hp / std::max(1, f.maxHp);

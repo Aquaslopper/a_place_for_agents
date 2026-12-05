@@ -447,7 +447,7 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 drawAtlasCell(11, 0, dx, dy);
             }
 
-            // Highway roads: asphalt, apex kerbs, centerline dashes, lamps, and shoulder props
+            // Highway roads: asphalt, apex kerbs, centerline dashes, and soft corner lamp glow
             if (cell.hasRoad && !apfa::owIsWater(cell.kind) &&
                 cell.kind != apfa::OWT_BRIDGE_H && cell.kind != apfa::OWT_BRIDGE_V &&
                 cell.kind != apfa::OWT_PASS_H && cell.kind != apfa::OWT_PASS_V) {
@@ -494,28 +494,6 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                     DrawCircleGradient((int)(dx + 8.0f), (int)(dy + 8.0f), 19.0f,
                                        Fade(Color{ 255, 184, 78, 255 }, isCorner ? 0.24f : 0.14f), BLANK);
                 }
-
-                // Highway near-field shoulder props (kept off the centerline)
-                uint32_t hh = apfa::owHash2(tx, ty, seed ^ 0xC0FFEEu);
-                if (isCorner && g.assets.arrowSign.id && (hh % 3u) == 0u) {
-                    float sx = (rmask & 8) ? dx + 15.0f : dx - 12.0f;
-                    float sy = (rmask & 1) ? dy + 13.0f : dy - 11.0f;
-                    DrawTexturePro(g.assets.arrowSign,
-                                   { 0, 0, (float)g.assets.arrowSign.width, (float)g.assets.arrowSign.height },
-                                   { sx, sy, 10, 10 }, { 0, 0 }, 0.0f, WHITE);
-                } else if (!(rmask & 1) && (hh % 19u) == 0u && g.assets.barrier.id) {
-                    Texture2D& bt = ((tx & 1) && g.assets.barrierWhite.id) ? g.assets.barrierWhite : g.assets.barrier;
-                    DrawTexturePro(bt, { 0, 0, (float)bt.width, (float)bt.height },
-                                   { dx - 6.0f, dy - 7.0f, 28.0f, 7.0f }, { 0, 0 }, 0.0f, WHITE);
-                } else if (!(rmask & 2) && (hh % 23u) == 0u && g.assets.cone.id) {
-                    DrawTexturePro(g.assets.cone,
-                                   { 0, 0, (float)g.assets.cone.width, (float)g.assets.cone.height },
-                                   { dx + 9.0f, dy + 3.0f, 9.0f, 9.0f }, { 0, 0 }, 0.0f, WHITE);
-                } else if (!(rmask & 8) && (hh % 29u) == 0u && g.assets.tires.id) {
-                    DrawTexturePro(g.assets.tires,
-                                   { 0, 0, (float)g.assets.tires.width, (float)g.assets.tires.height },
-                                   { dx - 5.0f, dy + 3.0f, 10.0f, 10.0f }, { 0, 0 }, 0.0f, WHITE);
-                }
             }
         }
     }
@@ -546,17 +524,22 @@ void worldDrawOverworld() {
     std::stable_sort(list.begin(), list.end(),
                      [](const OwDraw& a, const OwDraw& b) { return a.sortY < b.sortY; });
 
+    // Use the exact same pixel-snapped camera as worldDrawGroundTiles so site icons
+    // never drift or float ±1px relative to ground tiles while moving.
+    const float camXi = floorf(g.camX + 0.5f);
+    const float camYi = floorf(g.camY + 0.5f);
+
     for (const auto& it : list) {
         if (it.kind == 0) {
             const auto& s = sites[it.idx];
             Texture2D* tex = siteIconTexture(s);
             if (!tex || tex->id == 0) continue;
-            float cx = ((float)s.tx + 0.5f) * TILE - g.camX;
-            float fy = ((float)s.ty + 1.0f) * TILE - g.camY;
+            float cx = ((float)s.tx + 0.5f) * TILE - camXi;
+            float fy = (float)((s.ty + 1) * TILE) - camYi;
             // Warm sodium flood pool under paddock/checkpoint sites at night
             DrawCircleGradient((int)cx, (int)(fy - 6.0f), 18.0f,
                                Fade(Color{ 255, 174, 76, 255 }, 0.24f), BLANK);
-            DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.36f, 3.0f, Fade(BLACK, 0.38f));
+            DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.42f, 2.5f, Fade(BLACK, 0.34f));
             DrawTexturePro(*tex, { 0, 0, (float)tex->width, (float)tex->height },
                            { floorf(cx - (float)tex->width * 0.5f), floorf(fy - (float)tex->height),
                              (float)tex->width, (float)tex->height },
@@ -575,13 +558,14 @@ void worldDrawOverworld() {
             float pdx = g.px - ((float)s.tx + 0.5f);
             float pdy = g.py - ((float)s.ty + 0.5f);
             if (pdx * pdx + pdy * pdy < 5.5f * 5.5f) {
-                drawWorldLabel(s.name.c_str(), cx, fy - (float)tex->height - 10.0f,
+                // Leave a clean 4px breathing gap above the roof top (label box spans [y-2, y+10]).
+                drawWorldLabel(s.name.c_str(), cx, fy - (float)tex->height - 14.0f,
                                apfa::owIsSettlement(s.type) ? Color{ 255, 240, 175, 255 }
                                                             : Color{ 255, 195, 165, 255 }, 8);
             }
         } else {
-            float cx = g.px * TILE - g.camX;
-            float fy = (g.py + 0.35f) * TILE - g.camY;
+            float cx = floorf(g.px * TILE) - camXi;
+            float fy = floorf((g.py + 0.35f) * TILE) - camYi;
             if (g.onShip && g.assets.boat.id != 0) {
                 float bob = sinf(g.totalTime * 3.4f) * 1.4f;
                 DrawEllipse((int)cx, (int)(fy + 1), 9.0f, 3.5f, Fade(Color{ 180, 225, 255, 255 }, 0.40f));

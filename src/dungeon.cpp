@@ -1494,6 +1494,8 @@ void generateFloor() {
                 if ((x == F.entryTx && y == F.entryTy) || (x == F.downTx && y == F.downTy) ||
                     (x == F.vaultTx && y == F.vaultTy)) return true;
                 for (const auto& c : F.chests) if (c.tx == x && c.ty == y) return true;
+                for (const auto& rn : F.runes) if (rn.first == x && rn.second == y) return true;
+                for (const auto& ma : F.mobAnchors) if (ma.first == x && ma.second == y) return true;
                 for (const auto& m : F.mobs) if ((int)m.x == x && (int)m.y == y) return true;
                 for (const auto& p : F.props) if ((int)p.x == x && (int)p.y == y) return true;
                 return false;
@@ -2384,7 +2386,7 @@ void dungeonUpdate(float dt) {
         float ph = m.phase + g.totalTime;
         float cx = m.ax + sinf(ph * 0.7f) * 0.65f;
         float cy = m.ay + cosf(ph * 0.9f) * 0.45f;
-        if (!dunBlocked(cx, cy, 0.22f)) { m.x = cx; m.y = cy; }
+        if (!dunBlocked(cx, cy, 0.28f)) { m.x = cx; m.y = cy; }
         else { m.x = m.ax; m.y = m.ay; }
         if (g.encounterGrace > 0.0f) continue;
         float dx = D.px - m.x, dy = D.py - m.y;
@@ -2847,7 +2849,7 @@ void dungeonDraw() {
     if (!guardianCleared()) {
         for (int i = 0; i < (int)D.F.runes.size(); ++i)
             list.push_back({ (D.F.runes[i].second + 0.8f) * TILE, 4, i });
-        list.push_back({ (D.F.vaultTy + 0.8f) * TILE, 5, 0 });
+        list.push_back({ (D.F.vaultTy + 0.85f) * TILE, 5, 0 });
     }
     list.push_back({ (D.py + 0.35f) * TILE, 3, 0 });
     std::stable_sort(list.begin(), list.end(),
@@ -2890,15 +2892,19 @@ void dungeonDraw() {
             const DunMob& m = D.F.mobs[it.idx];
             Texture2D& t = g.assets.enemy[m.kind];
             if (t.id == 0) continue;
+            const float sc = 0.62f;
+            const bool flying = enemyIsFlying(m.kind);
             float ph = m.phase + g.totalTime;
-            float bob = sinf(ph * 3.0f) * 1.5f;
-            float sx = m.x * TILE - camX;
-            float sy = (m.y + 0.35f) * TILE - camY;
-            DrawEllipse((int)sx, (int)sy - 1, t.width * 0.28f, 3.0f, Fade(BLACK, 0.28f));
-            texFootLocal(t, sx, sy + bob, WHITE, 0.62f);
+            float bob = flying ? (-2.6f + sinf(ph * 3.2f) * 1.3f) : 0.0f;
+            float padPx = (float)enemyPadBot(m.kind, false) * sc;
+            float sx = floorf(m.x * TILE) - camX;
+            float sy = floorf((m.y + 0.35f) * TILE) - camY;
+            float shRx = std::max(5.0f, t.width * sc * 0.34f);
+            DrawEllipse((int)sx, (int)sy - 1, shRx, 2.4f, Fade(BLACK, flying ? 0.26f : 0.38f));
+            texFootLocal(t, sx, sy + padPx + bob, WHITE, sc);
             float dx = D.px - m.x, dy = D.py - m.y;
             if (dx * dx + dy * dy < 9.0f && fmodf(g.totalTime * 2.0f, 1.0f) < 0.6f)
-                drawWorldLabel("!", sx, sy - t.height * 0.62f - 13,
+                drawWorldLabel("!", sx, sy - t.height * sc + std::min(0.0f, bob) - 14.0f,
                                Color{ 255, 110, 110, 255 }, 8);
         } else if (it.kind == 4) {
             const auto& rune = D.F.runes[it.idx];
@@ -2908,22 +2914,31 @@ void dungeonDraw() {
             DrawCircleGradient((int)sx, (int)(sy - 10), 22,
                                Fade(lit ? Color{255, 222, 128, 255} : Color{120, 190, 255, 255}, 0.36f), BLANK);
             if (useSnes) {
+                // snes_dungeon.png tile (29,3,1x2) has 6px transparent bottom padding.
                 DrawTexturePro(sheet, { 29 * 16.0f, 3 * 16.0f, 16.0f, 32.0f },
-                               { floorf(sx - 8.0f), floorf(sy - 30.0f), 16.0f, 32.0f },
+                               { floorf(sx - 8.0f), floorf(sy - 32.0f + 6.0f), 16.0f, 32.0f },
                                { 0, 0 }, 0.0f, lit ? Color{ 255, 234, 140, 255 } : Color{ 175, 220, 255, 255 });
             } else {
                 texFootLocal(g.assets.crystal, sx, sy, lit ? Color{255, 232, 145, 255} : Color{170, 205, 255, 255});
             }
             float dx = D.px - rune.first - 0.5f, dy = D.py - rune.second - 0.5f;
             if (dx * dx + dy * dy < 16.0f)
-                drawWorldLabel(lit ? "AWAKE" : "RUNE", sx, sy - 35, Color{215, 232, 255, 255}, 8);
+                drawWorldLabel(lit ? "AWAKE" : "RUNE", sx, sy - 33, Color{215, 232, 255, 255}, 8);
         } else if (it.kind == 5) {
             Texture2D& t = g.assets.enemy[D.guardian];
+            const float sc = 0.74f;
+            const bool flying = enemyIsFlying(D.guardian);
+            float bob = flying ? (-3.0f + sinf(g.totalTime * 3.0f) * 1.4f) : 0.0f;
             float sx = (D.F.vaultTx + 0.5f) * TILE - camX;
-            float sy = (D.F.vaultTy + 0.65f) * TILE - camY;
+            float sy = (D.F.vaultTy + 0.85f) * TILE - camY;
             DrawCircleGradient((int)sx, (int)(sy - 12), 26,
                                Fade(Color{224, 96, 108, 255}, 0.30f), BLANK);
-            if (t.id) texFootLocal(t, sx, sy, WHITE, 0.74f);
+            if (t.id) {
+                float shRx = std::max(7.0f, t.width * sc * 0.38f);
+                DrawEllipse((int)sx, (int)sy - 1, shRx, 3.0f, Fade(BLACK, flying ? 0.28f : 0.42f));
+                float padPx = (float)enemyPadBot(D.guardian, false) * sc;
+                texFootLocal(t, sx, sy + padPx + bob, WHITE, sc);
+            }
             float dx = D.px - D.F.vaultTx - 0.5f, dy = D.py - D.F.vaultTy - 0.5f;
             if (dx * dx + dy * dy < 36.0f)
                 drawWorldLabel(runesLit() ? "GUARDIAN" : "SEALED VAULT", sx, sy - 48,
