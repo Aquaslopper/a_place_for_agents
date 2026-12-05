@@ -2114,7 +2114,7 @@ bool loadGame() {
 }
 
 void newGameState(uint32_t seed) {
-    g.worldSeed = seed ? seed : 1337u;
+    g.worldSeed = seed;
     townResetRuntime();
     dungeonResetRuntime();
     worldInit(g.worldSeed);

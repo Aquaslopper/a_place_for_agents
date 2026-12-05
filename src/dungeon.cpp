@@ -518,7 +518,7 @@ void weatherCavern(DunFloor& f) {
     // Break up the square BSP outlines with shallow notches. Never cut near
     // an objective, creature or existing prop. Reject the entire erosion pass
     // if any formerly walkable cell becomes isolated behind a constriction.
-    for (int y = 2; y < f.h - 2; ++y) for (int x = 2; x < f.w - 2; ++x) {
+    for (int y = 3; y < f.h - 2; ++y) for (int x = 2; x < f.w - 2; ++x) {
         if (original[dIdx(x,y,f.w)] != DT_FLOOR) continue;
         int open = (original[dIdx(x-1,y,f.w)] == DT_FLOOR) + (original[dIdx(x+1,y,f.w)] == DT_FLOOR) +
                    (original[dIdx(x,y-1,f.w)] == DT_FLOOR) + (original[dIdx(x,y+1,f.w)] == DT_FLOOR);
@@ -552,7 +552,7 @@ void weatherCavern(DunFloor& f) {
     // grows into connected alcoves instead of generating isolated islands.
     for (int pass = 0; pass < 2; ++pass) {
         std::vector<uint8_t> next = f.tiles;
-        for (int y = 2; y < f.h - 2; ++y) for (int x = 2; x < f.w - 2; ++x) {
+        for (int y = 3; y < f.h - 2; ++y) for (int x = 2; x < f.w - 2; ++x) {
             if (cellOpenIn(f, x, y) || (original[dIdx(x,y,f.w)] == DT_FLOOR &&
                                          notched[dIdx(x,y,f.w)] == DT_WALL)) continue;
             int cardinal = cellOpenIn(f,x-1,y) + cellOpenIn(f,x+1,y) +
@@ -1568,21 +1568,230 @@ void generateFloor() {
         if (F.downTx >= 0) paintCarpet(F.downTx, F.downTy, 1, 1);
         if (F.vaultTx >= 0) paintCarpet(F.vaultTx, F.vaultTy, 2, 2);
 
-        // 5. Promote 2 rows of vertical 3/4 SNES perspective walls directly north of open floor or pools!
+        // 5. Enforce true Lufia II 3/4-perspective wall geometry before promoting faces:
+        //    Every south-facing solid column directly north of open floor or a recessed pool
+        //    MUST be at least 3 tiles tall so it ALWAYS forms:
+        //      0 : ceiling / roof cap  (DS_NONE, >= 1 row)
+        //      1 : upper front wall    (DS_WALL_U)
+        //      2 : lower front wall    (DS_WALL_L)
+        //    No 1-tile walls and no bare walltops without a 2-tile wall beneath them.
         auto isOpenOrPool = [&](int x, int y) {
             if (!inBounds(x, y)) return false;
             return F.tiles[dIdx(x, y, F.w)] == DT_FLOOR || sAt(x, y) == DS_HAZARD;
         };
-        for (int y = 1; y < F.h - 1; ++y) {
-            for (int x = 1; x < F.w - 1; ++x) {
-                if (isOpenOrPool(x, y)) continue;
-                if (isOpenOrPool(x, y + 1)) sAt(x, y) = DS_WALL_L;
+        auto tileReservedForWall = [&](int x, int y) {
+            if (x <= 0 || y <= 0 || x >= F.w - 1 || y >= F.h - 1) return true;
+            uint8_t s = sAt(x, y);
+            if (s == DS_CARPET || s == DS_BRIDGE || s == DS_RAIL_H ||
+                s == DS_RAIL_V || s == DS_CHECKER) return true;
+            auto near = [x, y](int px, int py) {
+                return px >= 0 && std::abs(x - px) <= 1 && std::abs(y - py) <= 1;
+            };
+            if (near(F.entryTx, F.entryTy) || near(F.downTx, F.downTy) || near(F.vaultTx, F.vaultTy))
+                return true;
+            for (const auto& c : F.chests)
+                if (c.tx == x && (c.ty == y || c.ty == y - 1)) return true;
+            for (const auto& r : F.runes)
+                if (r.first == x && r.second == y) return true;
+            // Use mobAnchors (not live mobs) so wall geometry never shifts after kills/loads.
+            for (const auto& m : F.mobAnchors)
+                if (m.first == x && m.second == y) return true;
+            for (const auto& p : F.props) {
+                float hw = std::max(0.45f, p.w * 0.5f + 0.35f);
+                float hh = std::max(0.45f, p.h * 0.5f + 0.35f);
+                if (std::abs((x + 0.5f) - p.x) < hw && std::abs((y + 0.5f) - p.y) < hh)
+                    return true;
+            }
+            return false;
+        };
+        auto allOpenConnected = [&]() {
+            if (!cellOpen(F.entryTx, F.entryTy)) return false;
+            std::vector<uint8_t> seen(F.tiles.size(), 0);
+            std::vector<int> q{ dIdx(F.entryTx, F.entryTy, F.w) };
+            seen[q[0]] = 1;
+            static const int dirs[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+            for (size_t qi = 0; qi < q.size(); ++qi) {
+                int cx = q[qi] % F.w, cy = q[qi] / F.w;
+                for (const auto& d : dirs) {
+                    int nx = cx + d[0], ny = cy + d[1];
+                    if (!cellOpen(nx, ny) || dunBlocked(nx + 0.5f, ny + 0.5f, 0.28f)) continue;
+                    int ni = dIdx(nx, ny, F.w);
+                    if (!seen[ni]) { seen[ni] = 1; q.push_back(ni); }
+                }
+            }
+            for (int y = 0; y < F.h; ++y)
+                for (int x = 0; x < F.w; ++x)
+                    if (cellOpen(x, y) && !dunBlocked(x + 0.5f, y + 0.5f, 0.28f) &&
+                        !seen[dIdx(x, y, F.w)])
+                        return false;
+            return true;
+        };
+        auto tryFillSpan = [&](int x, int y0, int y1) {
+            if (y0 < 1 || y1 >= F.h - 1 || y0 > y1) return false;
+            for (int yy = y0; yy <= y1; ++yy) {
+                if (!isOpenOrPool(x, yy)) continue;
+                if (F.tiles[dIdx(x, yy, F.w)] == DT_FLOOR && tileReservedForWall(x, yy))
+                    return false;
+            }
+            std::vector<std::pair<int, uint8_t>> prevTile;
+            std::vector<std::pair<int, uint8_t>> prevSurf;
+            bool touchedFloor = false;
+            for (int yy = y0; yy <= y1; ++yy) {
+                int id = dIdx(x, yy, F.w);
+                prevTile.push_back({ id, F.tiles[id] });
+                prevSurf.push_back({ id, F.surf[id] });
+                if (F.tiles[id] == DT_FLOOR) touchedFloor = true;
+                F.tiles[id] = DT_WALL;
+                F.surf[id] = DS_NONE;
+            }
+            if (touchedFloor && !allOpenConnected()) {
+                for (auto& kv : prevTile) F.tiles[kv.first] = kv.second;
+                for (auto& kv : prevSurf) F.surf[kv.first] = kv.second;
+                return false;
+            }
+            return true;
+        };
+
+        // Keep top outer border >= 3 rows solid (roof cap y=0, WALL_U y=1, WALL_L y=2).
+        for (int x = 1; x < F.w - 1; ++x) {
+            for (int y = 0; y < 3 && y < F.h - 1; ++y) {
+                if (F.tiles[dIdx(x, y, F.w)] == DT_WALL && sAt(x, y) == DS_HAZARD)
+                    sAt(x, y) = DS_NONE;
+                else if (F.tiles[dIdx(x, y, F.w)] == DT_FLOOR && !tileReservedForWall(x, y))
+                    tryFillSpan(x, y, y);
             }
         }
-        for (int y = 0; y < F.h - 1; ++y) {
+
+        bool hazChanged = false;
+        for (int iter = 0; iter < 8; ++iter) {
+            bool changed = false;
             for (int x = 1; x < F.w - 1; ++x) {
-                if (isOpenOrPool(x, y) || sAt(x, y) == DS_WALL_L) continue;
-                if (sAt(x, y + 1) == DS_WALL_L) sAt(x, y) = DS_WALL_U;
+                int y = 0;
+                while (y < F.h - 1) {
+                    if (isOpenOrPool(x, y)) { ++y; continue; }
+                    int yTop = y;
+                    while (y < F.h && !isOpenOrPool(x, y)) ++y;
+                    int yBot = y - 1;
+                    // Bottom map border (south edge of room, nothing open south of it): roof only.
+                    if (yBot + 1 >= F.h || !isOpenOrPool(x, yBot + 1)) continue;
+                    int run = yBot - yTop + 1;
+                    if (run >= 3) continue;
+
+                    changed = true;
+                    // 1. Reclaim non-walkable adjacent pool/stream tiles first (zero floor impact).
+                    while (run < 3 && yBot + 1 < F.h - 1 &&
+                           F.tiles[dIdx(x, yBot + 1, F.w)] == DT_WALL &&
+                           sAt(x, yBot + 1) == DS_HAZARD) {
+                        sAt(x, yBot + 1) = DS_NONE;
+                        ++yBot; ++run; hazChanged = true;
+                        while (yBot + 1 < F.h && !isOpenOrPool(x, yBot + 1)) { ++yBot; ++run; }
+                    }
+                    while (run < 3 && yTop > 0 &&
+                           F.tiles[dIdx(x, yTop - 1, F.w)] == DT_WALL &&
+                           sAt(x, yTop - 1) == DS_HAZARD) {
+                        sAt(x, yTop - 1) = DS_NONE;
+                        --yTop; ++run; hazChanged = true;
+                        while (yTop > 0 && !isOpenOrPool(x, yTop - 1)) { --yTop; ++run; }
+                    }
+                    if (run >= 3 || yBot + 1 >= F.h || !isOpenOrPool(x, yBot + 1)) {
+                        y = yBot + 1;
+                        continue;
+                    }
+
+                    // 2. Extend wall downward (preferred, drops the full 2-tile face under the
+                    //    existing roof cap) or upward if connected horizontally to another wall,
+                    //    leaving walkability & reserved objectives completely intact.
+                    bool hasHorizWall = false;
+                    for (int yy = yTop; yy <= yBot && !hasHorizWall; ++yy) {
+                        if ((x > 1 && !isOpenOrPool(x - 1, yy)) ||
+                            (x < F.w - 2 && !isOpenOrPool(x + 1, yy)))
+                            hasHorizWall = true;
+                    }
+                    int need = 3 - run;
+                    bool resolved = false;
+                    if (hasHorizWall || yTop == 0) {
+                        // Prefer extending down by `need` (or fewer if it merges with a wall below).
+                        int fillEnd = yBot;
+                        int lastFill = yBot;
+                        int total = run;
+                        while (total < 3 && fillEnd + 1 < F.h - 1) {
+                            ++fillEnd; ++total;
+                            lastFill = fillEnd;
+                            while (fillEnd + 1 < F.h && !isOpenOrPool(x, fillEnd + 1)) {
+                                ++fillEnd; ++total;
+                            }
+                        }
+                        if (total >= 3 && lastFill > yBot && tryFillSpan(x, yBot + 1, lastFill)) {
+                            resolved = true;
+                            hazChanged = true;
+                            yBot = fillEnd;
+                        } else if (yTop >= need && tryFillSpan(x, yTop - need, yTop - 1)) {
+                            resolved = true;
+                            hazChanged = true;
+                        } else if (need == 2 && yTop >= 1 && yBot + 1 < F.h - 1) {
+                            int topId = dIdx(x, yTop - 1, F.w);
+                            uint8_t prevT = F.tiles[topId], prevS = F.surf[topId];
+                            if (tryFillSpan(x, yTop - 1, yTop - 1)) {
+                                if (tryFillSpan(x, yBot + 1, yBot + 1)) {
+                                    resolved = true;
+                                    hazChanged = true;
+                                    ++yBot;
+                                    while (yBot + 1 < F.h && !isOpenOrPool(x, yBot + 1)) ++yBot;
+                                } else {
+                                    F.tiles[topId] = prevT;
+                                    F.surf[topId] = prevS;
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Otherwise (isolated 1x1 pillar, or extension blocked by stairs/chest/
+                    //    corridor connectivity), carve the thin wall sliver open to walkable floor.
+                    if (!resolved && yTop > 0) {
+                        for (int yy = yTop; yy <= yBot; ++yy) {
+                            F.tiles[dIdx(x, yy, F.w)] = DT_FLOOR;
+                            sAt(x, yy) = DS_NONE;
+                        }
+                    }
+                    y = yBot + 1;
+                }
+            }
+            if (!changed) break;
+        }
+
+        // Re-prune any dry boardwalk plank whose nearby hazard pool was reclaimed into a wall.
+        if (hazChanged) {
+            std::vector<uint8_t> keepB(F.surf.size(), 0);
+            for (int y = 1; y < F.h - 1; ++y) {
+                for (int x = 1; x < F.w - 1; ++x) {
+                    if (sAt(x, y) != DS_BRIDGE) continue;
+                    bool nearHaz = false;
+                    for (int dy = -3; dy <= 3 && !nearHaz; ++dy)
+                        for (int dx = -3; dx <= 3 && !nearHaz; ++dx)
+                            if (inBounds(x + dx, y + dy) && sAt(x + dx, y + dy) == DS_HAZARD)
+                                nearHaz = true;
+                    if (nearHaz) keepB[dIdx(x, y, F.w)] = 1;
+                }
+            }
+            for (size_t i = 0; i < F.surf.size(); ++i)
+                if (F.surf[i] == DS_BRIDGE && !keepB[i]) F.surf[i] = DS_NONE;
+        }
+
+        // Promote every south-facing solid column (now guaranteed >= 3 tiles tall) into
+        // ceiling cap (DS_NONE) + upper front wall (DS_WALL_U) + lower front wall (DS_WALL_L).
+        for (int x = 1; x < F.w - 1; ++x) {
+            int y = 0;
+            while (y < F.h - 1) {
+                if (isOpenOrPool(x, y)) { ++y; continue; }
+                int yTop = y;
+                while (y < F.h && !isOpenOrPool(x, y)) ++y;
+                int yBot = y - 1;
+                if (yBot + 1 >= F.h || !isOpenOrPool(x, yBot + 1)) continue;
+                int run = yBot - yTop + 1;
+                if (run >= 3) {
+                    sAt(x, yBot)     = DS_WALL_L;
+                    sAt(x, yBot - 1) = DS_WALL_U;
+                }
             }
         }
     }
@@ -1703,7 +1912,7 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     D.active = true;
     D.siteTx = siteTx; D.siteTy = siteTy;
     D.startCavern = startCavern;
-    auto fc = apfa::owFrontierCavern(g.worldSeed ? g.worldSeed : 1337u);
+    auto fc = apfa::owFrontierCavern(g.worldSeed);
     D.frontierCavern = (!startCavern && siteTx == fc.tx && siteTy == fc.ty);
     g.onShip = false;
     D.seed = g.worldSeed ^ hash2i(siteTx, siteTy, 0xD0A6Eu) ^ (startCavern ? 0x57ACu : 0u);
@@ -2304,37 +2513,42 @@ static DunBiomeAtlas biomeAtlasFor(int theme) {
 
 static bool drawSnesDungeonProp(const Texture2D& sheet, const DunProp& p, float cx, float fy, int theme) {
     int col = -1, row = -1, cw = 1, ch = 1;
+    // Exact bottom transparent-pixel padding in assets/tiles/snes_dungeon.png
+    // so every static prop's visible base sits flush on the floor at fy.
+    int padBot = 0;
     uint32_t ph = hash2i((int)(p.x * 13.0f), (int)(p.y * 17.0f), D.seed ^ 0x44AAu);
     switch (p.tex) {
-        case DP_TORCH:      col = 23; row = 8;  cw = 1; ch = 2; break; // standing tripod brazier!
+        case DP_TORCH:      col = 23; row = 8;  cw = 1; ch = 2; padBot = 4; break; // standing tripod brazier
         case DP_STATUE:     col = (theme == TH_CRYPT || theme == TH_SUNSCORCH) ? 26 : 25;
-                            row = 4;  cw = 1; ch = 2; break;           // goddess / gargoyle statue
-        case DP_PILLAR:     col = 26; row = 14; cw = 1; ch = 2; break; // carved dungeon column
-        case DP_CRYSTAL:    if (ph & 1u) { col = 20; row = 10; cw = 2; ch = 2; }
-                            else         { col = 22; row = 8;  cw = 1; ch = 2; } break;
-        case DP_BOULDER:    col = 22; row = 10; cw = 2; ch = 2; break; // sculpted cavern boulder
+                            row = 4;  cw = 1; ch = 2; padBot = 1; break;           // goddess / gargoyle statue
+        case DP_PILLAR:     col = 26; row = 14; cw = 1; ch = 2; padBot = 1; break; // carved dungeon column
+        case DP_CRYSTAL:    if (ph & 1u) { col = 20; row = 10; cw = 2; ch = 2; padBot = 1; }
+                            else         { col = 22; row = 8;  cw = 1; ch = 2; padBot = 2; } break;
+        case DP_BOULDER:    col = 22; row = 10; cw = 2; ch = 2; padBot = 3; break; // sculpted cavern boulder
         case DP_BARREL:     col = 27; row = 13; cw = 1; ch = 1; break;
         case DP_URN:        col = 28; row = 13; cw = 1; ch = 1; break;
-        case DP_KEG:        col = 29; row = 13; cw = 1; ch = 1; break;
+        case DP_KEG:        col = 29; row = 13; cw = 1; ch = 1; padBot = 1; break;
         case DP_CRATE:      col = 29; row = 12; cw = 1; ch = 1; break;
         case DP_TABLE:      col = 26; row = 10; cw = 1; ch = 1; break;
         case DP_LONGTABLE:  col = 25; row = 12; cw = 3; ch = 1; break;
-        case DP_STOOL:      col = 26; row = 11; cw = 1; ch = 1; break;
-        case DP_SHELF:      col = 29; row = 10; cw = 1; ch = 2; break;
-        case DP_CAVE_FORM0: col = 21; row = 8;  cw = 1; ch = 2; break; // tall grey stalagmite
-        case DP_CAVE_FORM1: col = 18; row = 10; cw = 2; ch = 2; break; // rocky rubble mound
-        case DP_CAVE_FORM2: col = 19; row = 9;  cw = 1; ch = 1; break; // blue crystal spike
-        case DP_CAVE_FORM3: col = 22; row = 8;  cw = 1; ch = 2; break; // tall crystal spire
+        case DP_STOOL:      col = 26; row = 11; cw = 1; ch = 1; padBot = 2; break;
+        case DP_SHELF:      col = 29; row = 10; cw = 1; ch = 2; padBot = 7; break;
+        case DP_CAVE_FORM0: col = 21; row = 8;  cw = 1; ch = 2; padBot = 2; break; // tall grey stalagmite
+        case DP_CAVE_FORM1: col = 22; row = 12; cw = 1; ch = 1; padBot = 1; break; // grey stone cluster (same sheet, 1x1)
+        case DP_CAVE_FORM2: col = 19; row = 9;  cw = 1; ch = 1; break;             // blue crystal spike
+        case DP_CAVE_FORM3: col = 22; row = 8;  cw = 1; ch = 2; padBot = 2; break; // tall crystal spire
         case DP_CAVE_FORM4: col = (theme == TH_CRYPT) ? 27 : 29;
                             row = (theme == TH_CRYPT) ? 4  : 9;
-                            cw = 1; ch = 1; break;                     // tombstone / skull & bones!
-        case DP_CAVE_FORM5: col = 20; row = 9;  cw = 1; ch = 1; break; // rounded cave rock
+                            cw = 1; ch = 1;
+                            padBot = (theme == TH_CRYPT) ? 0 : 1; break;           // tombstone / skull & bones
+        case DP_CAVE_FORM5: col = 20; row = 9;  cw = 1; ch = 1; break;             // rounded cave rock
         default: return false;
     }
     float sw = cw * 16.0f, sh = ch * 16.0f;
     float dx = floorf(cx - sw * 0.5f);
-    float dy = floorf(fy - sh);
-    DrawEllipse((int)cx, (int)fy - 1, sw * 0.34f, 2.5f, Fade(BLACK, 0.28f));
+    float dy = floorf(fy - sh + (float)padBot);
+    // OpenRTP dungeon props already have dark pixel-art bases; skip detached oval
+    // drop shadows below them so boulders/crystals/shelves stay planted on the floor.
     DrawTexturePro(sheet, { col * 16.0f, row * 16.0f, sw, sh },
                    { dx, dy, sw, sh }, { 0, 0 }, 0.0f, WHITE);
     return true;
@@ -2464,13 +2678,14 @@ void dungeonDraw() {
                                        lightSq ? Color{ 242, 246, 252, 65 } : Color{ 10, 18, 28, 75 });
                 }
 
-                // Crisp SNES ambient-occlusion contact shadows cast by surrounding walls
+                // Tight 1px SNES wall-to-floor contact seam (no thick dark undercut bar
+                // that makes vertical north walls look like they hover above the floor).
                 if (!cellOpen(tx, ty - 1) && surfAt(tx, ty - 1) != DS_HAZARD)
-                    DrawRectangle((int)sx, (int)sy, TILE, 4, Fade(BLACK, 0.34f));
+                    DrawRectangle((int)sx, (int)sy, TILE, 1, Fade(BLACK, 0.14f));
                 if (!cellOpen(tx - 1, ty) && surfAt(tx - 1, ty) != DS_HAZARD)
-                    DrawRectangle((int)sx, (int)sy, 3, TILE, Fade(BLACK, 0.22f));
+                    DrawRectangle((int)sx, (int)sy, 1, TILE, Fade(BLACK, 0.12f));
                 if (!cellOpen(tx + 1, ty) && surfAt(tx + 1, ty) != DS_HAZARD)
-                    DrawRectangle((int)sx + TILE - 2, (int)sy, 2, TILE, Fade(BLACK, 0.16f));
+                    DrawRectangle((int)sx + TILE - 1, (int)sy, 1, TILE, Fade(BLACK, 0.10f));
             } else if (s == DS_HAZARD) {
                 auto isH = [&](int x, int y) {
                     uint8_t k = surfAt(x, y);
@@ -2520,8 +2735,8 @@ void dungeonDraw() {
                                        { sx, sy + 4.0f, 16.0f, 16.0f }, { 0, 0 }, 0.0f, Fade(WHITE, 0.78f));
                     }
                 } else {
-                    // Grounded plinth shadow meeting floor
-                    DrawRectangle((int)sx, (int)sy + TILE - 2, TILE, 2, Fade(BLACK, 0.44f));
+                    // Subtle 1px grounded bottom edge meeting floor cleanly
+                    DrawRectangle((int)sx, (int)sy + TILE - 1, TILE, 1, Fade(BLACK, 0.20f));
                 }
             } else {
                 // Solid void ceiling cap — draw 47-mask beveled rim ONLY on tiles adjacent to interior!
@@ -2545,6 +2760,7 @@ void dungeonDraw() {
     for (const auto& sc : D.F.sconces) {
         if (!useSnes) break;
         if (!cellOpen(sc.first, sc.second + 1)) continue; // keep torches mounted on clean vertical faces!
+        if (surfAt(sc.first, sc.second) != DS_WALL_L || surfAt(sc.first, sc.second - 1) != DS_WALL_U) continue;
         float sx = sc.first * TILE - camX;
         float sy = sc.second * TILE - camY;
         if (sx < -24 || sx > g.vw + 24 || sy < -24 || sy > g.vh + 24) continue;
@@ -2620,8 +2836,6 @@ void dungeonDraw() {
             if (!useSnes || !drawSnesDungeonProp(sheet, p, cx, fy, D.theme)) {
                 Texture2D* t = dunPropTexture(p.tex);
                 if (!t || t->id == 0) continue;
-                if (p.tex != DP_MUSHROOM && p.tex != DP_CANDLE && p.tex != DP_LANTERN)
-                    DrawEllipse((int)cx, (int)fy - 1, t->width * 0.28f, 2.5f, Fade(BLACK, 0.25f));
                 texFootLocal(*t, cx, fy);
             }
             if (p.tex == DP_TORCH || p.tex == DP_LANTERN) {
@@ -2707,6 +2921,7 @@ void dungeonDraw() {
     BeginBlendMode(BLEND_ADDITIVE);
     for (auto& sc : D.F.sconces) {
         if (!cellOpen(sc.first, sc.second + 1)) continue;
+        if (useSnes && (surfAt(sc.first, sc.second) != DS_WALL_L || surfAt(sc.first, sc.second - 1) != DS_WALL_U)) continue;
         float cx = (sc.first + 0.5f) * TILE - camX;
         float cy = (sc.second + 0.3f) * TILE - camY;
         if (cx < -44 || cx > g.vw + 44 || cy < -44 || cy > g.vh + 44) continue;

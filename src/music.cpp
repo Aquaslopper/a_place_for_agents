@@ -23,7 +23,7 @@ MusicCue sceneCue(Mode scene) {
     if (scene == MODE_ROOM) return g.room.kind == ROOM_TEMPLE ? MUS_CHAPEL : MUS_HEARTH;
     if (scene == MODE_DUNGEON) return dungeonMusicCue();
     if (g.onShip) return MUS_FIELD;
-    auto cell = apfa::owSampleTile(g.worldSeed ? g.worldSeed : 1337u, (int)floorf(g.px), (int)floorf(g.py));
+    auto cell = apfa::owSampleTile(g.worldSeed, (int)floorf(g.px), (int)floorf(g.py));
     switch (cell.kind) {
         case apfa::OWT_SAND:          return MUS_DUNES;
         case apfa::OWT_SNOW:

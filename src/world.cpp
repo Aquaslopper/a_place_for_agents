@@ -13,7 +13,6 @@
 
 namespace {
 
-static uint32_t sWorldSeed = 0;
 static std::string sPromptBuf;
 static OwRegion sCompatRegion;
 static OwPlate  sCompatPlate;
@@ -110,14 +109,14 @@ static OwTerrain toLegacyTerrain(apfa::OwTileKind k) {
 }
 
 static uint32_t activeSeed() {
-    return g.worldSeed ? g.worldSeed : (sWorldSeed ? sWorldSeed : 1337u);
+    return g.worldSeed;
 }
 
 } // namespace
 
 // ================================================================ Lifecycle
 void worldInit(uint32_t seed) {
-    sWorldSeed = seed ? seed : 1337u;
+    g.worldSeed = seed;
 }
 
 void worldReset(uint32_t seed) {
@@ -336,6 +335,13 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
 
             if (isSand && lmask != 15) {
                 drawAtlasCell(lmask, 2, dx, dy);
+                // Blend inland sides of coastal sand tiles smoothly into adjacent meadow grass
+                int sm = 0;
+                if (kN == apfa::OWT_SAND || apfa::owIsWater(kN)) sm |= 1;
+                if (kE == apfa::OWT_SAND || apfa::owIsWater(kE)) sm |= 2;
+                if (kS == apfa::OWT_SAND || apfa::owIsWater(kS)) sm |= 4;
+                if (kW == apfa::OWT_SAND || apfa::owIsWater(kW)) sm |= 8;
+                if (sm != 15) drawAtlasCell(sm, 14, dx, dy);
             } else if (isSnow && lmask != 15) {
                 drawAtlasCell(lmask, 3, dx, dy);
             } else {

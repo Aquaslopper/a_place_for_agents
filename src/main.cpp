@@ -160,7 +160,6 @@ int main() {
     InitAudioDevice();
     loadAllAssets();
     syncVirtualCanvas();
-    newGameState(1337u);
     g.mode = MODE_TITLE;
     refreshSaveExists();
 

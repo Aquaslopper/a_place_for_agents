@@ -1185,7 +1185,7 @@ static void talkToKeeper() {
         lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Catch your breath and steady your hands. Let me tend your wounds.\"" });
         act = DLG_TEMPLE;
     } else if (g.roomNpcFace == FACE_ELDER && g.villageLoaded && g.village.startVillage) {
-        uint32_t sd = g.worldSeed ? g.worldSeed : 1337u;
+        uint32_t sd = g.worldSeed;
         if (g.quests[QUEST_CROWN].state == QS_DONE) {
             lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The Crown gleams once more in Elmswick. The whole circuit is yours.\"" });
             if (!g.frontierGuardian) {

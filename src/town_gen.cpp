@@ -46,9 +46,11 @@ inline void fillRect(TownDef& t, int x0, int y0, int x1, int y1, TownTileKind k)
 
 void addPropSafe(TownDef& t, TownPropKind kind, int tx, int ty, bool solid, std::uint8_t var = 0) {
     if (!townInBounds(t, tx, ty)) return;
-    // Never overwrite another solid prop on the exact same tile
+    // Never overwrite another prop on the exact same tile (including right tile of 2-tile fountains)
     for (const auto& p : t.props) {
         if (p.tx == tx && p.ty == ty) return;
+        if (p.kind == TP_WELL && p.variant == 1 && p.tx + 1 == tx && p.ty == ty) return;
+        if (kind == TP_WELL && var == 1 && p.tx == tx + 1 && p.ty == ty) return;
     }
     t.props.push_back(TownProp{kind, tx, ty, var, solid});
 }
@@ -61,7 +63,7 @@ std::pair<int, int> footprintForKind(TownBuildingKind k) {
         case TB_TEMPLE: return {5, 3};
         case TB_MANOR:  return {5, 2};
         case TB_CASTLE: return {7, 3};
-        default:        return {4, 2};
+        default:        return {5, 2}; // house_0..4.png are 80px (5.00 tiles) wide!
     }
 }
 
@@ -252,7 +254,10 @@ bool townCellWalkable(const TownDef& t, int tx, int ty) {
         k == TT_CASTLE_WALL || k == TT_CASTLE_ROOF || k == TT_WATERFALL) return false;
     if (occupiedByBuilding(t, tx, ty)) return false;
     for (const auto& p : t.props) {
-        if (p.solid && p.tx == tx && p.ty == ty) return false;
+        if (!p.solid) continue;
+        if (p.tx == tx && p.ty == ty) return false;
+        // Tiered limestone fountain (34x34 = 2.12 tiles) spans p.tx..p.tx+1 centered on avenue
+        if (p.kind == TP_WELL && p.variant == 1 && p.tx + 1 == tx && p.ty == ty) return false;
     }
     return true;
 }
@@ -666,8 +671,9 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
     t.spawnTx = mainX;
     t.spawnTy = t.h - 3;
 
-    // 6. Grand Fountain Market Square Centerpiece (centered sparkling plaza!)
-    addPropSafe(t, TP_WELL, 33, 38, true, 1); // sparkling tiered limestone fountain!
+    // 6. Grand Fountain Market Square Centerpiece (dead-centered on x=28..39, y=36..41!)
+    //    Fountain sprite (34x34) anchors at (33,39) shifted +8px right to center on 33..34, 38..39.
+    addPropSafe(t, TP_WELL, 33, 39, true, 1); // sparkling tiered limestone fountain!
     addPropSafe(t, TP_NOTICEBOARD, 37, 37, true);
     addPropSafe(t, TP_STATUE, 30, 37, true);
     addPropSafe(t, TP_TORCH, 29, 36, false);
@@ -768,15 +774,15 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
 
     // --- LOWER CITY SW & SE TERRACE QUARTERS (10 tight staggered buildings + 0-gap pairs!) ---
     int stag = t.isStartTown ? 0 : rng.range(-1, 1);
-    placeCityBld(10, 44,          pickH(0), southLaneY);
-    placeCityBld(14, 43,          pickH(1), southLaneY); // paired 0-gap!
+    placeCityBld(9,  44,          pickH(0), southLaneY);
+    placeCityBld(14, 43,          pickH(1), southLaneY); // paired 0-gap (5-tile cottages)!
     placeCityBld(23, 44 + (stag>0?0:-1), pickH(2), southLaneY);
     placeCityBld(15, 48,          pickH(3), southLaneY);
     placeCityBld(26, 48,          pickH(4), southLaneY);
 
     placeCityBld(44, 43 + (stag<0?0:1), pickH(4), southLaneY);
     placeCityBld(53, 44,          pickH(0), southLaneY);
-    placeCityBld(57, 43,          pickH(1), southLaneY); // paired 0-gap!
+    placeCityBld(58, 43,          pickH(1), southLaneY); // paired 0-gap (5-tile cottages)!
     placeCityBld(41, 48,          pickH(2), southLaneY);
     placeCityBld(52, 48,          pickH(3), southLaneY);
 
@@ -1618,9 +1624,30 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         addPropSafe(t, pk, x, y, solid, var);
         return true;
     };
-    int wellX = (layout == TL_MARKET_BOULEVARD || layout == TL_ACROPOLIS) ? (mainX - 2) : px0;
-    if (!addDryPlaza(TP_WELL, wellX, py1, true, wellVar))
-        addDryPlaza(TP_WELL, mainX + 2, py1, true, wellVar);
+    // Center the fountain/well landmark inside the town square crossroads rather than
+    // tucking it onto the bottom-left curb. Variant 1 (fountain.png, 34x34) spans 2 tiles
+    // (mainX..mainX+1) centered symmetrically over the 2-tile avenue.
+    int wellY = (layout == TL_RING_PARK || py1 < mainY + 2) ? mainY : (mainY + 1);
+    auto canPlaceCenterWell = [&](int wx, int wy) -> bool {
+        TownTileKind tk = townTileAt(t, wx, wy);
+        if (tk == TT_WATER || tk == TT_BRIDGE) return false;
+        if (hasVertCanal && wx >= vertCanalX - 1 && wx <= vertCanalX + 2) return false;
+        if (wellVar == 1) {
+            TownTileKind tk2 = townTileAt(t, wx + 1, wy);
+            if (tk2 == TT_WATER || tk2 == TT_BRIDGE) return false;
+            if (hasVertCanal && wx + 1 >= vertCanalX - 1 && wx + 1 <= vertCanalX + 2) return false;
+        }
+        return true;
+    };
+    if (canPlaceCenterWell(mainX, wellY)) {
+        addPropSafe(t, TP_WELL, mainX, wellY, true, wellVar);
+    } else if (canPlaceCenterWell((px0 + mainX) / 2, wellY)) {
+        addPropSafe(t, TP_WELL, (px0 + mainX) / 2, wellY, true, wellVar);
+    } else if (canPlaceCenterWell(mainX + 2, wellY)) {
+        addPropSafe(t, TP_WELL, mainX + 2, wellY, true, wellVar);
+    } else {
+        addDryPlaza(TP_WELL, px0, wellY, true, wellVar);
+    }
     if (!addDryPlaza(TP_NOTICEBOARD, px1, py1, true))
         addDryPlaza(TP_NOTICEBOARD, mainX - 1, py1, true);
     addDryPlaza(TP_TORCH, px0, py0, false);

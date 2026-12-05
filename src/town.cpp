@@ -188,6 +188,18 @@ static void snapTownCamera() {
     else g.camY = std::max(0.0f, std::min(mapH - (float)g.vh, targetY));
 }
 
+static float townBuildingHalfWidthTiles(apfa::TownBuildingKind k) {
+    switch (k) {
+        case apfa::TB_SHOP:
+        case apfa::TB_SMITHY: return 2.75f; // 88px = 5.5 tiles
+        case apfa::TB_INN:
+        case apfa::TB_MANOR:
+        case apfa::TB_TEMPLE: return 3.00f; // 96px = 6.0 tiles
+        case apfa::TB_CASTLE: return 3.50f; // 112px = 7.0 tiles
+        default:              return 2.50f; // house_0..4: 80px = 5.0 tiles
+    }
+}
+
 static bool townPosWalkable(float x, float y, float r = 0.28f, bool checkNpcs = true) {
     if (!sTown.active) return false;
     float pts[4][2] = {
@@ -200,6 +212,17 @@ static bool townPosWalkable(float x, float y, float r = 0.28f, bool checkNpcs = 
         int tx = (int)floorf(pts[i][0]);
         int ty = (int)floorf(pts[i][1]);
         if (!apfa::townCellWalkable(sTown.def, tx, ty)) return false;
+    }
+    // Enforce exact visual ground-floor wall width (closes half-tile overhangs on
+    // 5.5-tile shop/smithy and 6.0-tile inn/manor/temple sprites drawn centered on b.tx+0.5).
+    for (const auto& b : sTown.def.buildings) {
+        float halfW = townBuildingHalfWidthTiles(b.kind);
+        float minX = (b.tx + 0.5f) - halfW;
+        float maxX = (b.tx + 0.5f) + halfW;
+        float minY = (float)(b.ty - b.h + 1);
+        float maxY = (float)(b.ty + 1);
+        if (x + r > minX && x - r < maxX && y + r * 0.6f > minY && y - r * 0.5f < maxY)
+            return false;
     }
     if (checkNpcs) {
         for (const auto& n : sTown.npcs) {
@@ -354,7 +377,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
                     "You took the Last Corner flat and brought back Tamsin's split-time token — here's your crew bonus!" });
                 act = DLG_FINISH_QUEST_LOCKET;
             } else if (q.state <= QS_OFFERED) {
-                auto lk = apfa::owLocketSite(g.worldSeed ? g.worldSeed : 1337u);
+                auto lk = apfa::owLocketSite(g.worldSeed);
                 char buf[220];
                 std::snprintf(buf, sizeof(buf),
                     "I dropped my sister Tamsin's split-time token out at the Last Corner, %s of Elmswick Paddock. Could you run out and recover it?",
@@ -362,7 +385,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
                 lines.push_back({ FACE_WOMAN, "Maren", buf });
                 act = DLG_START_QUEST_LOCKET;
             } else {
-                auto lk = apfa::owLocketSite(g.worldSeed ? g.worldSeed : 1337u);
+                auto lk = apfa::owLocketSite(g.worldSeed);
                 char buf[200];
                 std::snprintf(buf, sizeof(buf),
                     "The Last Corner lies %s of Elmswick Paddock — head out the gates and check your map.",
@@ -383,7 +406,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
                     "Real Star Metal straight from Hollow Tunnel's deep vault! Bram's forge is hot — take your cut and check our upgraded stock inside!" });
                 act = DLG_FINISH_QUEST_DEEP;
             } else if (q.state <= QS_OFFERED) {
-                auto cave = apfa::owStartCavern(g.worldSeed ? g.worldSeed : 1337u);
+                auto cave = apfa::owStartCavern(g.worldSeed);
                 char buf[220];
                 std::snprintf(buf, sizeof(buf),
                     "Bram's Works Garage needs Star Metal from the deepest vault of Hollow Tunnel, %s of Elmswick Paddock. Bring an ingot and we'll open our custom alloy stock!",
@@ -391,7 +414,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
                 lines.push_back({ FACE_VILLAGER2, "Nell", buf });
                 act = DLG_START_QUEST_DEEP;
             } else {
-                auto cave = apfa::owStartCavern(g.worldSeed ? g.worldSeed : 1337u);
+                auto cave = apfa::owStartCavern(g.worldSeed);
                 char buf[200];
                 std::snprintf(buf, sizeof(buf),
                     "Star Metal rests in the deepest vault of Hollow Tunnel, %s of Elmswick Paddock.",
@@ -403,7 +426,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
             return;
         }
         if (n.spec.archetype == apfa::TNPC_FERRYMAN) {
-            uint32_t sd = g.worldSeed ? g.worldSeed : 1337u;
+            uint32_t sd = g.worldSeed;
             int nextIsle = 0;
             for (int i = 0; i < TIDE_ISLANDS; ++i) {
                 if (!(g.tideMask & (1 << i))) { nextIsle = i; break; }
@@ -608,8 +631,10 @@ static bool tryTownInteract() {
 
     // 4. Interactive Props (Well, Noticeboard)
     for (const auto& p : t.props) {
-        float dx = g.px - (p.tx + 0.5f), dy = g.py - (p.ty + 0.5f);
-        if (dx * dx + dy * dy > 1.75f * 1.75f) continue;
+        float pcx = (p.kind == apfa::TP_WELL && p.variant == 1) ? (p.tx + 1.0f) : (p.tx + 0.5f);
+        float dx = g.px - pcx, dy = g.py - (p.ty + 0.5f);
+        float lim = (p.kind == apfa::TP_WELL && p.variant == 1) ? 2.15f : 1.75f;
+        if (dx * dx + dy * dy > lim * lim) continue;
         if (townInteractiveProp(p)) {
             g.interactT = 0.20f;
             return useTownProp(p);
@@ -668,7 +693,9 @@ static void townClickMove() {
             if (chestId == 0) {
                 for (int i = 0; i < (int)t.props.size(); ++i) {
                     const auto& p = t.props[i];
-                    if (p.tx == tx && p.ty == ty && townInteractiveProp(p)) {
+                    bool hitProp = (p.tx == tx && p.ty == ty) ||
+                                   (p.kind == apfa::TP_WELL && p.variant == 1 && p.tx + 1 == tx && p.ty == ty);
+                    if (hitProp && townInteractiveProp(p)) {
                         propIdx = i;
                         if (!apfa::townCellWalkable(t, goalTx, goalTy)) {
                             static const int dx4[4] = { 0, 0, -1, 1 };
@@ -965,8 +992,10 @@ const char* townPrompt() {
         }
     }
     for (const auto& p : t.props) {
-        float dx = g.px - (p.tx + 0.5f), dy = g.py - (p.ty + 0.5f);
-        if (dx * dx + dy * dy > 1.75f * 1.75f) continue;
+        float pcx = (p.kind == apfa::TP_WELL && p.variant == 1) ? (p.tx + 1.0f) : (p.tx + 0.5f);
+        float dx = g.px - pcx, dy = g.py - (p.ty + 0.5f);
+        float lim = (p.kind == apfa::TP_WELL && p.variant == 1) ? 2.15f : 1.75f;
+        if (dx * dx + dy * dy > lim * lim) continue;
         if (p.kind == apfa::TP_WELL) {
             if (p.variant == 1) return "Refresh at Fountain";
             if (p.variant == 2) return "Drink from Spring";
@@ -1867,7 +1896,8 @@ void townDraw() {
                                { cx - 14.0f, fy - 7.0f, 28.0f, 7.0f }, { 0, 0 }, 0.0f, WHITE);
                 continue;
             }
-            if (p.kind == apfa::TP_GATE_DOUBLE) cx += 8.0f;
+            if (p.kind == apfa::TP_GATE_DOUBLE || (p.kind == apfa::TP_WELL && p.variant == 1))
+                cx += 8.0f;
             bool isTreeBorder = (p.kind == apfa::TP_TREE || p.kind == apfa::TP_PINE);
             if ((p.solid || isTreeBorder || p.kind == apfa::TP_GATE_POST) &&
                 p.kind != apfa::TP_FENCE_H && p.kind != apfa::TP_HEDGE && p.kind != apfa::TP_HEDGE_FLOWER) {

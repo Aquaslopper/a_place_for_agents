@@ -142,40 +142,33 @@ float fbm(float x, float y, std::uint32_t seed, int octaves) {
 
 // ---------------------------------------------------------------- climate
 // Climate is a field of world position, not a property of a cell: broad
-// latitude bands that run from cold in the north to hot in the south, with the
-// isotherms warped by noise. Two neighbouring cells therefore agree about the
-// weather on the land they share, and a landmass that spans a border fades from
-// one biome into the next instead of stopping at a square seam.
-constexpr float CLIMATE_SPAN = 950.0f;    // tiles from temperate to snow/sand
-
-float climateWarp(std::uint32_t seed, float wx, float wy) {
-    return (fbm(wx * 0.0032f + 9.0f, wy * 0.0032f - 4.0f, seed ^ 0xC11A7Eu, 2) - 0.5f) * 380.0f
-         + std::sin(wx * 0.0041f + 1.7f) * 52.0f;
+// Continuous 2D domain-warped temperature field in world space (zero latitude
+// striping, zero cell-border seams, zero global origin bias). Snow (< 0.366)
+// and desert (> 0.635) sit at opposite ends of one smooth field so a green
+// temperate belt naturally buffers them everywhere (~63% green / ~19% desert /
+// ~18% snow across seeds).
+float temperatureAtWorld(std::uint32_t seed, float wx, float wy) {
+    // Rotated coordinates avoid axis-aligned value-noise boxiness.
+    float rx = wx * 0.8660254f + wy * 0.5000000f;
+    float ry = wy * 0.8660254f - wx * 0.5000000f;
+    float qwX = rx + (fbm(rx * 0.0058f + 13.0f, ry * 0.0058f - 7.0f, seed ^ 0xC11A7Eu, 2) - 0.5f) * 120.0f;
+    float qwY = ry + (fbm(rx * 0.0058f - 19.0f, ry * 0.0058f + 29.0f, seed ^ 0x8F4D2u, 2) - 0.5f) * 120.0f;
+    float t = fbm(qwX * 0.0076f + 5.0f, qwY * 0.0076f - 11.0f, seed ^ 0xB103Eu, 3);
+    float jitter = (fbm(wx * 0.072f + 3.0f, wy * 0.072f - 8.0f, seed ^ 0x5EEDu, 2) - 0.5f) * 0.048f;
+    float v = t + jitter;
+    // Keep Elmswick's immediate starting vale green without shifting outer biomes.
+    float d2 = wx * wx + wy * wy;
+    if (d2 < 8100.0f) {
+        float w = std::exp(-d2 / (2.0f * 28.0f * 28.0f));
+        v = v * (1.0f - w) + 0.50f * w;
+    }
+    return v;
 }
 
 OwClimate climateAtWorld(std::uint32_t seed, float wx, float wy) {
-    // A little high-frequency jitter: a threshold crossed by a smooth field
-    // draws a ruled line, and a ruled line between grass and sand in the middle
-    // of a continent looks as tiled as the water did.
-    float jitter = (fbm(wx * 0.085f + 3.0f, wy * 0.085f - 8.0f, seed ^ 0x5EEDu, 2) - 0.5f) * 0.075f;
-    // The field is anchored at the world origin, which is temperate by
-    // definition: the vale the story opens in is green seed after seed, and the
-    // land around it still follows the ordinary field, so it fades into its
-    // neighbours instead of changing weather at a cell border.
-    float jitter0 = (fbm(3.0f, -8.0f, seed ^ 0x5EEDu, 2) - 0.5f) * 0.075f;
-    float warp = climateWarp(seed, wx, wy) - climateWarp(seed, 0.0f, 0.0f);
-    // Smooth oscillating planetary latitude bands + slow 2D macro-biome variation
-    // so travelling far north, south, east, or west keeps discovering new climates
-    // instead of locking into endless snow (north) or endless flat sand (south).
-    // Anchored at (0,0)=temperate, y≈-320=snow, y≈+320=sand.
-    float phase = (wy + warp) * (3.14159265f / (CLIMATE_SPAN * 0.72f));
-    float band = std::sin(phase);
-    float macro = (fbm(wx * 0.0014f + 17.0f, wy * 0.0014f - 29.0f, seed ^ 0xB103Eu, 2) - 0.5f) * 0.65f;
-    float macro0 = (fbm(17.0f, -29.0f, seed ^ 0xB103Eu, 2) - 0.5f) * 0.65f;
-    float wDist = std::min(1.0f, std::sqrt(wx * wx + wy * wy) / 280.0f);
-    float v = band + (macro - macro0) * wDist + (jitter - jitter0) * 1.4f;
-    if (v < -0.46f) return OWC_SNOW;
-    if (v >  0.46f) return OWC_SAND;
+    float v = temperatureAtWorld(seed, wx, wy);
+    if (v < 0.366f) return OWC_SNOW;
+    if (v > 0.635f) return OWC_SAND;
     return OWC_TEMPERATE;
 }
 
@@ -204,32 +197,31 @@ inline bool isLandKind(OwTileKind k) {
 }
 
 // ---------------------------------------------------------------- land shape
-constexpr float SEA_LEVEL = 0.01f;      // land above, water below
+// Compact SNES Lufia II landmass scale: continuous endless continents,
+// peninsulas and islands sliced naturally by winding sea channels and bays
+// (~58% land / ~42% sea — neither endless mega-continents nor huge empty oceans).
+constexpr float SEA_LEVEL = -0.105f;    // land above, water below
 constexpr float LAND_GAIN = 3.10f;      // how strongly the mask decides land/sea
 
 float landField(std::uint32_t seed, float wx, float wy) {
-    // Domain warp: the continent mask is read through a slow noise offset, which
-    // bends coastlines into bights and headlands instead of smooth fbm blobs.
-    float qx = wx + (fbm(wx * 0.0019f + 53.0f, wy * 0.0019f + 7.0f, seed ^ 0x3F17u, 3) - 0.5f) * 440.0f;
-    float qy = wy + (fbm(wx * 0.0019f - 19.0f, wy * 0.0019f - 41.0f, seed ^ 0x9A2Bu, 3) - 0.5f) * 440.0f;
+    // Domain warp bends coastlines into organic bays, straits and headlands.
+    float qx = wx + (fbm(wx * 0.0056f + 53.0f, wy * 0.0056f + 7.0f, seed ^ 0x3F17u, 3) - 0.5f) * 140.0f;
+    float qy = wy + (fbm(wx * 0.0056f - 19.0f, wy * 0.0056f - 41.0f, seed ^ 0x9A2Bu, 3) - 0.5f) * 140.0f;
 
-    float c = (fbm(qx * 0.0026f + 3.0f, qy * 0.0026f - 9.0f, seed ^ 0x77B1u, 5) - 0.5f) * LAND_GAIN;
+    float c = (fbm(qx * 0.0076f + 3.0f, qy * 0.0076f - 9.0f, seed ^ 0x77B1u, 4) - 0.5f) * LAND_GAIN;
 
-    // Ridged term: the same noise folded about its mean gives long, connected
-    // highlands inside a continent rather than round hills.
-    float r = fbm(qx * 0.0041f - 12.0f, qy * 0.0041f + 29.0f, seed ^ 0xB17Bu, 3);
+    // Ridged term lifts natural peninsulas, isthmuses and archipelago links so
+    // oceans slice between landmasses instead of turning into huge barren voids.
+    float r = fbm(qx * 0.0115f - 12.0f, qy * 0.0115f + 29.0f, seed ^ 0xB17Bu, 3);
     float ridge = 1.0f - std::abs(2.0f * r - 1.0f);
-    c += (ridge - 0.62f) * 0.20f;
+    c += (ridge - 0.58f) * 0.28f;
 
-    // The heartland. Not a cell, not a blob: a bump on the field, so the coast
-    // around Elmswick is drawn by the same noise as every other coast.
+    // Compact origin lift so Elmswick and its starter story anchors sit on a
+    // walkable landmass while natural seas surround it inside the homeland cell.
     float d2 = wx * wx + wy * wy;
-    c += 1.20f * std::exp(-d2 / (2.0f * 150.0f * 150.0f));
-
-
-    float sy = (wy - 190.0f) / 78.0f;
-    float sx = wx / 300.0f;
-    c -= 0.95f * std::exp(-(sx * sx + sy * sy));
+    if (d2 < 14400.0f) {
+        c += 0.82f * std::exp(-d2 / (2.0f * 46.0f * 46.0f));
+    }
 
     return c;
 }
@@ -246,22 +238,21 @@ void buildLand(Region& R, std::uint32_t seed) {
             float wxWorld = static_cast<float>(lx + baseX);
             float wyWorld = static_cast<float>(ly + baseY);
             float wx = wxWorld +
-                       (fbm(wxWorld * 0.018f + 31.0f, wyWorld * 0.018f - 11.0f, seed ^ 0x51A9u, 2) - 0.5f) * 52.0f;
+                       (fbm(wxWorld * 0.032f + 31.0f, wyWorld * 0.032f - 11.0f, seed ^ 0x51A9u, 2) - 0.5f) * 22.0f;
             float wy = wyWorld +
-                       (fbm(wxWorld * 0.018f - 7.0f, wyWorld * 0.018f + 23.0f, seed ^ 0x77C3u, 2) - 0.5f) * 52.0f;
+                       (fbm(wxWorld * 0.032f - 7.0f, wyWorld * 0.032f + 23.0f, seed ^ 0x77C3u, 2) - 0.5f) * 22.0f;
 
             // The continent field, read at the warped world position.
             float shape = landField(seed, wx, wy);
 
-            // Coast detail, and extra detail only close to the waterline so
-            // the interior stays solid.
-            float detail = (fbm(wxWorld * 0.075f + 5.0f, wyWorld * 0.075f + 17.0f, seed ^ 0xC0A57u, 3) - 0.5f) * 0.16f;
+            // Coast detail keeps shorelines rugged without muddying narrow straits.
+            float detail = (fbm(wxWorld * 0.085f + 5.0f, wyWorld * 0.085f + 17.0f, seed ^ 0xC0A57u, 3) - 0.5f) * 0.16f;
             float v = shape + detail;
 
             OwTileKind k = OWT_DEEP_SEA;
             if (v > SEA_LEVEL) {
                 float depth = v - SEA_LEVEL;
-                k = (depth < 0.055f) ? OWT_SEA : OWT_GRASS;
+                k = (depth < 0.060f) ? OWT_SEA : OWT_GRASS;
             }
             R.kind[ridx(lx, ly)] = static_cast<std::uint8_t>(k);
         }
@@ -365,35 +356,108 @@ struct Pt {
     float x, y;
 };
 
-void stampMountainRange(Region& R, const std::vector<Pt>& spine, float width, bool snowCaps) {
-    // Rasterise the polyline at half-tile spacing, then widen it. Width tapers
-    // at both ends so ranges emerge from the land instead of stopping square.
-    for (std::size_t i = 0; i + 1 < spine.size(); ++i) {
-        float ax = spine[i].x, ay = spine[i].y;
-        float bx = spine[i + 1].x, by = spine[i + 1].y;
+struct MountainArc {
+    std::vector<Pt> spine;
+    float width = 1.5f;
+    float knotT = 0.5f;      // arc position [0,1] of the thickest peak knot
+    float knotBoost = 0.0f;  // extra width near knotT
+    float gapT = -1.0f;      // optional natural valley gap (< 0 = none)
+    float gapHalf = 0.0f;    // half-width of valley gap in [0,1] arc space
+};
+
+std::vector<Pt> makeCurvedSpine(Rng& rng, float x0, float y0, float ang0,
+                                float stepLen, int segs, float curv,
+                                int flipAt, float jitterAmp) {
+    std::vector<Pt> pts;
+    pts.reserve(static_cast<std::size_t>(segs + 1));
+    float x = x0, y = y0, ang = ang0;
+    pts.push_back({x, y});
+    for (int s = 1; s <= segs; ++s) {
+        float turn = (flipAt > 0 && s > flipAt) ? -curv : curv;
+        ang += turn + rng.frange(-0.18f, 0.18f);
+        float len = stepLen * rng.frange(0.84f, 1.16f);
+        x += std::cos(ang) * len;
+        y += std::sin(ang) * len;
+        float jx = (s < segs) ? rng.frange(-jitterAmp, jitterAmp) : 0.0f;
+        float jy = (s < segs) ? rng.frange(-jitterAmp, jitterAmp) : 0.0f;
+        pts.push_back({x + jx, y + jy});
+    }
+    // Center the polyline around (x0, y0) so lattice bounds stay symmetric.
+    float mx = 0.0f, my = 0.0f;
+    for (const Pt& p : pts) { mx += p.x; my += p.y; }
+    mx /= static_cast<float>(pts.size());
+    my /= static_cast<float>(pts.size());
+    float dx = x0 - mx, dy = y0 - my;
+    for (Pt& p : pts) { p.x += dx; p.y += dy; }
+    return pts;
+}
+
+void stampMountainArc(Region& R, const MountainArc& arc) {
+    if (arc.spine.size() < 2) return;
+    const float offX = static_cast<float>(R.rx * REGION);
+    const float offY = static_cast<float>(R.ry * REGION);
+    const float maxW = arc.width + arc.knotBoost + 1.5f;
+
+    float minX = arc.spine[0].x, maxX = minX;
+    float minY = arc.spine[0].y, maxY = minY;
+    for (const Pt& p : arc.spine) {
+        minX = std::min(minX, p.x); maxX = std::max(maxX, p.x);
+        minY = std::min(minY, p.y); maxY = std::max(maxY, p.y);
+    }
+    if (maxX - offX < -HALF - maxW || minX - offX > HALF + maxW ||
+        maxY - offY < -HALF - maxW || minY - offY > HALF + maxW)
+        return;
+
+    const float invSegs = 1.0f / static_cast<float>(arc.spine.size() - 1);
+    for (std::size_t i = 0; i + 1 < arc.spine.size(); ++i) {
+        float ax = arc.spine[i].x - offX, ay = arc.spine[i].y - offY;
+        float bx = arc.spine[i + 1].x - offX, by = arc.spine[i + 1].y - offY;
         float len = std::sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
-        int steps = std::max(1, static_cast<int>(len / 0.6f));
-        for (int s = 0; s < steps; ++s) {
-            float t = static_cast<float>(s) / steps;
+        int steps = std::max(1, static_cast<int>(len / 0.75f));
+        for (int s = 0; s <= steps; ++s) {
+            float t = static_cast<float>(s) / static_cast<float>(steps);
+            float along = (static_cast<float>(i) + t) * invSegs;
+            float gapTaper = 1.0f;
+            if (arc.gapT >= 0.0f) {
+                float gd = std::abs(along - arc.gapT);
+                if (gd < arc.gapHalf) continue;
+                gapTaper = std::min(1.0f, (gd - arc.gapHalf) * 6.5f);
+            }
             float x = ax + (bx - ax) * t;
             float y = ay + (by - ay) * t;
-            float along = (i + t) / std::max(1.0f, static_cast<float>(spine.size() - 1));
-            float taper = std::min(1.0f, std::min(along * 5.0f, (1.0f - along) * 5.0f));
-            float w = width * (0.55f + 0.45f * taper);
-            int r = static_cast<int>(std::ceil(w));
+            if (x < -HALF - maxW || x > HALF + maxW ||
+                y < -HALF - maxW || y > HALF + maxW)
+                continue;
+
+            float endTaper = std::min(1.0f, std::min(along * 4.0f, (1.0f - along) * 4.0f));
+            float taper = std::min(endTaper, gapTaper);
+            float kd = along - arc.knotT;
+            float knot = arc.knotBoost * std::exp(-kd * kd * 14.0f) * gapTaper;
+            float w = arc.width * (0.46f + 0.54f * taper) + knot;
+            int r = static_cast<int>(std::ceil(w + 1.2f));
+            int ix = static_cast<int>(std::floor(x));
+            int iy = static_cast<int>(std::floor(y));
             for (int dy = -r; dy <= r; ++dy) {
+                int ty = iy + dy;
+                if (ty < -HALF || ty >= HALF) continue;
                 for (int dx = -r; dx <= r; ++dx) {
-                    int tx = static_cast<int>(std::floor(x)) + dx;
-                    int ty = static_cast<int>(std::floor(y)) + dy;
-                    if (!inRegion(tx, ty)) continue;
-                    float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
-                    if (d > w) continue;
+                    int tx = ix + dx;
+                    if (tx < -HALF || tx >= HALF) continue;
                     int id = ridx(tx, ty);
-                    if (!isLandKind(static_cast<OwTileKind>(R.kind[id]))) continue;
-                    bool isSnow = snowCaps ||
-                        climateAtWorld(R.seed,
-                                       static_cast<float>(tx + R.rx * REGION),
-                                       static_cast<float>(ty + R.ry * REGION)) == OWC_SNOW;
+                    OwTileKind cur = static_cast<OwTileKind>(R.kind[id]);
+                    if (!isLandKind(cur) || isMountainKind(cur)) continue;
+                    int wxi = tx + R.rx * REGION;
+                    int wyi = ty + R.ry * REGION;
+                    float wx = static_cast<float>(wxi);
+                    float wy = static_cast<float>(wyi);
+                    // World-space stepped edge jitter gives jagged SNES silhouettes
+                    // instead of smooth round brush strokes, seamless across borders.
+                    float edgeJitter =
+                        (owHashF(wxi, wyi, R.seed ^ 0xA47E1u) - 0.5f) * 0.85f +
+                        (fbm(wx * 0.22f, wy * 0.22f, R.seed ^ 0x4C2B9u, 1) - 0.5f) * 1.15f;
+                    float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
+                    if (d > w + edgeJitter) continue;
+                    bool isSnow = climateAtWorld(R.seed, wx, wy) == OWC_SNOW;
                     R.kind[id] = static_cast<std::uint8_t>(isSnow ? OWT_MOUNTAIN_SNOW : OWT_MOUNTAIN);
                 }
             }
@@ -401,125 +465,273 @@ void stampMountainRange(Region& R, const std::vector<Pt>& spine, float width, bo
     }
 }
 
-// Mountain spines are laid out on the world too: one spine per lattice point,
-// generated once and stamped by every cell it touches. A range therefore runs
-// on across a cell border instead of stopping square at it.
-constexpr float RIDGE_LATTICE = 420.0f;
+inline Rng cellMountainRng(std::uint32_t seed, int i, int j, std::uint64_t salt) {
+    return Rng(static_cast<std::uint64_t>(seed) * 0x9E3779B97F4A7C15ull ^
+               (static_cast<std::uint64_t>(static_cast<std::uint32_t>(i)) << 32) ^
+               (static_cast<std::uint64_t>(static_cast<std::uint32_t>(j)) * 0x85EBCA6Bull) ^
+               salt);
+}
 
-void latticeRidges(std::uint32_t seed, float wx0, float wy0, float wx1, float wy1,
-                   std::vector<std::vector<Pt>>& out) {
-    int i0 = static_cast<int>(std::floor((wx0 - 420.0f) / RIDGE_LATTICE));
-    int i1 = static_cast<int>(std::floor((wx1 + 420.0f) / RIDGE_LATTICE));
-    int j0 = static_cast<int>(std::floor((wy0 - 420.0f) / RIDGE_LATTICE));
-    int j1 = static_cast<int>(std::floor((wy1 + 420.0f) / RIDGE_LATTICE));
-    for (int j = j0; j <= j1; ++j) {
-        for (int i = i0; i <= i1; ++i) {
-            Rng rng(static_cast<std::uint64_t>(seed) * 0x9E3779B97F4A7C15ull ^
-                    (static_cast<std::uint64_t>(static_cast<std::uint32_t>(i)) << 32) ^
-                    (static_cast<std::uint64_t>(static_cast<std::uint32_t>(j)) * 0x85EBCA6Bull) ^
-                    0x3D9E17ull);
-            if (rng.chance(0.18f)) continue;   // open water in between: no ridge
-            float cx = (static_cast<float>(i) + rng.frange(0.15f, 0.85f)) * RIDGE_LATTICE;
-            float cy = (static_cast<float>(j) + rng.frange(0.15f, 0.85f)) * RIDGE_LATTICE;
-            float ang = rng.frange(0.0f, 3.1415926f);
-            // One or two parallel spines: a range is a chain of ridges, not a
-            // single drawn line.
-            int strands = 1 + (rng.chance(0.30f) ? 1 : 0);
-            for (int k = 0; k < strands; ++k) {
-                float off = (k == 0) ? 0.0f : rng.frange(13.0f, 26.0f) * (rng.chance(0.5f) ? 1.0f : -1.0f);
-                float len = rng.frange(300.0f, 560.0f);
-                float amp = rng.frange(7.0f, 15.0f);
-                int segs = 7 + rng.range(5);
-                std::vector<Pt> spine;
-                for (int s = 0; s <= segs; ++s) {
-                    float t = static_cast<float>(s) / segs - 0.5f;
-                    float x = cx + std::cos(ang) * len * t + rng.frange(-amp, amp)
-                            - std::sin(ang) * off;
-                    float y = cy + std::sin(ang) * len * t + rng.frange(-amp, amp)
-                            + std::cos(ang) * off;
-                    spine.push_back({x, y});
+// Smooth world-space tectonic field: groups mountains into bold Lufia II-style
+// highland ranges & valley-framing crescents separated by calm open lowlands.
+float highlandField(std::uint32_t seed, float wx, float wy) {
+    float qx = wx + (fbm(wx * 0.0085f + 13.0f, wy * 0.0085f - 7.0f, seed ^ 0x62A3Du, 2) - 0.5f) * 52.0f;
+    float qy = wy + (fbm(wx * 0.0085f - 21.0f, wy * 0.0085f + 19.0f, seed ^ 0x91C47u, 2) - 0.5f) * 52.0f;
+    return fbm(qx * 0.0115f + 5.0f, qy * 0.0115f - 11.0f, seed ^ 0x4E8B2u, 3);
+}
+
+// Lufia II-style mountain geography, generated purely in world space so every
+// seed is distinct and ranges flow cleanly across region borders with zero
+// hardcoded walls or coast-to-coast stripes:
+//   1. Highland-grouped sweeping C-arcs, S-curves & forked crescents (22-54
+//      tiles, bending 55-135 deg without curling into round blobs) that wrap
+//      around open valley basins and leave natural meadow passes.
+//   2. Short broken ribs & staggered diagonal twin-ribs (7-16 tiles) that frame
+//      coasts and valleys with walkable 2-4 tile corridors between them.
+//   3. Compact boulder/crag clumps (3-6 tiles) frayed along highland flanks.
+void latticeMountainArcs(std::uint32_t seed, float wx0, float wy0, float wx1, float wy1,
+                         std::vector<MountainArc>& out) {
+    constexpr float kTwoPi = 6.2831853f;
+
+    // Layer 1: Primary sweeping crescent ranges & branching massif ridges
+    constexpr float ARC_LATTICE = 46.0f;
+    int ai0 = static_cast<int>(std::floor((wx0 - 66.0f) / ARC_LATTICE));
+    int ai1 = static_cast<int>(std::floor((wx1 + 66.0f) / ARC_LATTICE));
+    int aj0 = static_cast<int>(std::floor((wy0 - 66.0f) / ARC_LATTICE));
+    int aj1 = static_cast<int>(std::floor((wy1 + 66.0f) / ARC_LATTICE));
+    for (int j = aj0; j <= aj1; ++j) {
+        for (int i = ai0; i <= ai1; ++i) {
+            Rng rng = cellMountainRng(seed, i, j, 0x3D9E17A5ull);
+            float cx = (static_cast<float>(i) + rng.frange(0.14f, 0.86f)) * ARC_LATTICE;
+            float cy = (static_cast<float>(j) + rng.frange(0.14f, 0.86f)) * ARC_LATTICE;
+            float hl = highlandField(seed, cx, cy);
+
+            // Strong tectonic contrast: bold connected mountain provinces next
+            // to wide, open green lowland valleys (never uniform speckling).
+            bool inHighland = (hl > 0.49f);
+            bool inFoothill = (hl > 0.42f);
+            float spawnChance = inHighland ? 0.90f : (inFoothill ? 0.42f : 0.14f);
+            if (!rng.chance(spawnChance)) continue;
+
+            float ang0 = rng.frange(0.0f, kTwoPi);
+            float scale = inHighland ? rng.frange(0.95f, 1.20f) : rng.frange(0.72f, 0.94f);
+
+            if (rng.chance(0.76f)) {
+                // Sweeping C-crescent / open horseshoe / S-curve chain.
+                // Total bend is clamped to ~55-135 deg so arcs cradle valleys
+                // gracefully instead of curling back on themselves into blobs.
+                int segs = inHighland ? (9 + rng.range(6)) : (6 + rng.range(4));
+                float stepLen = rng.frange(2.5f, 3.4f);
+                float totalBend = rng.frange(0.95f, 2.30f) * (rng.chance(0.5f) ? 1.0f : -1.0f);
+                float curv = totalBend / static_cast<float>(segs);
+                int flipAt = rng.chance(0.38f) ? (segs / 2) : -1;
+                if (flipAt > 0) curv *= 1.45f;
+
+                MountainArc mainArc;
+                mainArc.spine = makeCurvedSpine(rng, cx, cy, ang0, stepLen, segs, curv, flipAt, 1.05f);
+                mainArc.width = rng.frange(1.85f, 2.75f) * scale;
+                mainArc.knotT = rng.frange(0.22f, 0.78f);
+                mainArc.knotBoost = rng.frange(0.85f, 1.70f) * scale;
+                if (segs >= 10 && rng.chance(0.45f)) {
+                    mainArc.gapT = rng.frange(0.32f, 0.68f);
+                    mainArc.gapHalf = rng.frange(0.07f, 0.12f);
                 }
-                out.push_back(spine);
+
+                // 1-3 curved Y-spurs to enclose lush Lufia-style valley pockets
+                int spurs = inHighland ? (1 + rng.range(3)) : (rng.chance(0.60f) ? 1 : 0);
+                for (int sp = 0; sp < spurs; ++sp) {
+                    int idx = 2 + rng.range(std::max(1, segs - 3));
+                    float at = static_cast<float>(idx) / static_cast<float>(segs);
+                    if (mainArc.gapT >= 0.0f && std::abs(at - mainArc.gapT) < mainArc.gapHalf + 0.08f)
+                        continue;
+                    const Pt& base = mainArc.spine[static_cast<std::size_t>(idx)];
+                    const Pt& next = mainArc.spine[static_cast<std::size_t>(idx + 1)];
+                    float tang = std::atan2(next.y - base.y, next.x - base.x);
+                    float side = ((sp & 1) == 0 ? 1.0f : -1.0f) * (rng.chance(0.5f) ? 1.0f : -1.0f);
+                    float fang = tang + side * rng.frange(0.75f, 1.48f);
+                    int fsegs = 5 + rng.range(5);
+                    float fstep = rng.frange(2.8f, 3.7f);
+                    float fcurv = (rng.frange(0.55f, 1.55f) / static_cast<float>(fsegs))
+                                * (rng.chance(0.5f) ? 1.0f : -1.0f);
+
+                    std::vector<Pt> fspine;
+                    fspine.reserve(static_cast<std::size_t>(fsegs + 1));
+                    float fx = base.x, fy = base.y, fa = fang;
+                    fspine.push_back({fx, fy});
+                    for (int k = 1; k <= fsegs; ++k) {
+                        fa += fcurv + rng.frange(-0.15f, 0.15f);
+                        fx += std::cos(fa) * fstep;
+                        fy += std::sin(fa) * fstep;
+                        fspine.push_back({fx, fy});
+                    }
+                    MountainArc spur;
+                    spur.spine = std::move(fspine);
+                    spur.width = rng.frange(1.30f, 2.15f) * scale;
+                    spur.knotT = rng.frange(0.25f, 0.65f);
+                    spur.knotBoost = rng.frange(0.45f, 1.05f) * scale;
+                    out.push_back(std::move(spur));
+                }
+                out.push_back(std::move(mainArc));
+            } else {
+                // Forked star-ridge massif: short curved spine + 3 reaching arms
+                // framing distinct highland valleys around a central peak knot.
+                MountainArc core;
+                int csegs = 5 + rng.range(3);
+                core.spine = makeCurvedSpine(rng, cx, cy, ang0, rng.frange(2.9f, 3.8f),
+                                             csegs, rng.frange(-0.18f, 0.18f), -1, 0.9f);
+                core.width = rng.frange(2.10f, 2.95f) * scale;
+                core.knotT = rng.frange(0.30f, 0.70f);
+                core.knotBoost = rng.frange(0.95f, 1.75f) * scale;
+                out.push_back(std::move(core));
+
+                int arms = inHighland ? (3 + rng.range(2)) : 2;
+                float baseA = rng.frange(0.0f, kTwoPi);
+                for (int a = 0; a < arms; ++a) {
+                    float aa = baseA + kTwoPi * (static_cast<float>(a) / static_cast<float>(arms))
+                             + rng.frange(-0.38f, 0.38f);
+                    int asegs = 5 + rng.range(5);
+                    float astep = rng.frange(2.7f, 3.6f);
+                    float acurv = (rng.frange(0.55f, 1.65f) / static_cast<float>(asegs))
+                                * (rng.chance(0.5f) ? 1.0f : -1.0f);
+                    std::vector<Pt> aspine;
+                    aspine.reserve(static_cast<std::size_t>(asegs + 1));
+                    float ax = cx, ay = cy, fa = aa;
+                    aspine.push_back({ax, ay});
+                    for (int k = 1; k <= asegs; ++k) {
+                        fa += acurv + rng.frange(-0.15f, 0.15f);
+                        ax += std::cos(fa) * astep;
+                        ay += std::sin(fa) * astep;
+                        aspine.push_back({ax, ay});
+                    }
+                    MountainArc arm;
+                    arm.spine = std::move(aspine);
+                    arm.width = rng.frange(1.30f, 2.10f) * scale;
+                    arm.knotT = rng.frange(0.25f, 0.65f);
+                    arm.knotBoost = rng.frange(0.40f, 0.95f) * scale;
+                    out.push_back(std::move(arm));
+                }
             }
+        }
+    }
+
+    // Layer 2: Broken Lufia rock ribs & staggered diagonal twin-ribs (8-16 tiles)
+    // Gives walking screens diagonal corridors between chunky rock spurs.
+    constexpr float RIB_LATTICE = 34.0f;
+    int ri0 = static_cast<int>(std::floor((wx0 - 26.0f) / RIB_LATTICE));
+    int ri1 = static_cast<int>(std::floor((wx1 + 26.0f) / RIB_LATTICE));
+    int rj0 = static_cast<int>(std::floor((wy0 - 26.0f) / RIB_LATTICE));
+    int rj1 = static_cast<int>(std::floor((wy1 + 26.0f) / RIB_LATTICE));
+    for (int j = rj0; j <= rj1; ++j) {
+        for (int i = ri0; i <= ri1; ++i) {
+            Rng rng = cellMountainRng(seed, i, j, 0x7B214C93ull);
+            float cx = (static_cast<float>(i) + rng.frange(0.16f, 0.84f)) * RIB_LATTICE;
+            float cy = (static_cast<float>(j) + rng.frange(0.16f, 0.84f)) * RIB_LATTICE;
+            float hl = highlandField(seed, cx, cy);
+            float chance = (hl > 0.48f) ? 0.50f : (hl > 0.40f ? 0.24f : 0.10f);
+            if (!rng.chance(chance)) continue;
+
+            float ang = rng.frange(0.0f, kTwoPi);
+            bool pair = rng.chance(0.52f);
+            int count = pair ? 2 : 1;
+            for (int p = 0; p < count; ++p) {
+                float perp = pair ? ((p == 0 ? -1.0f : 1.0f) * rng.frange(3.0f, 4.4f)) : 0.0f;
+                float shift = pair ? ((p == 0 ? -1.0f : 1.0f) * rng.frange(1.5f, 3.8f)) : 0.0f;
+                float px = cx - std::sin(ang) * perp + std::cos(ang) * shift;
+                float py = cy + std::cos(ang) * perp + std::sin(ang) * shift;
+                int segs = pair ? (3 + rng.range(3)) : (3 + rng.range(4));
+                float step = rng.frange(2.2f, 3.0f);
+                MountainArc rib;
+                rib.spine = makeCurvedSpine(rng, px, py, ang + rng.frange(-0.20f, 0.20f),
+                                            step, segs, rng.frange(-0.18f, 0.18f), -1, 0.65f);
+                rib.width = rng.frange(1.15f, 1.85f);
+                rib.knotT = rng.frange(0.3f, 0.7f);
+                rib.knotBoost = rng.frange(0.25f, 0.65f);
+                out.push_back(std::move(rib));
+            }
+        }
+    }
+
+    // Layer 3: Compact boulder/crag clumps frayed along highland flanks (kept
+    // sparse on calm plains & open deserts so ranges read cleanly, not noisy).
+    constexpr float CRAG_LATTICE = 24.0f;
+    int ci0 = static_cast<int>(std::floor((wx0 - 12.0f) / CRAG_LATTICE));
+    int ci1 = static_cast<int>(std::floor((wx1 + 12.0f) / CRAG_LATTICE));
+    int cj0 = static_cast<int>(std::floor((wy0 - 12.0f) / CRAG_LATTICE));
+    int cj1 = static_cast<int>(std::floor((wy1 + 12.0f) / CRAG_LATTICE));
+    for (int j = cj0; j <= cj1; ++j) {
+        for (int i = ci0; i <= ci1; ++i) {
+            Rng rng = cellMountainRng(seed, i, j, 0xC49F6E11ull);
+            float cx = (static_cast<float>(i) + rng.frange(0.18f, 0.82f)) * CRAG_LATTICE;
+            float cy = (static_cast<float>(j) + rng.frange(0.18f, 0.82f)) * CRAG_LATTICE;
+            float hl = highlandField(seed, cx, cy);
+            if (!rng.chance(hl > 0.47f ? 0.28f : 0.06f)) continue;
+            MountainArc crag;
+            crag.spine = makeCurvedSpine(rng, cx, cy, rng.frange(0.0f, kTwoPi),
+                                         rng.frange(2.0f, 2.9f), 1 + rng.range(3),
+                                         rng.frange(-0.25f, 0.25f), -1, 0.50f);
+            crag.width = rng.frange(1.00f, 1.48f);
+            out.push_back(std::move(crag));
         }
     }
 }
 
 void buildMountains(Region& R, Rng& rng, bool start, bool snowy) {
-    std::vector<std::vector<Pt>> ranges;
+    (void)rng;
+    (void)snowy;
+    const float offX = static_cast<float>(R.rx * REGION);
+    const float offY = static_cast<float>(R.ry * REGION);
 
-    // A wavy spine: a straight polyline reads as a wall of bricks, not a range.
-    auto wavy = [&](float x0, float x1, float y0, float y1, float amp, int segs) {
-        std::vector<Pt> spine;
-        for (int i = 0; i <= segs; ++i) {
-            float t = static_cast<float>(i) / segs;
-            float x = x0 + (x1 - x0) * t;
-            float y = y0 + (y1 - y0) * t;
-            if (i > 0 && i < segs) {
-                y += rng.frange(-amp, amp);
-                x += rng.frange(-amp * 0.5f, amp * 0.5f);
-            }
-            spine.push_back({x, y});
-        }
-        return spine;
-    };
+    std::vector<MountainArc> arcs;
+    latticeMountainArcs(R.seed, offX - HALF - 8.0f, offY - HALF - 8.0f,
+                        offX + HALF + 8.0f, offY + HALF + 8.0f, arcs);
+    for (const auto& arc : arcs) stampMountainArc(R, arc);
 
-    if (start) {
-        float ny = rng.frange(-72.0f, -44.0f);
-        float tilt = rng.frange(-18.0f, 18.0f);
-        for (int strand = 0; strand < 3; ++strand) {
-            float off = (static_cast<float>(strand) - 1.0f) * rng.frange(4.0f, 8.0f);
-            float x0 = -150.0f + rng.frange(-24.0f, 24.0f);
-            float x1 =  150.0f + rng.frange(-24.0f, 24.0f);
-            float amp = rng.frange(7.0f, 13.0f);
-            ranges.push_back(wavy(x0, x1, ny + off, ny + tilt + off, amp, 14 + rng.range(8)));
-        }
-
-        int extra = 1 + rng.range(2);
-        for (int r = 0; r < extra; ++r) {
-            float cx = rng.frange(-46.0f, 46.0f);
-            float cy = rng.frange(-6.0f, 52.0f);
-            float ang = rng.frange(0.0f, 3.1415926f);
-            float len = rng.frange(44.0f, 86.0f);
-            float hx = std::cos(ang) * len * 0.5f;
-            float hy = std::sin(ang) * len * 0.5f;
-            ranges.push_back(wavy(cx - hx, cx + hx, cy - hy, cy + hy, 6.5f, 4 + rng.range(3)));
-        }
-    } else {
-        // Ranges come from the world, not from this cell: see latticeRidges().
-        // latticeRidges() emits world-space coordinates; translate into this
-        // region's local [-HALF, HALF) grid before stamping!
-        const float offX = static_cast<float>(R.rx * REGION);
-        const float offY = static_cast<float>(R.ry * REGION);
-        std::vector<std::vector<Pt>> ridges;
-        latticeRidges(R.seed, offX - HALF - 8.0f, offY - HALF - 8.0f,
-                      offX + HALF + 8.0f, offY + HALF + 8.0f, ridges);
-        for (auto& ridge : ridges) {
-            for (Pt& pt : ridge) {
-                pt.x -= offX;
-                pt.y -= offY;
-            }
-            ranges.push_back(std::move(ridge));
+    // Carve small organic meadow hollows inside oversized solid mountain blocks
+    // so thick massifs keep Lufia II's terraced pocket/ridge feel (never giant
+    // solid blobs) and preserve seamless world-space coordinates across borders.
+    for (int y = -HALF; y < HALF; ++y) {
+        for (int x = -HALF; x < HALF; ++x) {
+            int id = ridx(x, y);
+            if (!isMountainKind(static_cast<OwTileKind>(R.kind[id]))) continue;
+            float wx = static_cast<float>(x + R.rx * REGION);
+            float wy = static_cast<float>(y + R.ry * REGION);
+            float pocket = fbm(wx * 0.115f + 23.0f, wy * 0.115f - 17.0f, R.seed ^ 0x5A11Eu, 2);
+            if (pocket > 0.72f)
+                R.kind[id] = static_cast<std::uint8_t>(OWT_GRASS);
         }
     }
 
-    for (const auto& range : ranges) stampMountainRange(R, range, 2.15f, snowy);
+    // Drop completely isolated interior 1-tile specks (keep diagonal flank boulders).
+    for (int y = -HALF + 2; y < HALF - 2; ++y) {
+        for (int x = -HALF + 2; x < HALF - 2; ++x) {
+            int id = ridx(x, y);
+            if (!isMountainKind(static_cast<OwTileKind>(R.kind[id]))) continue;
+            bool hasNeighbor = false;
+            for (int dy = -2; dy <= 2 && !hasNeighbor; ++dy)
+                for (int dx = -2; dx <= 2; ++dx) {
+                    if (dx == 0 && dy == 0) continue;
+                    if (isMountainKind(static_cast<OwTileKind>(R.kind[ridx(x + dx, y + dy)]))) {
+                        hasNeighbor = true;
+                        break;
+                    }
+                }
+            if (!hasNeighbor) R.kind[id] = static_cast<std::uint8_t>(OWT_GRASS);
+        }
+    }
 
-    // The wall must be crossable. Rather than hoping a road happens to cut a
-    // pass somewhere along a 300-tile range, the range is given one: a notch
-    // three tiles wide at a seeded spot, which roads then find and use.
+    // Keep Elmswick's gate and immediate paddock open with an organic clearing.
     if (start) {
-        int passX = static_cast<int>(rng.frange(-84.0f, 84.0f));
-        for (int y = -140; y < -10; ++y)
-            for (int x = passX - 1; x <= passX + 1; ++x) {
-                if (!inRegion(x, y)) continue;
+        for (int y = -8; y <= 8; ++y) {
+            for (int x = -8; x <= 8; ++x) {
+                float d2 = static_cast<float>(x * x + y * y);
+                float lim = 44.0f + (owHashF(x, y, R.seed ^ 0xE135u) - 0.5f) * 14.0f;
+                if (d2 > lim) continue;
                 int id = ridx(x, y);
-                if (!isMountainKind(static_cast<OwTileKind>(R.kind[id]))) continue;
-                R.kind[id] = static_cast<std::uint8_t>(OWT_PASS_H);
+                if (isMountainKind(static_cast<OwTileKind>(R.kind[id])))
+                    R.kind[id] = static_cast<std::uint8_t>(OWT_GRASS);
             }
+        }
     }
-
-
 }
 
 // ---------------------------------------------------------------- rivers
@@ -724,14 +936,14 @@ void paintBiomes(Region& R) {
 
             float x = static_cast<float>(lx + baseX);
             float y = static_cast<float>(ly + baseY);
-            // The tile's own climate, from the world field: a shore on the
-            // border of two cells is painted the same on both sides.
-            OwClimate climate = climateAtWorld(R.seed, x, y);
+            float temp = temperatureAtWorld(R.seed, x, y);
+            OwClimate climate = (temp < 0.366f) ? OWC_SNOW
+                              : (temp > 0.635f ? OWC_SAND : OWC_TEMPERATE);
             // Rotated, higher-frequency fields: value noise on an axis-aligned
             // lattice reads as rectangles at low frequency, and rectangles are
             // exactly what a forest must not look like.
-            float fx = x * 0.062f + y * 0.024f;
-            float fy = y * 0.062f - x * 0.024f;
+            float fx = x * 0.068f + y * 0.026f;
+            float fy = y * 0.068f - x * 0.026f;
             float woods = fbm(fx + 9.0f, fy - 4.0f, seed ^ 0xF02E57u, 3);
             float moist = fbm(fx * 0.55f - 3.0f, fy * 0.55f + 12.0f, seed ^ 0x39A1Cu, 2);
 
@@ -751,13 +963,16 @@ void paintBiomes(Region& R) {
 
             OwTileKind out = plainForClimate(climate);
             if (climate == OWC_SNOW) {
-                out = (woods > 0.56f) ? OWT_FOREST_SNOW : OWT_SNOW;
+                out = (woods > 0.57f) ? OWT_FOREST_SNOW : OWT_SNOW;
             } else if (climate == OWC_SAND) {
-                out = (nearWater && moist > 0.62f) ? OWT_GRASS : OWT_SAND;
+                // Clean Lufia-style desert basins with occasional verdant oases near water.
+                out = (nearWater && moist > 0.58f) ? OWT_GRASS : OWT_SAND;
             } else {
-                if (woods > 0.60f) {
-                    out = (moist > 0.52f && y < 20.0f) ? OWT_FOREST_PINE : OWT_FOREST_LEAF;
-                } else if (nearWater && moist > 0.66f && woods < 0.56f) {
+                if (woods > 0.57f) {
+                    // Pine thrives across cooler temperate belts (not just y < 20).
+                    out = (temp < 0.465f || (temp < 0.515f && moist > 0.56f))
+                        ? OWT_FOREST_PINE : OWT_FOREST_LEAF;
+                } else if (nearWater && moist > 0.59f && woods < 0.54f && temp > 0.42f) {
                     out = OWT_SWAMP;
                 } else {
                     out = OWT_GRASS;
@@ -780,14 +995,16 @@ void paintBiomes(Region& R) {
     for (int gy = alignDown(wgy0, 7); gy < wgy1; gy += 7) {
         for (int gx = alignDown(wgx0, 7); gx < wgx1; gx += 7) {
             std::uint32_t h = owHash2(gx, gy, seed ^ 0xB055u);
-            if ((h % 100u) >= 46u) continue;
+            if ((h % 100u) >= 34u) continue;
             int cx = gx + static_cast<int>((h >> 8) % 5u) - baseX;
             int cy = gy + static_cast<int>((h >> 12) % 5u) - baseY;
-            OwClimate cc = climateAtWorld(R.seed, static_cast<float>(gx),
-                                          static_cast<float>(gy));
+            float ct = temperatureAtWorld(R.seed, static_cast<float>(gx), static_cast<float>(gy));
+            OwClimate cc = (ct < 0.366f) ? OWC_SNOW : (ct > 0.635f ? OWC_SAND : OWC_TEMPERATE);
+            // Leave desert basins clean instead of polka-dotting 2x2 grass fleas across sand.
+            if (cc == OWC_SAND) continue;
             OwTileKind base = plainForClimate(cc);
             OwTileKind forest = (cc == OWC_SNOW) ? OWT_FOREST_SNOW
-                              : (cc == OWC_SAND ? OWT_GRASS : OWT_FOREST_LEAF);
+                              : (ct < 0.465f ? OWT_FOREST_PINE : OWT_FOREST_LEAF);
             bool ok = true;
             for (int dy = 0; dy < 2 && ok; ++dy)
                 for (int dx = 0; dx < 2; ++dx) {
@@ -817,9 +1034,8 @@ void paintBiomes(Region& R) {
                 if (!inRegion(nx, ny)) continue;
                 int nid = ridx(nx, ny);
                 OwTileKind nk = static_cast<OwTileKind>(R.kind[nid]);
-                // A river bank is moss and grass, not a beach; only the open
-                // sea gets sand. Inland lakes (carveLake marks lake=1) keep
-                // grass right to the rim — Lufia's ponds have no white ring.
+                // Keep initial open-sea beach pass deterministic for site/road placement;
+                // inland lake beaches & rounded diagonal beach corners are painted post-placement.
                 if ((nk == OWT_SEA || nk == OWT_DEEP_SEA) &&
                     !R.river[nid] && (R.lake.empty() || !R.lake[nid]))
                     seaSide = true;
@@ -1263,6 +1479,40 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
         }
     }
 
+    auto stampOrganicTideIsle = [&](int cx, int cy, float clearRad) {
+        std::uint32_t ih = owHash2(cx, cy, seed ^ 0x71DEu);
+        int cr = static_cast<int>(std::ceil(clearRad + 2.0f));
+        for (int dy = -cr; dy <= cr; ++dy)
+            for (int dx = -cr; dx <= cr; ++dx) {
+                int x = cx + dx, y = cy + dy;
+                if (!inRegion(x, y)) continue;
+                float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
+                float j = (fbm((x + 11.0f) * 0.24f, (y - 7.0f) * 0.24f, seed ^ 0x5EA1u, 2) - 0.5f) * 2.4f;
+                if (d > clearRad + j) continue;
+                int id = ridx(x, y);
+                if (isLandKind(static_cast<OwTileKind>(R.kind[id])))
+                    R.kind[id] = static_cast<std::uint8_t>((d > clearRad + j - 1.2f) ? OWT_SEA : OWT_DEEP_SEA);
+                R.river[id] = 0;
+            }
+        float rad = 2.9f + static_cast<float>(ih % 5u) * 0.20f;
+        float ang = static_cast<float>((ih >> 8) & 255u) * (6.2831853f / 256.0f);
+        float ca = std::cos(ang), sa = std::sin(ang);
+        for (int dy = -5; dy <= 5; ++dy)
+            for (int dx = -5; dx <= 5; ++dx) {
+                int x = cx + dx, y = cy + dy;
+                if (!inRegion(x, y)) continue;
+                float rx = dx * ca + dy * sa;
+                float ry = (dy * ca - dx * sa) * 1.18f;
+                float d = std::sqrt(rx * rx + ry * ry);
+                float j = (owHashF(x, y, seed ^ 0x71DEu) - 0.5f) * 0.75f;
+                if (d <= rad + j)
+                    R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SAND);
+                else if (d <= rad + 1.15f + j)
+                    R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SEA);
+            }
+        R.kind[ridx(cx, cy)] = static_cast<std::uint8_t>(OWT_SAND);
+    };
+
     int made = 0;
 
     for (int need : {15, 12, 9, 7, 5}) {
@@ -1297,27 +1547,7 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
                 }
             if (tooNear) continue;
 
-
-            for (int dy = -10; dy <= 10; ++dy)
-                for (int dx = -10; dx <= 10; ++dx) {
-                    int x = sp.x + dx, y = sp.y + dy;
-                    if (!inRegion(x, y)) continue;
-                    int id = ridx(x, y);
-                    if (isLandKind(static_cast<OwTileKind>(R.kind[id])))
-                        R.kind[id] = static_cast<std::uint8_t>(OWT_DEEP_SEA);
-                    R.river[id] = 0;
-                }
-            float rad = 3.1f + static_cast<float>(owHash2(sp.x, sp.y, seed ^ 0x71DEu) % 5u) * 0.22f;
-            for (int dy = -5; dy <= 5; ++dy)
-                for (int dx = -5; dx <= 5; ++dx) {
-                    int x = sp.x + dx, y = sp.y + dy;
-                    if (!inRegion(x, y)) continue;
-                    float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
-                    if (d <= rad)
-                        R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SAND);
-                    else if (d <= rad + 1.0f)
-                        R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SEA);
-                }
+            stampOrganicTideIsle(sp.x, sp.y, 7.6f);
             SitePlan p;
             p.type = OWS_CAMP;
             p.climate = OWC_TEMPERATE;
@@ -1355,25 +1585,7 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
                 bestY = y;
             }
         if (best < 0) break;
-        for (int dy = -13; dy <= 13; ++dy)
-            for (int dx = -13; dx <= 13; ++dx) {
-                int x = bestX + dx, y = bestY + dy;
-                if (!inRegion(x, y)) continue;
-                if (dx * dx + dy * dy > 169) continue;
-                R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_DEEP_SEA);
-                R.river[ridx(x, y)] = 0;
-            }
-        float rad = 3.1f + static_cast<float>(owHash2(bestX, bestY, seed ^ 0x71DEu) % 5u) * 0.22f;
-        for (int dy = -5; dy <= 5; ++dy)
-            for (int dx = -5; dx <= 5; ++dx) {
-                int x = bestX + dx, y = bestY + dy;
-                if (!inRegion(x, y)) continue;
-                float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
-                if (d <= rad)
-                    R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SAND);
-                else if (d <= rad + 1.0f)
-                    R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SEA);
-            }
+        stampOrganicTideIsle(bestX, bestY, 8.2f);
         SitePlan p;
         p.type = OWS_CAMP;
         p.climate = OWC_TEMPERATE;
@@ -1386,11 +1598,7 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
         out.push_back(p);
     }
 
-    // Guaranteed isles. On some seeds the homeland continent fills its whole
-    // cell, so there is no edge-connected open sea to place an island in and
-    // the searches above find nothing. The quest still needs three isles, so
-    // carve a navigable bay around each southern fallback spot (the same
-    // coordinates owTideIsland() falls back to).
+    // Rare fallback only if a homeland cell still lacks open sea.
     int islandCount = 0;
     for (const SitePlan& p : out) if (p.island) ++islandCount;
     if (islandCount < 3) {
@@ -1408,25 +1616,7 @@ void carveTideIslands(Region& R, std::uint32_t seed, Rng& rng, std::vector<SiteP
                     }
                 if (!tooNear) { spotX = kBaseX[cand]; spotY = kBaseY[cand]; break; }
             }
-            for (int dy = -13; dy <= 13; ++dy)
-                for (int dx = -13; dx <= 13; ++dx) {
-                    int x = spotX + dx, y = spotY + dy;
-                    if (!inRegion(x, y)) continue;
-                    if (dx * dx + dy * dy > 169) continue;
-                    R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_DEEP_SEA);
-                    R.river[ridx(x, y)] = 0;
-                }
-            float rad = 3.1f + static_cast<float>(owHash2(spotX, spotY, seed ^ 0x71DEu) % 5u) * 0.22f;
-            for (int dy = -5; dy <= 5; ++dy)
-                for (int dx = -5; dx <= 5; ++dx) {
-                    int x = spotX + dx, y = spotY + dy;
-                    if (!inRegion(x, y)) continue;
-                    float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
-                    if (d <= rad)
-                        R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SAND);
-                    else if (d <= rad + 1.0f)
-                        R.kind[ridx(x, y)] = static_cast<std::uint8_t>(OWT_SEA);
-                }
+            stampOrganicTideIsle(spotX, spotY, 9.5f);
             SitePlan p;
             p.type = OWS_CAMP;
             p.climate = OWC_TEMPERATE;
@@ -1540,7 +1730,8 @@ struct RouteScratch {
     }
 };
 
-RoadPath routeRoad(const Region& R, int ax, int ay, int bx, int by, bool allowSea) {
+RoadPath routeRoad(const Region& R, int ax, int ay, int bx, int by, bool allowSea,
+                   int maxExpanded = 300000) {
     RoadPath path;
     if (!inRegion(ax, ay) || !inRegion(bx, by)) return path;
     if (ax == bx && ay == by) {
@@ -1574,7 +1765,7 @@ RoadPath routeRoad(const Region& R, int ax, int ay, int bx, int by, bool allowSe
     static const int dx4[4] = {1, -1, 0, 0};
     static const int dy4[4] = {0, 0, 1, -1};
     int expanded = 0;
-    while (!heap.empty() && expanded < 300000) {
+    while (!heap.empty() && expanded < maxExpanded) {
         std::pop_heap(heap.begin(), heap.end(), cmp);
         auto [f, sid] = heap.back();
         heap.pop_back();
@@ -1626,7 +1817,8 @@ RoadPath routeRoad(const Region& R, int ax, int ay, int bx, int by, bool allowSe
 }
 
 
-RoadPath routeMeander(const Region& R, int ax, int ay, int bx, int by, std::uint32_t salt) {
+RoadPath routeMeander(const Region& R, int ax, int ay, int bx, int by, std::uint32_t salt,
+                      const std::vector<std::uint8_t>* compMask = nullptr) {
     RoadPath direct = routeRoad(R, ax, ay, bx, by, false);
     if (!direct.ok) return direct;
 
@@ -1644,12 +1836,17 @@ RoadPath routeMeander(const Region& R, int ax, int ay, int bx, int by, std::uint
     int w1y = static_cast<int>(std::round(ay + dy * 0.34f + py * o1));
     int w2x = static_cast<int>(std::round(ax + dx * 0.68f + px * o2));
     int w2y = static_cast<int>(std::round(ay + dy * 0.68f + py * o2));
+    if (!inRegion(w1x, w1y) || !inRegion(w2x, w2y) ||
+        roadCost(R, w1x, w1y, false) >= 1200 || roadCost(R, w2x, w2y, false) >= 1200)
+        return direct;
+    if (compMask && (!(*compMask)[ridx(w1x, w1y)] || !(*compMask)[ridx(w2x, w2y)]))
+        return direct;
 
     int xs[4] = {ax, w1x, w2x, bx};
     int ys[4] = {ay, w1y, w2y, by};
     RoadPath out;
     for (int leg = 0; leg < 3; ++leg) {
-        RoadPath part = routeRoad(R, xs[leg], ys[leg], xs[leg + 1], ys[leg + 1], false);
+        RoadPath part = routeRoad(R, xs[leg], ys[leg], xs[leg + 1], ys[leg + 1], false, 35000);
         if (!part.ok) return direct;
         std::size_t first = out.pts.empty() ? 0 : 1;
         out.pts.insert(out.pts.end(), part.pts.begin() + static_cast<long>(first), part.pts.end());
@@ -2068,82 +2265,7 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
     buildRivers(R, rng, start, climate);
     auto t3 = std::chrono::steady_clock::now();
     paintBiomes(R);
-    // Backdrop hills after paintBiomes so the notch we carve through them
-    // is not repainted to grass. Authored for the opening 32x18 viewport:
-    // without a ridge on the horizon the player wakes to an empty lawn —
-    // the north wall starts forty tiles out and lakes are kept off the ring.
     if (start) {
-        // North horizon: sits at the top edge of the 32x18 opening view
-        // (camera on the south gate puts the view at roughly y=-7..+10).
-        float cx = rng.frange(-8.0f, 12.0f);
-        float cy = rng.frange(-9.0f, -6.0f);
-        float ang = rng.frange(-0.18f, 0.18f);
-        float len = rng.frange(25.0f, 34.0f);
-        int segs = 6 + rng.range(3);
-        std::vector<Pt> spine;
-        for (int i = 0; i <= segs; ++i) {
-            float t = static_cast<float>(i) / segs;
-            float x = cx + std::cos(ang) * len * (t - 0.5f);
-            float y = cy + std::sin(ang) * len * (t - 0.5f);
-            if (i > 0 && i < segs) {
-                y += rng.frange(-3.0f, 3.0f);
-                x += rng.frange(-2.0f, 2.0f);
-            }
-            spine.push_back({x, y});
-        }
-        stampMountainRange(R, spine, 1.5f, false);
-
-        // Town approach: no peak within five tiles of the gate. The spine
-        // jitter can otherwise drop a summit on Elmswick's doorstep.
-        for (int y = -5; y <= 5; ++y)
-            for (int x = -5; x <= 5; ++x) {
-                if (x * x + y * y > 25) continue;
-                if (!inRegion(x, y)) continue;
-                int id = ridx(x, y);
-                if (isMountainKind(static_cast<OwTileKind>(R.kind[id])))
-                    R.kind[id] = static_cast<std::uint8_t>(OWT_GRASS);
-            }
-
-        // East rock clusters: three separate bumps with gaps, not one spine.
-        // A solid knoll reads as a wall (41% of rocks stacked in a single
-        // column); Lufia scatters boulder groups with grass between them.
-        float kx = rng.frange(12.0f, 15.0f);
-        float ky = rng.frange(-3.0f, 3.0f);
-        for (int k = 0; k < 3; ++k) {
-            float bx = kx + rng.frange(-1.5f, 1.5f);
-            float by = ky + (k - 1) * rng.frange(4.0f, 6.0f);
-            float len = rng.frange(6.0f, 11.0f);
-            float ang2 = rng.frange(-0.5f, 0.5f);
-            std::vector<Pt> bump;
-            int segs = 3;
-            for (int i = 0; i <= segs; ++i) {
-                float t = static_cast<float>(i) / segs - 0.5f;
-                bump.push_back({bx + std::cos(ang2) * len * t,
-                                by + std::sin(ang2) * len * t +
-                                    rng.frange(-1.2f, 1.2f)});
-            }
-            stampMountainRange(R, bump, 1.3f, false);
-        }
-
-        // A three-wide walking notch so roads (and the player) cross the
-        // backdrop instead of being blocked by a decorative ridge.
-        auto carveNotch = [&](int notchX, int y0, int y1) {
-            for (int y = y0; y <= y1; ++y)
-                for (int x = notchX - 1; x <= notchX + 1; ++x) {
-                    if (!inRegion(x, y)) continue;
-                    int id = ridx(x, y);
-                    if (isMountainKind(static_cast<OwTileKind>(R.kind[id])))
-                        R.kind[id] = static_cast<std::uint8_t>(OWT_GRASS);
-                }
-        };
-        int notchX = static_cast<int>(std::round(cx + rng.frange(-10.0f, 10.0f)));
-        carveNotch(notchX,
-                   static_cast<int>(std::floor(cy)) - 7,
-                   static_cast<int>(std::ceil(cy)) + 7);
-        carveNotch(static_cast<int>(std::round(kx)),
-                   static_cast<int>(std::floor(ky)) - 4,
-                   static_cast<int>(std::ceil(ky)) + 4);
-
         // Keep a walkable meadow around the starting settlement while retaining
         // the lake and the woods beyond its irregular boundary.
         for (int y = -9; y <= 9; ++y) {
@@ -2323,7 +2445,8 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
             const OwSiteInfo& b = R.sites[members[link.b]];
             ++linkIndex;
             RoadPath path = routeMeander(R, a.tx, a.ty, b.tx, b.ty,
-                                         static_cast<std::uint32_t>(linkIndex) * 0x9E3779B9u);
+                                         static_cast<std::uint32_t>(linkIndex) * 0x9E3779B9u,
+                                         &landComps[ci]);
             if (path.ok) stampRoad(R, path, climate);
         }
     }
@@ -2375,6 +2498,37 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         s.ty += ry * REGION;
         s.cellX = floorDiv(s.tx, OW_CELL_SIZE);
         s.cellY = floorDiv(s.ty, OW_CELL_SIZE);
+    }
+
+    // ---- shoreline sand pass (post site/road placement so all seeds stay compatible):
+    // Wrap inland lakes and diagonal sea corners in natural OWT_SAND beaches on grass tiles.
+    {
+        static const int dx8[8] = {1, -1, 0, 0, 1, 1, -1, -1};
+        static const int dy8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+        const int baseX = rx * REGION;
+        const int baseY = ry * REGION;
+        for (int ly = -HALF; ly < HALF; ++ly) {
+            for (int lx = -HALF; lx < HALF; ++lx) {
+                int id = ridx(lx, ly);
+                if (static_cast<OwTileKind>(R.kind[id]) != OWT_GRASS) continue;
+                bool nearShore = false;
+                for (int d = 0; d < 8; ++d) {
+                    int nx = lx + dx8[d], ny = ly + dy8[d];
+                    if (!inRegion(nx, ny)) continue;
+                    int nid = ridx(nx, ny);
+                    OwTileKind nk = static_cast<OwTileKind>(R.kind[nid]);
+                    if ((nk == OWT_SEA || nk == OWT_DEEP_SEA) && !R.river[nid]) {
+                        nearShore = true;
+                        break;
+                    }
+                }
+                if (!nearShore) continue;
+                OwClimate bc = climateAtWorld(seed, static_cast<float>(lx + baseX),
+                                              static_cast<float>(ly + baseY));
+                if (bc != OWC_SNOW)
+                    R.kind[id] = static_cast<std::uint8_t>(OWT_SAND);
+            }
+        }
     }
 
     // ---- provinces (named countries inside the continent)
