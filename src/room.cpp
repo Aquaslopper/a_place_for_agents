@@ -1212,7 +1212,10 @@ static void talkToKeeper() {
             std::string shint = compassHint((float)g.currentTownOwTx, (float)g.currentTownOwTy,
                                             (float)sc.tx, (float)sc.ty);
             lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The rival Works Phantom seized Elm Works Garage to the " + bhint + " — with our Crown trophy inside.\"" });
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Check Hollow Tunnel " + shint + " of the paddock first to reunite with Iris and tune up your crew.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName,
+                heroJoined(1)
+                    ? ("\"Check Hollow Tunnel " + shint + " of the paddock first to test your crew and hunt Star Metal.\"")
+                    : ("\"Check Hollow Tunnel " + shint + " of the paddock first to reunite with " + std::string(heroDisplayName(g.party[1])) + " and tune up your crew.\"") });
             act = DLG_START_QUEST_CROWN;
         }
     } else {

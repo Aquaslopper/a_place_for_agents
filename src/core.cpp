@@ -1886,6 +1886,8 @@ bool saveGame() {
     b.flags |= ((uint32_t)((g.partyMask | 0x1u) & 0x7u)) << 19;
     b.flags |= (1u << 22);          // partyMask bits 19-21 are authoritative
     if (g.prologueSeen)     b.flags |= (1u << 23);
+    b.flags |= ((uint32_t)(g.tutorialMask & TUT_ALL)) << 24;
+    b.flags |= (1u << 30);          // tutorialMask bits 24-29 are authoritative
 
     int oc = 0;
     for (uint64_t id : g.openedChests) {
@@ -2242,6 +2244,12 @@ bool loadGame() {
         g.partyMask    = 0x7u;
         g.prologueSeen = true;
     }
+    if (b.flags & (1u << 30)) {
+        g.tutorialMask = (uint8_t)((b.flags >> 24) & TUT_ALL);
+    } else {
+        // Saves predating the custom-party tutorial treat one-time tips as seen.
+        g.tutorialMask = g.prologueSeen ? (uint8_t)TUT_ALL : 0u;
+    }
     g.travelMap        = false;
     g.travelContext    = -1;
     g.hasWaystone      = (b.flags & (1u << 10)) != 0;
@@ -2352,6 +2360,7 @@ void newGameState(uint32_t seed) {
     g.party[2] = makeStarterHero(KLASS_CLERIC, "Pip",    defaultHeroAppearance(KLASS_CLERIC), defaultHeroAppearance(KLASS_CLERIC));
     g.partyMask = 0x7u;            // Full 3-hero party created Wizardry-style on New Game
     g.prologueSeen = false;
+    g.tutorialMask = 0;
     for (int q = 0; q < QUEST_COUNT; q++) { g.quests[q] = Quest{}; }
     g.quests[QUEST_SLIMES] = { QS_OFFERED, 0, 6 };
     g.quests[QUEST_LOCKET] = { QS_OFFERED, 0, 1 };

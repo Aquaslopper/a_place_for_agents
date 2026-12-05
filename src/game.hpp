@@ -486,7 +486,17 @@ enum DialogAction {
     DLG_BOSS_SLIME_KING, DLG_SAVE_TIP,
     DLG_START_QUEST_DEEP, DLG_FINISH_QUEST_DEEP,
     DLG_BUY_BOAT, DLG_SAIL_TIDE,
-    DLG_RECRUIT_PIP, DLG_RECRUIT_IRIS
+    DLG_RECRUIT_PIP, DLG_RECRUIT_IRIS,
+    DLG_TUTORIAL_KIT, DLG_TUTORIAL_SPAR, DLG_TUTORIAL_TUNNEL
+};
+enum TutorialBit : uint8_t {
+    TUT_ARRIVAL   = 1u << 0, // Elmswick arrival roll-call (custom 3-hero crew + controls)
+    TUT_MENTOR    = 1u << 1, // Guide Mara build analysis & starter kit in Elmswick square
+    TUT_SPAR      = 1u << 2, // Guide Mara optional one-time paddock warm-up spar
+    TUT_OVERWORLD = 1u << 3, // First exit onto Route 765 (highway car, [M] map, compass)
+    TUT_BATTLE    = 1u << 4, // First battle ATB / SKILL / WEAK! banner tip
+    TUT_DUNGEON   = 1u << 5, // First Hollow Tunnel briefing (+2 Ether, runes & WEAK! tags)
+    TUT_ALL       = 0x3Fu
 };
 void startDialog(const std::vector<DialogLine>& lines, DialogAction action = DLG_NONE);
 
@@ -509,8 +519,9 @@ struct Game {
 
     // party & inventory
     Hero party[3];
-    uint8_t partyMask = 0x7u;      // bit0 Aldric (always 1), bit1 Iris, bit2 Pip
+    uint8_t partyMask = 0x7u;      // bit0 hero1 (always 1), bit1 hero2, bit2 hero3
     bool prologueSeen = false;     // true once Elmswick Act 1 opening beat has fired
+    uint8_t tutorialMask = 0;      // TUT_* completion bits for the 3-hero party tutorial
     int gil = 0;
     int inventory[IT_COUNT]{};
     int defeatedCount = 0;

@@ -194,6 +194,39 @@ void resolveDialogAction(DialogAction a) {
                     : "Iris (Mage) joined the crew! +2 Ether.");
             }
             break;
+        case DLG_TUTORIAL_KIT:
+            if (!(g.tutorialMask & TUT_MENTOR)) {
+                g.tutorialMask |= TUT_MENTOR;
+                bool hasHealer = false;
+                for (int i = 0; i < 3; ++i) {
+                    int k = g.party[i].klass;
+                    if (k == KLASS_CLERIC || k == KLASS_PALADIN || k == KLASS_RANGER)
+                        hasHealer = true;
+                }
+                int pots = hasHealer ? 2 : 4;
+                addItem(IT_POTION, pots, true);
+                addItem(IT_ETHER, 1, true);
+                playSoundIf(g.assets.levelup);
+                pushToast(hasHealer
+                    ? "Supply kit: +2 Potion, +1 Ether! Talk again to spar."
+                    : "Supply kit: +4 Potion (no healer!), +1 Ether!");
+            }
+            break;
+        case DLG_TUTORIAL_SPAR:
+            if (!(g.tutorialMask & TUT_SPAR)) {
+                g.tutorialMask |= TUT_SPAR;
+                std::vector<EnemyKind> group = { EN_SLIME, EN_IMP };
+                battleStart(group, 1, 0, false);
+            }
+            break;
+        case DLG_TUTORIAL_TUNNEL:
+            if (!(g.tutorialMask & TUT_DUNGEON)) {
+                g.tutorialMask |= TUT_DUNGEON;
+                addItem(IT_ETHER, 2, true);
+                playSoundIf(g.assets.treasure);
+                pushToast("Tunnel supply cache: +2 Ether!");
+            }
+            break;
         case DLG_BUY_BOAT: {
             const int BOAT_PRICE = 40;
             if (g.gil < BOAT_PRICE) {
@@ -1601,18 +1634,23 @@ void drawMenuScreen() {
         if (st == QS_DONE)
             drawText("Errand complete.", d.x + 5, d.y + 72, UiCol::POSITIVE, 8);
 
-        // Act 1 crew recruitment progress note
+        // Act 1 tutorial / crew readiness progress note
         std::string crewNote;
         if (!heroJoined(2)) {
-            crewNote = "Crew " + std::to_string(partyCount()) + "/3: Find Pip in Elmswick";
+            crewNote = "Crew " + std::to_string(partyCount()) + "/3: Find " + heroDisplayName(g.party[2]) + " in Elmswick";
         } else if (!heroJoined(1)) {
             auto sc = apfa::owStartCavern(seed);
-            crewNote = "Crew " + std::to_string(partyCount()) + "/3: Iris at Tunnel (" + compassHint(owX, owY, (float)sc.tx, (float)sc.ty) + ")";
+            crewNote = "Crew " + std::to_string(partyCount()) + "/3: " + heroDisplayName(g.party[1]) + " at Tunnel (" + compassHint(owX, owY, (float)sc.tx, (float)sc.ty) + ")";
+        } else if (!(g.tutorialMask & TUT_MENTOR)) {
+            crewNote = "Tip: See Guide Mara in Elmswick";
+        } else if (!(g.tutorialMask & TUT_DUNGEON)) {
+            auto sc = apfa::owStartCavern(seed);
+            crewNote = "Tip: Hollow Tunnel (" + compassHint(owX, owY, (float)sc.tx, (float)sc.ty) + ")";
         } else {
             crewNote = "Crew 3/3: Ready for Route 765!";
         }
         drawText(fitText(crewNote, d.width - 10).c_str(), d.x + 5, d.y + 84,
-                 partyCount() == 3 ? UiCol::POSITIVE : UiCol::GILD_LT, 8);
+                 (partyCount() == 3 && (g.tutorialMask & TUT_DUNGEON)) ? UiCol::POSITIVE : UiCol::GILD_LT, 8);
 
         char stat[64];
         int mins = (int)(g.runTime / 60.0f), secs = (int)g.runTime % 60;
@@ -1658,9 +1696,9 @@ void drawMenuScreen() {
                 "ESC / TAB: pause menu",
                 "In battle: click commands",
                 "F11 / Alt+Enter: fullscreen",
-                "Meet the crew in pit lane.",
-                "North Highway leads to the",
-                "Works Garage / Last Corner.",
+                "Party menu: swap FRONT/BACK",
+                "Guide Mara gives crew tips.",
+                "Hit WEAK! tags for 1.5x dmg.",
             };
             for (int i = 0; i < 10; i++)
                 drawText(help[i], 14, 30 + i * 15, UiCol::CREAM, 8);
