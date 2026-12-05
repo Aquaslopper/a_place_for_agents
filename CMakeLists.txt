@@ -36,6 +36,7 @@ add_executable(aplaceforagents WIN32
     src/overworld.cpp
     src/render.cpp
     src/dialog.cpp
+    src/party_create.cpp
     src/room.cpp
     src/battle.cpp
     src/dungeon.cpp

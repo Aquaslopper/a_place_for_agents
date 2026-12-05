@@ -54,8 +54,16 @@ namespace UiCol {
 }
 
 // ============================================================== items
-// klassMask: bit0 knight, bit1 mage, bit2 cleric; 0 = any class may equip.
-enum KlassMask { KM_ANY = 0, KM_KNIGHT = 1, KM_MAGE = 2, KM_CLERIC = 4 };
+// klassMask: bit0..5 = Knight..Ranger; 0 = any class may equip.
+enum KlassMask {
+    KM_ANY     = 0,
+    KM_KNIGHT  = 1 << 0,
+    KM_MAGE    = 1 << 1,
+    KM_CLERIC  = 1 << 2,
+    KM_ROGUE   = 1 << 3,
+    KM_PALADIN = 1 << 4,
+    KM_RANGER  = 1 << 5,
+};
 enum ItemId {
     // consumables
     IT_POTION = 0, IT_HIPOTION, IT_MEGAPOTION,
@@ -117,7 +125,32 @@ struct ItemDef {
 const ItemDef& itemDef(int id);
 
 // ============================================================== heroes
-enum Klass { KLASS_KNIGHT = 0, KLASS_MAGE = 1, KLASS_CLERIC = 2, KLASS_COUNT };
+// Keep 0..2 stable for legacy save compatibility.
+enum Klass {
+    KLASS_KNIGHT  = 0,
+    KLASS_MAGE    = 1,
+    KLASS_CLERIC  = 2,
+    KLASS_ROGUE   = 3,
+    KLASS_PALADIN = 4,
+    KLASS_RANGER  = 5,
+    KLASS_COUNT
+};
+constexpr int HERO_PORTRAIT_COUNT = 32;
+constexpr int HERO_SPRITE_COUNT   = 32;
+constexpr int HERO_NAME_MAX       = 10;
+constexpr int FACE_HERO_BASE      = 1000; // FACE_HERO_BASE + slot draws g.party[slot]'s custom portrait
+
+struct KlassSpec {
+    const char* name;
+    const char* roleTag;
+    const char* weaponTag;
+    int icon;
+    int row;                 // 0 front, 1 back
+    int maxHp, maxMp;
+    int atk, def, spd, mag;
+    int startWeapon, startShield, startArmor;
+    int defaultAppearance;   // 0..31 index into party_faces.png / party_walks.png
+};
 struct Hero {
     int klass = 0;
     int level = 1, xp = 0;
@@ -127,7 +160,15 @@ struct Hero {
     bool ko = false;
     int row = 0;                       // 0 front, 1 back
     bool poisoned = false;
+    char name[16]{};                   // custom player name (empty -> default heroName(klass))
+    int portrait = 2;                  // 0..31 in party_faces.png
+    int sprite = 2;                    // 0..31 in party_walks.png
 };
+const KlassSpec& klassSpec(int klass);
+Hero makeStarterHero(int klass, const char* name, int portrait, int sprite);
+void setHeroName(Hero& h, const char* name);
+const char* heroDisplayName(const Hero& h);
+int  defaultHeroAppearance(int klass);
 int  heroAtk(const Hero& h);
 int  heroDef(const Hero& h);
 int  heroMag(const Hero& h);
@@ -269,6 +310,8 @@ struct Assets {
     Texture2D arrowSign{}, ridgeSky{};
     // characters
     Texture2D heroWalk[3]{};
+    Texture2D partyFaces{};        // 192x384: 4x8 grid of 48x48 OpenRTP hero portraits (32)
+    Texture2D partyWalks{};        // 576x384: 8x4 grid of 72x96 OpenRTP hero walk sheets (32)
     Texture2D npc[NS_KIND_COUNT]{};
     Texture2D face[32]{};          // portraits addressed by index
     Texture2D battlefield[BI_COUNT]{}, castleBattlefield{};
@@ -427,7 +470,7 @@ bool roomBlocked(const Room& room, float x, float y, float r);
 // ============================================================== modes
 enum Mode {
     MODE_TITLE = 0, MODE_OVERWORLD, MODE_TOWN, MODE_BATTLE, MODE_MENU, MODE_DIALOG,
-    MODE_ROOM, MODE_GAMEOVER, MODE_INTRO, MODE_DUNGEON
+    MODE_ROOM, MODE_GAMEOVER, MODE_INTRO, MODE_DUNGEON, MODE_PARTY_CREATE
 };
 
 // ============================================================== dialog
@@ -443,7 +486,17 @@ enum DialogAction {
     DLG_BOSS_SLIME_KING, DLG_SAVE_TIP,
     DLG_START_QUEST_DEEP, DLG_FINISH_QUEST_DEEP,
     DLG_BUY_BOAT, DLG_SAIL_TIDE,
-    DLG_RECRUIT_PIP, DLG_RECRUIT_IRIS
+    DLG_RECRUIT_PIP, DLG_RECRUIT_IRIS,
+    DLG_TUTORIAL_KIT, DLG_TUTORIAL_SPAR, DLG_TUTORIAL_TUNNEL
+};
+enum TutorialBit : uint8_t {
+    TUT_ARRIVAL   = 1u << 0, // Elmswick arrival roll-call (custom 3-hero crew + controls)
+    TUT_MENTOR    = 1u << 1, // Guide Mara build analysis & starter kit in Elmswick square
+    TUT_SPAR      = 1u << 2, // Guide Mara optional one-time paddock warm-up spar
+    TUT_OVERWORLD = 1u << 3, // First exit onto Route 765 (highway car, [M] map, compass)
+    TUT_BATTLE    = 1u << 4, // First battle ATB / SKILL / WEAK! banner tip
+    TUT_DUNGEON   = 1u << 5, // First Hollow Tunnel briefing (+2 Ether, runes & WEAK! tags)
+    TUT_ALL       = 0x3Fu
 };
 void startDialog(const std::vector<DialogLine>& lines, DialogAction action = DLG_NONE);
 
@@ -466,8 +519,9 @@ struct Game {
 
     // party & inventory
     Hero party[3];
-    uint8_t partyMask = 0x7u;      // bit0 Aldric (always 1), bit1 Iris, bit2 Pip
+    uint8_t partyMask = 0x7u;      // bit0 hero1 (always 1), bit1 hero2, bit2 hero3
     bool prologueSeen = false;     // true once Elmswick Act 1 opening beat has fired
+    uint8_t tutorialMask = 0;      // TUT_* completion bits for the 3-hero party tutorial
     int gil = 0;
     int inventory[IT_COUNT]{};
     int defeatedCount = 0;
@@ -655,6 +709,14 @@ void drawWindowCompartment(Rectangle r, bool selected = false);
 void drawWindowDividerStuds(Rectangle outerWin, float divY);
 void drawLeatherButton(Rectangle r, bool active, bool hover = false);
 void drawPortraitFrame(Rectangle r, Texture2D& face, Color tint = WHITE);
+void drawHeroPortraitIdx(Rectangle r, int portraitIdx, Color tint = WHITE);
+void drawHeroPortrait(Rectangle r, const Hero& h, Color tint = WHITE);
+void drawHeroWalkIdx(int spriteIdx, int facing, int frame, Rectangle dst,
+                     bool flipX = false, Color tint = WHITE,
+                     float rotDeg = 0.0f, Vector2 origin = { 0.0f, 0.0f });
+void drawHeroWalkSprite(const Hero& h, int facing, int frame, Rectangle dst,
+                        bool flipX = false, Color tint = WHITE,
+                        float rotDeg = 0.0f, Vector2 origin = { 0.0f, 0.0f });
 void drawLeatherBackdrop(float alpha = 0.90f);
 void drawWindowBlue(Rectangle r);
 void drawPixelPanel(Rectangle r, Color fill, Color border);
@@ -687,6 +749,7 @@ void addItem(int itemId, int amount, bool silent = false);
 bool takeItem(int itemId, int amount = 1);
 int  itemCount(int itemId);
 void startNewAdventure();
+void startNewAdventureWithParty(const Hero customParty[3]);
 
 // ============================================================== quest helpers
 void questSetState(int id, int state);
@@ -717,6 +780,11 @@ void drawTransitionFx();
 void dialogUpdate(float dt);
 void resolveDialogAction(DialogAction a);
 void menuUpdate(float dt);
+
+// party_create.cpp
+void openPartyBuilder();
+void partyBuilderUpdate(float dt);
+void drawPartyBuilderScreen();
 
 // room.cpp
 void enterBuilding(int buildingIndex);

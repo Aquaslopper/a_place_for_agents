@@ -1954,24 +1954,50 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     g.encounterGrace = 3.0f;
     playSoundIf(g.assets.door);
 
-    // Act 1 recruitment: Iris greets the party inside Hollow Tunnel!
+    // Act 1 Hollow Tunnel briefing:
+    // - Full 3-hero custom party: one-time tactical banter using the player's actual heroes & skills (+2 Ether).
+    // - Legacy solo saves (!heroJoined(1)): original recruitment scene.
     if (startCavern && !heroJoined(1)) {
         std::vector<DialogLine> iris;
-        iris.push_back({ FACE_MAGE, "Iris",
-            "Hey! Watch the apex -- wait, Aldric?!" });
-        iris.push_back({ FACE_MAGE, "Iris",
+        const char* h1 = heroDisplayName(g.party[1]);
+        char greet[160];
+        snprintf(greet, sizeof(greet), "Hey! Watch the apex -- wait, %s?!", heroDisplayName(g.party[0]));
+        iris.push_back({ FACE_HERO_BASE + 1, h1, greet });
+        iris.push_back({ FACE_HERO_BASE + 1, h1,
             "I chased a transponder ping in here, spun dodging two grumpy slimes, and lost my favorite coffee thermos." });
         if (heroJoined(2)) {
-            iris.push_back({ FACE_MAGE, "Iris",
-                "And you brought Pip! Nice! Aim my Fire and Spark spells at enemy WEAK! tags -- foes fold fast when you hit their weak spot." });
+            char withP[220];
+            snprintf(withP, sizeof(withP),
+                "And you brought %s! Nice! Aim elemental skills at enemy WEAK! tags -- foes fold fast when you hit their weak spot.",
+                heroDisplayName(g.party[2]));
+            iris.push_back({ FACE_HERO_BASE + 1, h1, withP });
         } else {
-            iris.push_back({ FACE_MAGE, "Iris",
-                "Wait, where's Pip? Still polishing his tonic cooler in Elmswick square? Swing by for him too -- meanwhile my Fire & Spark melt WEAK! foes!" });
+            char noP[220];
+            snprintf(noP, sizeof(noP),
+                "Wait, where's %s? Still in Elmswick square? Swing by too -- meanwhile hit enemy WEAK! tags for 1.5x damage!",
+                heroDisplayName(g.party[2]));
+            iris.push_back({ FACE_HERO_BASE + 1, h1, noP });
         }
-        iris.push_back({ FACE_MAGE, "Iris",
+        iris.push_back({ FACE_HERO_BASE + 1, h1,
             "Consider your turbo-tactician officially back on the crew. Let's roll!" });
+        g.tutorialMask |= TUT_DUNGEON;
         g.dialogReturn = MODE_DUNGEON;
         startDialog(iris, DLG_RECRUIT_IRIS);
+    } else if (startCavern && !(g.tutorialMask & TUT_DUNGEON)) {
+        std::vector<DialogLine> brief;
+        SpellList sl1 = spellsFor(g.party[1].klass, g.party[1].level);
+        const char* sk1 = (sl1.count > 0 && sl1.spells) ? sl1.spells[0].name : "Attack";
+        char line1[220];
+        snprintf(line1, sizeof(line1),
+            "Hollow Tunnel -- my %s is ready! Watch enemy WEAK! tags: Fire vs Slimes, Holy vs Imps, Storm vs Bats.",
+            sk1);
+        brief.push_back({ FACE_HERO_BASE + 1, heroDisplayName(g.party[1]), line1 });
+        brief.push_back({ FACE_HERO_BASE + 2, heroDisplayName(g.party[2]),
+            "Light every glowing floor rune on deep floors to unseal the vault guardian and claim the Star Metal inside." });
+        brief.push_back({ FACE_HERO_BASE + 0, heroDisplayName(g.party[0]),
+            "Grabbed a couple spare Ethers by the gate so our skills stay charged. Let's push down the stairs!" });
+        g.dialogReturn = MODE_DUNGEON;
+        startDialog(brief, DLG_TUTORIAL_TUNNEL);
     }
 }
 
@@ -2023,11 +2049,11 @@ static void giveChestLoot(const DunChest& c) {
                 playSoundIf(g.assets.levelup);
                 std::vector<DialogLine> lines;
                 if (heroJoined(1))
-                    lines.push_back({ FACE_MAGE, "Iris", "Cold to the touch — and it hums like a struck bell." });
+                    lines.push_back({ FACE_HERO_BASE + 1, heroDisplayName(g.party[1]), "Cold to the touch — and it hums like a struck bell." });
                 if (heroJoined(2))
-                    lines.push_back({ FACE_CLERIC, "Pip", "Star Metal! Nell and Bram at the garage will want to see this." });
+                    lines.push_back({ FACE_HERO_BASE + 2, heroDisplayName(g.party[2]), "Star Metal! Nell and Bram at the garage will want to see this." });
                 else
-                    lines.push_back({ FACE_KNIGHT, "Aldric", "Star Metal. Nell at Bram's Works Garage will want to see this." });
+                    lines.push_back({ FACE_HERO_BASE + 0, heroDisplayName(g.party[0]), "Star Metal. Nell at Bram's Works Garage will want to see this." });
                 startDialog(lines);
             } else {
                 playSoundIf(g.assets.treasure);
@@ -2903,16 +2929,14 @@ void dungeonDraw() {
                 drawWorldLabel(runesLit() ? "GUARDIAN" : "SEALED VAULT", sx, sy - 48,
                                Color{255, 214, 152, 255}, 8);
         } else {
-            Texture2D& hero = g.assets.heroWalk[std::max(0, std::min(2, g.party[0].klass))];
             int row = (D.facing == 0) ? 0 : (D.facing == 1 ? 1 : 2);
             int frame = D.moving ? (1 + ((int)(D.animT * 7.0f) & 1)) : 0;
             float cx = D.px * TILE - camX;
             float fy = (D.py + 0.35f) * TILE - camY;
             DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.30f));
-            Rectangle src{ (float)(frame * 24), (float)(row * 32), 24, 32 };
-            if (D.facing == 2 && D.sideFlip) src.width = -24;
-            DrawTexturePro(hero, src, { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 },
-                           { 0, 0 }, 0.0f, WHITE);
+            drawHeroWalkSprite(g.party[0], row, frame,
+                               { floorf(cx - 12.0f), floorf(fy - 32.0f), 24.0f, 32.0f },
+                               D.facing == 2 && D.sideFlip, WHITE);
         }
     }
 

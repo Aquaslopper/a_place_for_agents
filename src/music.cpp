@@ -16,7 +16,7 @@ bool wasAudition = false;
 bool location(MusicCue c) { return c >= MUS_VILLAGE && c <= MUS_CHAPEL; }
 
 MusicCue sceneCue(Mode scene) {
-    if (scene == MODE_TITLE || scene == MODE_INTRO) return MUS_TITLE;
+    if (scene == MODE_TITLE || scene == MODE_PARTY_CREATE || scene == MODE_INTRO) return MUS_TITLE;
     if (scene == MODE_GAMEOVER) return MUS_GAMEOVER;
     if (scene == MODE_BATTLE) return battleMusicCue();
     if (scene == MODE_TOWN) return MUS_VILLAGE;

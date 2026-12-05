@@ -32,11 +32,11 @@ static const ItemDef ITEMS[IT_COUNT] = {
     // weapons — knightly steel (10..16)
     { "Bronze Sword", "A serviceable blade. ATK +5",          140,  IK_WEAPON,  5, ICON_SWORD0, true,  KM_ANY,    5, 0, 0, 0 },
     { "Iron Sword",   "Honest steel. ATK +11",                380,  IK_WEAPON, 11, ICON_SWORD1, true,  KM_ANY,   11, 0, 0, 0 },
-    { "Steel Sword",  "Tempered in Elmswick's forge. ATK +16",620,  IK_WEAPON, 16, ICON_SWORD1, true,  KM_KNIGHT,16, 0, 0, 0 },
+    { "Steel Sword",  "Tempered in Elmswick's forge. ATK +16",620,  IK_WEAPON, 16, ICON_SWORD1, true,  KM_KNIGHT | KM_PALADIN, 16, 0, 0, 0 },
     { "Mythril Sword","Light as a whisper. ATK +19, SPD +1",  900,  IK_WEAPON, 19, ICON_SWORD2, true,  KM_ANY,   19, 0, 0, 1 },
     { "Dragon Fang",  "Hums when monsters near. ATK +30",    2400,  IK_WEAPON, 30, ICON_SWORD2, false, KM_ANY,   30, 0, 2, 1 },
     { "War Axe",      "Heavy iron that bites shields. ATK +22",1100,IK_WEAPON, 22, ICON_AXE,    true,  KM_KNIGHT,22, 0, 0, 0 },
-    { "Halberd",      "Reach and ruin. ATK +26, DEF +1",     1600,  IK_WEAPON, 26, ICON_SPEAR,  true,  KM_KNIGHT,26, 1, 0, 0 },
+    { "Halberd",      "Reach and ruin. ATK +26, DEF +1",     1600,  IK_WEAPON, 26, ICON_SPEAR,  true,  KM_KNIGHT | KM_PALADIN, 26, 1, 0, 0 },
 
     // weapons — arcane (17..19)
     { "Oak Staff",    "Knotted heartwood. ATK +6, MAG +3",    160,  IK_WEAPON,  6, ICON_STAFF,  true,  KM_MAGE,   6, 0, 3, 0 },
@@ -44,8 +44,8 @@ static const ItemDef ITEMS[IT_COUNT] = {
     { "Sage Staff",   "Whispers back. ATK +14, MAG +15",     1250,  IK_WEAPON, 14, ICON_STAFF,  true,  KM_MAGE,  14, 0,15, 0 },
 
     // weapons — devotional (20..21)
-    { "Brass Mace",   "Blessed weight. ATK +8, MAG +2",       240,  IK_WEAPON,  8, ICON_MACE,   true,  KM_CLERIC, 8, 0, 2, 0 },
-    { "Holy Mace",    "Strikes the dark. ATK +17, MAG +9",   1400,  IK_WEAPON, 17, ICON_MACE,   true,  KM_CLERIC,17, 0, 9, 0 },
+    { "Brass Mace",   "Blessed weight. ATK +8, MAG +2",       240,  IK_WEAPON,  8, ICON_MACE,   true,  KM_CLERIC | KM_PALADIN, 8, 0, 2, 0 },
+    { "Holy Mace",    "Strikes the dark. ATK +17, MAG +9",   1400,  IK_WEAPON, 17, ICON_MACE,   true,  KM_CLERIC | KM_PALADIN,17, 0, 9, 0 },
 
     // weapons — light & ranged (22..23)
     { "Dagger",       "Quick and quiet. ATK +7, SPD +1",      120,  IK_WEAPON,  7, ICON_SWORD0, true,  KM_ANY,    7, 0, 0, 1 },
@@ -54,7 +54,7 @@ static const ItemDef ITEMS[IT_COUNT] = {
     // armour (24..30)
     { "Leather Vest", "Boiled leather. DEF +4",               110,  IK_ARMOR,   4, ICON_ARMOR0, true,  KM_ANY,              0, 4, 0, 0 },
     { "Chain Mail",   "Heavy but honest. DEF +9",             340,  IK_ARMOR,   9, ICON_ARMOR1, true,  KM_ANY,              0, 9, 0, 0 },
-    { "Plate Mail",   "A walking wall. DEF +13",              700,  IK_ARMOR,  13, ICON_ARMOR1, true,  KM_KNIGHT,           0,13, 0, 0 },
+    { "Plate Mail",   "A walking wall. DEF +13",              700,  IK_ARMOR,  13, ICON_ARMOR1, true,  KM_KNIGHT | KM_PALADIN, 0,13, 0, 0 },
     { "Mythril Mail", "Rings like a bell. DEF +15, MAG +2",   820,  IK_ARMOR,  15, ICON_ARMOR2, true,  KM_ANY,              0,15, 2, 0 },
     { "Dragon Scale", "Scaled like its namesake. DEF +24",   2100,  IK_ARMOR,  24, ICON_ARMOR3, false, KM_ANY,              2,24, 0, 0 },
     { "Silk Robe",    "Spellwoven silk. DEF +6, MAG +4",      480,  IK_ARMOR,   6, ICON_ROBE,   true,  KM_MAGE | KM_CLERIC, 0, 6, 4, 0 },
@@ -62,8 +62,8 @@ static const ItemDef ITEMS[IT_COUNT] = {
 
     // shields (31..33, now dedicated IK_SHIELD slot!)
     { "Wooden Shield","A round of oak. DEF +2",                70,  IK_SHIELD,  2, ICON_SHIELD, true,  KM_ANY,              0, 2, 0, 0 },
-    { "Iron Shield",  "Banded and true. DEF +5",              260,  IK_SHIELD,  5, ICON_SHIELD, true,  KM_KNIGHT | KM_CLERIC,0, 5, 0, 0 },
-    { "Kite Shield",  "Heraldic and hard. DEF +8",            640,  IK_SHIELD,  8, ICON_SHIELD, true,  KM_KNIGHT,           0, 8, 0, 0 },
+    { "Iron Shield",  "Banded and true. DEF +5",              260,  IK_SHIELD,  5, ICON_SHIELD, true,  KM_KNIGHT | KM_CLERIC | KM_PALADIN, 0, 5, 0, 0 },
+    { "Kite Shield",  "Heraldic and hard. DEF +8",            640,  IK_SHIELD,  8, ICON_SHIELD, true,  KM_KNIGHT | KM_PALADIN, 0, 8, 0, 0 },
 
     // accessories (34..39)
     { "Power Ring",   "Strength hums in the band. ATK +6",    600,  IK_ACCESSORY, 6, ICON_RING,  true, KM_ANY,  6, 0, 0, 0 },
@@ -88,31 +88,31 @@ static const ItemDef ITEMS[IT_COUNT] = {
 
     // weapons (+12)
     { "Battle Axe",   "Cleaves oak and hide alike. ATK +14",  480,  IK_WEAPON, 14, ICON_AXE,    true,  KM_KNIGHT,           14, 0, 0, 0 },
-    { "Great Spear",  "Balanced ash shaft. ATK +18, SPD +2",  760,  IK_WEAPON, 18, ICON_SPEAR,  true,  KM_KNIGHT,           18, 0, 0, 2 },
-    { "Flame Blade",  "Tempered in desert fire. ATK+21 MAG+3",1180, IK_WEAPON, 21, ICON_SWORD2, true,  KM_KNIGHT,           21, 0, 3, 0 },
-    { "Frost Brand",  "Chilled northern edge. ATK+24 DEF+2",  1480, IK_WEAPON, 24, ICON_SWORD2, true,  KM_KNIGHT,           24, 2, 0, 0 },
+    { "Great Spear",  "Balanced ash shaft. ATK +18, SPD +2",  760,  IK_WEAPON, 18, ICON_SPEAR,  true,  KM_KNIGHT | KM_PALADIN, 18, 0, 0, 2 },
+    { "Flame Blade",  "Tempered in desert fire. ATK+21 MAG+3",1180, IK_WEAPON, 21, ICON_SWORD2, true,  KM_KNIGHT | KM_PALADIN, 21, 0, 3, 0 },
+    { "Frost Brand",  "Chilled northern edge. ATK+24 DEF+2",  1480, IK_WEAPON, 24, ICON_SWORD2, true,  KM_KNIGHT | KM_PALADIN, 24, 2, 0, 0 },
     { "Rune Blade",   "Etched with elder glyphs. ATK+27 MAG+8",1950,IK_WEAPON, 27, ICON_SWORD2, true,  KM_ANY,              27, 0, 8, 1 },
-    { "Solar Blade",  "Blazing relic sword. ATK+35 DEF+4 MAG+5",3400,IK_WEAPON,35, ICON_SWORD2, false, KM_KNIGHT,           35, 4, 5, 2 },
+    { "Solar Blade",  "Blazing relic sword. ATK+35 DEF+4 MAG+5",3400,IK_WEAPON,35, ICON_SWORD2, false, KM_KNIGHT | KM_PALADIN, 35, 4, 5, 2 },
     { "Crystal Rod",  "Refracts raw ether. ATK +11, MAG +11", 820,  IK_WEAPON, 11, ICON_STAFF,  true,  KM_MAGE,             11, 0,11, 0 },
     { "Astral Staff", "Woven with starlight. ATK+17 MAG+21",  2600, IK_WEAPON, 17, ICON_STAFF,  false, KM_MAGE,             17, 0,21, 2 },
-    { "Silver Mace",  "Bane of the restless. ATK +12, MAG +6",620,  IK_WEAPON, 12, ICON_MACE,   true,  KM_CLERIC,           12, 0, 6, 0 },
-    { "Seraph Mace",  "Radiant sanctum hammer. ATK+22 MAG+15",2450, IK_WEAPON, 22, ICON_MACE,   false, KM_CLERIC,           22, 3,15, 0 },
+    { "Silver Mace",  "Bane of the restless. ATK +12, MAG +6",620,  IK_WEAPON, 12, ICON_MACE,   true,  KM_CLERIC | KM_PALADIN, 12, 0, 6, 0 },
+    { "Seraph Mace",  "Radiant sanctum hammer. ATK+22 MAG+15",2450, IK_WEAPON, 22, ICON_MACE,   false, KM_CLERIC | KM_PALADIN, 22, 3,15, 0 },
     { "Thief Dagger", "Feather-light dirk. ATK +12, SPD +4",  440,  IK_WEAPON, 12, ICON_SWORD0, true,  KM_ANY,              12, 0, 0, 4 },
     { "Elven Bow",    "Silken-strung longbow. ATK +20, SPD +3",1120,IK_WEAPON, 20, ICON_BOW,    true,  KM_ANY,              20, 0, 0, 3 },
 
     // armour (+6)
     { "Hide Coat",    "Fur-lined ranger gear. DEF+6 ATK+1 SPD+1",210,IK_ARMOR,  6, ICON_ARMOR0, true,  KM_ANY,               1, 6, 0, 1 },
     { "Scale Mail",   "Overlapping bronze plates. DEF +11",   520,  IK_ARMOR,  11, ICON_ARMOR1, true,  KM_ANY,               0,11, 0, 0 },
-    { "Knight Cuirass","Fluted war plate. DEF +18, ATK +2",  1280,  IK_ARMOR,  18, ICON_ARMOR2, true,  KM_KNIGHT,            2,18, 0, 0 },
-    { "Aegis Plate",  "Sanctum bastion mail. DEF +28, MAG +4",2900, IK_ARMOR,  28, ICON_ARMOR3, false, KM_KNIGHT,            0,28, 4, 0 },
+    { "Knight Cuirass","Fluted war plate. DEF +18, ATK +2",  1280,  IK_ARMOR,  18, ICON_ARMOR2, true,  KM_KNIGHT | KM_PALADIN, 2,18, 0, 0 },
+    { "Aegis Plate",  "Sanctum bastion mail. DEF +28, MAG +4",2900, IK_ARMOR,  28, ICON_ARMOR3, false, KM_KNIGHT | KM_PALADIN, 0,28, 4, 0 },
     { "Vestment",     "Embroidered choir robe. DEF+9 MAG+6",  840,  IK_ARMOR,   9, ICON_ROBE,   true,  KM_MAGE | KM_CLERIC,  0, 9, 6, 0 },
     { "Star Robe",    "Midnight astral silk. DEF+18 MAG+16",  2750, IK_ARMOR,  18, ICON_ROBE,   false, KM_MAGE | KM_CLERIC,  0,18,16, 2 },
 
     // shields (+4, dedicated IK_SHIELD slot!)
     { "Buckler",      "Nimble parrying disc. DEF +3, SPD +2", 160,  IK_SHIELD,  3, ICON_SHIELD, true,  KM_ANY,               0, 3, 0, 2 },
-    { "Silver Shield","Warded against curses. DEF +7, MAG +3",580,  IK_SHIELD,  7, ICON_SHIELD, true,  KM_KNIGHT | KM_CLERIC,0, 7, 3, 0 },
-    { "Mythril Shield","Featherweight bulwark. DEF+11 MAG+2",1160,  IK_SHIELD, 11, ICON_SHIELD, true,  KM_KNIGHT | KM_CLERIC,0,11, 2, 1 },
-    { "Dragon Shield","Forged from wyrm scale. DEF+16 ATK+2",2350,  IK_SHIELD, 16, ICON_SHIELD, false, KM_KNIGHT,            2,16, 0, 0 },
+    { "Silver Shield","Warded against curses. DEF +7, MAG +3",580,  IK_SHIELD,  7, ICON_SHIELD, true,  KM_KNIGHT | KM_CLERIC | KM_PALADIN, 0, 7, 3, 0 },
+    { "Mythril Shield","Featherweight bulwark. DEF+11 MAG+2",1160,  IK_SHIELD, 11, ICON_SHIELD, true,  KM_KNIGHT | KM_CLERIC | KM_PALADIN, 0,11, 2, 1 },
+    { "Dragon Shield","Forged from wyrm scale. DEF+16 ATK+2",2350,  IK_SHIELD, 16, ICON_SHIELD, false, KM_KNIGHT | KM_PALADIN, 2,16, 0, 0 },
 
     // accessories (+4)
     { "Feather Charm","Lightens every stride. SPD +3, DEF +2",320,  IK_ACCESSORY, 3, ICON_FEATHER,true, KM_ANY,              0, 2, 0, 3 },
@@ -152,20 +152,97 @@ int xpToNext(const Hero& h) {
     // Lv1->2: 205, Lv2->3: 436, Lv3->4: 781, Lv5->6: 1778, Lv10->11: 5834
     return (int)roundf(110.0f + 95.0f * powf((float)std::max(1, h.level), 1.78f));
 }
-const char* klassName(int klass) {
-    switch (klass) {
-        case KLASS_KNIGHT: return "Knight";
-        case KLASS_MAGE:   return "Mage";
-        case KLASS_CLERIC: return "Cleric";
-        default:           return "Hero";
+static const KlassSpec KLASS_SPECS[KLASS_COUNT] = {
+    // name       roleTag     weaponTag  icon         row  hp  mp atk def spd mag  weapon           shield           armor  app
+    { "Warrior",  "ATK +HP",  "Sword",   ICON_AXE,    0,   42,  8,  7,  8,  8,  2, IT_SWORD_BRONZE, -1,              -1,     2 },
+    { "Mage",     "MAG +MP",  "Staff",   ICON_STAFF,  1,   26, 20,  4,  4,  7,  9, IT_STAFF_OAK,    -1,              -1,     5 },
+    { "Cleric",   "HEAL+MP",  "Mace",    ICON_MACE,   1,   32, 16,  5,  6,  8,  7, IT_MACE_BRASS,   -1,              -1,     0 },
+    { "Rogue",    "SPD +ATK", "Dagger",  ICON_SWORD0, 0,   31, 10,  6,  5, 12,  3, IT_DAGGER,       -1,              -1,    18 },
+    { "Paladin",  "DEF+HOLY", "Shield",  ICON_SHIELD, 0,   44, 12,  5, 10,  6,  5, IT_SWORD_BRONZE, IT_SHIELD_WOOD,  -1,     3 },
+    { "Ranger",   "BOW +SPD", "Bow",     ICON_BOW,    1,   34, 12,  6,  6, 10,  4, IT_DAGGER,       -1,              -1,    14 },
+};
+
+const KlassSpec& klassSpec(int klass) {
+    int k = std::max(0, std::min((int)KLASS_COUNT - 1, klass));
+    return KLASS_SPECS[k];
+}
+int defaultHeroAppearance(int klass) {
+    return klassSpec(klass).defaultAppearance;
+}
+void setHeroName(Hero& h, const char* name) {
+    memset(h.name, 0, sizeof(h.name));
+    if (!name) return;
+    int len = 0;
+    for (int i = 0; name[i] != '\0' && len < HERO_NAME_MAX; ++i) {
+        unsigned char ch = (unsigned char)name[i];
+        if (ch >= 32 && ch <= 126) h.name[len++] = (char)ch;
     }
+    while (len > 0 && h.name[len - 1] == ' ') h.name[--len] = '\0';
+}
+const char* heroDisplayName(const Hero& h) {
+    return (h.name[0] != '\0') ? h.name : heroName(h.klass);
+}
+Hero makeStarterHero(int klass, const char* name, int portrait, int sprite) {
+    int k = std::max(0, std::min((int)KLASS_COUNT - 1, klass));
+    const KlassSpec& sp = KLASS_SPECS[k];
+    Hero h{};
+    h.klass = k;
+    h.level = 1;
+    h.xp = 0;
+    h.maxHp = sp.maxHp; h.hp = sp.maxHp;
+    h.maxMp = sp.maxMp; h.mp = sp.maxMp;
+    h.atk = sp.atk; h.def = sp.def; h.spd = sp.spd; h.mag = sp.mag;
+    h.weapon = sp.startWeapon;
+    h.shield = sp.startShield;
+    h.armor = sp.startArmor;
+    h.accessory = -1;
+    h.ko = false;
+    h.row = sp.row;
+    h.poisoned = false;
+    h.portrait = ((portrait % HERO_PORTRAIT_COUNT) + HERO_PORTRAIT_COUNT) % HERO_PORTRAIT_COUNT;
+    h.sprite   = ((sprite   % HERO_SPRITE_COUNT)   + HERO_SPRITE_COUNT)   % HERO_SPRITE_COUNT;
+    setHeroName(h, (name && name[0]) ? name : heroName(k));
+    return h;
+}
+static void applyKlassGrowth(Hero& h) {
+    switch (h.klass) {
+        case KLASS_KNIGHT:
+            h.maxHp += 9 + h.level; h.maxMp += 2; h.atk += 3; h.def += 3; h.spd += 1; h.mag += 1;
+            break;
+        case KLASS_MAGE:
+            h.maxHp += 5; h.maxMp += 5 + h.level / 2; h.atk += 1; h.def += 1; h.spd += 1; h.mag += 4;
+            break;
+        case KLASS_CLERIC:
+            h.maxHp += 6; h.maxMp += 4 + h.level / 3; h.atk += 2; h.def += 2; h.spd += 2; h.mag += 3;
+            break;
+        case KLASS_ROGUE:
+            h.maxHp += 6 + h.level / 2; h.maxMp += 2; h.atk += 3; h.def += 1; h.spd += 3; h.mag += 1;
+            break;
+        case KLASS_PALADIN:
+            h.maxHp += 8 + h.level; h.maxMp += 3; h.atk += 2; h.def += 4; h.spd += 1; h.mag += 2;
+            break;
+        case KLASS_RANGER:
+            h.maxHp += 7 + h.level / 2; h.maxMp += 3; h.atk += 3; h.def += 2; h.spd += 2; h.mag += 2;
+            break;
+        default:
+            h.maxHp += 6; h.maxMp += 3; h.atk += 2; h.def += 2; h.spd += 2; h.mag += 2;
+            break;
+    }
+}
+
+const char* klassName(int klass) {
+    if (klass >= 0 && klass < KLASS_COUNT) return KLASS_SPECS[klass].name;
+    return "Hero";
 }
 const char* heroName(int klass) {
     switch (klass) {
-        case KLASS_KNIGHT: return "Aldric";
-        case KLASS_MAGE:   return "Iris";
-        case KLASS_CLERIC: return "Pip";
-        default:           return "Hero";
+        case KLASS_KNIGHT:  return "Aldric";
+        case KLASS_MAGE:    return "Iris";
+        case KLASS_CLERIC:  return "Pip";
+        case KLASS_ROGUE:   return "Vex";
+        case KLASS_PALADIN: return "Freya";
+        case KLASS_RANGER:  return "Rowan";
+        default:            return "Hero";
     }
 }
 bool heroJoined(int idx) {
@@ -190,18 +267,12 @@ void recruitHero(int idx) {
     if (idx < 0 || idx >= 3) return;
     g.partyMask |= (uint8_t)(1u << idx) | 0x1u;
     Hero& h = g.party[idx];
-    // Catch up newly joined crewmates to Aldric's level using standard class growth
+    // Catch up newly joined crewmates to leader's level using standard class growth
     // so exploring solo/duo first never leaves them hopelessly underleveled.
     int targetLv = std::max(1, g.party[0].level);
     while (h.level < targetLv) {
         h.level++;
-        if (h.klass == KLASS_KNIGHT) {
-            h.maxHp += 9 + h.level; h.maxMp += 2; h.atk += 3; h.def += 3; h.spd += 1; h.mag += 1;
-        } else if (h.klass == KLASS_MAGE) {
-            h.maxHp += 5; h.maxMp += 5 + h.level / 2; h.atk += 1; h.def += 1; h.spd += 1; h.mag += 4;
-        } else {
-            h.maxHp += 6; h.maxMp += 4 + h.level / 3; h.atk += 2; h.def += 2; h.spd += 2; h.mag += 3;
-        }
+        applyKlassGrowth(h);
     }
     h.xp = std::min(h.xp, std::max(0, xpToNext(h) - 1));
     h.hp = h.maxHp;
@@ -224,13 +295,7 @@ int levelUpCheck(Hero& h) {
     while (h.xp >= xpToNext(h) && guard++ < 40) {
         h.xp -= xpToNext(h);
         h.level++;
-        if (h.klass == KLASS_KNIGHT) {
-            h.maxHp += 9 + h.level; h.maxMp += 2; h.atk += 3; h.def += 3; h.spd += 1; h.mag += 1;
-        } else if (h.klass == KLASS_MAGE) {
-            h.maxHp += 5; h.maxMp += 5 + h.level / 2; h.atk += 1; h.def += 1; h.spd += 1; h.mag += 4;
-        } else {
-            h.maxHp += 6; h.maxMp += 4 + h.level / 3; h.atk += 2; h.def += 2; h.spd += 2; h.mag += 3;
-        }
+        applyKlassGrowth(h);
         h.hp = h.maxHp; h.mp = h.maxMp;
         h.poisoned = false;
         gained++;
@@ -302,6 +367,27 @@ static const SpellDef SPELLS[KLASS_COUNT][6] = {
       { "Holy Bolt",   10, 38, false, false, SCH_HOLY,  5, 3 },
       { "Revive",      24,  1, true,  false, SCH_HOLY,  8, 4 },
       { "Sanctuary",   36, 120,true,  true,  SCH_HOLY,  12, 4 },
+      { "", 0, 0, false, false, SCH_NONE, 99, 0 } },
+    // Rogue (fast physical burst & knives)
+    { { "Backstab",     6, 26, false, false, SCH_PHYS,  1, 0 },
+      { "Quick Cut",    4, 16, false, false, SCH_PHYS,  2, 0 },
+      { "Venom Edge",  10, 32, false, false, SCH_PHYS,  4, 0 },
+      { "Fan Knives",  14, 20, false, true,  SCH_PHYS,  7, 0 },
+      { "Shadow Cut",  22, 48, false, false, SCH_PHYS, 11, 0 },
+      { "", 0, 0, false, false, SCH_NONE, 99, 0 } },
+    // Paladin (bastion guard & holy support)
+    { { "Shield Bash",  8, 20, false, false, SCH_PHYS,  1, 3 },
+      { "Heal",         6, 52, true,  false, SCH_HOLY,  2, 4 },
+      { "Holy Strike", 12, 38, false, false, SCH_HOLY,  5, 3 },
+      { "Last Stand",  16, 52, true,  false, SCH_HOLY,  8, 4 },
+      { "Cure All",    18, 46, true,  true,  SCH_HOLY, 11, 4 },
+      { "", 0, 0, false, false, SCH_NONE, 99, 0 } },
+    // Ranger (precision archery, storm arrows & field aid)
+    { { "Power Shot",   6, 24, false, false, SCH_PHYS,  1, 0 },
+      { "First Aid",    6, 44, true,  false, SCH_HOLY,  2, 4 },
+      { "Storm Arrow", 11, 38, false, false, SCH_STORM, 4, 2 },
+      { "Volley",      15, 22, false, true,  SCH_PHYS,  6, 0 },
+      { "Gale Arrow",  24, 54, false, true,  SCH_STORM,10, 2 },
       { "", 0, 0, false, false, SCH_NONE, 99, 0 } },
 };
 SpellList spellsFor(int klass, int level) {
@@ -698,6 +784,10 @@ bool loadAllAssets() {
     // --- heroes
     const char* heroes[3] = { "sprites/hero_knight.png", "sprites/hero_mage.png", "sprites/hero_cleric.png" };
     for (int i = 0; i < 3; i++) a.heroWalk[i] = loadTex(d, heroes[i]);
+    a.partyFaces = loadTex(d, "sprites/party_faces.png", false);
+    if (a.partyFaces.id) SetTextureFilter(a.partyFaces, TEXTURE_FILTER_POINT);
+    a.partyWalks = loadTex(d, "sprites/party_walks.png", false);
+    if (a.partyWalks.id) SetTextureFilter(a.partyWalks, TEXTURE_FILTER_POINT);
     a.boat = loadTex(d, "sprites/boat.png");
     for (int i = 0; i < 6; i++) {
         char buf[64];
@@ -1018,6 +1108,58 @@ void drawPortraitFrame(Rectangle r, Texture2D& face, Color tint) {
         DrawTexturePro(face, { 0, 0, (float)face.width, (float)face.height },
                        { (float)x, (float)y, (float)w, (float)h }, { 0, 0 }, 0.0f, tint);
     }
+}
+
+void drawHeroPortraitIdx(Rectangle r, int portraitIdx, Color tint) {
+    int x = (int)floorf(r.x), y = (int)floorf(r.y), w = (int)roundf(r.width), h = (int)roundf(r.height);
+    DrawRectangle(x - 2, y - 2, w + 4, h + 4, UiCol::GUTTER);
+    DrawRectangle(x - 1, y - 1, w + 2, h + 2, Color{ 118, 78, 46, 255 });
+    DrawRectangle(x, y, w, h, Color{ 44, 30, 22, 255 });
+    int idx = ((portraitIdx % HERO_PORTRAIT_COUNT) + HERO_PORTRAIT_COUNT) % HERO_PORTRAIT_COUNT;
+    if (g.assets.partyFaces.id) {
+        int col = idx % 4;
+        int row = idx / 4;
+        Rectangle src{ (float)(col * 48), (float)(row * 48), 48.0f, 48.0f };
+        DrawTexturePro(g.assets.partyFaces, src,
+                       { (float)x, (float)y, (float)w, (float)h }, { 0, 0 }, 0.0f, tint);
+    } else {
+        int fb = (idx == 5) ? FACE_MAGE : (idx == 0 ? FACE_CLERIC : FACE_KNIGHT);
+        if (g.assets.face[fb].id) {
+            DrawTexturePro(g.assets.face[fb], { 0, 0, 48.0f, 48.0f },
+                           { (float)x, (float)y, (float)w, (float)h }, { 0, 0 }, 0.0f, tint);
+        }
+    }
+}
+
+void drawHeroPortrait(Rectangle r, const Hero& h, Color tint) {
+    drawHeroPortraitIdx(r, h.portrait, tint);
+}
+
+void drawHeroWalkIdx(int spriteIdx, int facing, int frame, Rectangle dst,
+                     bool flipX, Color tint, float rotDeg, Vector2 origin) {
+    int idx = ((spriteIdx % HERO_SPRITE_COUNT) + HERO_SPRITE_COUNT) % HERO_SPRITE_COUNT;
+    int row = (facing == 0) ? 0 : (facing == 1 ? 1 : 2);
+    int col = std::max(0, std::min(2, frame));
+    if (g.assets.partyWalks.id) {
+        int sc = idx % 8;
+        int sr = idx / 8;
+        Rectangle src{ (float)(sc * 72 + col * 24), (float)(sr * 96 + row * 32),
+                       flipX ? -24.0f : 24.0f, 32.0f };
+        DrawTexturePro(g.assets.partyWalks, src, dst, origin, rotDeg, tint);
+    } else {
+        int fb = (idx == 5) ? 1 : (idx == 0 ? 2 : 0);
+        Texture2D& sheet = g.assets.heroWalk[fb];
+        if (sheet.id) {
+            Rectangle src{ (float)(col * 24), (float)(row * 32),
+                           flipX ? -24.0f : 24.0f, 32.0f };
+            DrawTexturePro(sheet, src, dst, origin, rotDeg, tint);
+        }
+    }
+}
+
+void drawHeroWalkSprite(const Hero& h, int facing, int frame, Rectangle dst,
+                        bool flipX, Color tint, float rotDeg, Vector2 origin) {
+    drawHeroWalkIdx(h.sprite, facing, frame, dst, flipX, tint, rotDeg, origin);
 }
 
 void drawPixelPanel(Rectangle r, Color fill, Color border) {
@@ -1744,6 +1886,8 @@ bool saveGame() {
     b.flags |= ((uint32_t)((g.partyMask | 0x1u) & 0x7u)) << 19;
     b.flags |= (1u << 22);          // partyMask bits 19-21 are authoritative
     if (g.prologueSeen)     b.flags |= (1u << 23);
+    b.flags |= ((uint32_t)(g.tutorialMask & TUT_ALL)) << 24;
+    b.flags |= (1u << 30);          // tutorialMask bits 24-29 are authoritative
 
     int oc = 0;
     for (uint64_t id : g.openedChests) {
@@ -1787,9 +1931,36 @@ bool saveGame() {
         TraceLog(LOG_WARNING, "save: id list hit the %u cap; excess ids were not saved",
                  apfa::SAVE_IDS_MAX);
 
-    std::vector<uint8_t> out(sizeof(b) + idBytes.size());
+    // Optional trailing custom-party customization section ('PRTY', v1):
+    // appended immediately after the APID id-list section so legacy V10 readers
+    // and verify_save_ids keep working unchanged.
+    struct PartyChunk {
+        char magic[4];
+        uint32_t version;
+        struct Entry {
+            char name[16];
+            int16_t portrait;
+            int16_t sprite;
+        } entries[3];
+        uint32_t checksum;
+    };
+    static_assert(sizeof(PartyChunk) == 72, "PartyChunk layout");
+    PartyChunk pc{};
+    memcpy(pc.magic, "PRTY", 4);
+    pc.version = 1u;
+    for (int i = 0; i < 3; i++) {
+        const char* nm = heroDisplayName(g.party[i]);
+        strncpy(pc.entries[i].name, nm, 15);
+        pc.entries[i].name[15] = '\0';
+        pc.entries[i].portrait = (int16_t)g.party[i].portrait;
+        pc.entries[i].sprite   = (int16_t)g.party[i].sprite;
+    }
+    pc.checksum = apfa::saveIdsChecksum((const uint8_t*)&pc, offsetof(PartyChunk, checksum));
+
+    std::vector<uint8_t> out(sizeof(b) + idBytes.size() + sizeof(pc));
     memcpy(out.data(), &b, sizeof(b));
     if (!idBytes.empty()) memcpy(out.data() + sizeof(b), idBytes.data(), idBytes.size());
+    memcpy(out.data() + sizeof(b) + idBytes.size(), &pc, sizeof(pc));
 
     bool ok = SaveFileData(saveFilePath().c_str(), out.data(), (int)out.size());
     if (ok) g.saveExists = true;
@@ -1809,6 +1980,34 @@ bool loadGame() {
     // used (v8 and older saves, or a damaged section — logged below).
     std::unordered_set<uint64_t> trailingChests, trailingMonsters;
     bool hasTrailingIds = false;
+    struct CustomHeroMeta { char name[16]{}; int portrait = -1; int sprite = -1; };
+    CustomHeroMeta customMeta[3]{};
+    bool hasCustomParty = false;
+    auto tryReadPartyChunk = [&](const uint8_t* p, std::size_t rem) {
+        struct PartyChunk {
+            char magic[4];
+            uint32_t version;
+            struct Entry {
+                char name[16];
+                int16_t portrait;
+                int16_t sprite;
+            } entries[3];
+            uint32_t checksum;
+        };
+        if (!p || rem < sizeof(PartyChunk)) return;
+        PartyChunk pc{};
+        memcpy(&pc, p, sizeof(pc));
+        if (memcmp(pc.magic, "PRTY", 4) != 0 || pc.version != 1u) return;
+        if (apfa::saveIdsChecksum((const uint8_t*)&pc, offsetof(PartyChunk, checksum)) != pc.checksum)
+            return;
+        for (int i = 0; i < 3; i++) {
+            pc.entries[i].name[15] = '\0';
+            memcpy(customMeta[i].name, pc.entries[i].name, 16);
+            customMeta[i].portrait = ((pc.entries[i].portrait % HERO_PORTRAIT_COUNT) + HERO_PORTRAIT_COUNT) % HERO_PORTRAIT_COUNT;
+            customMeta[i].sprite   = ((pc.entries[i].sprite   % HERO_SPRITE_COUNT)   + HERO_SPRITE_COUNT)   % HERO_SPRITE_COUNT;
+        }
+        hasCustomParty = true;
+    };
     auto readHeaderVersion = [&]() -> uint32_t {
         if (size < 8) return 0;
         uint32_t m = 0, v = 0;
@@ -1826,6 +2025,9 @@ bool loadGame() {
             if (apfa::saveIdsDeserialize(rest, restSize, trailingChests, trailingMonsters,
                                          &consumed)) {
                 hasTrailingIds = true;
+                if (restSize > consumed) {
+                    tryReadPartyChunk(rest + consumed, restSize - consumed);
+                }
             } else {
                 TraceLog(LOG_ERROR, "save: id section is damaged; loading the inline "
                                     "id lists (first %d each) instead", SAVE_MAX_IDS);
@@ -1994,6 +2196,16 @@ bool loadGame() {
         h.ko = b.heroes[i].ko != 0 || h.hp == 0;
         h.row = (b.heroes[i].row != 0) ? 1 : 0;
         h.poisoned = b.heroes[i].poisoned != 0;
+        if (hasCustomParty) {
+            setHeroName(h, customMeta[i].name[0] ? customMeta[i].name : heroName(h.klass));
+            h.portrait = customMeta[i].portrait;
+            h.sprite   = customMeta[i].sprite;
+        } else {
+            setHeroName(h, heroName(h.klass));
+            int defApp = defaultHeroAppearance(h.klass);
+            h.portrait = defApp;
+            h.sprite   = defApp;
+        }
     }
     for (int q = 0; q < QUEST_COUNT; q++) {
         g.quests[q].state = std::max(0, std::min((int)QS_DONE, (int)b.questState[q]));
@@ -2031,6 +2243,12 @@ bool loadGame() {
         // Older saves predate Act 1 crew recruitment: keep all 3 heroes active.
         g.partyMask    = 0x7u;
         g.prologueSeen = true;
+    }
+    if (b.flags & (1u << 30)) {
+        g.tutorialMask = (uint8_t)((b.flags >> 24) & TUT_ALL);
+    } else {
+        // Saves predating the custom-party tutorial treat one-time tips as seen.
+        g.tutorialMask = g.prologueSeen ? (uint8_t)TUT_ALL : 0u;
     }
     g.travelMap        = false;
     g.travelContext    = -1;
@@ -2137,14 +2355,12 @@ void newGameState(uint32_t seed) {
     g.inventory[IT_ETHER] = 1;
     g.inventory[IT_ANTIDOTE] = 1;
     g.inventory[IT_PHOENIX] = 1;
-    Hero base[3] = {
-        { KLASS_KNIGHT, 1, 0, 42, 8,  42, 8,   7, 8,  8, 2, IT_SWORD_BRONZE, -1, -1, -1, false, 0, false },
-        { KLASS_MAGE,   1, 0, 26, 18, 26, 18,  6, 4,  7, 9, -1,              -1, -1, -1, false, 1, false },
-        { KLASS_CLERIC, 1, 0, 32, 16, 32, 16,  7, 6,  9, 6, -1,              -1, -1, -1, false, 1, false },
-    };
-    memcpy(g.party, base, sizeof(base));
-    g.partyMask = 0x1u;            // Start solo as Aldric; meet Pip in Elmswick & Iris in Hollow Tunnel
+    g.party[0] = makeStarterHero(KLASS_KNIGHT, "Aldric", defaultHeroAppearance(KLASS_KNIGHT), defaultHeroAppearance(KLASS_KNIGHT));
+    g.party[1] = makeStarterHero(KLASS_MAGE,   "Iris",   defaultHeroAppearance(KLASS_MAGE),   defaultHeroAppearance(KLASS_MAGE));
+    g.party[2] = makeStarterHero(KLASS_CLERIC, "Pip",    defaultHeroAppearance(KLASS_CLERIC), defaultHeroAppearance(KLASS_CLERIC));
+    g.partyMask = 0x7u;            // Full 3-hero party created Wizardry-style on New Game
     g.prologueSeen = false;
+    g.tutorialMask = 0;
     for (int q = 0; q < QUEST_COUNT; q++) { g.quests[q] = Quest{}; }
     g.quests[QUEST_SLIMES] = { QS_OFFERED, 0, 6 };
     g.quests[QUEST_LOCKET] = { QS_OFFERED, 0, 1 };
@@ -2182,11 +2398,23 @@ void newGameState(uint32_t seed) {
     g.introT = 0;
 }
 
-void startNewAdventure() {
+void startNewAdventureWithParty(const Hero customParty[3]) {
     uint32_t seed = (uint32_t)time(nullptr) * 2654435761u + (uint32_t)GetRandomValue(1, 99999) + 1u;
     newGameState(seed);
+    if (customParty) {
+        for (int i = 0; i < 3; ++i) {
+            const Hero& src = customParty[i];
+            const char* nm = (src.name[0] != '\0') ? src.name : heroName(src.klass);
+            g.party[i] = makeStarterHero(src.klass, nm, src.portrait, src.sprite);
+        }
+    }
+    g.partyMask = 0x7u;
     g.mode = MODE_INTRO;
     g.introT = 0;
     g.fade = 1.0f;
     g.fadeDir = -1;
+}
+
+void startNewAdventure() {
+    startNewAdventureWithParty(nullptr);
 }

@@ -137,8 +137,11 @@ void drawDialogBox() {
     DrawRectangle((int)bx + 2, (int)y + 2, (int)w, (int)h, Fade(UiCol::GUTTER, 0.48f));
     drawWindowLaced({ bx, y, w, h }, false);
 
-    bool hasFace = (line.face >= 0 && line.face < FACE_COUNT && g.assets.face[line.face].id);
-    if (hasFace) {
+    bool isHeroFace = (line.face >= FACE_HERO_BASE && line.face < FACE_HERO_BASE + 3);
+    bool hasFace = isHeroFace || (line.face >= 0 && line.face < FACE_COUNT && g.assets.face[line.face].id);
+    if (isHeroFace) {
+        drawHeroPortrait({ bx + 10.0f, y + 12.0f, 32.0f, 32.0f }, g.party[line.face - FACE_HERO_BASE]);
+    } else if (hasFace) {
         drawPortraitFrame({ bx + 10.0f, y + 12.0f, 32.0f, 32.0f }, g.assets.face[line.face]);
     }
     float tx = bx + (hasFace ? 49.0f : 11.0f);
@@ -314,14 +317,20 @@ void drawIntroScreen() {
     }
     DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 4, 8, 20, 255 }, 0.62f));
 
+    char partyLine[64];
+    snprintf(partyLine, sizeof(partyLine), "%s, %s & %s",
+             heroDisplayName(g.party[0]),
+             heroDisplayName(g.party[1]),
+             heroDisplayName(g.party[2]));
+    std::string fittedParty = fitText(partyLine, (float)g.vw - 16.0f);
     const char* lines[] = {
         "Every highway turns back.",
         "The Crown of the Works is gone.",
-        "Aldric rolls into Elmswick solo,",
-        "half a tank and one bronze blade.",
-        "Find Pip in the paddock square.",
-        "Catch Iris inside Hollow Tunnel.",
-        "Assemble the crew. Take it flat!",
+        fittedParty.c_str(),
+        "roll into Elmswick ready to ride.",
+        "Meet Chief Rowan in the square,",
+        "then chase the trophy down Route 765.",
+        "Crew assembled. Take it flat!",
     };
     float drift = std::min(14.0f, g.introT * 4.0f);
     float startY = floorf(g.vh * 0.5f - 62.0f - drift);

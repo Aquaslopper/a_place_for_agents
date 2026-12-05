@@ -28,7 +28,8 @@ struct LiveTownNpc {
     bool moving = false;
     int npcSprite = NS_VILLAGER0;
     int faceId = FACE_VILLAGER0;
-    int heroKlassSprite = -1;       // >= 0 draws g.assets.heroWalk[heroKlassSprite] (e.g. Pip before joining)
+    int heroKlassSprite = -1;       // >= 0 draws g.assets.heroWalk[heroKlassSprite] (legacy solo save)
+    bool isTutorialGuide = false;   // Guide Mara in Elmswick south square (3-hero custom party tutorial)
 };
 
 struct TownState {
@@ -124,9 +125,12 @@ static void populateTownNpcs(const apfa::TownDef& t) {
         sTown.npcs.push_back(ln);
     }
 
-    // Act 1 recruitment: place Pip right near Elmswick's welcoming south approach square
-    // until he joins the crew (guaranteed walkable, non-chokepoint, never blocking gates).
-    if (t.isStartTown && !heroJoined(2)) {
+    // Act 1 welcome NPC right near Elmswick's south approach square
+    // (guaranteed walkable, non-chokepoint, never blocking gates).
+    // - Full 3-hero custom party (partyMask == 0x7): Guide Mara gives build-aware tips,
+    //   a starter supply kit, and an optional safe paddock warm-up spar.
+    // - Legacy solo saves (!heroJoined(2)): Pip waits to be recruited as before.
+    if (t.isStartTown && (!heroJoined(2) || (heroJoined(1) && heroJoined(2)))) {
         int anchorX = t.spawnTx, anchorY = t.spawnTy;
         for (const auto& gt : t.gates) {
             if (gt.dir == 2) { anchorX = gt.spawnTx + 2; anchorY = gt.spawnTy - 4; break; }
@@ -134,7 +138,6 @@ static void populateTownNpcs(const apfa::TownDef& t) {
         int bestX = -1, bestY = -1;
         auto tileFree = [&](int tx, int ty) {
             if (!apfa::townInBounds(t, tx, ty) || !apfa::townCellWalkable(t, tx, ty)) return false;
-            // Require open plaza/road clearance around Pip so he never pinches a lane
             int openN = 0;
             static const int kdx[4] = { 1, -1, 0, 0 }, kdy[4] = { 0, 0, 1, -1 };
             for (int d = 0; d < 4; ++d)
@@ -157,21 +160,29 @@ static void populateTownNpcs(const apfa::TownDef& t) {
             }
         }
         if (bestX >= 0) {
-            LiveTownNpc pip;
-            pip.spec.id = 0x76500002ull;
-            pip.spec.archetype = apfa::TNPC_VILLAGER;
-            pip.spec.tx = bestX;
-            pip.spec.ty = bestY;
-            pip.spec.questId = -1;
-            pip.spec.name = "Pip";
-            pip.x = (float)bestX + 0.5f;
-            pip.y = (float)bestY + 0.5f;
-            pip.homeX = pip.x;
-            pip.homeY = pip.y;
-            pip.facing = 0;
-            pip.faceId = FACE_CLERIC;
-            pip.heroKlassSprite = KLASS_CLERIC;
-            sTown.npcs.push_back(pip);
+            LiveTownNpc guide;
+            guide.spec.archetype = apfa::TNPC_VILLAGER;
+            guide.spec.tx = bestX;
+            guide.spec.ty = bestY;
+            guide.spec.questId = -1;
+            guide.x = (float)bestX + 0.5f;
+            guide.y = (float)bestY + 0.5f;
+            guide.homeX = guide.x;
+            guide.homeY = guide.y;
+            guide.facing = 0;
+            if (!heroJoined(2)) {
+                guide.spec.id = 0x76500002ull;
+                guide.spec.name = heroDisplayName(g.party[2]);
+                guide.faceId = FACE_HERO_BASE + 2;
+                guide.heroKlassSprite = KLASS_CLERIC;
+            } else {
+                guide.spec.id = 0x76500003ull;
+                guide.spec.name = "Guide Mara";
+                guide.npcSprite = NS_RANGER;
+                guide.faceId = FACE_RANGER;
+                guide.isTutorialGuide = true;
+            }
+            sTown.npcs.push_back(guide);
         }
     }
 }
@@ -272,6 +283,92 @@ static void talkToTownNpc(LiveTownNpc& n) {
 
     // ---- Elmswick Paddock crew & story NPCs ----------------------------------
     if (t.isStartTown) {
+        if (n.isTutorialGuide) {
+            auto cave = apfa::owStartCavern(g.worldSeed);
+            auto castle = apfa::owBossCastle(g.worldSeed);
+            std::string caveDir = compassDir(cave.tx, cave.ty);
+            std::string castleDir = compassDir(castle.tx, castle.ty);
+
+            // Inspect the player's actual custom 3-hero build!
+            int frontCnt = 0, healerCnt = 0, magicCnt = 0;
+            for (int i = 0; i < 3; ++i) {
+                int k = g.party[i].klass;
+                if (g.party[i].row == 0) ++frontCnt;
+                if (k == KLASS_CLERIC || k == KLASS_PALADIN || k == KLASS_RANGER) ++healerCnt;
+                if (k == KLASS_MAGE || k == KLASS_CLERIC) ++magicCnt;
+            }
+
+            if (!(g.tutorialMask & TUT_MENTOR)) {
+                char greet[220];
+                std::snprintf(greet, sizeof(greet),
+                    "Welcome to Elmswick, %s! Let me inspect your roster: %s, %s, and %s -- nice setup!",
+                    heroDisplayName(g.party[0]),
+                    klassName(g.party[0].klass),
+                    klassName(g.party[1].klass),
+                    klassName(g.party[2].klass));
+                lines.push_back({ FACE_RANGER, "Guide Mara", greet });
+
+                if (healerCnt == 0) {
+                    lines.push_back({ FACE_RANGER, "Guide Mara",
+                        "Gutsy build with no healer class! Keep Potions stocked at Mira's shop -- I'll pack 2 bonus Potions for you right now." });
+                } else if (frontCnt == 3) {
+                    lines.push_back({ FACE_RANGER, "Guide Mara",
+                        "All three in the FRONT row! Hard-hitting squad -- open Menu (ESC) -> Party anytime to move a hero BACK for -30% physical damage." });
+                } else if (frontCnt == 0) {
+                    lines.push_back({ FACE_RANGER, "Guide Mara",
+                        "Full BACK-row squad! You'll take lighter physical hits; lean on skills, or move your toughest hero FRONT in Menu -> Party." });
+                } else if (frontCnt >= 1 && healerCnt >= 1 && magicCnt >= 1) {
+                    lines.push_back({ FACE_RANGER, "Guide Mara",
+                        "Classic balanced Wizardry formation -- frontline guard, arcane punch, and healing! Toggle rows anytime in Menu -> Party." });
+                } else {
+                    lines.push_back({ FACE_RANGER, "Guide Mara",
+                        "Sharp custom lineup! Remember: BACK-row heroes take -30% physical damage, and Menu -> Equip shows gear each class can wear." });
+                }
+
+                char guide[220];
+                std::snprintf(guide, sizeof(guide),
+                    "Take this paddock supply kit! Save anytime in Menu -> Options. Talk to Chief Rowan next, or practice %s at Hollow Tunnel.",
+                    caveDir.c_str());
+                lines.push_back({ FACE_RANGER, "Guide Mara", guide });
+
+                if (!(g.tutorialMask & TUT_SPAR)) {
+                    lines.push_back({ FACE_RANGER, "Guide Mara",
+                        "Want to test your builds first? Talk to me once more for a safe Lv.1 warm-up spar right here -- free heal after!" });
+                }
+                g.dialogReturn = MODE_TOWN;
+                startDialog(lines, DLG_TUTORIAL_KIT);
+                return;
+            }
+
+            if (!(g.tutorialMask & TUT_SPAR)) {
+                char sparLine[220];
+                SpellList sl0 = spellsFor(g.party[0].klass, g.party[0].level);
+                const char* sk0 = (sl0.count > 0 && sl0.spells) ? sl0.spells[0].name : "Attack";
+                std::snprintf(sparLine, sizeof(sparLine),
+                    "Ready to test %s's %s and the rest of the crew? Watch the ATB bars and try SKILL on enemy WEAK! tags!",
+                    heroDisplayName(g.party[0]), sk0);
+                lines.push_back({ FACE_RANGER, "Guide Mara", sparLine });
+                lines.push_back({ FACE_RANGER, "Guide Mara",
+                    "Slime (weak to Fire) and Imp (weak to Holy) entering the paddock ring -- I'll patch everyone up right after!" });
+                g.dialogReturn = MODE_TOWN;
+                startDialog(lines, DLG_TUTORIAL_SPAR);
+                return;
+            }
+
+            // Always-available concise refresher once kit & spar are done
+            lines.push_back({ FACE_RANGER, "Guide Mara",
+                "Controls: WASD / Arrows / Click to move, SPACE to talk, Right-Click or ESC for Menu (Party rows, Equip, Quests & Save)." });
+            lines.push_back({ FACE_RANGER, "Guide Mara",
+                "Combat: SPD fills ATB gauges faster. BACK row cuts physical hits by 30%. Elemental spells hit WEAK! foes for 1.5x damage." });
+            char nav[220];
+            std::snprintf(nav, sizeof(nav),
+                "Outside the gates, press [M] for the Travel Map. Hollow Tunnel lies %s; Elm Works Garage waits %s.",
+                caveDir.c_str(), castleDir.c_str());
+            lines.push_back({ FACE_RANGER, "Guide Mara", nav });
+            g.dialogReturn = MODE_TOWN;
+            startDialog(lines, DLG_NONE);
+            return;
+        }
         if (n.heroKlassSprite == KLASS_CLERIC && !heroJoined(2)) {
             auto cave = apfa::owStartCavern(g.worldSeed);
             lines.push_back({ FACE_CLERIC, "Pip",
@@ -303,8 +400,11 @@ static void talkToTownNpc(LiveTownNpc& n) {
                     "You outdrifted the Works Phantom at Elm Works Garage! Elmswick Paddock owes your crew the season!" });
                 act = DLG_CROWN_REWARD;
             } else if (g.quests[QUEST_CROWN].state <= QS_OFFERED) {
-                lines.push_back({ FACE_ELDER, "Chief Rowan",
-                    "Welcome to Elmswick Paddock, Aldric! The Works Phantom made off with the Crown of the Works up at Elm Works Garage." });
+                char rowanHi[220];
+                std::snprintf(rowanHi, sizeof(rowanHi),
+                    "Welcome to Elmswick Paddock, %s! The Works Phantom made off with the Crown of the Works up at Elm Works Garage.",
+                    heroDisplayName(g.party[0]));
+                lines.push_back({ FACE_ELDER, "Chief Rowan", rowanHi });
                 if (!heroJoined(2)) {
                     lines.push_back({ FACE_ELDER, "Chief Rowan",
                         "Don't roll out solo! Pick up Pip down by the south square first, then head to Hollow Tunnel where Iris went scouting." });
@@ -899,11 +999,39 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
     // Lighthearted Act 1 opening beat on first arrival in Elmswick
     if (sTown.def.isStartTown && !g.prologueSeen) {
         g.prologueSeen = true;
+        g.tutorialMask |= TUT_ARRIVAL;
         std::vector<DialogLine> intro;
-        intro.push_back({ FACE_KNIGHT, "Aldric",
-            "Elmswick Paddock... made it in on half a tank and a single bronze blade!" });
-        intro.push_back({ FACE_KNIGHT, "Aldric",
-            "First lap: find Pip just ahead in the square, then say hi to Chief Rowan before cruising Route 765." });
+        const char* lead = heroDisplayName(g.party[0]);
+        if (heroJoined(1) && heroJoined(2)) {
+            auto rollCallForKlass = [](const Hero& h) -> const char* {
+                switch (h.klass) {
+                    case KLASS_KNIGHT:  return "I'll hold the FRONT line with Power Slash -- swords, axes, and heavy plate are my specialty.";
+                    case KLASS_MAGE:    return "Keep me in the BACK row! My Fire spell melts Slimes and WEAK! foes fast.";
+                    case KLASS_CLERIC:  return "I've got the BACK row covered. Count on Heal whenever a fight gets rough!";
+                    case KLASS_ROGUE:   return "Fastest turns on Route 765! I'll open from the FRONT with Backstab.";
+                    case KLASS_PALADIN: return "I'll anchor the FRONT behind my shield -- Shield Bash guards me and staggers foes!";
+                    case KLASS_RANGER:  return "Covering from the BACK row with Power Shot -- quick turns and steady ranged damage.";
+                    default:            return "Ready for whatever waits past the paddock gates!";
+                }
+            };
+            char line1[200];
+            snprintf(line1, sizeof(line1),
+                     "Elmswick Paddock! %s (%s) rolling in with %s and %s -- whole crew ready!",
+                     lead, klassName(g.party[0].klass),
+                     heroDisplayName(g.party[1]), heroDisplayName(g.party[2]));
+            intro.push_back({ FACE_HERO_BASE + 0, lead, line1 });
+            intro.push_back({ FACE_HERO_BASE + 1, heroDisplayName(g.party[1]),
+                              rollCallForKlass(g.party[1]) });
+            intro.push_back({ FACE_HERO_BASE + 2, heroDisplayName(g.party[2]),
+                "Quick check: WASD / Arrows / Click moves, SPACE talks, and Right-Click or ESC opens Menu (rows, gear & Save)." });
+            intro.push_back({ FACE_HERO_BASE + 0, lead,
+                "Talk to Guide Mara (GUIDE!) right ahead for a build check, supply kit & optional warm-up spar -- then see Chief Rowan!" });
+        } else {
+            intro.push_back({ FACE_HERO_BASE + 0, lead,
+                "Elmswick Paddock... made it in on half a tank and a single bronze blade!" });
+            intro.push_back({ FACE_HERO_BASE + 0, lead,
+                "First lap: find Pip just ahead in the square, then say hi to Chief Rowan before cruising Route 765." });
+        }
         g.dialogReturn = MODE_TOWN;
         startDialog(intro, DLG_NONE);
     }
@@ -963,6 +1091,23 @@ void townExitToOverworld(int exitDir) {
     // the first walkable frames out of the gate never build a continent.
     apfa::owPrefetchAround(g.worldSeed, destTx, destTy);
     playSoundIf(g.assets.door);
+
+    // One-time Route 765 world-map tip on first exit from Elmswick
+    if (owTx == 0 && owTy == 0 && !(g.tutorialMask & TUT_OVERWORLD)) {
+        g.tutorialMask |= TUT_OVERWORLD;
+        auto cave = apfa::owStartCavern(g.worldSeed);
+        std::string cdir = compassDir(cave.tx - destTx, cave.ty - destTy);
+        std::vector<DialogLine> tip;
+        tip.push_back({ FACE_HERO_BASE + 2, heroDisplayName(g.party[2]),
+            "Open road! Stick to the highway to cruise in your machine, or turn off-road to explore on foot." });
+        char nav[200];
+        std::snprintf(nav, sizeof(nav),
+            "Press [M] anytime for the Travel Map. Hollow Tunnel sits %s for our first cave run -- watch for roaming foes!",
+            cdir.c_str());
+        tip.push_back({ FACE_HERO_BASE + 0, heroDisplayName(g.party[0]), nav });
+        g.dialogReturn = MODE_OVERWORLD;
+        startDialog(tip, DLG_NONE);
+    }
 }
 
 const char* townPrompt() {
@@ -1165,10 +1310,10 @@ void townUpdate(float dt) {
         }
     }
 
-    // Gentle living stroll AI for townsfolk (skip Guards, Ferryman & waiting crew)
+    // Gentle living stroll AI for townsfolk (skip Guards, Ferryman, Guide & waiting crew)
     for (auto& n : sTown.npcs) {
         if (n.spec.archetype == apfa::TNPC_GUARD || n.spec.archetype == apfa::TNPC_FERRYMAN
-            || n.heroKlassSprite >= 0) continue;
+            || n.heroKlassSprite >= 0 || n.isTutorialGuide) continue;
         n.thinkT -= dt;
         if (n.thinkT <= 0.0f) {
             uint32_t h = apfa::owHash2((int)(g.totalTime * 10.0f) + n.spec.tx, n.spec.ty, sTown.def.townSeed);
@@ -1956,6 +2101,12 @@ void townDraw() {
             if (n.heroKlassSprite >= 0) {
                 float bob = sinf(g.totalTime * 4.2f) * 1.6f;
                 drawWorldLabel("PIP!", cx, fy - 39.0f + bob, Color{ 255, 234, 124, 255 }, 8);
+            } else if (n.isTutorialGuide && !(g.tutorialMask & TUT_MENTOR)) {
+                float bob = sinf(g.totalTime * 4.2f) * 1.6f;
+                drawWorldLabel("GUIDE!", cx, fy - 39.0f + bob, Color{ 255, 234, 124, 255 }, 8);
+            } else if (n.isTutorialGuide && !(g.tutorialMask & TUT_SPAR)) {
+                float bob = sinf(g.totalTime * 3.6f) * 1.4f;
+                drawWorldLabel("SPAR?", cx, fy - 39.0f + bob, Color{ 148, 240, 178, 255 }, 8);
             }
             if (t.isStartTown && n.spec.questId >= 0) {
                 char qm = 0;
@@ -1988,14 +2139,14 @@ void townDraw() {
                 }
             }
         } else {
-            int klass = std::max(0, std::min(2, g.party[0].klass));
-            Texture2D& sheet = g.assets.heroWalk[klass];
             int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
             float cx = floorf(g.px * TILE) - camXi;
             float fy = floorf((g.py + 0.35f) * TILE) - camYi;
             if (g.interactT > 0.0f) fy -= sinf((0.22f - g.interactT) * 14.0f) * 2.0f;
             DrawEllipse((int)cx, (int)fy - 2, 6.0f, 3.0f, Fade(BLACK, 0.34f));
-            drawCharT(sheet, g.facing, frame, cx, fy, g.facing == 2 && g.sideFlip, chrTint);
+            drawHeroWalkSprite(g.party[0], g.facing, frame,
+                               { floorf(cx - 12.0f), floorf(fy - 32.0f), 24.0f, 32.0f },
+                               g.facing == 2 && g.sideFlip, chrTint);
         }
     }
 

@@ -1212,7 +1212,10 @@ static void talkToKeeper() {
             std::string shint = compassHint((float)g.currentTownOwTx, (float)g.currentTownOwTy,
                                             (float)sc.tx, (float)sc.ty);
             lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"The rival Works Phantom seized Elm Works Garage to the " + bhint + " — with our Crown trophy inside.\"" });
-            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Check Hollow Tunnel " + shint + " of the paddock first to reunite with Iris and tune up your crew.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName,
+                heroJoined(1)
+                    ? ("\"Check Hollow Tunnel " + shint + " of the paddock first to test your crew and hunt Star Metal.\"")
+                    : ("\"Check Hollow Tunnel " + shint + " of the paddock first to reunite with " + std::string(heroDisplayName(g.party[1])) + " and tune up your crew.\"") });
             act = DLG_START_QUEST_CROWN;
         }
     } else {
@@ -1528,17 +1531,14 @@ void roomDraw() {
                            { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 },
                            { 0, 0 }, 0.0f, WHITE);
         } else {
-            Texture2D& hero = g.assets.heroWalk[std::max(0, std::min(2, g.party[0].klass))];
             int row = (g.roomFacing == 0) ? 0 : (g.roomFacing == 1 ? 1 : 2);
             int frame = g.roomMoving ? (1 + ((int)(g.roomAnimT * 7.0f) & 1)) : 0;
             float cx = ox + g.roomPx * TILE;
             float fy = oy + (g.roomPy + 0.35f) * TILE;
             DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.30f));
-            Rectangle src{ (float)(frame * 24), (float)(row * 32), 24, 32 };
-            if (g.roomFacing == 2 && g.roomSideFlip) src.width = -24;
-            DrawTexturePro(hero, src,
-                           { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 },
-                           { 0, 0 }, 0.0f, WHITE);
+            drawHeroWalkSprite(g.party[0], row, frame,
+                               { floorf(cx - 12.0f), floorf(fy - 32.0f), 24.0f, 32.0f },
+                               g.roomFacing == 2 && g.roomSideFlip, WHITE);
         }
     }
 
