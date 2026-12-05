@@ -91,7 +91,7 @@ static void setBanner(const std::string& s, float dur = 1.6f) {
 }
 
 static inline float btOx()    { return 0.0f; }
-static inline float btTrayY() { return (float)g.vh - 66.0f; }
+static inline float btTrayY() { return (float)g.vh - 76.0f; }
 
 static float foeScreenX(const BattleEnemy& f) { return btOx() + f.x; }
 static float foeScreenY(const BattleEnemy& f) { return f.y; }
@@ -281,12 +281,12 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
             e.y = (i == 0) ? 104.0f : 132.0f;
         } else if (count == 3) {
             static const float kx[3] = { 34.0f, 88.0f, 52.0f };
-            static const float ky[3] = { 96.0f, 114.0f, 140.0f };
+            static const float ky[3] = { 92.0f, 110.0f, 134.0f };
             e.x = kx[i];
             e.y = ky[i];
         } else {
             static const float kx[4] = { 36.0f, 92.0f, 32.0f, 86.0f };
-            static const float ky[4] = { 94.0f, 102.0f, 134.0f, 142.0f };
+            static const float ky[4] = { 90.0f, 98.0f, 128.0f, 135.0f };
             e.x = kx[i];
             e.y = ky[i];
         }
@@ -695,7 +695,7 @@ static void executeHeroItem(int hi, int id, int targetHero) {
 }
 
 // ================================================================ shared layout geometry
-static Rectangle cmdRect(int i)     { return { 7.0f,  btTrayY() + 6.0f + i * 11.0f, 68.0f, 10.0f }; }
+static Rectangle cmdRect(int i)     { return { 7.0f,  btTrayY() + 8.0f + i * 12.0f, 68.0f, 12.0f }; }
 static Rectangle subListRect(int i) { return { 7.0f,  btTrayY() - 86.0f + i * 16.0f, 168.0f, 15.0f }; }
 
 // ================================================================ update
@@ -1041,7 +1041,7 @@ void battleUpdate(float dt) {
             if (!heroJoined(i)) continue;
             int vs = heroVisualSlot(i);
             Rectangle spriteBox{ heroX(i) - 18, heroY(i) - 26, 36, 34 };
-            Rectangle cardBox{ 86.0f, btTrayY() + 6.0f + vs * 18.0f, 163.0f, 17.0f };
+            Rectangle cardBox{ 86.0f, btTrayY() + 8.0f + vs * 20.0f, 163.0f, 19.0f };
             if (CheckCollisionPointRec(m, spriteBox) || CheckCollisionPointRec(m, cardBox)) { B.targetCursor = i; g.hotButtons++; }
         }
         if (clicked) {
@@ -1049,7 +1049,7 @@ void battleUpdate(float dt) {
                 if (!heroJoined(i)) continue;
                 int vs = heroVisualSlot(i);
                 Rectangle spriteBox{ heroX(i) - 18, heroY(i) - 26, 36, 34 };
-                Rectangle cardBox{ 86.0f, btTrayY() + 6.0f + vs * 18.0f, 163.0f, 17.0f };
+                Rectangle cardBox{ 86.0f, btTrayY() + 8.0f + vs * 20.0f, 163.0f, 19.0f };
                 if (CheckCollisionPointRec(m, spriteBox) || CheckCollisionPointRec(m, cardBox)) {
                     commitAlly(i);
                     return;
@@ -1581,7 +1581,7 @@ void battleDraw() {
     DrawLine(0, (int)trayY - 2, g.vw, (int)trayY - 2, Color{ 178, 132, 62, 230 });
     DrawLine(0, (int)trayY - 1, g.vw, (int)trayY - 1, UiCol::MAHOGANY);
 
-    drawWindow({ 2, trayY + 1, 78, 64 }, false);
+    drawWindow({ 2, trayY + 1, 78, 74 }, false);
     const char* cmds[5] = { "Attack", "Skill", "Item", "Defend", "Flee" };
     const IconId cmdIcons[5] = { ICON_SWORD1, ICON_STAR, ICON_POTION, ICON_SHIELD, ICON_BOOTS };
     for (int i = 0; i < 5; i++) {
@@ -1594,14 +1594,14 @@ void battleDraw() {
         Color c = dis ? UiCol::DISABLED
                 : (B.phase == BP_COMMAND ? (sel ? UiCol::CREAM_HI : UiCol::CREAM)
                                          : UiCol::MUTED);
-        if (sel) drawCursor(r.x + 2, r.y + 1, UiCol::GILD_LT);
+        if (sel) drawCursor(r.x + 2, r.y + 2, UiCol::GILD_LT);
         Texture2D& ic = g.assets.icon[cmdIcons[i]];
         if (ic.id) {
             Color icTint = dis ? Color{ 130, 118, 108, 150 } : (B.phase == BP_COMMAND ? WHITE : Color{ 196, 178, 158, 195 });
             DrawTexturePro(ic, { 0, 0, (float)ic.width, (float)ic.height },
-                           { r.x + 11.0f, r.y + 1.0f, 8.0f, 8.0f }, { 0, 0 }, 0.0f, icTint);
+                           { r.x + 11.0f, r.y + 2.0f, 8.0f, 8.0f }, { 0, 0 }, 0.0f, icTint);
         }
-        drawText(cmds[i], r.x + 21, r.y + 1, c, 8);
+        drawText(cmds[i], r.x + 21, r.y + 2, c, 8);
     }
 
     // Skill / item sub-list pops above the tray, SNES style.
@@ -1664,42 +1664,42 @@ void battleDraw() {
     }
 
     // Party status: warm espresso gilded window, active hero saddle-leather glow, HP/MP/ATB gauges.
-    const Rectangle trayWin{ 81, trayY + 1, 173, 64 };
+    const Rectangle trayWin{ 81, trayY + 1, 173, 74 };
     drawWindow(trayWin, true);
     const int joinedTotal = partyCount();
     for (int i = 0; i < 3; i++) {
         if (!heroJoined(i)) continue;
         const Hero& h = g.party[i];
         int vs = heroVisualSlot(i);
-        float y = trayY + 6.0f + vs * 18.0f;
+        float y = trayY + 8.0f + vs * 20.0f;
         bool act = (B.activeHero == i);
         bool allySel = (B.phase == BP_TARGET_ALLY && B.targetCursor == i);
         if (act || allySel) {
             float glow = 0.72f + 0.28f * sinf(g.totalTime * 6.0f);
             Color border = allySel ? UiCol::POSITIVE
                                    : Color{ 244, (unsigned char)(192 + 30 * glow), 108, 255 };
-            drawPixelPanel({ 86, y, 163, 17 },
+            drawPixelPanel({ 86, y, 163, 19 },
                            allySel ? Color{ 44, 78, 48, 240 } : UiCol::SADDLE,
                            border);
         } else if (vs < joinedTotal - 1) {
-            DrawLine(87, (int)(y + 17), 247, (int)(y + 17), Color{ 82, 52, 32, 185 });
+            DrawLine(87, (int)(y + 19), 247, (int)(y + 19), Color{ 82, 52, 32, 185 });
         }
         Color nc = h.ko ? UiCol::DANGER
                  : (h.poisoned ? UiCol::POISON
                                : (act ? UiCol::GILD_LT : UiCol::CREAM));
-        drawText(heroName(h.klass), 89, y + 1, nc, 8);
+        drawText(heroName(h.klass), 89, y + 2, nc, 8);
 
         // Status tag pill (KO / PSN / DEF) or clean MP counter
         if (h.ko) {
-            drawText("KO", 132, y + 1, UiCol::DANGER, 8);
+            drawText("KO", 132, y + 2, UiCol::DANGER, 8);
         } else if (h.poisoned) {
-            drawText("PSN", 132, y + 1, UiCol::POISON, 8);
+            drawText("PSN", 132, y + 2, UiCol::POISON, 8);
         } else if (B.defending[i]) {
-            drawText("DEF", 132, y + 1, UiCol::MP_TEXT, 8);
+            drawText("DEF", 132, y + 2, UiCol::MP_TEXT, 8);
         }
         if (!h.ko) {
             char mp[24]; snprintf(mp, sizeof(mp), "MP%d", h.mp);
-            drawText(mp, 160, y + 1, UiCol::MP_TEXT, 8);
+            drawText(mp, 160, y + 2, UiCol::MP_TEXT, 8);
         }
 
         char hp[32]; snprintf(hp, sizeof(hp), "%d/%d", h.hp, h.maxHp);
@@ -1707,18 +1707,18 @@ void battleDraw() {
         float hpPct = (float)h.hp / std::max(1, h.maxHp);
         Color hpTxt = h.ko ? UiCol::DANGER
                     : (hpPct <= 0.25f ? UiCol::DANGER : UiCol::CREAM);
-        drawText(hp, 246.0f - hsz.x, y + 1, hpTxt, 8);
+        drawText(hp, 246.0f - hsz.x, y + 2, hpTxt, 8);
 
         // Crisp dark-rimmed HP bar + mini MP bar + antique-gold ATB bar
         Color hpCol = h.poisoned ? UiCol::POISON
                     : (hpPct <= 0.25f ? UiCol::HP_CRIT
                     : (hpPct <= 0.50f ? UiCol::HP_WARN
                                       : UiCol::HP_GREEN));
-        drawBar(89, y + 11, 86, 4, hpPct, hpCol, UiCol::BAR_BACK);
-        drawBar(178, y + 11, 28, 4, (float)h.mp / std::max(1, h.maxMp),
+        drawBar(89, y + 12, 86, 4, hpPct, hpCol, UiCol::BAR_BACK);
+        drawBar(178, y + 12, 28, 4, (float)h.mp / std::max(1, h.maxMp),
                 UiCol::MP_BLUE, UiCol::BAR_BACK);
         bool ready = (!h.ko && B.atb[i] >= 1.0f);
-        drawBar(209, y + 11, 36, 4, h.ko ? 0.0f : B.atb[i],
+        drawBar(209, y + 12, 36, 4, h.ko ? 0.0f : B.atb[i],
                 ready ? UiCol::GILD_LT : Color{ 192, 146, 70, 255 },
                 UiCol::BAR_BACK);
     }

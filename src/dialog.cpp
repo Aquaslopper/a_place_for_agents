@@ -1243,11 +1243,11 @@ void drawMenuScreen() {
         const Hero& h = g.party[g.equipHero];
 
         // 1. Portrait, class, level, status & HP/MP bars
-        Rectangle hdr{ MENU_IN_X, 29, MENU_IN_W, 48 };
+        Rectangle hdr{ MENU_IN_X, 29, MENU_IN_W, 51 };
         drawPixelPanel(hdr, Color{ 44, 28, 19, 240 }, UiCol::BRONZE);
         int faceIdx = (h.klass == KLASS_KNIGHT) ? FACE_KNIGHT
                     : (h.klass == KLASS_MAGE ? FACE_MAGE : FACE_CLERIC);
-        drawPortraitFrame({ hdr.x + 5, hdr.y + 8, 32, 32 }, g.assets.face[faceIdx],
+        drawPortraitFrame({ hdr.x + 5, hdr.y + 9, 32, 32 }, g.assets.face[faceIdx],
                           h.ko ? Color{ 130, 118, 112, 255 } : WHITE);
         char buf[96];
         snprintf(buf, sizeof(buf), "%s - %s", heroName(h.klass), klassName(h.klass));
@@ -1257,27 +1257,27 @@ void drawMenuScreen() {
         drawText(rowLbl, hdr.x + hdr.width - rw - 4, hdr.y + 3, UiCol::CREAM, 8);
 
         snprintf(buf, sizeof(buf), "Lv.%d", h.level);
-        drawText(buf, hdr.x + 41, hdr.y + 13, UiCol::GILD_LT, 8);
+        drawText(buf, hdr.x + 41, hdr.y + 12, UiCol::GILD_LT, 8);
         const char* stLbl = h.ko ? "K.O." : (h.poisoned ? "PSN" : "OK");
         Color stCol = h.ko ? UiCol::DANGER : (h.poisoned ? UiCol::POISON : UiCol::POSITIVE);
         float sw = measureText(stLbl, 8).x;
-        drawText(stLbl, hdr.x + hdr.width - sw - 4, hdr.y + 13, stCol, 8);
+        drawText(stLbl, hdr.x + hdr.width - sw - 4, hdr.y + 12, stCol, 8);
 
         snprintf(buf, sizeof(buf), "HP %d/%d", h.hp, h.maxHp);
-        drawText(buf, hdr.x + 41, hdr.y + 22, UiCol::CREAM, 8);
-        drawBar(hdr.x + 41, hdr.y + 31, hdr.width - 46, 3,
+        drawText(buf, hdr.x + 41, hdr.y + 21, UiCol::CREAM, 8);
+        drawBar(hdr.x + 41, hdr.y + 30, hdr.width - 46, 3,
                 (float)h.hp / (float)std::max(1, h.maxHp), UiCol::HP_GREEN, UiCol::BAR_BACK);
 
         snprintf(buf, sizeof(buf), "MP %d/%d", h.mp, h.maxMp);
-        drawText(buf, hdr.x + 41, hdr.y + 36, UiCol::CREAM, 8);
-        drawBar(hdr.x + 41, hdr.y + 43, hdr.width - 46, 3,
+        drawText(buf, hdr.x + 41, hdr.y + 35, UiCol::CREAM, 8);
+        drawBar(hdr.x + 41, hdr.y + 45, hdr.width - 46, 3,
                 (float)h.mp / (float)std::max(1, h.maxMp), UiCol::MP_BLUE, UiCol::BAR_BACK);
 
         // 2. Experience & Next Level progress bar
         int need = std::max(1, xpToNext(h));
         int rem  = std::max(0, need - h.xp);
         float xpPct = std::max(0.0f, std::min(1.0f, (float)h.xp / (float)need));
-        Rectangle xpBox{ MENU_IN_X, 81, MENU_IN_W, 27 };
+        Rectangle xpBox{ MENU_IN_X, 84, MENU_IN_W, 27 };
         drawPixelPanel(xpBox, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
         snprintf(buf, sizeof(buf), "EXP %d/%d", h.xp, need);
         drawText(fitText(buf, 96.0f).c_str(), xpBox.x + 5, xpBox.y + 4, UiCol::CREAM, 8);
@@ -1287,7 +1287,7 @@ void drawMenuScreen() {
         drawBar(xpBox.x + 5, xpBox.y + 15, xpBox.width - 10, 6, xpPct, UiCol::GILD, UiCol::BAR_BACK);
 
         // 3. Total combat stats + equipment bonuses
-        Rectangle stBox{ MENU_IN_X, 112, MENU_IN_W, 33 };
+        Rectangle stBox{ MENU_IN_X, 115, MENU_IN_W, 33 };
         drawPixelPanel(stBox, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
         int totA = heroAtk(h), totD = heroDef(h), totM = heroMag(h), totS = heroSpd(h);
         auto drawStatCell = [&](float cx, float cy, const char* lbl, int tot, int base) {
@@ -1309,7 +1309,7 @@ void drawMenuScreen() {
                  Color{ 108, 72, 42, 190 });
 
         // 4. Compact 2x2 equipped gear summary
-        Rectangle eqBox{ MENU_IN_X, 149, MENU_IN_W, 27 };
+        Rectangle eqBox{ MENU_IN_X, 152, MENU_IN_W, 27 };
         drawPixelPanel(eqBox, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
         const char* slotTag[4] = { "W:", "S:", "A:", "R:" };
         int eqIds[4] = { h.weapon, h.shield, h.armor, h.accessory };
@@ -1326,7 +1326,7 @@ void drawMenuScreen() {
         }
 
         // 5. Known skills + next unlock level
-        Rectangle skBox{ MENU_IN_X, 180, MENU_IN_W, 21 };
+        Rectangle skBox{ MENU_IN_X, 183, MENU_IN_W, 28 };
         drawPixelPanel(skBox, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
         SpellList known = spellsFor(h.klass, h.level);
         SpellList all   = spellsFor(h.klass, 99);
@@ -1335,19 +1335,17 @@ void drawMenuScreen() {
             if (i > 0) sline += ", ";
             sline += known.spells[i].name;
         }
-        drawText("SKL", skBox.x + 5, skBox.y + 2, UiCol::GILD_LT, 8);
-        drawText(fitText(sline.empty() ? "None" : sline.c_str(), skBox.width - 30.0f).c_str(),
-                 skBox.x + 25, skBox.y + 2, UiCol::CREAM, 8);
+        drawText("SKL", skBox.x + 5, skBox.y + 4, UiCol::GILD_LT, 8);
+        drawText(fitText(sline.empty() ? "None" : sline.c_str(), skBox.width - 34.0f).c_str(),
+                 skBox.x + 29, skBox.y + 4, UiCol::CREAM, 8);
         if (known.count < all.count && all.spells) {
             const SpellDef& nxt = all.spells[known.count];
             snprintf(buf, sizeof(buf), "Next: %s (Lv.%d)", nxt.name, nxt.level);
             drawText(fitText(buf, skBox.width - 10.0f).c_str(),
-                     skBox.x + 5, skBox.y + 11, UiCol::MUTED, 8);
+                     skBox.x + 5, skBox.y + 15, UiCol::MUTED, 8);
         } else {
-            drawText("All skills learned", skBox.x + 5, skBox.y + 11, UiCol::POSITIVE, 8);
+            drawText("All skills learned", skBox.x + 5, skBox.y + 15, UiCol::POSITIVE, 8);
         }
-
-        drawText("UP/DN hero  L/R tab", MENU_IN_X, MENU_FOOT_Y, UiCol::MUTED, 8);
     }
 
     // ---- Page 0: Party (3 rounded embossed-lace compartments inside shared gold-braid window)
