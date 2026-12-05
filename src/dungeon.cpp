@@ -1568,21 +1568,35 @@ void generateFloor() {
         if (F.downTx >= 0) paintCarpet(F.downTx, F.downTy, 1, 1);
         if (F.vaultTx >= 0) paintCarpet(F.vaultTx, F.vaultTy, 2, 2);
 
-        // 5. Promote 2 rows of vertical 3/4 SNES perspective walls directly north of open floor or pools!
+        // 5. Promote up to 2 rows of vertical 3/4 SNES perspective walls directly north of open
+        //    floor or pools, ALWAYS preserving at least 1 beveled ceiling-cap tile (DS_NONE) above
+        //    any exposed wall face whose column borders open floor/pool to the north:
+        //      run >= 3 (or touches top border): cap(s) + DS_WALL_U + DS_WALL_L
+        //      run == 2 with open above:         cap    + DS_WALL_L
+        //      run == 1 with open above:         cap only (no bare headless wall slab)
         auto isOpenOrPool = [&](int x, int y) {
             if (!inBounds(x, y)) return false;
             return F.tiles[dIdx(x, y, F.w)] == DT_FLOOR || sAt(x, y) == DS_HAZARD;
         };
-        for (int y = 1; y < F.h - 1; ++y) {
-            for (int x = 1; x < F.w - 1; ++x) {
-                if (isOpenOrPool(x, y)) continue;
-                if (isOpenOrPool(x, y + 1)) sAt(x, y) = DS_WALL_L;
-            }
-        }
-        for (int y = 0; y < F.h - 1; ++y) {
-            for (int x = 1; x < F.w - 1; ++x) {
-                if (isOpenOrPool(x, y) || sAt(x, y) == DS_WALL_L) continue;
-                if (sAt(x, y + 1) == DS_WALL_L) sAt(x, y) = DS_WALL_U;
+        for (int x = 1; x < F.w - 1; ++x) {
+            int y = 0;
+            while (y < F.h - 1) {
+                if (isOpenOrPool(x, y)) { ++y; continue; }
+                int yTop = y;
+                while (y < F.h - 1 && !isOpenOrPool(x, y)) ++y;
+                int yBot = y - 1;
+                if (!isOpenOrPool(x, yBot + 1)) continue;
+                int run = yBot - yTop + 1;
+                bool openAbove = (yTop > 0) && isOpenOrPool(x, yTop - 1);
+                if (!openAbove) {
+                    if (yBot >= 1) sAt(x, yBot) = DS_WALL_L;
+                    if (run >= 2)  sAt(x, yBot - 1) = DS_WALL_U;
+                } else if (run >= 3) {
+                    sAt(x, yBot)     = DS_WALL_L;
+                    sAt(x, yBot - 1) = DS_WALL_U;
+                } else if (run == 2) {
+                    sAt(x, yBot)     = DS_WALL_L;
+                }
             }
         }
     }
@@ -2322,7 +2336,7 @@ static bool drawSnesDungeonProp(const Texture2D& sheet, const DunProp& p, float 
         case DP_STOOL:      col = 26; row = 11; cw = 1; ch = 1; break;
         case DP_SHELF:      col = 29; row = 10; cw = 1; ch = 2; break;
         case DP_CAVE_FORM0: col = 21; row = 8;  cw = 1; ch = 2; break; // tall grey stalagmite
-        case DP_CAVE_FORM1: col = 18; row = 10; cw = 2; ch = 2; break; // rocky rubble mound
+        case DP_CAVE_FORM1: col = 22; row = 12; cw = 1; ch = 1; break; // grey stone cluster (same sheet, 1x1)
         case DP_CAVE_FORM2: col = 19; row = 9;  cw = 1; ch = 1; break; // blue crystal spike
         case DP_CAVE_FORM3: col = 22; row = 8;  cw = 1; ch = 2; break; // tall crystal spire
         case DP_CAVE_FORM4: col = (theme == TH_CRYPT) ? 27 : 29;
@@ -2520,6 +2534,9 @@ void dungeonDraw() {
                                        { sx, sy + 4.0f, 16.0f, 16.0f }, { 0, 0 }, 0.0f, Fade(WHITE, 0.78f));
                     }
                 } else {
+                    // Single-row capped wall (no DS_WALL_U above) still casts a rim lip shadow
+                    if (surfAt(tx, ty - 1) != DS_WALL_U)
+                        DrawRectangle((int)sx, (int)sy, TILE, 2, Fade(BLACK, 0.38f));
                     // Grounded plinth shadow meeting floor
                     DrawRectangle((int)sx, (int)sy + TILE - 2, TILE, 2, Fade(BLACK, 0.44f));
                 }
@@ -2545,6 +2562,7 @@ void dungeonDraw() {
     for (const auto& sc : D.F.sconces) {
         if (!useSnes) break;
         if (!cellOpen(sc.first, sc.second + 1)) continue; // keep torches mounted on clean vertical faces!
+        if (surfAt(sc.first, sc.second) != DS_WALL_L || surfAt(sc.first, sc.second - 1) != DS_WALL_U) continue;
         float sx = sc.first * TILE - camX;
         float sy = sc.second * TILE - camY;
         if (sx < -24 || sx > g.vw + 24 || sy < -24 || sy > g.vh + 24) continue;
@@ -2707,6 +2725,7 @@ void dungeonDraw() {
     BeginBlendMode(BLEND_ADDITIVE);
     for (auto& sc : D.F.sconces) {
         if (!cellOpen(sc.first, sc.second + 1)) continue;
+        if (useSnes && (surfAt(sc.first, sc.second) != DS_WALL_L || surfAt(sc.first, sc.second - 1) != DS_WALL_U)) continue;
         float cx = (sc.first + 0.5f) * TILE - camX;
         float cy = (sc.second + 0.3f) * TILE - camY;
         if (cx < -44 || cx > g.vw + 44 || cy < -44 || cy > g.vh + 44) continue;

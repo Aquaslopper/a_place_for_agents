@@ -817,9 +817,8 @@ void paintBiomes(Region& R) {
                 if (!inRegion(nx, ny)) continue;
                 int nid = ridx(nx, ny);
                 OwTileKind nk = static_cast<OwTileKind>(R.kind[nid]);
-                // A river bank is moss and grass, not a beach; only the open
-                // sea gets sand. Inland lakes (carveLake marks lake=1) keep
-                // grass right to the rim — Lufia's ponds have no white ring.
+                // Keep initial open-sea beach pass deterministic for site/road placement;
+                // inland lake beaches & rounded diagonal beach corners are painted post-placement.
                 if ((nk == OWT_SEA || nk == OWT_DEEP_SEA) &&
                     !R.river[nid] && (R.lake.empty() || !R.lake[nid]))
                     seaSide = true;
@@ -2375,6 +2374,37 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         s.ty += ry * REGION;
         s.cellX = floorDiv(s.tx, OW_CELL_SIZE);
         s.cellY = floorDiv(s.ty, OW_CELL_SIZE);
+    }
+
+    // ---- shoreline sand pass (post site/road placement so all seeds stay compatible):
+    // Wrap inland lakes and diagonal sea corners in natural OWT_SAND beaches on grass tiles.
+    {
+        static const int dx8[8] = {1, -1, 0, 0, 1, 1, -1, -1};
+        static const int dy8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+        const int baseX = rx * REGION;
+        const int baseY = ry * REGION;
+        for (int ly = -HALF; ly < HALF; ++ly) {
+            for (int lx = -HALF; lx < HALF; ++lx) {
+                int id = ridx(lx, ly);
+                if (static_cast<OwTileKind>(R.kind[id]) != OWT_GRASS) continue;
+                bool nearShore = false;
+                for (int d = 0; d < 8; ++d) {
+                    int nx = lx + dx8[d], ny = ly + dy8[d];
+                    if (!inRegion(nx, ny)) continue;
+                    int nid = ridx(nx, ny);
+                    OwTileKind nk = static_cast<OwTileKind>(R.kind[nid]);
+                    if ((nk == OWT_SEA || nk == OWT_DEEP_SEA) && !R.river[nid]) {
+                        nearShore = true;
+                        break;
+                    }
+                }
+                if (!nearShore) continue;
+                OwClimate bc = climateAtWorld(seed, static_cast<float>(lx + baseX),
+                                              static_cast<float>(ly + baseY));
+                if (bc != OWC_SNOW)
+                    R.kind[id] = static_cast<std::uint8_t>(OWT_SAND);
+            }
+        }
     }
 
     // ---- provinces (named countries inside the continent)
