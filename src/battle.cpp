@@ -15,13 +15,19 @@ enum FxKind : uint8_t { FX_SLASH = 0, FX_FIREBALL, FX_SPARK, FX_SPARKLE, FX_IMPA
 struct BattleEnemy {
     EnemyKind kind = EN_SLIME;
     int hp = 1, maxHp = 1;
-    int atk = 1, def = 1, spd = 1;
+    int mp = 0, maxMp = 0;
+    int atk = 1, def = 1, spi = 1, spd = 1;
+    int critChance = 8;
     int xp = 1, gil = 1;
     int weak = 0;
+    int resist = 0;
     int drop = -1, dropChance = 0;
     bool alive = true;
     bool boss = false;
+    bool defending = false;
+    bool charged = false;
     float atb = 0;
+    float animPhase = 0;
     float x = 0, y = 0;
     float hitT = 0;
     float lungeT = 0;
@@ -96,74 +102,13 @@ static inline float btTrayY() { return (float)g.vh - 76.0f; }
 static float foeScreenX(const BattleEnemy& f) { return btOx() + f.x; }
 static float foeScreenY(const BattleEnemy& f) { return f.y; }
 
-static const Texture2D& foeTexture(const BattleEnemy& f) {
-    return (g.assets.enemyBig[f.kind].id ? g.assets.enemyBig[f.kind] : g.assets.enemy[f.kind]);
-}
-
-// Classic SNES (Lufia II / FFVI) 256x224 battle sprite proportions relative to 24x32 heroes:
-// small critters stay compact, humanoids/beasts match heroes, elites are imposing, and
-// bosses tower dramatically over regular monsters instead of every foe drawing boss-sized.
+// Unified proportional scaling directly from the native 24x32 OpenRTP CharSet frames:
+// intrinsic body size comes from the artist-drawn sprite, scaled by clean EnemySize class
+// (1.0x standard = 1:1 with heroes, 1.5x large elite, 2.0x boss/apex dragon).
 static void foeDrawSize(const BattleEnemy& f, float& outW, float& outH) {
-    const Texture2D& t = foeTexture(f);
-    if (t.width <= 0 || t.height <= 0) { outW = 24.0f; outH = 24.0f; return; }
-    float targetH = 32.0f;
-    switch (f.kind) {
-        // Tiny critters (~18-24px tall)
-        case EN_SLIME:
-        case EN_FROST_SLIME:
-        case EN_GOLD_SLIME:   targetH = 18.0f; break;
-        case EN_BAT:          targetH = 21.0f; break;
-        case EN_WISP:         targetH = 23.0f; break;
-        // Small foes (~26-30px tall)
-        case EN_PORCUPINE:    targetH = 26.0f; break;
-        case EN_HORNET:
-        case EN_BLOOD_OOZE:   targetH = 27.0f; break;
-        case EN_IMP:
-        case EN_CINDER_IMP:
-        case EN_FAERIE:
-        case EN_GOBLIN:       targetH = 29.0f; break;
-        // Medium humanoids & beasts (~29-37px tall, hero scale = 32px)
-        case EN_WOLF:
-        case EN_SHADOW_WOLF:  targetH = 28.0f; break;
-        case EN_TIGER:
-        case EN_GHOST:        targetH = 31.0f; break;
-        case EN_BURROWER:
-        case EN_SHADE:        targetH = 32.0f; break;
-        case EN_BANDIT:
-        case EN_SKELETON:
-        case EN_ZOMBIE:
-        case EN_VAMPIRE:
-        case EN_REAPER:
-        case EN_HARPY:        targetH = 34.0f; break;
-        case EN_ORC:          targetH = 37.0f; break;
-        // Large / elite heavy monsters (~40-46px tall)
-        case EN_BONE_KNIGHT:
-        case EN_DREAD_KNIGHT: targetH = 40.0f; break;
-        case EN_GOLEM:
-        case EN_FROST_GOLEM:
-        case EN_MAGMA_GOLEM:  targetH = 42.0f; break;
-        case EN_DRAKE:
-        case EN_WYVERN:
-        case EN_NAGA:
-        case EN_SERPENT:
-        case EN_NIGHT_RIDER:  targetH = 44.0f; break;
-        // Towering boss / endgame fiends (~46-66px tall)
-        case EN_SLIME_KING:   targetH = 46.0f; break;
-        case EN_ARCHFIEND:
-        case EN_DEATH_FIEND:  targetH = 54.0f; break;
-        case EN_FLAME_DRAGON: targetH = 58.0f; break;
-        case EN_DEMON_LORD:   targetH = 64.0f; break;
-        default:              targetH = 32.0f; break;
-    }
-    if (f.boss && f.kind != EN_SLIME_KING && f.kind != EN_DEMON_LORD && f.kind != EN_FLAME_DRAGON) {
-        targetH = std::min((float)t.height, std::max(targetH * 1.24f, 46.0f));
-    }
-    float scale = std::min(1.0f, targetH / (float)t.height);
-    // Keep very wide quadrupeds/fliers sleek so 3-4 foe formations never crowd on 256px wide frame
-    float maxW = f.boss ? 58.0f : 38.0f;
-    if ((float)t.width * scale > maxW) scale = maxW / (float)t.width;
-    outW = std::max(14.0f, roundf((float)t.width * scale));
-    outH = std::max(14.0f, roundf((float)t.height * scale));
+    float sc = enemyBattleScale(f.kind, f.boss);
+    outW = roundf(24.0f * sc);
+    outH = std::max(14.0f, roundf((float)enemyVisualHeight(f.kind, 1) * sc));
 }
 
 static Rectangle foeHitRect(const BattleEnemy& f, float pad = 5.0f) {
@@ -261,32 +206,46 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
         e.boss = (k == EN_SLIME_KING || guardian);
         e.maxHp = std::max(12, (int)roundf(d.hp * hpScale));
         e.hp = e.maxHp;
+        e.maxMp = std::max(0, (int)roundf(d.mp * (e.boss ? 1.35f : 1.0f)));
+        e.mp = e.maxMp;
         e.atk = std::max(4, (int)roundf(d.atk * atkScale));
         e.def = std::max(1, (int)roundf(d.def * defScale));
+        e.spi = std::max(1, (int)roundf(d.spi * defScale));
         e.spd = d.spd;
+        e.critChance = d.critChance;
         e.xp  = std::max(8, (int)roundf(d.xp * rewScale));
         e.gil = std::max(6, (int)roundf(d.gil * rewScale));
-        e.weak = d.weak;
+        e.weak = enemyWeakMask(k);
+        e.resist = enemyResistMask(k);
         e.drop = d.drop;
         e.dropChance = d.dropChance;
         e.alive = true;
+        e.defending = false;
+        e.charged = false;
         e.atb = 0.15f + 0.2f * hashf(i, B.zoneLevel, 13u);
+        e.animPhase = hashf(i, (int)k, 91u) * 4.0f;
         e.hitT = 0;
         e.lungeT = 0;
+        const bool leadBoss = (count == 3 && (safeKinds[0] == EN_SLIME_KING || isBoss));
         if (count == 1) {
-            e.x = e.boss ? 62.0f : 56.0f;
-            e.y = 122.0f;
+            e.x = 64.0f;
+            e.y = 124.0f;
         } else if (count == 2) {
-            e.x = (i == 0) ? 42.0f : 92.0f;
-            e.y = (i == 0) ? 104.0f : 132.0f;
+            e.x = (i == 0) ? 44.0f : 94.0f;
+            e.y = (i == 0) ? 106.0f : 132.0f;
+        } else if (leadBoss) {
+            static const float bx[3] = { 46.0f, 98.0f, 96.0f };
+            static const float by[3] = { 120.0f, 98.0f, 134.0f };
+            e.x = bx[i];
+            e.y = by[i];
         } else if (count == 3) {
-            static const float kx[3] = { 34.0f, 88.0f, 52.0f };
-            static const float ky[3] = { 92.0f, 110.0f, 134.0f };
+            static const float kx[3] = { 38.0f, 94.0f, 52.0f };
+            static const float ky[3] = { 96.0f, 112.0f, 134.0f };
             e.x = kx[i];
             e.y = ky[i];
         } else {
-            static const float kx[4] = { 36.0f, 92.0f, 32.0f, 86.0f };
-            static const float ky[4] = { 90.0f, 98.0f, 128.0f, 135.0f };
+            static const float kx[4] = { 36.0f, 94.0f, 34.0f, 88.0f };
+            static const float ky[4] = { 94.0f, 100.0f, 130.0f, 136.0f };
             e.x = kx[i];
             e.y = ky[i];
         }
@@ -323,21 +282,41 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
 }
 
 // ================================================================ damage math
-static int physicalDamage(int atk, int def, bool defenderBackRow, bool defending, bool& crit) {
+static int physicalDamage(int atk, int def, bool defenderBackRow, bool defending, bool& crit,
+                          int critChance = 10, float elemMult = 1.0f) {
     float r = 0.88f + hashf(GetRandomValue(0, 9999), (int)(g.totalTime * 100), 17u) * 0.24f;
     float base = std::max(1.0f, atk * 1.45f - def * 0.65f);
-    crit = (GetRandomValue(0, 99) < 10);
-    if (crit) base *= 1.55f;
+    crit = (GetRandomValue(0, 99) < std::max(0, std::min(60, critChance)));
+    if (crit) {
+        base *= 1.55f;
+        // Crits soften heavy physical resistance (e.g. Gilded Slime), classic JRPG feel.
+        if (elemMult < 1.0f) elemMult = std::max(elemMult, 0.75f);
+    }
+    base *= elemMult;
     if (defenderBackRow) base *= 0.70f;
     if (defending) base *= 0.50f;
     return std::max(1, (int)roundf(base * r));
 }
 
-static int magicDamage(int mag, int power, int def, bool weak) {
+// RM2k3 spirit-defended magic formula with A-E attribute rank multiplier.
+static int magicDamage(int mag, int power, int targetSpirit, float elemMult = 1.0f) {
     float r = 0.90f + hashf(GetRandomValue(0, 9999), (int)(g.totalTime * 100), 23u) * 0.20f;
-    float base = std::max(2.0f, (power + mag * 1.6f) - def * 0.35f);
-    if (weak) base *= 1.5f;
-    return std::max(2, (int)roundf(base * r));
+    float base = std::max(2.0f, (power + mag * 1.50f) - targetSpirit * 0.72f);
+    base *= elemMult;
+    return std::max(1, (int)roundf(base * r));
+}
+
+static inline int heroSpirit(const Hero& h) {
+    return (int)roundf(heroMag(h) * 0.65f + heroDef(h) * 0.35f);
+}
+
+static FxKind schoolFxKind(int school) {
+    switch (school) {
+        case SCH_FIRE:  return FX_FIREBALL;
+        case SCH_STORM: return FX_SPARK;
+        case SCH_HOLY:  return FX_SPARKLE;
+        default:        return FX_SLASH;
+    }
 }
 
 static FxKind spellFxKind(int fx) {
@@ -352,19 +331,27 @@ static FxKind spellFxKind(int fx) {
 
 static void checkBattleEnd();
 
-static void damageFoe(int idx, int dmg, bool crit, bool weak, FxKind fx = FX_SLASH) {
+static void damageFoe(int idx, int dmg, bool crit, ElemRank rank, FxKind fx = FX_SLASH) {
     BattleEnemy& f = B.foes[idx];
     if (!f.alive) return;
+    if (f.defending) dmg = std::max(1, dmg / 2);
     f.hp = std::max(0, f.hp - dmg);
     f.hitT = 0.26f;
     float dw = 0.0f, dh = 0.0f;
     foeDrawSize(f, dw, dh);
     spawnFx(crit ? FX_IMPACT : fx, foeScreenX(f), foeScreenY(f) - dh * 0.50f);
+    const bool isWeak   = (rank == ER_A || rank == ER_B);
+    const bool isResist = (rank == ER_D || rank == ER_E);
     char buf[32];
     snprintf(buf, sizeof(buf), crit ? "%d!" : "%d", dmg);
-    Color col = weak ? Color{ 255, 224, 96, 255 } : (crit ? Color{ 255, 232, 130, 255 } : WHITE);
+    Color col = isWeak   ? Color{ 255, 224, 96, 255 }
+              : isResist ? Color{ 165, 195, 225, 255 }
+              : (crit    ? Color{ 255, 232, 130, 255 } : WHITE);
     spawnFloater(buf, foeScreenX(f), foeScreenY(f) - dh * 0.72f - 4.0f, col);
-    if (weak) spawnFloater("WEAK!", foeScreenX(f), foeScreenY(f) - dh * 0.72f - 17.0f, Color{ 255, 185, 80, 255 });
+    if (isWeak)
+        spawnFloater("WEAK!", foeScreenX(f), foeScreenY(f) - dh * 0.72f - 17.0f, Color{ 255, 185, 80, 255 });
+    else if (isResist)
+        spawnFloater("RESIST", foeScreenX(f), foeScreenY(f) - dh * 0.72f - 17.0f, Color{ 148, 186, 230, 255 });
     playSoundIf(fx == FX_SLASH ? g.assets.sword : g.assets.spell);
     if (f.hp <= 0) {
         f.alive = false;
@@ -372,7 +359,7 @@ static void damageFoe(int idx, int dmg, bool crit, bool weak, FxKind fx = FX_SLA
         B.gilGain += f.gil;
         g.defeatedCount++;
         spawnFx(FX_POOF, foeScreenX(f), foeScreenY(f) - 14, 0.45f);
-        if (f.kind == EN_SLIME || f.kind == EN_FROST_SLIME ||
+        if (f.kind == EN_SLIME || f.kind == EN_FROST_SLIME || f.kind == EN_BOG_SLIME ||
             (!f.boss && g.battleReturn == MODE_OVERWORLD && g.quests[QUEST_SLIMES].state == QS_ACTIVE)) {
             g.slimesSlain++;
             if (g.quests[QUEST_SLIMES].state == QS_ACTIVE)
@@ -460,83 +447,195 @@ static void checkBattleEnd() {
 }
 
 // ================================================================ enemy turn
+// Data-driven RM2k/2k3 lcf::rpg::EnemyAction weighted selector (condition + MP check).
+static const EnemyActionDef* pickEnemyAction(const BattleEnemy& f) {
+    const EnemyDef& d = enemyDef(f.kind);
+    const EnemyActionDef* cand[3]{};
+    int weights[3]{};
+    int n = 0, total = 0;
+    const float hpPct = (float)f.hp / (float)std::max(1, f.maxHp);
+    for (int i = 0; i < 3; ++i) {
+        const EnemyActionDef& a = d.actions[i];
+        if (a.rating == 0) continue;
+        if (a.spCost > 0 && f.mp < a.spCost) continue;
+        if (a.cond == ECOND_HP_HALF && hpPct > 0.50f) continue;
+        if (a.cond == ECOND_HP_LOW  && hpPct > 0.30f) continue;
+        if (a.kind == EACT_CHARGE && f.charged) continue;
+        if (a.kind == EACT_ESCAPE && f.boss) continue;
+        if (a.kind == EACT_HEAL) {
+            bool needHeal = false;
+            for (const auto& ally : B.foes) {
+                if (ally.alive && ally.hp * 10 < ally.maxHp * 7) { needHeal = true; break; }
+            }
+            if (!needHeal) continue;
+        }
+        cand[n] = &a;
+        weights[n] = a.rating;
+        total += a.rating;
+        ++n;
+    }
+    if (n == 0 || total <= 0) return nullptr;
+    int roll = GetRandomValue(0, total - 1);
+    for (int i = 0; i < n; ++i) {
+        roll -= weights[i];
+        if (roll < 0) return cand[i];
+    }
+    return cand[0];
+}
+
 static void runEnemyTurn(int fi) {
     BattleEnemy& f = B.foes[fi];
     if (!f.alive) return;
     f.atb = 0.0f;
-    f.lungeT = 0.24f;
+    f.defending = false;
 
     std::vector<int> targets;
     for (int i = 0; i < 3; i++) if (heroJoined(i) && !g.party[i].ko) targets.push_back(i);
     if (targets.empty()) return;
 
-    // Slime King special: Royal Quake AoE
-    if (f.kind == EN_SLIME_KING && GetRandomValue(0, 99) < 35) {
-        setBanner("Slime King uses Royal Quake!", 1.5f);
-        for (int ti : targets) {
-            int dmg = magicDamage(f.atk / 2, 14, heroDef(g.party[ti]), false);
-            if (B.defending[ti]) dmg = std::max(1, dmg / 2);
-            damageHero(ti, dmg, false, true);
-            if (B.phase != BP_ACTIVE) break;
-        }
-        return;
-    }
-
-    // Flame & volcanic foes breathe searing fire
-    if ((f.kind == EN_FLAME_DRAGON || f.kind == EN_CINDER_IMP || f.kind == EN_MAGMA_GOLEM || f.kind == EN_DEMON_LORD)
-        && GetRandomValue(0, 99) < 34) {
-        int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
-        int dmg = magicDamage(f.atk / 2 + 4, 11, heroDef(g.party[ti]), false);
-        if (B.defending[ti]) dmg = std::max(1, dmg / 2);
-        char b[96];
-        snprintf(b, sizeof(b), "%s breathes Cinder Flame!", enemyDef(f.kind).name);
-        setBanner(b, 1.3f);
-        spawnFx(FX_FIREBALL, heroX(ti), heroY(ti) - 10);
-        damageHero(ti, dmg, false, false);
-        return;
-    }
-
-    // Vampire Lord & Crimson Ooze siphon life
-    if ((f.kind == EN_VAMPIRE || f.kind == EN_BLOOD_OOZE) && GetRandomValue(0, 99) < 38) {
-        int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
-        int dmg = magicDamage(f.atk / 2 + 3, 8, heroDef(g.party[ti]), false);
-        if (B.defending[ti]) dmg = std::max(1, dmg / 2);
-        int heal = std::max(4, dmg / 2);
-        f.hp = std::min(f.maxHp, f.hp + heal);
-        char b[96];
-        snprintf(b, sizeof(b), "%s drains %s!", enemyDef(f.kind).name, heroDisplayName(g.party[ti]));
-        setBanner(b, 1.3f);
-        spawnFx(FX_SPARK, heroX(ti), heroY(ti) - 10);
-        spawnFloater("+" + std::to_string(heal), foeScreenX(f), foeScreenY(f) - 24, Color{ 150, 255, 165, 255 });
-        damageHero(ti, dmg, false, false);
-        return;
-    }
-
-    // Arcane & frost enemies cast elemental bolts
-    if ((f.kind == EN_WISP || f.kind == EN_GHOST || f.kind == EN_NIGHT_RIDER ||
-         f.kind == EN_DEATH_FIEND || f.kind == EN_FROST_GOLEM || f.kind == EN_FROST_SLIME ||
-         f.kind == EN_REAPER || f.kind == EN_SHADE || f.kind == EN_ARCHFIEND) && GetRandomValue(0, 99) < 36) {
-        int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
-        int dmg = magicDamage(f.atk / 2 + 3, 9, heroDef(g.party[ti]), false);
-        if (B.defending[ti]) dmg = std::max(1, dmg / 2);
-        const char* spellName = (f.kind == EN_FROST_GOLEM || f.kind == EN_FROST_SLIME) ? "Frost Shard" : "Shadow Bolt";
-        char b[96];
-        snprintf(b, sizeof(b), "%s casts %s!", enemyDef(f.kind).name, spellName);
-        setBanner(b, 1.3f);
-        spawnFx(FX_SPARK, heroX(ti), heroY(ti) - 10);
-        damageHero(ti, dmg, false, false);
-        return;
-    }
-
-    int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
-    bool crit = false;
-    int dmg = physicalDamage(f.atk, heroDef(g.party[ti]), g.party[ti].row == 1, B.defending[ti], crit);
-    bool poisonous = (f.kind == EN_SLIME || f.kind == EN_HORNET || f.kind == EN_SERPENT ||
-                      f.kind == EN_SLIME_KING || f.kind == EN_ZOMBIE || f.kind == EN_NAGA);
+    const EnemyDef& d = enemyDef(f.kind);
+    const EnemyActionDef* act = pickEnemyAction(f);
+    const float chgMult = f.charged ? 1.65f : 1.0f;
     char b[96];
-    snprintf(b, sizeof(b), "%s strikes %s!", enemyDef(f.kind).name, heroDisplayName(g.party[ti]));
-    setBanner(b, 1.2f);
-    damageHero(ti, dmg, crit, poisonous);
+
+    if (!act || act->kind == EACT_ATTACK) {
+        f.lungeT = 0.24f;
+        f.charged = false;
+        int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
+        bool crit = false;
+        bool pierce = act && ((act->flags & EAF_PIERCE) != 0);
+        bool poison = act && ((act->flags & EAF_POISON) != 0);
+        int atkVal = (int)roundf(f.atk * chgMult);
+        int dmg = physicalDamage(atkVal, heroDef(g.party[ti]),
+                                 !pierce && g.party[ti].row == 1, B.defending[ti], crit, f.critChance);
+        snprintf(b, sizeof(b), "%s strikes %s!", d.name, heroDisplayName(g.party[ti]));
+        setBanner(b, 1.2f);
+        damageHero(ti, dmg, crit, poison);
+        return;
+    }
+
+    if (act->spCost > 0) f.mp = std::max(0, f.mp - act->spCost);
+
+    switch (act->kind) {
+        case EACT_DEFEND:
+            f.defending = true;
+            snprintf(b, sizeof(b), "%s braces for impact!", d.name);
+            setBanner(b, 1.1f);
+            spawnFloater("GUARD", foeScreenX(f), foeScreenY(f) - 24, Color{ 150, 210, 255, 255 });
+            playSoundIf(g.assets.cursor);
+            return;
+
+        case EACT_CHARGE:
+            f.charged = true;
+            snprintf(b, sizeof(b), "%s uses %s!", d.name, (act->name && act->name[0]) ? act->name : "Charge");
+            setBanner(b, 1.2f);
+            spawnFx(FX_SPARKLE, foeScreenX(f), foeScreenY(f) - 16);
+            spawnFloater("POWER UP!", foeScreenX(f), foeScreenY(f) - 26, Color{ 255, 212, 92, 255 });
+            playSoundIf(g.assets.spell);
+            return;
+
+        case EACT_ESCAPE:
+            f.alive = false;
+            spawnFx(FX_POOF, foeScreenX(f), foeScreenY(f) - 14, 0.45f);
+            snprintf(b, sizeof(b), "%s slipped away!", d.name);
+            setBanner(b, 1.4f);
+            spawnFloater("FLED!", foeScreenX(f), foeScreenY(f) - 24, Color{ 255, 232, 130, 255 });
+            playSoundIf(g.assets.cancel);
+            if (aliveFoeCount() == 0 && B.xpGain == 0 && B.gilGain == 0) {
+                B.phase = BP_FLED;
+                B.phaseT = 0.65f;
+            } else {
+                checkBattleEnd();
+            }
+            return;
+
+        case EACT_HEAL: {
+            int best = fi;
+            float lowPct = (float)f.hp / (float)std::max(1, f.maxHp);
+            for (int j = 0; j < (int)B.foes.size(); ++j) {
+                if (!B.foes[j].alive) continue;
+                float p = (float)B.foes[j].hp / (float)std::max(1, B.foes[j].maxHp);
+                if (p < lowPct) { lowPct = p; best = j; }
+            }
+            BattleEnemy& ally = B.foes[best];
+            int amt = std::max(8, (int)roundf(act->power + f.spi * 0.9f));
+            ally.hp = std::min(ally.maxHp, ally.hp + amt);
+            snprintf(b, sizeof(b), "%s casts %s!", d.name, act->name);
+            setBanner(b, 1.25f);
+            spawnFx(FX_SPARKLE, foeScreenX(ally), foeScreenY(ally) - 16);
+            spawnFloater("+" + std::to_string(amt), foeScreenX(ally), foeScreenY(ally) - 26,
+                         Color{ 140, 255, 165, 255 });
+            playSoundIf(g.assets.heal);
+            return;
+        }
+
+        case EACT_DUAL: {
+            f.lungeT = 0.28f;
+            f.charged = false;
+            snprintf(b, sizeof(b), "%s uses %s!", d.name, act->name);
+            setBanner(b, 1.3f);
+            for (int hit = 0; hit < 2; ++hit) {
+                targets.clear();
+                for (int i = 0; i < 3; ++i) if (heroJoined(i) && !g.party[i].ko) targets.push_back(i);
+                if (targets.empty() || B.phase != BP_ACTIVE) break;
+                int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
+                bool crit = false;
+                int raw = physicalDamage((int)roundf(f.atk * chgMult), heroDef(g.party[ti]),
+                                         g.party[ti].row == 1, B.defending[ti], crit, f.critChance);
+                int dmg = std::max(1, (int)roundf(raw * 0.68f));
+                damageHero(ti, dmg, crit, false);
+            }
+            return;
+        }
+
+        case EACT_SKILL:
+        default: {
+            f.lungeT = 0.26f;
+            f.charged = false;
+            const bool isAoe    = (act->flags & EAF_AOE) != 0;
+            const bool isDrain  = (act->flags & EAF_DRAIN) != 0;
+            const bool isPoison = (act->flags & EAF_POISON) != 0;
+            const bool isPierce = (act->flags & EAF_PIERCE) != 0;
+            const bool isPhys   = (act->school == SCH_PHYS);
+            FxKind fx = schoolFxKind(act->school);
+            snprintf(b, sizeof(b), "%s uses %s!", d.name, act->name);
+            setBanner(b, 1.35f);
+            int totalHeal = 0;
+            auto strikeHero = [&](int ti) {
+                int dmg = 1;
+                bool crit = false;
+                if (isPhys) {
+                    int powAtk = (int)roundf((f.atk + act->power * 0.45f) * chgMult);
+                    dmg = physicalDamage(powAtk, heroDef(g.party[ti]),
+                                         !isPierce && g.party[ti].row == 1, B.defending[ti], crit, f.critChance);
+                    if (isAoe) dmg = std::max(1, (int)roundf(dmg * 0.72f));
+                } else {
+                    int magStat = (int)roundf(std::max(f.spi, f.atk * 2 / 3) * 0.58f * chgMult);
+                    dmg = magicDamage(magStat, act->power, heroSpirit(g.party[ti]), 1.0f);
+                    if (isAoe) dmg = std::max(1, (int)roundf(dmg * 0.78f));
+                    if (B.defending[ti]) dmg = std::max(1, dmg / 2);
+                }
+                spawnFx(fx, heroX(ti), heroY(ti) - 10);
+                if (isDrain) totalHeal += std::max(4, dmg / 2);
+                damageHero(ti, dmg, crit, isPoison);
+            };
+            if (isAoe) {
+                for (int ti : targets) {
+                    strikeHero(ti);
+                    if (B.phase != BP_ACTIVE) break;
+                }
+            } else {
+                int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
+                strikeHero(ti);
+            }
+            if (isDrain && totalHeal > 0 && f.alive) {
+                f.hp = std::min(f.maxHp, f.hp + totalHeal);
+                spawnFloater("+" + std::to_string(totalHeal), foeScreenX(f), foeScreenY(f) - 26,
+                             Color{ 150, 255, 165, 255 });
+            }
+            return;
+        }
+    }
 }
 
 // ================================================================ hero actions
@@ -560,11 +659,13 @@ static void executeHeroAttack(int hi, int fi) {
     Hero& h = g.party[hi];
     B.heroLungeT[hi] = 0.22f;
     bool crit = false;
-    int dmg = physicalDamage(heroAtk(h), B.foes[fi].def, h.row == 1, false, crit);
+    ElemRank rank = enemyElemRank(B.foes[fi].kind, SCH_PHYS);
+    float mult = enemyElemMult(B.foes[fi].kind, SCH_PHYS);
+    int dmg = physicalDamage(heroAtk(h), B.foes[fi].def, h.row == 1, false, crit, 10, mult);
     char b[96];
     snprintf(b, sizeof(b), "%s attacks %s!", heroDisplayName(h), enemyDef(B.foes[fi].kind).name);
     setBanner(b, 1.2f);
-    damageFoe(fi, dmg, crit, false, FX_SLASH);
+    damageFoe(fi, dmg, crit, rank, FX_SLASH);
     endHeroTurn();
 }
 
@@ -582,11 +683,12 @@ static void executeHeroSpellOnFoe(int hi, const SpellDef& sp, int fi) {
     if (isShieldBash) B.defending[hi] = true;
 
     auto hitOne = [&](int idx) {
-        bool weak = (sp.school != SCH_NONE) && ((B.foes[idx].weak & (1 << sp.school)) != 0);
+        ElemRank rank = (sp.school != SCH_NONE) ? enemyElemRank(B.foes[idx].kind, sp.school) : ER_C;
+        float mult = (sp.school != SCH_NONE) ? enemyElemMult(B.foes[idx].kind, sp.school) : 1.0f;
         if (sp.school == SCH_PHYS) {
             bool crit = false;
-            int dmg = physicalDamage(heroAtk(h) + sp.power / 2, B.foes[idx].def, false, false, crit);
-            damageFoe(idx, dmg, crit, weak, fx);
+            int dmg = physicalDamage(heroAtk(h) + sp.power / 2, B.foes[idx].def, false, false, crit, 12, mult);
+            damageFoe(idx, dmg, crit, rank, fx);
             if (isShieldBash && B.foes[idx].alive) {
                 float delay = B.foes[idx].boss ? 0.35f : 0.55f;
                 B.foes[idx].atb = std::max(0.0f, B.foes[idx].atb - delay);
@@ -594,8 +696,8 @@ static void executeHeroSpellOnFoe(int hi, const SpellDef& sp, int fi) {
                              Color{ 148, 224, 255, 255 });
             }
         } else {
-            int dmg = magicDamage(heroMag(h), sp.power, B.foes[idx].def, weak);
-            damageFoe(idx, dmg, false, weak, fx);
+            int dmg = magicDamage(heroMag(h), sp.power, B.foes[idx].spi, mult);
+            damageFoe(idx, dmg, false, rank, fx);
         }
     };
 
@@ -1464,20 +1566,18 @@ void battleDraw() {
     });
     for (int i : foeOrder) {
         const BattleEnemy& f = B.foes[i];
-        const Texture2D& t = foeTexture(f);
-        const bool isBig = (g.assets.enemyBig[f.kind].id != 0);
         const bool flying = enemyIsFlying(f.kind);
+        const float sc = enemyBattleScale(f.kind, f.boss);
         float lunge = (f.lungeT > 0) ? sinf(f.lungeT / 0.24f * 3.14159f) * 14.0f : 0.0f;
-        float bob = flying ? (-3.0f + sinf(g.totalTime * 3.2f + i * 1.3f) * 1.5f) : 0.0f;
+        float bob = flying ? (-3.0f + sinf(g.totalTime * 3.4f + i * 1.3f) * 1.5f) : 0.0f;
         float ex = foeScreenX(f) + lunge + sx;
         float ey = foeScreenY(f) + sy;
         float drawW = 0.0f, drawH = 0.0f;
         foeDrawSize(f, drawW, drawH);
-        float padPx = (t.height > 0) ? ((float)enemyPadBot(f.kind, isBig) * (drawH / (float)t.height)) : 0.0f;
         bool targeted = (B.phase == BP_TARGET_FOE && B.targetCursor == i);
-        // Grounded two-tier oval shadow scaled proportionally to the SNES monster footprint
-        float shR = std::max(7.0f, drawW * 0.42f);
-        float shH = f.boss ? 4.5f : 3.2f;
+        // Grounded two-tier oval shadow scaled cleanly to the OpenRTP sprite footprint
+        float shR = std::max(7.0f, drawW * 0.36f);
+        float shH = f.boss ? 4.5f : (sc > 1.2f ? 3.8f : 3.0f);
         float shAlpha = flying ? 0.26f : 0.38f;
         DrawEllipse((int)ex, (int)ey - 1, shR, shH, Fade(BLACK, shAlpha));
         DrawEllipse((int)ex, (int)ey - 1, shR * 0.65f, shH * 0.62f, Fade(BLACK, shAlpha * 0.78f));
@@ -1485,11 +1585,23 @@ void battleDraw() {
             float p = 0.55f + 0.35f * sinf(g.totalTime * 9.0f);
             DrawEllipseLines((int)ex, (int)ey - 1, shR + 2.0f, shH + 1.0f, Fade(Color{ 255, 232, 118, 255 }, p));
         }
-        Color tint = (f.hitT > 0 && ((int)(f.hitT * 30) & 1)) ? Color{ 255, 130, 130, 255 } : WHITE;
-        DrawTexturePro(t, { 0, 0, (float)t.width, (float)t.height },
-                       { floorf(ex - drawW * 0.5f), floorf(ey - drawH + padPx + bob), drawW, drawH },
-                       { 0, 0 }, 0.0f, tint);
-        float bw = f.boss ? 48.0f : std::max(22.0f, std::min(34.0f, drawW + 4.0f));
+        Color tint = WHITE;
+        if (f.hitT > 0 && ((int)(f.hitT * 30) & 1)) {
+            tint = Color{ 255, 130, 130, 255 };
+        } else if (f.charged) {
+            float glow = 0.5f + 0.5f * sinf(g.totalTime * 11.0f);
+            tint = Color{ 255, (unsigned char)(230 + glow * 25), (unsigned char)(150 + glow * 55), 255 };
+        }
+        // Live OpenRTP 3-frame ping-pong animation facing right (row 1) toward heroes!
+        float animHz = (f.lungeT > 0) ? 10.0f : (flying ? 5.2f : 3.2f);
+        int animStep = (int)floorf(g.totalTime * animHz + f.animPhase);
+        drawMonsterSprite(f.kind, 1, animStep, ex, ey + bob, sc, tint);
+        if (f.defending) {
+            float rr = std::max(11.0f, drawW * 0.44f);
+            DrawRing({ ex, ey - drawH * 0.45f }, rr - 1.5f, rr, 0, 360, 18,
+                     Fade(Color{ 130, 200, 255, 255 }, 0.52f));
+        }
+        float bw = f.boss ? 46.0f : std::max(22.0f, std::min(34.0f, drawW));
         float hpPct = (float)f.hp / std::max(1, f.maxHp);
         Color barCol = f.boss ? Color{ 255, 192, 68, 255 }
                               : (hpPct > 0.35f ? Color{ 232, 88, 88, 255 } : Color{ 255, 148, 64, 255 });
