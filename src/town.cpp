@@ -377,7 +377,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
                     "You took the Last Corner flat and brought back Tamsin's split-time token — here's your crew bonus!" });
                 act = DLG_FINISH_QUEST_LOCKET;
             } else if (q.state <= QS_OFFERED) {
-                auto lk = apfa::owLocketSite(g.worldSeed ? g.worldSeed : 1337u);
+                auto lk = apfa::owLocketSite(g.worldSeed);
                 char buf[220];
                 std::snprintf(buf, sizeof(buf),
                     "I dropped my sister Tamsin's split-time token out at the Last Corner, %s of Elmswick Paddock. Could you run out and recover it?",
@@ -385,7 +385,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
                 lines.push_back({ FACE_WOMAN, "Maren", buf });
                 act = DLG_START_QUEST_LOCKET;
             } else {
-                auto lk = apfa::owLocketSite(g.worldSeed ? g.worldSeed : 1337u);
+                auto lk = apfa::owLocketSite(g.worldSeed);
                 char buf[200];
                 std::snprintf(buf, sizeof(buf),
                     "The Last Corner lies %s of Elmswick Paddock — head out the gates and check your map.",
@@ -406,7 +406,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
                     "Real Star Metal straight from Hollow Tunnel's deep vault! Bram's forge is hot — take your cut and check our upgraded stock inside!" });
                 act = DLG_FINISH_QUEST_DEEP;
             } else if (q.state <= QS_OFFERED) {
-                auto cave = apfa::owStartCavern(g.worldSeed ? g.worldSeed : 1337u);
+                auto cave = apfa::owStartCavern(g.worldSeed);
                 char buf[220];
                 std::snprintf(buf, sizeof(buf),
                     "Bram's Works Garage needs Star Metal from the deepest vault of Hollow Tunnel, %s of Elmswick Paddock. Bring an ingot and we'll open our custom alloy stock!",
@@ -414,7 +414,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
                 lines.push_back({ FACE_VILLAGER2, "Nell", buf });
                 act = DLG_START_QUEST_DEEP;
             } else {
-                auto cave = apfa::owStartCavern(g.worldSeed ? g.worldSeed : 1337u);
+                auto cave = apfa::owStartCavern(g.worldSeed);
                 char buf[200];
                 std::snprintf(buf, sizeof(buf),
                     "Star Metal rests in the deepest vault of Hollow Tunnel, %s of Elmswick Paddock.",
@@ -426,7 +426,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
             return;
         }
         if (n.spec.archetype == apfa::TNPC_FERRYMAN) {
-            uint32_t sd = g.worldSeed ? g.worldSeed : 1337u;
+            uint32_t sd = g.worldSeed;
             int nextIsle = 0;
             for (int i = 0; i < TIDE_ISLANDS; ++i) {
                 if (!(g.tideMask & (1 << i))) { nextIsle = i; break; }

@@ -20,7 +20,7 @@ void pulseBlocked() {
 }
 
 static bool owClickWalkable(bool canSail, int tx, int ty) {
-    auto cell = apfa::owSampleTile(g.worldSeed ? g.worldSeed : 1337u, tx, ty);
+    auto cell = apfa::owSampleTile(g.worldSeed, tx, ty);
     if (canSail) return apfa::owIsSailable(cell.kind) || apfa::owIsWalkableOnFoot(cell.kind);
     return apfa::owIsWalkableOnFoot(cell.kind);
 }
@@ -78,7 +78,7 @@ static bool canMoveToOw(float x, float y, bool& wouldBoardShip, bool& wouldDisem
     wouldDisembark = false;
     int tx = (int)floorf(x);
     int ty = (int)floorf(y);
-    auto cell = apfa::owSampleTile(g.worldSeed ? g.worldSeed : 1337u, tx, ty);
+    auto cell = apfa::owSampleTile(g.worldSeed, tx, ty);
 
     if (g.onShip) {
         if (apfa::owIsSailable(cell.kind)) return true;
@@ -101,7 +101,7 @@ void overworldUpdate(float dt) {
     // Warm the neighbourhood on the worker thread while the player walks,
     // so crossing a continent border (or entering a town near one) finds
     // its continents resident instead of generating them inside the frame.
-    apfa::owPrefetchAround(g.worldSeed ? g.worldSeed : 1337u,
+    apfa::owPrefetchAround(g.worldSeed,
                            (int)floorf(g.px), (int)floorf(g.py));
     g.totalTime += dt;
     g.runTime += dt;
@@ -225,7 +225,7 @@ void overworldUpdate(float dt) {
                 g.py = ny; moved = true;
             }
             if (moved) {
-                auto endCell = apfa::owSampleTile(g.worldSeed ? g.worldSeed : 1337u,
+                auto endCell = apfa::owSampleTile(g.worldSeed,
                                                   (int)floorf(g.px), (int)floorf(g.py));
                 if (!wasOnShip && g.hasBoat && apfa::owIsWater(endCell.kind)) {
                     g.onShip = true;
@@ -254,7 +254,7 @@ void overworldUpdate(float dt) {
             // never build a continent (overworld_gen.hpp): if this one is not
             // resident yet the banner waits for the prefetch worker.
             std::string reg;
-            if (apfa::owRegionTitleCached(g.worldSeed ? g.worldSeed : 1337u, curTx, curTy, reg) &&
+            if (apfa::owRegionTitleCached(g.worldSeed, curTx, curTy, reg) &&
                 reg != g.regionName) {
                 g.regionName = reg;
                 g.regionBannerT = 2.4f;
@@ -265,7 +265,7 @@ void overworldUpdate(float dt) {
                 (curTx != g.owLastSiteTx || curTy != g.owLastSiteTy)) {
                 apfa::OwSiteInfo s;
                 bool resident = true;
-                if (apfa::owSiteAtTileCached(g.worldSeed ? g.worldSeed : 1337u,
+                if (apfa::owSiteAtTileCached(g.worldSeed,
                                              curTx, curTy, s, &resident) && resident) {
                     float cx = (float)s.tx + 0.5f, cy = (float)s.ty + 0.5f;
                     if (hypotf(g.px - cx, g.py - cy) < 0.36f) {
@@ -278,20 +278,20 @@ void overworldUpdate(float dt) {
             if (g.encounterGrace > 0.0f) g.encounterGrace = std::max(0.0f, g.encounterGrace - dt);
             apfa::OwSiteInfo nearTown;
             bool sitesComplete = true;
-            bool safeNearTown = apfa::owNearestSiteCached(g.worldSeed ? g.worldSeed : 1337u,
+            bool safeNearTown = apfa::owNearestSiteCached(g.worldSeed,
                                                           curTx, curTy, 3, nearTown,
                                                           true, false, &sitesComplete);
             // Incomplete answer (continent still generating): skip this frame's
             // roll rather than blocking; the prefetch is already running.
             if (sitesComplete && !safeNearTown && g.encounterGrace <= 0.0f) {
-                auto cell = apfa::owSampleTile(g.worldSeed ? g.worldSeed : 1337u, curTx, curTy);
+                auto cell = apfa::owSampleTile(g.worldSeed, curTx, curTy);
                 bool atSea = g.onShip || apfa::owIsWater(cell.kind);
                 float rateMul = atSea ? 0.65f
                               : (cell.hasRoad ? 0.45f
                               : (cell.kind == apfa::OWT_FOREST_LEAF || cell.kind == apfa::OWT_FOREST_PINE ||
                                  cell.kind == apfa::OWT_FOREST_SNOW || cell.kind == apfa::OWT_SWAMP ? 1.30f : 1.0f));
                 g.stepDist += dist * rateMul;
-                uint32_t eh = hash2i(g.stepCounter, g.defeatedCount, (g.worldSeed ? g.worldSeed : 1337u) ^ 0x91e3u);
+                uint32_t eh = hash2i(g.stepCounter, g.defeatedCount, g.worldSeed ^ 0x91e3u);
                 float threshold = 26.0f + (float)(eh % 9u); // 26..34 land (~40..52 sea)
                 if (g.stepDist >= threshold) {
                     g.stepDist = 0.0f;

@@ -209,7 +209,7 @@ void resolveDialogAction(DialogAction a) {
             }
             playSoundIf(g.assets.treasure);
             pushToast("Launch hired! Step onto any coastline on the World Map to sail.");
-            uint32_t sd = g.worldSeed ? g.worldSeed : 1337u;
+            uint32_t sd = g.worldSeed;
             int nextIsle = 0;
             for (int i = 0; i < TIDE_ISLANDS; ++i) {
                 if (!(g.tideMask & (1 << i))) { nextIsle = i; break; }
@@ -1563,7 +1563,7 @@ void drawMenuScreen() {
                         UiCol::CREAM, 8);
 
         std::string prog;
-        uint32_t seed = g.worldSeed ? g.worldSeed : 1337u;
+        uint32_t seed = g.worldSeed;
         float owX = townActive() ? (float)g.currentTownOwTx
                   : (dungeonActive() ? g.owReturnX : g.px);
         float owY = townActive() ? (float)g.currentTownOwTy

@@ -13,7 +13,6 @@
 
 namespace {
 
-static uint32_t sWorldSeed = 0;
 static std::string sPromptBuf;
 static OwRegion sCompatRegion;
 static OwPlate  sCompatPlate;
@@ -110,14 +109,14 @@ static OwTerrain toLegacyTerrain(apfa::OwTileKind k) {
 }
 
 static uint32_t activeSeed() {
-    return g.worldSeed ? g.worldSeed : (sWorldSeed ? sWorldSeed : 1337u);
+    return g.worldSeed;
 }
 
 } // namespace
 
 // ================================================================ Lifecycle
 void worldInit(uint32_t seed) {
-    sWorldSeed = seed ? seed : 1337u;
+    g.worldSeed = seed;
 }
 
 void worldReset(uint32_t seed) {

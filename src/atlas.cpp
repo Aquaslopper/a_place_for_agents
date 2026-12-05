@@ -98,7 +98,7 @@ void atlasJournalDraw(float ox, float oy) {
     const int originY = static_cast<int>(floorf(partyY)) - (BH / 2) * TILES_PER_BLOCK;
     const int spanX = BW * TILES_PER_BLOCK;
     const int spanY = BH * TILES_PER_BLOCK;
-    const uint32_t seed = g.worldSeed ? g.worldSeed : 1337u;
+    const uint32_t seed = g.worldSeed;
 
     // Quiet 1px recessed seam so the map sits flush inside the gilded outer window.
     DrawRectangleLines(static_cast<int>(px) - 1, static_cast<int>(py) - 1,
