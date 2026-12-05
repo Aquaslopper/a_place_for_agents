@@ -53,6 +53,7 @@ struct WallDecal {
 
 struct CarpetStair {
     int x0, y, w;
+    bool stone = false;
 };
 
 // Negative RoomProp::tex encodes CC0 snes_interior.png multi-tile cutouts cleanly,
@@ -331,7 +332,7 @@ static void drawFloorTile(const Texture2D& tex, IntFloorStyle fs, int x, int y, 
         DrawRectangle((int)sx, (int)sy, 16, 16, Fade(Color{ 48, 28, 14, 255 }, 0.06f));
 }
 
-static void drawWallFaceTile(const Texture2D& tex, IntWallStyle ws, int x, bool upper, float sx, float sy) {
+static void drawWallFaceTile(const Texture2D& tex, IntWallStyle ws, int x, int y, bool upper, float sx, float sy) {
     int baseRow = 2;
     switch (ws) {
         case WS_PLASTER:      baseRow = 2;  break;
@@ -341,7 +342,16 @@ static void drawWallFaceTile(const Texture2D& tex, IntWallStyle ws, int x, bool 
         case WS_MOSS_STONE:   baseRow = 8;  break;
         case WS_KEEP_STONE:   baseRow = 10; break;
     }
-    int col = 14 + (x & 3);
+    // Canonical OpenRTP Interior.png wall layout (cols 14..17):
+    //   14 = left wall edge, 15 = seamless repeatable interior span,
+    //   16 = right wall edge, 17 = 1-tile-wide narrow pillar wall.
+    uint8_t want = upper ? IC_WALL_U : IC_WALL_L;
+    bool sameL = (planCell(sPlan, x - 1, y) == want);
+    bool sameR = (planCell(sPlan, x + 1, y) == want);
+    int col = (!sameL && !sameR) ? 17
+            : (!sameL)           ? 14
+            : (!sameR)           ? 16
+                                 : 15;
     int row = baseRow + (upper ? 0 : 1);
     DrawTexturePro(tex, { col * 16.0f, row * 16.0f, 16.0f, 16.0f },
                    { sx, sy, 16.0f, 16.0f }, { 0, 0 }, 0.0f, WHITE);
@@ -469,7 +479,7 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         addP(SP_CRATE,  2.5f, 8.8f, true, 0.8f, 0.7f);
         addP(SP_POT,    12.8f, 10.1f, true, 0.8f, 0.7f);
         addP(SP_PLANT_PALM, 2.6f, 5.7f, true, 0.7f, 0.6f);
-        addP(SP_PLANT_FLOWER, 13.5f, 5.7f, false, 0.6f, 0.6f);
+        addP(SP_PLANT_FLOWER, 13.4f, 4.3f, false, 0.6f, 0.6f);
         addP(SP_PLANT_FLOWER, 6.2f, 10.2f, false, 0.6f, 0.6f);
         addP(SP_PLANT_FLOWER, 10.8f, 10.2f, false, 0.6f, 0.6f);
     } else if (b.kind == 6) {
@@ -521,7 +531,7 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         addP(SP_OPEN_BOOK, 10.5f, 5.45f, false, 0.3f, 0.3f);
         addP(SP_CANDLE,    12.0f, 5.45f, false, 0.3f, 0.3f);
         addP(SP_DRINK_BAR, 13.8f, 4.2f, true, 0.9f, 0.8f);
-        addP(SP_BOOKSHELF_SM, 9.1f, 4.1f, true, 0.9f, 0.8f);
+        addP(SP_BOOKSHELF_SM, 8.25f, 4.1f, true, 0.9f, 0.8f);
 
         // Lively tavern feast table with roast meat, salad, wine & chairs
         addP(SP_TABLE_LONG_H, 5.0f, 8.1f, true, 2.8f, 0.85f);
@@ -604,7 +614,7 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         addP(SP_PILLAR, 18.3f, 7.2f, true, 0.8f, 0.7f);
         addP(SP_PILLAR, 2.7f, 10.8f, true, 0.8f, 0.7f);
         addP(SP_PILLAR, 18.3f, 10.8f, true, 0.8f, 0.7f);
-        addP(SP_BOOKSHELF_SM, 3.5f, 6.2f, true, 0.9f, 0.75f);
+        addP(SP_BOOKSHELF_SM, 4.4f, 6.2f, true, 0.9f, 0.75f);
         addP(SP_PIANO,        16.8f, 6.3f, true, 2.2f, 0.75f); // chapel organ!
     } else if (b.kind == 9) {
         // ============================================================
@@ -669,11 +679,11 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         sPlan.rugs.push_back({ 15, 6, 17, 25, true });
         sPlan.rugs.push_back({ 25, 6, 29, 9, true });  // Royal bedroom plush crimson rug
         sPlan.rugs.push_back({ 3,  6, 7,  9, false }); // Library woven study rug
-        sPlan.stairs.push_back({ 15, 6, 3 });
-        sPlan.stairs.push_back({ 15, 13, 3 });
-        sPlan.stairs.push_back({ 15, 21, 3 });
-        sPlan.stairs.push_back({ 5, 13, 2 });
-        sPlan.stairs.push_back({ 26, 13, 2 });
+        sPlan.stairs.push_back({ 15, 6, 3, false });
+        sPlan.stairs.push_back({ 15, 13, 3, false });
+        sPlan.stairs.push_back({ 15, 21, 3, false });
+        sPlan.stairs.push_back({ 5, 13, 2, true });
+        sPlan.stairs.push_back({ 26, 13, 2, true });
 
         // Wall decals: stained glass rose windows, crimson banners & blazing sconces across all rooms
         addWall(24, 4, 1, 1, 16.0f, 1.05f, false, false, true);
@@ -702,22 +712,24 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         addP(SP_ARMOR_STATUE, 19.5f, 10.1f, true, 0.8f, 0.7f);
 
         // --- C: NW Royal Library & Archive ---
-        addP(SP_BOOKSHELF_TALL, 3.6f, 5.1f, true, 2.4f, 0.6f);
-        addP(SP_BOOKSHELF_TALL, 7.2f, 5.1f, true, 2.4f, 0.6f);
-        addP(SP_TABLE_ROUND,    5.5f, 7.8f, true, 1.0f, 0.85f);
-        addP(SP_CRYSTAL_BALL,   5.5f, 7.3f, false, 0.5f, 0.5f);
-        addP(SP_VELVET_CHAIR,   4.1f, 7.8f, true, 0.8f, 0.7f);
+        addP(SP_BOOKSHELF_TALL, 3.5f, 5.55f, true, 2.7f, 0.65f);
+        addP(SP_BOOKSHELF_TALL, 7.5f, 5.55f, true, 2.7f, 0.65f);
+        addP(SP_TABLE_ROUND,    5.4f, 7.9f, true, 1.0f, 0.85f);
+        addP(SP_OPEN_BOOK,      5.4f, 7.65f, false, 0.35f, 0.35f);
+        addP(SP_VELVET_CHAIR,   4.1f, 7.9f, true, 0.8f, 0.7f);
+        addP(SP_CRYSTAL_BALL,   7.9f, 7.8f, true, 0.85f, 0.7f);
         addP(SP_PLANT_PALM,     2.6f, 9.8f, true, 0.7f, 0.6f);
-        addP(SP_BOOKSHELF_SM,   7.8f, 9.9f, true, 0.9f, 0.6f);
 
         // --- E: NE Royal Sleeping Chambers ---
-        addP(SP_BED_V,      25.3f, 6.2f, true, 0.95f, 1.5f);
-        addP(SP_BED_V,      29.2f, 6.2f, true, 0.95f, 1.5f);
-        addP(SP_TABLE_SQ,   27.3f, 5.7f, true, 0.85f, 0.7f);
-        addP(SP_CANDLE,     27.3f, 5.2f, false, 0.4f, 0.4f);
-        addP(SP_WARDROBE,   24.5f, 9.6f, true, 0.9f, 0.7f);
-        addP(SP_CLOCK,      30.2f, 5.5f, true, 0.8f, 0.7f);
-        addP(SP_PIANO,      28.8f, 9.8f, true, 2.1f, 0.75f);
+        addP(SP_WARDROBE,   24.5f, 5.15f, true, 0.9f, 0.7f);
+        addP(SP_BED_V,      25.8f, 6.2f, true, 0.95f, 1.5f);
+        addP(SP_TABLE_SQ,   27.35f, 5.7f, true, 0.85f, 0.7f);
+        addP(SP_CANDLE,     27.35f, 5.2f, false, 0.4f, 0.4f);
+        addP(SP_BED_V,      28.9f, 6.2f, true, 0.95f, 1.5f);
+        addP(SP_CLOCK,      30.25f, 5.3f, true, 0.8f, 0.7f);
+        addP(SP_TABLE_ROUND,28.7f, 8.7f, true, 0.9f, 0.75f);
+        addP(SP_VASE,       28.7f, 8.45f, false, 0.3f, 0.3f);
+        addP(SP_CHAIR_E,    27.6f, 8.7f, false, 0.55f, 0.5f);
 
         // --- B: Central Colonnaded Gallery ---
         addP(SP_PILLAR,       12.2f, 16.0f, true, 0.8f, 0.7f);
@@ -786,13 +798,13 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         addWall(24, 3, 2, 1, 9.5f, 1.1f);                      // grand landscape painting
         addWall(22, 4, 2, 2, 16.5f, 2.0f);                     // tall velvet drapes
         addWall(24, 1, 1, 1, 4.0f, 2.2f, false, false, true);  // study window
-        addWall(24, 0, 1, 1, 7.6f, 1.3f, false, true, false);
-        addWall(24, 0, 1, 1, 12.4f, 1.3f, false, true, false);
+        addWall(24, 0, 1, 1, 5.1f, 2.2f, false, true, false);  // unobstructed west sconce
+        addWall(24, 0, 1, 1, 15.1f, 2.2f, false, true, false); // unobstructed east sconce
 
-        addP(SP_BOOKSHELF_TALL, 7.5f, 3.8f, true, 2.7f, 0.7f);
-        addP(SP_BOOKSHELF_TALL, 13.5f, 3.8f, true, 2.7f, 0.7f);
+        addP(SP_BOOKSHELF_TALL, 7.5f, 3.55f, true, 2.7f, 0.7f);
+        addP(SP_BOOKSHELF_TALL, 13.5f, 3.55f, true, 2.7f, 0.7f);
         addP(SP_FIREPLACE,      3.6f, 4.1f, true, 2.8f, 0.8f);
-        addP(SP_CLOCK,          15.5f, 4.2f, true, 0.85f, 0.75f);
+        addP(SP_CLOCK,          15.85f, 4.2f, true, 0.85f, 0.75f);
         addP(SP_VELVET_CHAIR,   10.5f, 3.9f, true, 0.85f, 0.75f);
 
         // Council desk with open chronicle & glowing brass candlesticks
@@ -850,8 +862,9 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
 
         // Trade counter & weapon workbenches
         addP(SP_COUNTER_3,  11.6f, 6.5f, true, 2.8f, 0.8f);
-        addP(SP_SWORD,      10.8f, 6.25f, false, 0.3f, 0.3f);
-        addP(SP_HELM,       12.3f, 6.25f, false, 0.3f, 0.3f);
+        addP(SP_SWORD,      10.6f, 6.25f, false, 0.3f, 0.3f);
+        addP(SP_HELM,       11.7f, 6.25f, false, 0.3f, 0.3f);
+        addP(SP_LANTERN,    12.7f, 6.25f, false, 0.3f, 0.3f);
 
         addP(SP_TABLE_LONG_V, 2.7f, 6.8f, true, 0.9f, 2.6f);
         addP(SP_HAMMER,       2.7f, 6.1f, false, 0.3f, 0.3f);
@@ -863,8 +876,6 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         addP(SP_CRATE,         4.1f, 9.1f, true, 0.8f, 0.7f);
         addP(SP_CRATE,        15.2f, 9.1f, true, 0.8f, 0.7f);
         addP(SP_BARREL,       14.1f, 9.1f, true, 0.8f, 0.7f);
-        addP(SP_LANTERN,       7.5f, 9.1f, false, 0.4f, 0.4f);
-        addP(SP_LANTERN,      11.5f, 9.1f, false, 0.4f, 0.4f);
     } else {
         // ============================================================
         // COTTAGES — 5 Completely Distinct SNES Homes!
@@ -928,13 +939,13 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
             sPlan.rugs.push_back({ 10, 10, 12, 11, true });
 
             addWall(24, 1, 1, 1, 5.0f, 2.2f, false, false, true);
-            addWall(25, 0, 1, 1, 7.0f, 2.2f);
+            addWall(25, 0, 1, 1, 6.5f, 2.2f);
             addWall(24, 3, 2, 1, 11.0f, 2.1f);
             addWall(24, 1, 1, 1, 14.0f, 2.2f, false, false, true);
 
             addP(SP_STOVE,        2.8f, 4.1f, true, 0.9f, 0.8f);
             addP(SP_STOVE,        3.9f, 4.1f, true, 0.9f, 0.8f);
-            addP(SP_CABINET,      8.1f, 4.1f, true, 0.9f, 0.8f);
+            addP(SP_CABINET,      8.4f, 4.1f, true, 0.9f, 0.8f);
             addP(SP_TABLE_LONG_H, 12.2f, 6.8f, true, 2.8f, 0.8f);
             addP(SP_ROAST,        11.3f, 6.55f, false, 0.3f, 0.3f);
             addP(SP_SALAD,        12.3f, 6.55f, false, 0.3f, 0.3f);
@@ -946,7 +957,7 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
             addP(SP_BARREL,       2.6f, 8.9f, true, 0.8f, 0.7f);
             addP(SP_POT,          3.6f, 8.9f, true, 0.8f, 0.7f);
             addP(SP_BED_H,        6.2f, 8.9f, true, 1.8f, 0.85f);
-            addP(SP_PLANT_FLOWER,14.8f, 4.8f, false, 0.6f, 0.6f);
+            addP(SP_PLANT_FLOWER,15.3f, 4.2f, false, 0.6f, 0.6f);
         } else if (variant == 2) {
             // Variant 2: Scholar & Cartographer's Arcane Study
             initGrid(18, 13, WS_PURPLE_STONE, FS_WOOD_PANEL, FS_SLATE, true);
@@ -958,7 +969,7 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
             room.npcX = 8.8f;  room.npcY = 5.2f;
 
             sPlan.hasArcaneCircle = true;
-            sPlan.arcaneX = 11.8f; sPlan.arcaneY = 6.2f;
+            sPlan.arcaneX = 11.3f; sPlan.arcaneY = 6.2f;
             sPlan.rugs.push_back({ 3, 6, 7, 8, true });
             sPlan.rugs.push_back({ 7, 10, 9, 11, true });
 
@@ -966,10 +977,10 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
             addWall(24, 4, 1, 1, 8.5f, 2.2f, false, false, true);
             addWall(24, 0, 1, 1, 10.8f, 2.2f, false, true, false);
 
-            addP(SP_BOOKSHELF_TALL, 3.8f, 4.0f, true, 2.7f, 0.75f);
-            addP(SP_BOOKSHELF_TALL, 13.8f, 4.0f, true, 2.7f, 0.75f);
+            addP(SP_BOOKSHELF_TALL, 3.6f, 4.55f, true, 2.7f, 0.75f);
+            addP(SP_BOOKSHELF_TALL, 14.3f, 4.55f, true, 2.7f, 0.75f);
             addP(SP_CLOCK,          7.2f, 4.1f, true, 0.85f, 0.75f);
-            addP(SP_CRYSTAL_BALL,  13.2f, 7.6f, true, 0.85f, 0.75f);
+            addP(SP_CRYSTAL_BALL,  14.8f, 7.2f, true, 0.85f, 0.75f);
             addP(SP_TABLE_LONG_H,   5.2f, 7.1f, true, 2.8f, 0.8f);
             addP(SP_OPEN_BOOK,      4.5f, 6.85f, false, 0.3f, 0.3f);
             addP(SP_SCROLLS,        5.5f, 6.85f, false, 0.3f, 0.3f);
@@ -992,7 +1003,7 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
             sPlan.rugs.push_back({ 6, 10, 8, 11, true });
 
             addWall(24, 1, 1, 1, 3.0f, 2.2f, false, false, true);
-            addWall(25, 0, 1, 1, 5.2f, 2.2f);
+            addWall(25, 0, 1, 1, 6.3f, 2.2f);
             addWall(26, 2, 1, 1, 11.0f, 2.2f);
             addWall(24, 1, 1, 1, 14.0f, 2.2f, false, false, true);
 
@@ -1394,9 +1405,9 @@ void roomDraw() {
                                 Color{ 210, 212, 224, 255 });
                 }
             } else if (c == IC_WALL_U) {
-                drawWallFaceTile(sheet, sPlan.wallStyle, x, true, sx, sy);
+                drawWallFaceTile(sheet, sPlan.wallStyle, x, y, true, sx, sy);
             } else if (c == IC_WALL_L) {
-                drawWallFaceTile(sheet, sPlan.wallStyle, x, false, sx, sy);
+                drawWallFaceTile(sheet, sPlan.wallStyle, x, y, false, sx, sy);
             } else {
                 IntFloorStyle fs = (c == IC_FLOOR_ALT) ? sPlan.floorAlt : sPlan.floorPrimary;
                 drawFloorTile(sheet, fs, x, y, sx, sy);
@@ -1424,10 +1435,16 @@ void roomDraw() {
     }
     for (const auto& st : sPlan.stairs) {
         for (int i = 0; i < st.w; ++i) {
-            int cx = (i == 0) ? 15 : ((i == st.w - 1) ? 17 : 16);
-            DrawTexturePro(sheet, { cx * 16.0f, 15 * 16.0f, 16.0f, 16.0f },
-                           { ox + (st.x0 + i) * 16.0f, oy + st.y * 16.0f, 16.0f, 16.0f },
-                           { 0, 0 }, 0.0f, WHITE);
+            if (st.stone) {
+                DrawTexturePro(sheet, { 21 * 16.0f, 3 * 16.0f, 16.0f, 16.0f },
+                               { ox + (st.x0 + i) * 16.0f, oy + st.y * 16.0f, 16.0f, 16.0f },
+                               { 0, 0 }, 0.0f, WHITE);
+            } else {
+                int cx = (i == 0) ? 15 : ((i == st.w - 1) ? 17 : 16);
+                DrawTexturePro(sheet, { cx * 16.0f, 15 * 16.0f, 16.0f, 16.0f },
+                               { ox + (st.x0 + i) * 16.0f, oy + st.y * 16.0f, 16.0f, 16.0f },
+                               { 0, 0 }, 0.0f, WHITE);
+            }
         }
     }
     if (sPlan.hasArcaneCircle) {
@@ -1449,8 +1466,16 @@ void roomDraw() {
         float dx = floorf(ox + d.tx * TILE);
         float dy = floorf(oy + d.ty * TILE);
         float sw = d.cw * 16.0f, sh = d.ch * 16.0f;
-        DrawTexturePro(sheet, { d.col * 16.0f, d.row * 16.0f, sw, sh },
-                       { dx, dy, sw, sh }, { 0, 0 }, 0.0f, WHITE);
+        if (d.col == 22 && d.row == 4 && d.cw == 2 && d.ch == 2) {
+            // Compose 2-row red velvet drapes using upper pleats (row 4) + gold-fringed hem (row 6)
+            DrawTexturePro(sheet, { 22 * 16.0f, 4 * 16.0f, 32.0f, 16.0f },
+                           { dx, dy, 32.0f, 16.0f }, { 0, 0 }, 0.0f, WHITE);
+            DrawTexturePro(sheet, { 22 * 16.0f, 6 * 16.0f, 32.0f, 16.0f },
+                           { dx, dy + 16.0f, 32.0f, 16.0f }, { 0, 0 }, 0.0f, WHITE);
+        } else {
+            DrawTexturePro(sheet, { d.col * 16.0f, d.row * 16.0f, sw, sh },
+                           { dx, dy, sw, sh }, { 0, 0 }, 0.0f, WHITE);
+        }
         if (d.torchGlow) {
             float p = 0.85f + 0.15f * sinf(g.totalTime * 6.5f + d.tx * 2.1f);
             DrawCircleGradient((int)(dx + sw * 0.5f), (int)(dy + sh * 0.45f), 26.0f * p,

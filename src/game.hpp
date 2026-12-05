@@ -402,6 +402,8 @@ struct Assets {
     Texture2D grassTile[4]{}, grassDarkTile{}, soilTile{}, waterTile{};
     Texture2D autoCobble{}, autoFlagstone{}, autoDirt{}, autoTallgrass{};
     Texture2D snesInterior{}, snesDungeon{};
+    Texture2D castleWallWarm{}, castleWallSlate{};
+    Texture2D townBrazier{};
     Texture2D townSignGoods{}, townSignInn{}, townSignWeapon{}, townBannerVert{}, townBannerShort{};
     Texture2D townMarketRed{}, townMarketOrange{}, townMarketSacks{}, townRoundTurret{}, townSpireTurret{}, townGateDouble{}, townWallIvy{}, castleRoyal{};
     // dungeon stairs

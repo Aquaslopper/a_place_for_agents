@@ -142,41 +142,38 @@ void placeBuildingInLot(TownDef& t, const LotSlot& lot, TownBuildingKind kind,
         }
     }
 
-    // Civic accents cleanly beside doorways (baked hanging INN/potion/sword signs &
-    // crimson heraldic banners now live directly on each rebuilt SNES building facade!)
+    // Civic accents cleanly beside doorways (note: shop, inn & house_0..4 sprites
+    // already include baked potted flower cups & window boxes on their facades, so
+    // avoid stacking duplicate loose flowerbeds directly in front of them!).
     int flankX = leftX;
     if (flankX == b.doorTx) flankX = leftX + fw - 1;
     switch (kind) {
         case TB_SHOP:
-            addPropSafe(t, TP_FLOWERBED, flankX, baseTy + 1, false);
             addPropSafe(t, TP_CRATE, leftX + fw - 1, baseTy + 1, true);
             break;
         case TB_INN:
-            addPropSafe(t, TP_FLOWERBED, flankX, baseTy + 1, false);
-            addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, false);
+            addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, true);
             break;
         case TB_SMITHY:
-            addPropSafe(t, TP_TORCH, flankX, baseTy + 1, false);
+            addPropSafe(t, TP_TORCH, flankX, baseTy + 1, true);
             addPropSafe(t, TP_BARREL, leftX + fw - 1, baseTy + 1, true);
             break;
         case TB_TEMPLE:
-            addPropSafe(t, TP_TORCH, leftX, baseTy + 1, false);
-            addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, false);
+            addPropSafe(t, TP_TORCH, leftX, baseTy + 1, true);
+            addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, true);
             break;
         case TB_MANOR:
-            addPropSafe(t, TP_TORCH, leftX, baseTy + 1, false);
-            addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, false);
+            addPropSafe(t, TP_TORCH, leftX, baseTy + 1, true);
+            addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, true);
             break;
         case TB_CASTLE:
-            addPropSafe(t, TP_TORCH, leftX, baseTy + 1, false);
+            addPropSafe(t, TP_TORCH, leftX, baseTy + 1, true);
             addPropSafe(t, TP_STATUE, leftX + 1, baseTy + 1, true);
             addPropSafe(t, TP_STATUE, leftX + fw - 2, baseTy + 1, true);
-            addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, false);
+            addPropSafe(t, TP_TORCH, leftX + fw - 1, baseTy + 1, true);
             break;
         default:
-            if (b.index % 2 == 0)
-                addPropSafe(t, TP_FLOWERBED, leftX, baseTy + 1, false);
-            else
+            if (b.index % 2 == 1)
                 addPropSafe(t, TP_BARREL, leftX + fw - 1, baseTy + 1, true);
             break;
     }
@@ -198,11 +195,12 @@ void decorateOpenLot(TownDef& t, const LotSlot& lot, int kind, Rng& rng) {
         }
         addPropSafe(t, TP_BARREL, x0, yBot, true);
     } else if (kind == 1) {
-        // Open-air market stalls
+        // Open-air market stalls: pair orange (22,6) & red (23,6) flower crates side-by-side
         fillRect(t, x0, yTop, x1, yBot + 1, t.tier == TIER_HAMLET ? TT_ROAD : TT_COBBLE);
-        addPropSafe(t, TP_MARKET_FLOWERS_RED,    x0 + 1, yTop + 1, true);
+        addPropSafe(t, TP_MARKET_FLOWERS_ORANGE, x0 + 1, yTop + 1, true);
+        addPropSafe(t, TP_MARKET_FLOWERS_RED,    x0 + 2, yTop + 1, true);
         if (lot.width >= 5)
-            addPropSafe(t, TP_MARKET_FLOWERS_ORANGE, x0 + 3, yTop + 1, true);
+            addPropSafe(t, TP_BARREL,            x1 - 1, yTop + 1, true);
         addPropSafe(t, TP_MARKET_SACKS,          x0 + 1, yBot,     true);
         addPropSafe(t, TP_CRATE,                 x1 - 1, yBot,     true);
     } else {
@@ -468,19 +466,21 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
         setTile(t, t.w - 1, y, TT_WALL_FACE);
     }
 
-    // 2. Multi-Tiered Parcelyte Castle Citadel Precinct (x = 16..51, y = 4..26)
-    const int cX0 = 16, cX1 = 51, cY0 = 4, cY1 = 26;
+    // 2. Multi-Tiered Parcelyte Castle Citadel Precinct (x = 16..51, y = 3..26)
+    //    True 2-tile-tall perspective north (y=3..4) & south (y=25..26) curtain walls
+    //    plus dedicated vertical east/west battlement parapet walls (cX0=16, cX1=51)!
+    const int cX0 = 16, cX1 = 51, cY0 = 3, cY1 = 26;
     // Blue-slate royal flagstone court across entire castle interior
-    fillRect(t, cX0 + 1, cY0 + 1, cX1 - 1, cY1 - 1, TT_COURT);
-    // Outer north/south/west/east crenellated castle curtain walls
-    fillRect(t, cX0, cY0, cX1, cY0, TT_CASTLE_WALL);
-    fillRect(t, cX0, cY1, cX1, cY1, TT_CASTLE_WALL);
-    fillRect(t, cX0, cY0, cX0, cY1, TT_CASTLE_WALL);
-    fillRect(t, cX1, cY0, cX1, cY1, TT_CASTLE_WALL);
-    // Crimson-shingled inner north parapet eave flanking the summit keep!
-    fillRect(t, cX0 + 1, cY0 + 1, 25, cY0 + 1, TT_CASTLE_ROOF);
-    fillRect(t, 42, cY0 + 1, cX1 - 1, cY0 + 1, TT_CASTLE_ROOF);
-    // Double-stepped dramatic inner side buttress wings (image-7.png outer flank depth!)
+    fillRect(t, cX0 + 1, cY0 + 2, cX1 - 1, cY1 - 2, TT_COURT);
+    // Outer north (2 rows: y=3..4), south (2 rows: y=25..26), west & east curtain walls
+    fillRect(t, cX0, cY0,     cX1, cY0 + 1, TT_CASTLE_WALL);
+    fillRect(t, cX0, cY1 - 1, cX1, cY1,     TT_CASTLE_WALL);
+    fillRect(t, cX0, cY0,     cX0, cY1,     TT_CASTLE_WALL);
+    fillRect(t, cX1, cY0,     cX1, cY1,     TT_CASTLE_WALL);
+    // Crimson-shingled inner north parapet eave flanking the summit keep (y=5)
+    fillRect(t, cX0 + 1, cY0 + 2, 25, cY0 + 2, TT_CASTLE_ROOF);
+    fillRect(t, 42, cY0 + 2, cX1 - 1, cY0 + 2, TT_CASTLE_ROOF);
+    // Double-stepped dramatic inner side rampart wings (true 2-tile vertical walkway!)
     fillRect(t, cX0 + 1, 13, cX0 + 1, 21, TT_CASTLE_WALL);
     fillRect(t, cX1 - 1, 13, cX1 - 1, 21, TT_CASTLE_WALL);
     fillRect(t, cX0 + 1, 12, cX0 + 1, 12, TT_CASTLE_ROOF);
@@ -506,8 +506,8 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
     setTile(t, mainX, 23, TT_STAIRS);
     setTile(t, mainX + 1, 23, TT_STAIRS);
 
-    // Outer South Castle Grand Gatehouse Archway (y = 26, walkable!)
-    fillRect(t, mainX, cY1, mainX + 1, cY1, TT_CASTLE_ARCH);
+    // Outer South Castle Grand Gatehouse Archway (2-row-tall y = 25..26, walkable!)
+    fillRect(t, mainX, cY1 - 1, mainX + 1, cY1, TT_CASTLE_ARCH);
     // Approach steps leading straight off the royal moat bridge
     fillRect(t, mainX - 1, cY1 + 1, mainX + 2, cY1 + 1, TT_COURT);
 
@@ -515,42 +515,42 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
     auto addTurret = [&](int tx, int ty, std::uint8_t var) {
         addPropSafe(t, TP_TURRET, tx, ty, false, var);
     };
-    // Outer 4 grand corner bastions + mid-flank watchtowers
-    addTurret(cX0, cY0, 0);     addTurret(cX1, cY0, 0);
-    addTurret(cX0, 13,  0);     addTurret(cX1, 13,  0);
-    addTurret(cX0, 21,  1);     addTurret(cX1, 21,  1);
-    addTurret(cX0, cY1, 0);     addTurret(cX1, cY1, 0);
+    // Outer 4 grand corner bastions + mid-flank watchtowers (anchored at lower wall row)
+    addTurret(cX0, cY0 + 1, 0); addTurret(cX1, cY0 + 1, 0);
+    addTurret(cX0, 14,      0); addTurret(cX1, 14,      0);
+    addTurret(cX0, 22,      1); addTurret(cX1, 22,      1);
+    addTurret(cX0, cY1,     0); addTurret(cX1, cY1,     0);
     // Upper keep parapet conical spires
-    addTurret(26,  cY0, 1);     addTurret(41,  cY0, 1);
-    addTurret(28,  14,  1);     addTurret(39,  14,  1);
+    addTurret(26,  cY0 + 1, 1); addTurret(41,  cY0 + 1, 1);
+    addTurret(28,  14,      1); addTurret(39,  14,      1);
     // Inner gatehouse flanking battlement towers
-    addTurret(31,  22,  0);     addTurret(36,  22,  0);
-    addTurret(23,  22,  0);     addTurret(44,  22,  0);
+    addTurret(31,  22,      0); addTurret(36,  22,      0);
+    addTurret(23,  22,      0); addTurret(44,  22,      0);
     // Grand South Gatehouse flanking crimson conical-spire towers (Parcelyte signature!)
-    addTurret(31,  cY1, 1);     addTurret(36,  cY1, 1);
-    addTurret(23,  cY1, 0);     addTurret(44,  cY1, 0);
+    addTurret(31,  cY1,     1); addTurret(36,  cY1,     1);
+    addTurret(23,  cY1,     0); addTurret(44,  cY1,     0);
 
-    // Royal heraldic crimson banners, statues, torches & courtyard flowerbeds inside the castle!
-    addPropSafe(t, TP_BANNER_VERT, 33, 14, false);
-    addPropSafe(t, TP_BANNER_VERT, 34, 14, false);
-    addPropSafe(t, TP_BANNER_VERT, 29, 22, false);
-    addPropSafe(t, TP_BANNER_VERT, 38, 22, false);
-    addPropSafe(t, TP_BANNER_SHORT, 29, cY1, false);
-    addPropSafe(t, TP_BANNER_SHORT, 38, cY1, false);
+    // Royal heraldic crimson banners (long banners on 2-row walls, short on 1-row masonry!)
+    addPropSafe(t, TP_BANNER_VERT,  33, 14,  false);
+    addPropSafe(t, TP_BANNER_VERT,  34, 14,  false);
+    addPropSafe(t, TP_BANNER_SHORT, 29, 22,  false);
+    addPropSafe(t, TP_BANNER_SHORT, 38, 22,  false);
+    addPropSafe(t, TP_BANNER_VERT,  29, cY1, false);
+    addPropSafe(t, TP_BANNER_VERT,  38, cY1, false);
     addPropSafe(t, TP_STATUE, 29, 17, true);
     addPropSafe(t, TP_STATUE, 38, 17, true);
     addPropSafe(t, TP_STATUE, 27, 24, true);
     addPropSafe(t, TP_STATUE, 40, 24, true);
     addPropSafe(t, TP_FLOWERBED, 24, 18, false);
     addPropSafe(t, TP_FLOWERBED, 43, 18, false);
-    addPropSafe(t, TP_FLOWERBED, 22, 24, false);
-    addPropSafe(t, TP_FLOWERBED, 45, 24, false);
+    addPropSafe(t, TP_FLOWERBED, 21, 24, false);
+    addPropSafe(t, TP_FLOWERBED, 46, 24, false);
     addPropSafe(t, TP_HEDGE_FLOWER, 20, 24, true);
     addPropSafe(t, TP_HEDGE_FLOWER, 47, 24, true);
-    addPropSafe(t, TP_TORCH, 32, 25, false);
-    addPropSafe(t, TP_TORCH, 35, 25, false);
-    addPropSafe(t, TP_TORCH, 25, 15, false);
-    addPropSafe(t, TP_TORCH, 42, 15, false);
+    addPropSafe(t, TP_TORCH, 32, 23, true);
+    addPropSafe(t, TP_TORCH, 35, 23, true);
+    addPropSafe(t, TP_TORCH, 25, 15, true);
+    addPropSafe(t, TP_TORCH, 42, 15, true);
     addPropSafe(t, TP_BENCH, 25, 19, true);
     addPropSafe(t, TP_BENCH, 42, 19, true);
 
@@ -588,19 +588,19 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
     fillRect(t, 48, mainY + 1, 48, southLaneY, TT_COBBLE);
 
     // Lower city stepped retaining wall accents (TT_LEDGE + TT_STAIRS at y=40 on flanks!)
-    for (int x = 7; x <= 26; ++x) {
+    for (int x = 7; x <= 24; ++x) {
         if (x == 19 || x == 12 || x == 13) setTile(t, x, 40, TT_STAIRS);
         else if (townTileAt(t, x, 40) == TT_GRASS) setTile(t, x, 40, TT_LEDGE);
     }
-    for (int x = 41; x <= 60; ++x) {
+    for (int x = 43; x <= 60; ++x) {
         if (x == 48 || x == 54 || x == 55) setTile(t, x, 40, TT_STAIRS);
         else if (townTileAt(t, x, 40) == TT_GRASS) setTile(t, x, 40, TT_LEDGE);
     }
 
-    // Scenic North Rampart Forest Walk connecting North Gate cleanly around the unbroken castle keep!
+    // Scenic North Rampart Forest Walk connecting North Gate cleanly around the 2-row north castle wall!
     if (gmask & 0x01u) {
         fillRect(t, 13, 2, 54, 2, TT_ROAD);
-        fillRect(t, mainX, 2, mainX + 1, 3, TT_COBBLE);
+        fillRect(t, mainX, 2, mainX + 1, 2, TT_COBBLE);
     }
     // West Botanical Park curving stroll path & duck pond (x = 4..14, y = 4..27)
     fillRect(t, 13, 2, 13, 27, TT_ROAD);
@@ -686,9 +686,9 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
     addPropSafe(t, TP_FLOWERBED, 39, 40, false);
     addPropSafe(t, TP_BENCH, 31, 36, true);
     addPropSafe(t, TP_BENCH, 36, 36, true);
-    addPropSafe(t, TP_MARKET_FLOWERS_RED,    30, 41, true);
-    addPropSafe(t, TP_MARKET_SACKS,          31, 41, true);
-    addPropSafe(t, TP_MARKET_FLOWERS_ORANGE, 37, 41, true);
+    addPropSafe(t, TP_MARKET_FLOWERS_ORANGE, 30, 41, true);
+    addPropSafe(t, TP_MARKET_FLOWERS_RED,    31, 41, true);
+    addPropSafe(t, TP_MARKET_SACKS,          37, 41, true);
     addPropSafe(t, TP_BARREL,                36, 41, true);
 
     // 7. Place 25 Tightly Clustered Enterable Buildings (5 inside Castle + 2 Park + 18 Lower City!)
@@ -793,9 +793,9 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
     addPropSafe(t, TP_BENCH, 28, 47, false);
 
     fillRect(t, 56, 46, 61, 48, TT_COBBLE);
-    addPropSafe(t, TP_MARKET_FLOWERS_RED,    57, 46, true);
-    addPropSafe(t, TP_MARKET_FLOWERS_ORANGE, 59, 46, true);
-    addPropSafe(t, TP_MARKET_SACKS,          61, 46, true);
+    addPropSafe(t, TP_MARKET_FLOWERS_ORANGE, 57, 46, true);
+    addPropSafe(t, TP_MARKET_FLOWERS_RED,    58, 46, true);
+    addPropSafe(t, TP_MARKET_SACKS,          60, 46, true);
     addPropSafe(t, TP_BARREL, 57, 48, true);
     addPropSafe(t, TP_CRATE,  60, 48, true);
 
@@ -1456,10 +1456,13 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         return (dx + dy) >= notch;
     };
     if (hasMoat) {
-        // Clear outer area to lush meadow, carve 2-tile sapphire moat, erect 1-tile stone bastion wall!
+        // Clear outer area to lush meadow, carve 2-tile sapphire moat, erect true
+        // 2-row-tall N/S perspective stone bastion wall + vertical E/W parapet flanks!
         for (int y = 2; y < t.h - 1; ++y) {
             for (int x = 1; x < t.w - 1; ++x) {
-                bool inInner = inBastionIsland(x, y, 1);
+                bool inInner = inBastionIsland(x, y, 1) &&
+                               inBastionIsland(x, y - 1, 1) &&
+                               inBastionIsland(x, y + 1, 1);
                 bool inWall  = inBastionIsland(x, y, 0) && !inInner;
                 bool inMoat  = !inBastionIsland(x, y, 0) && inBastionIsland(x, y, -2);
                 if (inWall) {
@@ -1491,8 +1494,8 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
                 }
                 g.spawnTx = mainX;
                 g.spawnTy = t.h - 2;
-                addPropSafe(t, TP_TORCH, mainX - 1, t.h - 1 - moatPad, false);
-                addPropSafe(t, TP_TORCH, mainX + 2, t.h - 1 - moatPad, false);
+                addPropSafe(t, TP_TORCH, mainX - 1, t.h - 2 - moatPad, false);
+                addPropSafe(t, TP_TORCH, mainX + 2, t.h - 2 - moatPad, false);
             } else if (g.dir == 0) { // North gate
                 for (int y = 2; y <= mainY; ++y) {
                     for (int dx = 0; dx <= 1; ++dx) {
@@ -1780,7 +1783,7 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         return true;
     };
 
-    int nYBase = hasMoat ? (moatPad + 4)
+    int nYBase = hasMoat ? (moatPad + ((t.h >= 34) ? 6 : 5))
                : (hasNorthTerrace ? std::max(6, northLedgeY - 2)
                : ((t.tier == TIER_HAMLET) ? 7 : ((t.tier == TIER_TOWN) ? 8 : 9)));
     int sYBase = southLaneY - 2;
@@ -1877,7 +1880,7 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
                             int wave = ((idxInSpan % 3) == 1) ? 2 : (((idxInSpan % 3) == 2) ? -1 : 0);
                             ly = baseY + wave * slopeDir + (distFromCenter > 13 ? 1 : 0);
                         }
-                        int loY = hasMoat ? (moatPad + 3) : 5;
+                        int loY = hasMoat ? (moatPad + ((t.h >= 34) ? 5 : 4)) : 5;
                         int hiY = hasNorthTerrace ? std::max(loY, northLedgeY - 1) : std::max(loY, mainY - 2);
                         ly = std::max(loY, std::min(hiY, ly));
                     } else if (tierRow == 1) {
@@ -1981,7 +1984,7 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
                 }
             }
             // Pass 3: deterministic grid scan fallback so Shop/Inn/Temple NEVER fail to place!
-            int yMin = hasMoat ? (moatPad + 3) : 5;
+            int yMin = hasMoat ? (moatPad + ((t.h >= 34) ? 5 : 4)) : 5;
             int yMax = hasMoat ? (t.h - moatPad - 3) : (t.h - 4);
             int xMin = hasMoat ? (moatPad + 2) : 2;
             int xMax = hasMoat ? (t.w - moatPad - 2 - fw) : (t.w - 2 - fw);

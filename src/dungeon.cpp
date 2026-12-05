@@ -419,7 +419,7 @@ int pickThemeQuietProp(Rng& rng) {
     switch (D.theme) {
         case TH_MOSSY:     return rng.chance(50) ? DP_MUSHROOM : (rng.chance(50) ? DP_BUSH : DP_STUMP);
         case TH_ROOTED:    return rng.chance(40) ? DP_MUSHROOM : (rng.chance(60) ? DP_STUMP : DP_BUSH);
-        case TH_AMBER:     return rng.chance(60) ? DP_PLANT : DP_MUSHROOM;
+        case TH_AMBER:     return rng.chance(60) ? DP_URN : DP_MUSHROOM;
         case TH_MIRE:      return rng.chance(55) ? DP_REEDS : (rng.chance(50) ? DP_MUSHROOM : DP_BUSH);
         case TH_HEATH:     return rng.chance(50) ? DP_BOULDER : DP_CRYSTAL;
         case TH_FROST:     return rng.chance(70) ? DP_CRYSTAL : DP_BOULDER;
@@ -435,18 +435,18 @@ int pickThemeQuietProp(Rng& rng) {
 int pickThemeFurnProp(Rng& rng) {
     switch (D.theme) {
         case TH_MOSSY:     { static const int k[]={DP_BARREL,DP_CRATE,DP_KEG,DP_TABLE,DP_STOOL,DP_BUSH,DP_STUMP}; return k[rng.next()%7]; }
-        case TH_ROOTED:    { static const int k[]={DP_BARREL,DP_CRATE,DP_TABLE,DP_STUMP,DP_MUSHROOM,DP_PLANT,DP_BUSH}; return k[rng.next()%7]; }
-        case TH_AMBER:     { static const int k[]={DP_BARREL,DP_CRATE,DP_TABLE,DP_SHELF,DP_PLANT,DP_URN,DP_CRYSTAL}; return k[rng.next()%7]; }
-        case TH_MIRE:      { static const int k[]={DP_BARREL,DP_CRATE,DP_KEG,DP_URN,DP_REEDS,DP_MUSHROOM,DP_PLANT}; return k[rng.next()%7]; }
+        case TH_ROOTED:    { static const int k[]={DP_BARREL,DP_CRATE,DP_TABLE,DP_STUMP,DP_MUSHROOM,DP_URN,DP_BUSH}; return k[rng.next()%7]; }
+        case TH_AMBER:     { static const int k[]={DP_BARREL,DP_CRATE,DP_TABLE,DP_SHELF,DP_MUSHROOM,DP_URN,DP_CRYSTAL}; return k[rng.next()%7]; }
+        case TH_MIRE:      { static const int k[]={DP_BARREL,DP_CRATE,DP_KEG,DP_URN,DP_REEDS,DP_MUSHROOM,DP_BUSH}; return k[rng.next()%7]; }
         case TH_HEATH:     { static const int k[]={DP_BARREL,DP_CRATE,DP_TABLE,DP_STOOL,DP_SHELF,DP_BOULDER,DP_STATUE}; return k[rng.next()%7]; }
-        case TH_FROST:     { static const int k[]={DP_CRATE,DP_BARREL,DP_CRYSTAL,DP_BOULDER,DP_TABLE,DP_LANTERN,DP_URN}; return k[rng.next()%7]; }
+        case TH_FROST:     { static const int k[]={DP_CRATE,DP_BARREL,DP_CRYSTAL,DP_BOULDER,DP_TABLE,DP_CRYSTAL,DP_URN}; return k[rng.next()%7]; }
         case TH_SUNSCORCH: { static const int k[]={DP_BARREL,DP_CRATE,DP_URN,DP_KEG,DP_TABLE,DP_BOULDER,DP_PILLAR}; return k[rng.next()%7]; }
-        case TH_CRYPT:     { static const int k[]={DP_PILLAR,DP_STATUE,DP_URN,DP_CRATE,DP_TABLE,DP_SHELF,DP_CANDLE}; return k[rng.next()%7]; }
+        case TH_CRYPT:     { static const int k[]={DP_PILLAR,DP_STATUE,DP_URN,DP_CRATE,DP_TABLE,DP_SHELF,DP_TORCH}; return k[rng.next()%7]; }
         case TH_CRYSTAL:   { static const int k[]={DP_CRYSTAL,DP_CRYSTAL,DP_PILLAR,DP_STATUE,DP_BOULDER,DP_URN,DP_CRYSTAL}; return k[rng.next()%7]; }
         case TH_SANCTUM:   { static const int k[]={DP_PILLAR,DP_STATUE,DP_URN,DP_TORCH,DP_LONGTABLE,DP_SHELF,DP_STATUE}; return k[rng.next()%7]; }
         case TH_VOLCANO:   { static const int k[]={DP_BOULDER,DP_TORCH,DP_PILLAR,DP_URN,DP_CRATE,DP_STATUE,DP_BOULDER}; return k[rng.next()%7]; }
         case TH_MINE:      { static const int k[]={DP_CRATE,DP_BARREL,DP_KEG,DP_TABLE,DP_STOOL,DP_BOULDER,DP_TORCH}; return k[rng.next()%7]; }
-        default:           { static const int k[]={DP_BARREL,DP_CRATE,DP_KEG,DP_TABLE,DP_STOOL,DP_SHELF,DP_PLANT}; return k[rng.next()%7]; }
+        default:           { static const int k[]={DP_BARREL,DP_CRATE,DP_KEG,DP_TABLE,DP_STOOL,DP_SHELF,DP_URN}; return k[rng.next()%7]; }
     }
 }
 int pickThemeVaultProp(Rng& rng) {
@@ -1114,6 +1114,23 @@ void generateFloor() {
                 int tex = pickThemeFurnProp(rng);
                 int px_ = rng.range(r.x, r.x + r.w - 1);
                 int py_ = rng.range(r.y, r.y + r.h - 1);
+                if (tex == DP_SHELF) {
+                    // Bookshelves belong flush against a solid north room wall, never floating mid-room.
+                    std::vector<int> wallXs;
+                    int ny = r.y;
+                    for (int wx = r.x; wx <= r.x + r.w - 1; ++wx) {
+                        if (wx == cx && ny == cy) continue;
+                        if (cellOpen(wx, ny) && !cellOpen(wx, ny - 1) &&
+                            (ny < 2 || !cellOpen(wx, ny - 2)))
+                            wallXs.push_back(wx);
+                    }
+                    if (!wallXs.empty()) {
+                        px_ = wallXs[rng.next() % wallXs.size()];
+                        py_ = ny;
+                    } else {
+                        tex = DP_CRATE;
+                    }
+                }
                 if (px_ == cx && py_ == cy) continue;
                 addProp(F, tex, px_, py_);
             }

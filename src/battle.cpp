@@ -1405,9 +1405,12 @@ static void drawBattleBackdrop(float sx, float sy) {
             const int t0 = (th == TH_SANCTUM || th == TH_CRYPT) ? 100 : 38;
             for (int x : { t0, g.vw - t0 }) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.2f + (float)x * 0.3f);
-                DrawCircleGradient(x + ox, 34 + oy, 30.0f + pulse * 6.0f, Fade(glowCol, 0.28f), BLANK);
-                DrawTexturePro(g.assets.torch, { 0, 0, (float)g.assets.torch.width, (float)g.assets.torch.height },
-                               { (float)(x - 8 + ox), (float)(26 + oy), 16.0f, 20.0f }, { 0, 0 }, 0.0f, WHITE);
+                DrawCircleGradient(x + ox, 32 + oy, 30.0f + pulse * 6.0f, Fade(glowCol, 0.28f), BLANK);
+                float tw = (float)g.assets.torch.width;
+                float thh = (float)g.assets.torch.height;
+                DrawTexturePro(g.assets.torch, { 0, 0, tw, thh },
+                               { (float)(x + ox) - tw * 0.5f, (float)(27 + oy), tw, thh },
+                               { 0, 0 }, 0.0f, WHITE);
             }
         }
         return;

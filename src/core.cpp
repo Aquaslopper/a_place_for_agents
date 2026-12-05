@@ -1279,6 +1279,9 @@ bool loadAllAssets() {
     a.autoTallgrass         = loadTex(d, "tiles/auto_tallgrass.png", false);
     a.snesInterior          = loadTex(d, "tiles/snes_interior.png", false);
     a.snesDungeon           = loadTex(d, "tiles/snes_dungeon.png", false);
+    a.castleWallWarm        = loadTex(d, "tiles/castle_wall_warm.png", false);
+    a.castleWallSlate       = loadTex(d, "tiles/castle_wall_slate.png", false);
+    a.townBrazier           = loadTex(d, "sprites/town_brazier.png");
     a.townSignGoods         = loadTex(d, "sprites/town_sign_goods.png");
     a.townSignInn           = loadTex(d, "sprites/town_sign_inn.png");
     a.townSignWeapon        = loadTex(d, "sprites/town_sign_weapon.png");

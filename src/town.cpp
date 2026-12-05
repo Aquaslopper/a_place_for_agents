@@ -1597,37 +1597,77 @@ void townDraw() {
                     DrawRectangle((int)sx, (int)sy, 16, 16, Color{ 52, 94, 48, 255 });
             }
 
+            // Canonical OpenRTP 6x4 castle battlement & ashlar masonry renderer
+            // (Exterior.png cols 18..23, rows 0..3):
+            //   (0..2, 0..3) = NW/N/NE, vertical WEST (col 0) & EAST (col 2) parapet rims, SW/S/SE
+            //   (3..4, 0)    = crenellated parapet north cap / machicolation corbels
+            //   (3..4, 1..2) = 2-row-tall ashlar castle masonry wall face (mid / plinth base)
+            //   (5,    0..2) = 1-tile-wide narrow masonry column / corner pier
+            auto drawOpenRtpWallTile = [&](const Texture2D& atlas, int tc, int tr, Color tint) {
+                DrawTexturePro(atlas, { tc * 16.0f, tr * 16.0f, 16.0f, 16.0f },
+                               { sx, sy, 16.0f, 16.0f }, { 0, 0 }, 0.0f, tint);
+            };
+
             // Lufia II stepped stone bastion fortification walls (borderStyle == 4 inner island!)
             if (t.borderStyle == 4 && (tk == apfa::TT_WALL_TOP || tk == apfa::TT_WALL_FACE) &&
                 x >= 2 && x <= t.w - 3 && y >= 2 && y <= t.h - 2) {
-                int ix = (int)sx, iy = (int)sy;
-                bool isCap = (tk == apfa::TT_WALL_TOP) || (sampleAt(x, y - 1) != apfa::TT_WALL_TOP && sampleAt(x, y - 1) != apfa::TT_WALL_FACE);
-                Color capLt = (t.climate == apfa::OWC_SAND) ? Color{ 222, 200, 162, 255 }
-                            : ((t.climate == apfa::OWC_SNOW) ? Color{ 188, 204, 222, 255 } : Color{ 196, 192, 180, 255 });
-                Color faceMd = (t.climate == apfa::OWC_SAND) ? Color{ 166, 140, 104, 255 }
-                             : ((t.climate == apfa::OWC_SNOW) ? Color{ 118, 134, 156, 255 } : Color{ 130, 128, 120, 255 });
-                Color faceDk = (t.climate == apfa::OWC_SAND) ? Color{ 108, 88, 62, 255 }
-                             : ((t.climate == apfa::OWC_SNOW) ? Color{ 72, 86, 108, 255 } : Color{ 78, 78, 76, 255 });
-                Color mortar = Color{ 52, 54, 58, 220 };
-                DrawRectangle(ix, iy, 16, 16, faceMd);
-                if (isCap) {
-                    // Crenellated sunlit parapet cap + merlon notches
-                    DrawRectangle(ix, iy, 16, 5, capLt);
-                    DrawRectangle(ix, iy, 16, 1, Color{ 232, 228, 214, 230 });
-                    DrawRectangle(ix + 1, iy + 1, 5, 2, Color{ 158, 156, 148, 140 });
-                    DrawRectangle(ix + 10, iy + 1, 5, 2, Color{ 158, 156, 148, 140 });
-                    DrawRectangle(ix, iy + 5, 16, 1, mortar);
+                auto isBW = [&](int bx, int by) -> bool {
+                    if (bx < 2 || bx > t.w - 3 || by < 2 || by > t.h - 2) return false;
+                    apfa::TownTileKind bk = sampleAt(bx, by);
+                    return bk == apfa::TT_WALL_TOP || bk == apfa::TT_WALL_FACE;
+                };
+                bool bN = isBW(x, y - 1), bS = isBW(x, y + 1);
+                bool bW = isBW(x - 1, y), bE = isBW(x + 1, y);
+                bool moatW = (sampleAt(x - 1, y) == apfa::TT_WATER);
+                bool moatE = (sampleAt(x + 1, y) == apfa::TT_WATER);
+                const Texture2D& bat = (t.climate == apfa::OWC_SAND && g.assets.castleWallWarm.id != 0)
+                                     ? g.assets.castleWallWarm : g.assets.castleWallSlate;
+                if (bat.id != 0) {
+                    Color wt = (t.climate == apfa::OWC_SAND) ? Color{ 246, 232, 206, 255 }
+                             : ((t.climate == apfa::OWC_SNOW) ? Color{ 222, 236, 255, 255 }
+                                                              : Color{ 238, 240, 246, 255 });
+                    int tc = 3 + (x & 1), tr = 2;
+                    // Pure vertical west / east wall runs use OpenRTP's true vertical side parapets!
+                    if (bN && bS && !bW && !bE) {
+                        tc = moatE ? 2 : (moatW ? 0 : (x < t.w / 2 ? 0 : 2));
+                        tr = 1 + (y & 1);
+                    } else if (!bN && bS && !bW && bE) {
+                        tc = 0; tr = 0; // NW outer corner
+                    } else if (!bN && bS && bW && !bE) {
+                        tc = 2; tr = 0; // NE outer corner
+                    } else if (!bN && bS) {
+                        // Top row of horizontal 2-row north/south bastion wall
+                        tc = 1;
+                        tr = (y < t.h / 2) ? 0 : 3;
+                    } else if (bN && bS && (moatW || moatE)) {
+                        // Inner/outer vertical diagonal step tile
+                        tc = moatW ? 0 : 2;
+                        tr = 1 + (y & 1);
+                    } else if (bN && bS) {
+                        // Middle ashlar masonry row
+                        tc = 3 + (x & 1); tr = 1;
+                    } else if (bN && !bS && !bW && !bE) {
+                        // Vertical wall pier ending at an E/W gate opening
+                        tc = (x < t.w / 2) ? 0 : 2; tr = 3;
+                    } else if (!bN && !bS && bW && bE) {
+                        tc = 1; tr = 3;
+                    } else if (bN && !bS && (!bW || !bE)) {
+                        // Lower masonry corner / gate jamb
+                        tc = 5; tr = 2;
+                    } else {
+                        // Lower ashlar stone face with molded plinth base
+                        tc = 3 + (x & 1); tr = 2;
+                    }
+                    drawOpenRtpWallTile(bat, tc, tr, wt);
+                } else {
+                    DrawRectangle((int)sx, (int)sy, 16, 16, Color{ 130, 128, 120, 255 });
                 }
-                // Crisp 16-bit ashlar masonry courses
-                DrawRectangle(ix, iy + 10, 16, 1, mortar);
-                DrawRectangle(ix + 7, iy + 6, 1, 4, mortar);
-                DrawRectangle(ix + 3, iy + 11, 1, 4, mortar);
-                DrawRectangle(ix + 12, iy + 11, 1, 4, mortar);
-                DrawRectangle(ix, iy + 14, 16, 2, faceDk);
-                // Soft stone highlight inside alternating blocks
-                DrawRectangle(ix + 1, iy + 6, 5, 1, Fade(capLt, 0.45f));
-                DrawRectangle(ix + 8, iy + 6, 7, 1, Fade(capLt, 0.35f));
-                DrawRectangle(ix + 4, iy + 11, 7, 1, Fade(capLt, 0.35f));
+            }
+            if (t.borderStyle == 4 && tk != apfa::TT_WALL_TOP && tk != apfa::TT_WALL_FACE &&
+                tk != apfa::TT_WATER && tk != apfa::TT_BRIDGE &&
+                y > 2 && y < t.h - 2 && x >= 2 && x <= t.w - 3 &&
+                sampleAt(x, y - 1) == apfa::TT_WALL_FACE) {
+                DrawRectangle((int)sx, (int)sy, 16, 3, Color{ 14, 18, 28, 76 });
             }
 
             // Lufia II terraced stone retaining wall (TT_LEDGE) — warm beveled stone courses!
@@ -1663,71 +1703,124 @@ void townDraw() {
 
             // Lufia II chiseled stone terrace stair flight (TT_STAIRS)
             if (tk == apfa::TT_STAIRS) {
-                int ix = (int)sx, iy = (int)sy;
-                Color treadLt = (t.climate == apfa::OWC_SAND) ? Color{ 226, 206, 170, 255 }
-                              : ((t.climate == apfa::OWC_SNOW) ? Color{ 196, 212, 228, 255 } : Color{ 208, 196, 174, 255 });
-                Color riserDk = (t.climate == apfa::OWC_SAND) ? Color{ 138, 112, 78, 255 }
-                              : ((t.climate == apfa::OWC_SNOW) ? Color{ 98, 114, 136, 255 } : Color{ 118, 106, 88, 255 });
-                Color cheek   = Color{ 152, 140, 120, 255 };
-                for (int step = 0; step < 4; ++step) {
-                    int syStep = iy + step * 4;
-                    DrawRectangle(ix, syStep, 16, 2, treadLt);
-                    DrawRectangle(ix, syStep + 2, 16, 2, riserDk);
-                }
-                if (sampleAt(x - 1, y) != apfa::TT_STAIRS) {
-                    DrawRectangle(ix, iy, 2, 16, cheek);
-                    DrawRectangle(ix, iy, 1, 16, Color{ 74, 66, 56, 215 });
-                }
-                if (sampleAt(x + 1, y) != apfa::TT_STAIRS) {
-                    DrawRectangle(ix + 14, iy, 2, 16, cheek);
-                    DrawRectangle(ix + 15, iy, 1, 16, Color{ 74, 66, 56, 215 });
+                bool isCastleStair = (sampleAt(x - 1, y) == apfa::TT_CASTLE_WALL ||
+                                      sampleAt(x + 1, y) == apfa::TT_CASTLE_WALL ||
+                                      sampleAt(x - 1, y) == apfa::TT_CASTLE_ROOF ||
+                                      sampleAt(x + 1, y) == apfa::TT_CASTLE_ROOF ||
+                                      sampleAt(x, y - 1) == apfa::TT_CASTLE_ARCH);
+                bool warmStone = t.isStartTown || t.roofPalette == 0 || t.roofPalette == 4;
+                const Texture2D& sAtlas = warmStone ? g.assets.castleWallWarm : g.assets.castleWallSlate;
+                if (isCastleStair && sAtlas.id != 0) {
+                    bool stL = (sampleAt(x - 1, y) == apfa::TT_STAIRS);
+                    bool stR = (sampleAt(x + 1, y) == apfa::TT_STAIRS);
+                    int sc = !stL ? 3 : (!stR ? 5 : 4);
+                    drawOpenRtpWallTile(sAtlas, sc, 3, Color{ 242, 240, 238, 255 });
+                } else {
+                    int ix = (int)sx, iy = (int)sy;
+                    Color treadLt = (t.climate == apfa::OWC_SAND) ? Color{ 226, 206, 170, 255 }
+                                  : ((t.climate == apfa::OWC_SNOW) ? Color{ 196, 212, 228, 255 } : Color{ 208, 196, 174, 255 });
+                    Color riserDk = (t.climate == apfa::OWC_SAND) ? Color{ 138, 112, 78, 255 }
+                                  : ((t.climate == apfa::OWC_SNOW) ? Color{ 98, 114, 136, 255 } : Color{ 118, 106, 88, 255 });
+                    Color cheek   = Color{ 152, 140, 120, 255 };
+                    for (int step = 0; step < 4; ++step) {
+                        int syStep = iy + step * 4;
+                        DrawRectangle(ix, syStep, 16, 2, treadLt);
+                        DrawRectangle(ix, syStep + 2, 16, 2, riserDk);
+                    }
+                    if (sampleAt(x - 1, y) != apfa::TT_STAIRS) {
+                        DrawRectangle(ix, iy, 2, 16, cheek);
+                        DrawRectangle(ix, iy, 1, 16, Color{ 74, 66, 56, 215 });
+                    }
+                    if (sampleAt(x + 1, y) != apfa::TT_STAIRS) {
+                        DrawRectangle(ix + 14, iy, 2, 16, cheek);
+                        DrawRectangle(ix + 15, iy, 1, 16, Color{ 74, 66, 56, 215 });
+                    }
                 }
             }
 
             // Parcelyte Castle crenellated ashlar fortress rampart (TT_CASTLE_WALL)
-            // Warm terracotta-brick matching castle_royal.png (or cool slate on blue-roof cities!)
+            // Uses canonical OpenRTP 6x4 Exterior.png battlement atlas with distinct
+            // vertical east/west side parapet walls, NW/NE/SW/SE corners, and 2-row N/S masonry!
             if (tk == apfa::TT_CASTLE_WALL) {
-                int ix = (int)sx, iy = (int)sy;
                 bool warmStone = t.isStartTown || t.roofPalette == 0 || t.roofPalette == 4;
-                Color ink    = Color{ 24, 15, 11, 255 };
-                Color capHi  = warmStone ? Color{ 216, 176, 138, 255 } : Color{ 194, 208, 226, 255 };
-                Color brickL = warmStone ? Color{ 176, 134, 102, 255 } : Color{ 144, 160, 182, 255 };
-                Color brickM = warmStone ? Color{ 142, 102, 74, 255 }  : Color{ 110, 126, 148, 255 };
-                Color brickD = warmStone ? Color{ 96, 66, 48, 255 }    : Color{ 74, 88, 108, 255 };
-                Color mortar = warmStone ? Color{ 56, 36, 26, 255 }    : Color{ 44, 54, 68, 255 };
+                const Texture2D& cAtlas = warmStone ? g.assets.castleWallWarm : g.assets.castleWallSlate;
+                auto isCW = [&](int cx, int cy) -> bool {
+                    apfa::TownTileKind ck = sampleAt(cx, cy);
+                    return ck == apfa::TT_CASTLE_WALL || ck == apfa::TT_WATERFALL;
+                };
+                auto isCStruct = [&](int cx, int cy) -> bool {
+                    apfa::TownTileKind ck = sampleAt(cx, cy);
+                    return ck == apfa::TT_CASTLE_WALL || ck == apfa::TT_CASTLE_ROOF ||
+                           ck == apfa::TT_WATERFALL   || ck == apfa::TT_CASTLE_ARCH;
+                };
                 apfa::TownTileKind northK = (y > 0) ? sampleAt(x, y - 1) : apfa::TT_GRASS;
-                bool showMerlons = (northK != apfa::TT_CASTLE_WALL && northK != apfa::TT_CASTLE_ROOF);
-                DrawRectangle(ix, iy, 16, 16, brickM);
-                // Crisp staggered running-bond ashlar courses
-                for (int r = 0; r < 3; ++r) {
-                    int ry = iy + 4 + r * 4;
-                    DrawRectangle(ix, ry, 16, 1, mortar);
-                    int off = ((r + x) & 1) ? 4 : 8;
-                    DrawRectangle(ix + off, ry + 1, 1, 3, mortar);
-                    DrawRectangle(ix + ((off + 8) & 15), ry + 1, 1, 3, mortar);
-                    DrawRectangle(ix + ((off + 1) & 15), ry + 1, 5, 1, brickL);
-                }
-                if (showMerlons) {
-                    // Crenellated sunlit parapet walkway & twin merlons
-                    DrawRectangle(ix, iy, 16, 4, mortar);
-                    DrawRectangle(ix, iy, 6, 4, brickL);
-                    DrawRectangle(ix + 1, iy, 4, 2, capHi);
-                    DrawRectangle(ix + 9, iy, 6, 4, brickL);
-                    DrawRectangle(ix + 10, iy, 4, 2, capHi);
-                    DrawRectangle(ix, iy + 4, 16, 1, capHi);
-                    DrawRectangle(ix, iy + 5, 16, 1, ink);
-                } else {
-                    DrawRectangle(ix, iy, 16, 1, capHi);
-                }
-                // Molded dark plinth shadow along base of south-facing walls
                 apfa::TownTileKind southK = (y + 1 < t.h) ? sampleAt(x, y + 1) : apfa::TT_GRASS;
-                if (southK != apfa::TT_CASTLE_WALL) {
-                    DrawRectangle(ix, iy + 13, 16, 2, brickD);
-                    DrawRectangle(ix, iy + 15, 16, 1, ink);
-                    if (isGreenClimate && ((th % 4u) == 0u)) {
-                        DrawRectangle(ix + 2 + (int)(th & 7u), iy + 12, 3, 3, Color{ 44, 114, 46, 255 });
-                        DrawRectangle(ix + 3 + (int)(th & 7u), iy + 11, 2, 2, Color{ 82, 162, 66, 255 });
+                apfa::TownTileKind westK  = (x > 0) ? sampleAt(x - 1, y) : apfa::TT_GRASS;
+                apfa::TownTileKind eastK  = (x + 1 < t.w) ? sampleAt(x + 1, y) : apfa::TT_GRASS;
+                bool cN = isCW(x, y - 1), cS = isCW(x, y + 1);
+                bool cW = isCW(x - 1, y), cE = isCW(x + 1, y);
+                bool sW = isCStruct(x - 1, y), sE = isCStruct(x + 1, y);
+                bool roofN = (northK == apfa::TT_CASTLE_ROOF);
+                bool outW = (westK == apfa::TT_GRASS || westK == apfa::TT_GRASS_DARK || westK == apfa::TT_ROAD);
+                bool outE = (eastK == apfa::TT_GRASS || eastK == apfa::TT_GRASS_DARK || eastK == apfa::TT_ROAD);
+                bool inW  = (westK == apfa::TT_COURT);
+                bool inE  = (eastK == apfa::TT_COURT);
+
+                if (cAtlas.id != 0) {
+                    int tc = 3 + (x & 1), tr = 2;
+                    if (!cN && !roofN && cS && outW) {
+                        tc = 0; tr = 0; // NW outer corner
+                    } else if (!cN && !roofN && cS && outE) {
+                        tc = 2; tr = 0; // NE outer corner
+                    } else if (cN && !cS && (outW || outE)) {
+                        tc = 5; tr = 2; // SW / SE corner base plinth pier
+                    } else if (cN && cS && outW) {
+                        // Outer WEST vertical flank wall (true vertical side parapet!)
+                        tc = 0; tr = 1 + (y & 1);
+                    } else if (cN && cS && outE) {
+                        // Outer EAST vertical flank wall (true vertical side parapet!)
+                        tc = 2; tr = 1 + (y & 1);
+                    } else if ((cN || roofN) && cS && cW && inE && !isCW(x - 2, y)) {
+                        // Inner col of 2-tile WEST vertical flank rampart (east-facing parapet rim!)
+                        tc = 2; tr = 1 + (y & 1);
+                    } else if ((cN || roofN) && cS && cE && inW && !isCW(x + 2, y)) {
+                        // Inner col of 2-tile EAST vertical flank rampart (west-facing parapet rim!)
+                        tc = 0; tr = 1 + (y & 1);
+                    } else if (roofN) {
+                        // Lower ashlar masonry directly beneath a crimson-shingled eave roof
+                        tc = (!sW || !sE) ? 5 : (3 + (x & 1));
+                        tr = 2;
+                    } else if (!cN && cS) {
+                        // Top row of horizontal 2-row curtain/waterfall wall: crenellated parapet!
+                        bool isNorthOuter = (northK == apfa::TT_GRASS || northK == apfa::TT_GRASS_DARK ||
+                                             northK == apfa::TT_ROAD  || northK == apfa::TT_COBBLE);
+                        if (isNorthOuter) {
+                            tc = 1; tr = 0; // north-facing sunlit crenellations
+                        } else if (westK == apfa::TT_WATERFALL || eastK == apfa::TT_WATERFALL ||
+                                   sampleAt(x, y + 2) == apfa::TT_WATER) {
+                            tc = 3 + (x & 1); tr = 0; // waterfall cornice & machicolations
+                        } else {
+                            tc = 1; tr = 3; // south curtain parapet crenellations
+                        }
+                    } else if (cN && cS) {
+                        // Mid masonry row (for 3+ row walls)
+                        tc = 3 + (x & 1); tr = 1;
+                    } else if (cN && !cS) {
+                        // Bottom ashlar masonry row with molded dark plinth base
+                        tc = (!cW || !cE) ? 5 : (3 + (x & 1));
+                        tr = 2;
+                    } else {
+                        tc = 5; tr = 0; // isolated single bastion pier
                     }
+                    drawOpenRtpWallTile(cAtlas, tc, tr, WHITE);
+                    if (southK != apfa::TT_CASTLE_WALL && isGreenClimate && ((th % 5u) == 0u) &&
+                        (southK == apfa::TT_GRASS || southK == apfa::TT_GRASS_DARK)) {
+                        int ix = (int)sx, iy = (int)sy;
+                        DrawRectangle(ix + 2 + (int)(th & 7u), iy + 13, 3, 2, Color{ 44, 114, 46, 255 });
+                        DrawRectangle(ix + 3 + (int)(th & 7u), iy + 12, 2, 2, Color{ 82, 162, 66, 255 });
+                    }
+                } else {
+                    DrawRectangle((int)sx, (int)sy, 16, 16, Color{ 142, 102, 74, 255 });
                 }
             }
             // Crisp ground drop shadow immediately south of castle walls!
@@ -1983,7 +2076,9 @@ void townDraw() {
                 case apfa::TP_MARKET_FLOWERS_ORANGE: tex = &g.assets.townMarketOrange; break;
                 case apfa::TP_MARKET_SACKS:          tex = &g.assets.townMarketSacks; break;
                 case apfa::TP_BENCH:                 tex = &g.assets.bench; break;
-                case apfa::TP_TORCH:                 tex = &g.assets.torch; break;
+                case apfa::TP_TORCH:
+                    tex = (g.assets.townBrazier.id != 0) ? &g.assets.townBrazier : &g.assets.torch;
+                    break;
                 case apfa::TP_FLOWERBED:             tex = &g.assets.flowerbed; break;
                 case apfa::TP_BARREL:                tex = &g.assets.barrel; break;
                 case apfa::TP_CRATE:                 tex = &g.assets.crate; break;
@@ -2045,10 +2140,14 @@ void townDraw() {
             if (p.kind == apfa::TP_GATE_DOUBLE || (p.kind == apfa::TP_WELL && p.variant == 1))
                 cx += 8.0f;
             bool isTreeBorder = (p.kind == apfa::TP_TREE || p.kind == apfa::TP_PINE);
-            if ((p.solid || isTreeBorder || p.kind == apfa::TP_GATE_POST) &&
+            if ((p.solid || isTreeBorder || p.kind == apfa::TP_GATE_POST ||
+                 p.kind == apfa::TP_TORCH || p.kind == apfa::TP_FLOWERBED) &&
                 p.kind != apfa::TP_FENCE_H && p.kind != apfa::TP_HEDGE && p.kind != apfa::TP_HEDGE_FLOWER) {
-                float rad = isTreeBorder ? (float)tex->width * 0.36f : (float)tex->width * 0.30f;
-                DrawEllipse((int)(cx + 1.0f), (int)fy - 1, rad, 3.0f, Fade(Color{ 14, 24, 30, 255 }, 0.32f));
+                float rad = isTreeBorder ? (float)tex->width * 0.36f
+                          : (p.kind == apfa::TP_TORCH ? 5.5f
+                          : (p.kind == apfa::TP_FLOWERBED ? 5.0f : (float)tex->width * 0.30f));
+                DrawEllipse((int)(cx + 1.0f), (int)fy - 1, rad, (p.kind == apfa::TP_TORCH || p.kind == apfa::TP_FLOWERBED) ? 2.2f : 3.0f,
+                            Fade(Color{ 14, 24, 30, 255 }, 0.32f));
             }
             bool litProp = (p.kind == apfa::TP_CONE || p.kind == apfa::TP_TIRES ||
                             p.kind == apfa::TP_PITBARREL || p.kind == apfa::TP_TORCH ||
@@ -2077,7 +2176,8 @@ void townDraw() {
             }
             if (p.kind == apfa::TP_TORCH) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.6f + (float)p.tx);
-                DrawCircleGradient((int)cx, (int)(fy - 10), 22.0f + pulse * 5.0f,
+                float flameOff = (g.assets.townBrazier.id != 0) ? 20.0f : 10.0f;
+                DrawCircleGradient((int)cx, (int)(fy - flameOff), 22.0f + pulse * 5.0f,
                                    Fade(Color{ 255, 190, 82, 255 }, 0.24f), BLANK);
             } else if (p.kind == apfa::TP_GATE_POST) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 2.8f + (float)(p.tx + p.ty));
