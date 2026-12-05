@@ -217,7 +217,7 @@ int main() {
         g.hotButtons = 0; // fresh hover set for the draw below
         // ---- render to crisp virtual framebuffer
         BeginTextureMode(g.rt);
-        ClearBackground(Color{ 10, 14, 26, 255 });
+        ClearBackground(Color{ 20, 13, 10, 255 });
         switch (g.mode) {
             case MODE_TITLE:
                 drawTitleScreen();

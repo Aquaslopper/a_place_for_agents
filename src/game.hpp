@@ -25,6 +25,34 @@ constexpr int VRES_W = 256;     // UI layout width
 constexpr int VRES_H = 224;     // UI layout height
 constexpr int TILE = 16;
 
+// Antique dark-leather & gilded-bronze UI palette
+namespace UiCol {
+    constexpr Color GUTTER     { 24,  16,  13, 255 }; // outer dark seam / menu void
+    constexpr Color ESPRESSO   { 25,  17,  14, 255 }; // recessed channel & card gutter
+    constexpr Color CARD       { 38,  24,  18, 255 }; // dark roasted espresso compartment fill
+    constexpr Color CARD_SEL   { 54,  34,  23, 255 }; // highlighted compartment fill
+    constexpr Color WALNUT     { 66,  41,  27, 255 }; // warm toasted walnut sidebar/panel fill
+    constexpr Color SADDLE     { 92,  56,  36, 255 }; // active leather button / selected row
+    constexpr Color SADDLE_HI  { 112, 70,  44, 255 }; // hovered leather button fill
+    constexpr Color MAHOGANY   { 76,  46,  29, 255 }; // raised outer molding / subtle dividers
+    constexpr Color BRONZE     { 124, 84,  38, 255 }; // unselected panel hairline
+    constexpr Color GILD       { 222, 176, 98, 255 }; // active highlight / gilded trim
+    constexpr Color GILD_LT    { 246, 222, 160, 255 }; // bright specular gold
+    constexpr Color CREAM      { 235, 210, 172, 255 }; // primary parchment-cream text
+    constexpr Color CREAM_HI   { 246, 228, 194, 255 }; // focused/active text
+    constexpr Color MUTED      { 184, 152, 118, 255 }; // secondary hint / label ink
+    constexpr Color DISABLED   { 126, 100, 78, 220 }; // unavailable entry ink
+    constexpr Color HP_GREEN   { 68,  192, 89, 255 }; // vibrant green HP gauge
+    constexpr Color HP_WARN    { 222, 168, 62, 255 }; // amber low-HP gauge
+    constexpr Color HP_CRIT    { 216, 78,  68, 255 }; // crimson critical-HP gauge
+    constexpr Color MP_BLUE    { 52,  136, 221, 255 }; // vibrant blue MP gauge
+    constexpr Color BAR_BACK   { 26,  17,  13, 255 }; // recessed dark gauge trough
+    constexpr Color POSITIVE   { 122, 226, 138, 255 }; // stat delta / heal / ok
+    constexpr Color MP_TEXT    { 132, 190, 240, 255 }; // MP numeric accent
+    constexpr Color DANGER     { 236, 118, 102, 255 }; // KO / quit / unaffordable
+    constexpr Color POISON     { 206, 146, 232, 255 }; // PSN status tag
+}
+
 // ============================================================== items
 // klassMask: bit0 knight, bit1 mage, bit2 cleric; 0 = any class may equip.
 enum KlassMask { KM_ANY = 0, KM_KNIGHT = 1, KM_MAGE = 2, KM_CLERIC = 4 };
@@ -622,6 +650,12 @@ constexpr int TIDE_ISLANDS = 3;            // islands that carry a Tidewell
 
 // ============================================================== ui helpers
 void drawWindow(Rectangle r, bool dimInside = true);
+void drawWindowLaced(Rectangle r, bool warmWalnut = false);
+void drawWindowCompartment(Rectangle r, bool selected = false);
+void drawWindowDividerStuds(Rectangle outerWin, float divY);
+void drawLeatherButton(Rectangle r, bool active, bool hover = false);
+void drawPortraitFrame(Rectangle r, Texture2D& face, Color tint = WHITE);
+void drawLeatherBackdrop(float alpha = 0.90f);
 void drawWindowBlue(Rectangle r);
 void drawPixelPanel(Rectangle r, Color fill, Color border);
 void drawPixelPanel(Rectangle r, bool selected);
@@ -638,9 +672,9 @@ std::string formatGil(int gil);
 void drawButton(const char* text, Rectangle r, int size = 8, bool selected = false);
 bool uiButtonAt(const char* text, Rectangle r, int size = 8);
 bool uiButtonHit(Rectangle r);
-// SNES menu cursor: a small right-pointing triangle, blinking like the
+// SNES menu cursor: a small gilded right-pointing arrow, blinking like the
 // originals. Drawn just left of the selected row.
-void drawCursor(float x, float y, Color c = Color{ 255, 232, 150, 255 });
+void drawCursor(float x, float y, Color c = Color{ 246, 222, 160, 255 });
 
 // ============================================================== save / load
 bool saveGame();

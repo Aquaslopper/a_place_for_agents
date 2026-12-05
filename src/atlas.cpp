@@ -13,20 +13,64 @@ namespace {
 
 struct LabelBoxes {
     std::vector<Rectangle> boxes;
-    bool tryPlace(const char* text, float x, float y, float panelX, float panelY,
-                  float panelW, float panelH, Color c) {
+    std::vector<Rectangle> obstacles;
+
+    void addObstacle(float x, float y, float w, float h) {
+        obstacles.push_back({ x, y, w, h });
+    }
+
+    static bool overlaps(const Rectangle& a, const Rectangle& b, float padX, float padY) {
+        return a.x < b.x + b.width + padX && a.x + a.width + padX > b.x &&
+               a.y < b.y + b.height + padY && a.y + a.height + padY > b.y;
+    }
+
+    bool canPlace(const Rectangle& r, float panelX, float panelY,
+                  float panelW, float panelH, float pinPad) const {
+        if (r.x < panelX || r.y < panelY ||
+            r.x + r.width > panelX + panelW || r.y + r.height > panelY + panelH) return false;
+        for (const Rectangle& o : obstacles) {
+            if (overlaps(r, o, pinPad, pinPad)) return false;
+        }
+        for (const Rectangle& b : boxes) {
+            if (overlaps(r, b, 3.0f, 2.0f)) return false;
+        }
+        return true;
+    }
+
+    bool tryPlaceAround(const char* text, float sx, float sy,
+                        float panelX, float panelY, float panelW, float panelH,
+                        Color c, bool allowTightPin) {
         if (!text || !text[0]) return false;
         Vector2 size = measureText(text, 8);
-        Rectangle r{ x, y - 1.0f, size.x + 2.0f, size.y + 2.0f };
-        if (r.x < panelX + 1 || r.y < panelY + 1 ||
-            r.x + r.width > panelX + panelW - 1 || r.y + r.height > panelY + panelH - 1) return false;
-        for (const Rectangle& b : boxes) {
-            if (r.x < b.x + b.width + 1 && r.x + r.width + 1 > b.x &&
-                r.y < b.y + b.height + 1 && r.y + r.height + 1 > b.y) return false;
+        // Account for 1px drop shadow in collision box.
+        const float bw = size.x + 1.0f;
+        const float bh = size.y + 1.0f;
+        const float cx = std::max(panelX, std::min(panelX + panelW - bw, floorf(sx - size.x * 0.5f)));
+        const float candidates[8][2] = {
+            { floorf(sx + 4.0f),              floorf(sy - 4.0f)  }, // right
+            { floorf(sx - 4.0f - size.x),     floorf(sy - 4.0f)  }, // left
+            { cx,                             floorf(sy - 12.0f) }, // above centered
+            { cx,                             floorf(sy + 4.0f)  }, // below centered
+            { floorf(sx + 3.0f),              floorf(sy - 12.0f) }, // above-right
+            { floorf(sx - 3.0f - size.x),     floorf(sy - 12.0f) }, // above-left
+            { floorf(sx + 3.0f),              floorf(sy + 4.0f)  }, // below-right
+            { floorf(sx - 3.0f - size.x),     floorf(sy + 4.0f)  }, // below-left
+        };
+        const int passes = allowTightPin ? 2 : 1;
+        for (int pass = 0; pass < passes; ++pass) {
+            float pinPad = (pass == 0) ? 1.0f : 0.0f;
+            for (int i = 0; i < 8; ++i) {
+                float tx = candidates[i][0];
+                float ty = candidates[i][1];
+                Rectangle r{ tx, ty, bw, bh };
+                if (canPlace(r, panelX, panelY, panelW, panelH, pinPad)) {
+                    boxes.push_back(r);
+                    drawText(text, tx, ty, c, 8);
+                    return true;
+                }
+            }
         }
-        boxes.push_back(r);
-        drawText(text, x, y, c, 8);
-        return true;
+        return false;
     }
 };
 
@@ -38,8 +82,10 @@ void atlasResetRegion() {
 }
 
 void atlasJournalDraw(float ox, float oy) {
-    const float px = ox + 72.0f, py = oy + 42.0f;
-    const float pw = 174.0f, ph = 164.0f;
+    // Exact multiples of BLOCK=3 (56x53 cells = 168x159 px) centered inside bodyWin
+    // with 4px clean espresso margin from the gilded braided frame on left & right.
+    const float px = ox + 76.0f, py = oy + 40.0f;
+    const float pw = 168.0f, ph = 159.0f;
     const int BLOCK = 3;                 // screen pixels per drawn cell
     const int TILES_PER_BLOCK = 2;       // world tiles per drawn cell
     const int BW = static_cast<int>(pw / BLOCK);
@@ -54,8 +100,9 @@ void atlasJournalDraw(float ox, float oy) {
     const int spanY = BH * TILES_PER_BLOCK;
     const uint32_t seed = g.worldSeed ? g.worldSeed : 1337u;
 
-    drawPixelPanel({ px - 2, py - 2, pw + 4, ph + 4 }, Color{ 20, 26, 46, 255 },
-                   Color{ 70, 88, 140, 220 });
+    // Quiet 1px recessed seam so the map sits flush inside the gilded outer window.
+    DrawRectangleLines(static_cast<int>(px) - 1, static_cast<int>(py) - 1,
+                       static_cast<int>(pw) + 2, static_cast<int>(ph) + 2, UiCol::GUTTER);
 
     struct SurveyCache {
         uint32_t seed = 0;
@@ -131,30 +178,31 @@ void atlasJournalDraw(float ox, float oy) {
         sy = py + (ty - static_cast<float>(originY)) / static_cast<float>(spanY) * ph;
     };
 
+    struct VisibleSite {
+        const apfa::OwSiteInfo* site;
+        int dist;
+        bool story;
+        bool settlement;
+        float sx, sy;
+    };
     const std::vector<apfa::OwSiteInfo>& sites = scache.sites;
-    std::vector<std::pair<int, const apfa::OwSiteInfo*>> ordered;
-    ordered.reserve(sites.size());
-    for (const auto& s : sites) {
-        int d = std::max(std::abs(s.tx - static_cast<int>(partyX)),
-                         std::abs(s.ty - static_cast<int>(partyY)));
-        ordered.push_back({ d, &s });
-    }
-    std::stable_sort(ordered.begin(), ordered.end(),
-                     [](const std::pair<int, const apfa::OwSiteInfo*>& a,
-                        const std::pair<int, const apfa::OwSiteInfo*>& b) {
-        return a.first < b.first;
-    });
+    std::vector<VisibleSite> visible;
+    visible.reserve(sites.size());
 
     LabelBoxes labels;
-    int named = 0;
-    for (const auto& entry : ordered) {
-        const apfa::OwSiteInfo& s = *entry.second;
+    float hx, hy;
+    toScreen(partyX, partyY, hx, hy);
+    labels.addObstacle(floorf(hx) - 2.0f, floorf(hy) - 2.0f, 5.0f, 5.0f);
+
+    // Pass 1: draw all visible site markers and reserve their footprints so no label crosses a pin.
+    for (const auto& s : sites) {
         float sx, sy;
         toScreen(static_cast<float>(s.tx), static_cast<float>(s.ty), sx, sy);
-        if (sx < px + 2 || sx > px + pw - 2 || sy < py + 2 || sy > py + ph - 2) continue;
+        if (sx < px + 3 || sx > px + pw - 3 || sy < py + 3 || sy > py + ph - 3) continue;
         bool story = s.isStartTown || s.isBossCastle || s.isStartCavern ||
                      s.isLocketSite || s.isTowerSite || s.tideIslandIdx >= 0;
-        if (apfa::owIsSettlement(s.type)) {
+        bool settlement = apfa::owIsSettlement(s.type);
+        if (settlement) {
             DrawRectangle(static_cast<int>(sx) - 2, static_cast<int>(sy) - 2, 5, 5,
                           Color{ 240, 228, 186, 255 });
             DrawRectangleLines(static_cast<int>(sx) - 2, static_cast<int>(sy) - 2, 5, 5,
@@ -166,27 +214,48 @@ void atlasJournalDraw(float ox, float oy) {
             DrawRectangle(static_cast<int>(sx) - 2, static_cast<int>(sy) - 2, 4, 4,
                           Color{ 255, 225, 145, 255 });
         }
-        if (named < 8 && (story || entry.first < 90)) {
-            std::string name = s.name;
-            Color col = story ? Color{ 255, 244, 210, 255 } : Color{ 236, 222, 186, 255 };
-            if (labels.tryPlace(name.c_str(), sx + 4.0f, sy - 4.0f,
-                                px + 2, py + 2, pw - 4, ph - 4, col)) ++named;
+        labels.addObstacle(floorf(sx) - 2.0f, floorf(sy) - 2.0f, 5.0f, 5.0f);
+        int d = std::max(std::abs(s.tx - static_cast<int>(partyX)),
+                         std::abs(s.ty - static_cast<int>(partyY)));
+        visible.push_back({ &s, d, story, settlement, sx, sy });
+    }
+
+    // Pass 2: prioritize story locations and nearest settlements, trying 8 positions around each pin
+    // without touching any pin or other label.
+    std::stable_sort(visible.begin(), visible.end(),
+                     [](const VisibleSite& a, const VisibleSite& b) {
+        if (a.story != b.story) return a.story > b.story;
+        if (a.settlement != b.settlement) return a.settlement > b.settlement;
+        return a.dist < b.dist;
+    });
+
+    int named = 0;
+    for (const auto& vs : visible) {
+        if (named >= 6) break;
+        if (!vs.story && vs.dist >= 90) continue;
+        if (vs.site->name.empty()) continue;
+        Color col = vs.story ? Color{ 255, 244, 210, 255 } : Color{ 236, 222, 186, 255 };
+        if (labels.tryPlaceAround(vs.site->name.c_str(), vs.sx, vs.sy,
+                                  px + 2.0f, py + 2.0f, pw - 4.0f, ph - 4.0f,
+                                  col, vs.story)) {
+            ++named;
         }
     }
 
-    // Party marker
-    float hx, hy;
-    toScreen(partyX, partyY, hx, hy);
+    // Party marker (drawn last so it always reads clearly)
     DrawRectangle(static_cast<int>(hx) - 2, static_cast<int>(hy) - 2, 5, 5, BLACK);
     DrawRectangle(static_cast<int>(hx) - 1, static_cast<int>(hy) - 1, 3, 3,
                   Color{ 255, 228, 132, 255 });
 
     if (scache.contNamed) {
-        Vector2 cw = measureText(scache.cont.c_str(), 8);
-        drawText(scache.cont.c_str(), px + pw - cw.x, py - 12.0f,
-                 Color{ 186, 214, 255, 255 }, 8);
+        std::string cont = fitText(scache.cont, pw);
+        Vector2 cw = measureText(cont.c_str(), 8);
+        drawText(cont.c_str(), px + pw - cw.x, py - 11.0f,
+                 UiCol::GILD_LT, 8);
     }
-    if (scache.provNamed)
-        drawText(scache.prov.c_str(), px + 4.0f, py + ph + 3.0f,
-                 Color{ 226, 212, 178, 255 }, 8);
+    if (scache.provNamed) {
+        std::string prov = fitText(scache.prov, pw);
+        drawText(prov.c_str(), px, py + ph + 5.0f,
+                 UiCol::CREAM, 8);
+    }
 }
