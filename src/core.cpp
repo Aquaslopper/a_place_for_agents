@@ -785,6 +785,10 @@ bool loadAllAssets() {
 
     // --- ui + backdrops
     a.window = loadTex(d, "ui/window_frame.png", false);
+    if (a.window.id) {
+        SetTextureFilter(a.window, TEXTURE_FILTER_POINT);
+        SetTextureWrap(a.window, TEXTURE_WRAP_CLAMP);
+    }
     a.gameoverPlate = loadTex(d, "ui/gameover_plate.png", false);
     a.night = loadTex(d, "ui/night.png", false);
     a.ridgeSky = loadTex(d, "ui/ridge_sky.png", false);
@@ -828,42 +832,191 @@ bool loadAllAssets() {
 }
 
 // ================================================================ ui helpers
-void drawWindow(Rectangle r, bool dimInside) {
-    int rx = (int)floorf(r.x), ry = (int)floorf(r.y);
-    int rw = (int)roundf(r.width), rh = (int)roundf(r.height);
-    if (rw <= 0 || rh <= 0) return;
-    DrawRectangle(rx, ry, rw, rh, Color{ 10, 14, 40, 255 });
-    DrawRectangleLinesEx({ (float)rx, (float)ry, (float)rw, (float)rh }, 1.0f, Color{ 0, 0, 0, 255 });
-    if (rw > 2 && rh > 2) {
-        DrawRectangleLinesEx({ (float)(rx + 1), (float)(ry + 1), (float)(rw - 2), (float)(rh - 2) },
-                             1.0f, Color{ 232, 236, 248, 255 });
+static void blitUiTile(Texture2D& t, int sx, int sy, int sw, int sh,
+                       int dx, int dy, bool flipX = false, bool flipY = false,
+                       Color tint = WHITE) {
+    Rectangle src{ (float)sx, (float)sy, (float)(flipX ? -sw : sw), (float)(flipY ? -sh : sh) };
+    Rectangle dst{ (float)dx, (float)dy, (float)sw, (float)sh };
+    DrawTexturePro(t, src, dst, { 0.0f, 0.0f }, 0.0f, tint);
+}
+
+static void drawOrnateFrame(Rectangle r, Color fill, bool withLace, bool forceCompact, Color borderTint = WHITE) {
+    int x = (int)floorf(r.x);
+    int y = (int)floorf(r.y);
+    int w = (int)roundf(r.width);
+    int h = (int)roundf(r.height);
+    if (w <= 0 || h <= 0) return;
+
+    Texture2D& tex = g.assets.window;
+    if (tex.id == 0 || tex.width < 48 || tex.height < 32) {
+        DrawRectangle(x, y, w, h, fill);
+        DrawRectangleLines(x, y, w, h, UiCol::GUTTER);
+        if (w > 2 && h > 2) DrawRectangleLines(x + 1, y + 1, w - 2, h - 2, UiCol::MAHOGANY);
+        if (w > 4 && h > 4) DrawRectangleLines(x + 2, y + 2, w - 4, h - 4, UiCol::GILD);
+        return;
     }
-    if (rw > 4 && rh > 4) {
-        DrawRectangleLinesEx({ (float)(rx + 2), (float)(ry + 2), (float)(rw - 4), (float)(rh - 4) },
-                             1.0f, Color{ 0, 0, 0, 255 });
+
+    if (w > 2 && h > 2) {
+        DrawRectangle(x + 1, y + 1, w - 2, h - 2, fill);
     }
-    if (rw > 6 && rh > 6) {
-        DrawRectangle(rx + 3, ry + 3, rw - 6, rh - 6,
-                      dimInside ? Color{ 8, 12, 34, 255 } : Color{ 16, 22, 62, 255 });
+
+    bool compact = forceCompact || (w < 24 || h < 24);
+    if (compact) {
+        // Native 1:1 4px slim gilded chain border with 5x5 gold corner studs
+        int cs = std::min(5, std::min(w / 2, h / 2));
+        for (int ox = cs; ox < w - cs; ox += 12) {
+            int seg = std::min(12, (w - cs) - ox);
+            blitUiTile(tex, 28, 0, seg, 4, x + ox, y, false, false, borderTint);
+            blitUiTile(tex, 28, 0, seg, 4, x + ox, y + h - 4, false, true, borderTint);
+        }
+        for (int oy = cs; oy < h - cs; oy += 12) {
+            int seg = std::min(12, (h - cs) - oy);
+            blitUiTile(tex, 22, 6, 4, seg, x, y + oy, false, false, borderTint);
+            blitUiTile(tex, 22, 6, 4, seg, x + w - 4, y + oy, true, false, borderTint);
+        }
+        blitUiTile(tex, 22, 0, cs, cs, x, y, false, false, borderTint);
+        blitUiTile(tex, 22, 0, cs, cs, x + w - cs, y, true, false, borderTint);
+        blitUiTile(tex, 22, 0, cs, cs, x, y + h - cs, false, true, borderTint);
+        blitUiTile(tex, 22, 0, cs, cs, x + w - cs, y + h - cs, true, true, borderTint);
+        return;
+    }
+
+    // Native 1:1 5px mahogany + diagonal antique-gold rope braid with 7x7 corner rosettes
+    const int cs = 7;
+    const int edgeH = withLace ? 6 : 5;
+    for (int ox = cs; ox < w - cs; ox += 12) {
+        int seg = std::min(12, (w - cs) - ox);
+        blitUiTile(tex, 8, 0, seg, edgeH, x + ox, y, false, false, borderTint);
+        blitUiTile(tex, 8, 0, seg, edgeH, x + ox, y + h - edgeH, false, true, borderTint);
+    }
+    for (int oy = cs; oy < h - cs; oy += 12) {
+        int seg = std::min(12, (h - cs) - oy);
+        blitUiTile(tex, 0, 8, edgeH, seg, x, y + oy, false, false, borderTint);
+        blitUiTile(tex, 0, 8, edgeH, seg, x + w - edgeH, y + oy, true, false, borderTint);
+    }
+    blitUiTile(tex, 0, 0, cs, cs, x, y, false, false, borderTint);
+    blitUiTile(tex, 0, 0, cs, cs, x + w - cs, y, true, false, borderTint);
+    blitUiTile(tex, 0, 0, cs, cs, x, y + h - cs, false, true, borderTint);
+    blitUiTile(tex, 0, 0, cs, cs, x + w - cs, y + h - cs, true, true, borderTint);
+}
+
+void drawLeatherBackdrop(float alpha) {
+    unsigned char a = (unsigned char)std::max(0, std::min(255, (int)roundf(alpha * 255.0f)));
+    DrawRectangle(0, 0, g.vw, g.vh, Color{ 22, 15, 12, a });
+    unsigned char la = (unsigned char)(a / 6);
+    for (int y = 0; y < g.vh; y += 8) {
+        DrawRectangle(0, y, g.vw, 1, Color{ 56, 36, 24, la });
     }
 }
 
+void drawWindow(Rectangle r, bool dimInside) {
+    drawOrnateFrame(r, dimInside ? UiCol::CARD : UiCol::WALNUT, false, false);
+}
+
+void drawWindowLaced(Rectangle r, bool warmWalnut) {
+    drawOrnateFrame(r, warmWalnut ? UiCol::WALNUT : UiCol::CARD, true, false);
+}
+
 void drawWindowBlue(Rectangle r) {
-    int rx = (int)floorf(r.x), ry = (int)floorf(r.y);
-    int rw = (int)roundf(r.width), rh = (int)roundf(r.height);
-    if (rw <= 0 || rh <= 0) return;
-    DrawRectangle(rx, ry, rw, rh, Color{ 10, 14, 40, 255 });
-    DrawRectangleLinesEx({ (float)rx, (float)ry, (float)rw, (float)rh }, 1.0f, Color{ 0, 0, 0, 255 });
-    if (rw > 2 && rh > 2) {
-        DrawRectangleLinesEx({ (float)(rx + 1), (float)(ry + 1), (float)(rw - 2), (float)(rh - 2) },
-                             1.0f, Color{ 246, 214, 138, 255 });
+    drawOrnateFrame(r, Color{ 62, 38, 25, 255 }, false, true);
+}
+
+void drawWindowCompartment(Rectangle r, bool selected) {
+    int x = (int)floorf(r.x);
+    int y = (int)floorf(r.y);
+    int w = (int)roundf(r.width);
+    int h = (int)roundf(r.height);
+    if (w <= 6 || h <= 6) return;
+
+    Color body = selected ? UiCol::CARD_SEL : UiCol::CARD;
+    Color rim  = selected ? UiCol::BRONZE   : UiCol::MAHOGANY;
+    Color bead = selected ? Color{ 106, 68, 40, 255 } : Color{ 62, 37, 23, 255 };
+
+    // Rounded 1:1 pixel chamfered mahogany compartment with subtle inner scallop notches
+    DrawRectangle(x + 2, y, w - 4, h, rim);
+    DrawRectangle(x, y + 2, w, h - 4, rim);
+    DrawRectangle(x + 1, y + 1, w - 2, h - 2, rim);
+
+    DrawRectangle(x + 2, y + 1, w - 4, h - 2, body);
+    DrawRectangle(x + 1, y + 2, w - 2, h - 4, body);
+
+    for (int ox = 4; ox < w - 4; ox += 3) {
+        DrawPixel(x + ox, y + 1, bead);
+        DrawPixel(x + ox, y + h - 2, bead);
     }
-    if (rw > 4 && rh > 4) {
-        DrawRectangleLinesEx({ (float)(rx + 2), (float)(ry + 2), (float)(rw - 4), (float)(rh - 4) },
-                             1.0f, Color{ 0, 0, 0, 255 });
+    for (int oy = 4; oy < h - 4; oy += 3) {
+        DrawPixel(x + 1, y + oy, bead);
+        DrawPixel(x + w - 2, y + oy, bead);
     }
-    if (rw > 6 && rh > 6) {
-        DrawRectangle(rx + 3, ry + 3, rw - 6, rh - 6, Color{ 24, 20, 30, 255 });
+    if (selected) {
+        DrawRectangle(x + 4, y, w - 8, 1, Color{ 186, 138, 70, 255 });
+        DrawRectangle(x + 4, y + h - 1, w - 8, 1, Color{ 148, 106, 52, 255 });
+    }
+}
+
+void drawWindowDividerStuds(Rectangle outerWin, float divY) {
+    int x = (int)floorf(outerWin.x);
+    int w = (int)roundf(outerWin.width);
+    int sy = (int)roundf(divY);
+    DrawRectangle(x + 5, sy - 1, w - 10, 2, UiCol::ESPRESSO);
+    Texture2D& tex = g.assets.window;
+    if (tex.id != 0 && tex.width >= 48 && tex.height >= 32) {
+        blitUiTile(tex, 28, 6, 5, 5, x, sy - 2);
+        blitUiTile(tex, 28, 6, 5, 5, x + w - 5, sy - 2);
+    }
+}
+
+void drawLeatherButton(Rectangle r, bool active, bool hover) {
+    int x = (int)floorf(r.x);
+    int y = (int)floorf(r.y);
+    int w = (int)roundf(r.width);
+    int h = (int)roundf(r.height);
+    if (w < 6 || h < 6) return;
+
+    bool bright = active || hover;
+    Color rimHi = active ? UiCol::GILD : (hover ? Color{ 156, 106, 68, 255 } : Color{ 126, 80, 50, 255 });
+    Color rimLo = Color{ 50, 30, 18, 255 };
+    Color body  = active ? Color{ 96, 58, 36, 255 }
+                : (hover ? Color{ 106, 66, 42, 255 } : Color{ 84, 51, 32, 255 });
+    Color rivet = bright ? UiCol::GILD_LT : UiCol::GILD;
+
+    // 1px dark drop shadow beneath chamfered button
+    DrawRectangle(x + 2, y + h, w - 4, 1, Color{ 12, 7, 5, 175 });
+
+    // Clean 1:1 native octagonal chamfered dark-leather outline
+    int ch = (h >= 14) ? 2 : 1;
+    DrawRectangle(x + ch, y, w - ch * 2, h, UiCol::GUTTER);
+    DrawRectangle(x, y + ch, w, h - ch * 2, UiCol::GUTTER);
+    if (ch == 2) DrawRectangle(x + 1, y + 1, w - 2, h - 2, UiCol::GUTTER);
+
+    // Inner beveled leather face
+    DrawRectangle(x + ch, y + 1, w - ch * 2, h - 2, body);
+    DrawRectangle(x + 1, y + ch, w - 2, h - ch * 2, body);
+    DrawRectangle(x + ch, y + 1, w - ch * 2, 1, rimHi);
+    DrawRectangle(x + ch, y + h - 2, w - ch * 2, 1, rimLo);
+    DrawRectangle(x + 1, y + ch, 1, h - ch * 2, Color{ 110, 68, 42, 255 });
+    DrawRectangle(x + w - 2, y + ch, 1, h - ch * 2, rimLo);
+
+    // Centered antique-gold side rivet pixels
+    if (w >= 24 && h >= 12) {
+        int cy = y + h / 2;
+        DrawPixel(x + 1, cy, rivet);
+        DrawPixel(x + w - 2, cy, rivet);
+        if (w >= 40) {
+            DrawPixel(x + 2, cy, UiCol::GILD);
+            DrawPixel(x + w - 3, cy, UiCol::GILD);
+        }
+    }
+}
+
+void drawPortraitFrame(Rectangle r, Texture2D& face, Color tint) {
+    int x = (int)floorf(r.x), y = (int)floorf(r.y), w = (int)roundf(r.width), h = (int)roundf(r.height);
+    DrawRectangle(x - 2, y - 2, w + 4, h + 4, UiCol::GUTTER);
+    DrawRectangle(x - 1, y - 1, w + 2, h + 2, Color{ 118, 78, 46, 255 });
+    DrawRectangle(x, y, w, h, Color{ 44, 30, 22, 255 });
+    if (face.id) {
+        DrawTexturePro(face, { 0, 0, (float)face.width, (float)face.height },
+                       { (float)x, (float)y, (float)w, (float)h }, { 0, 0 }, 0.0f, tint);
     }
 }
 
@@ -872,17 +1025,20 @@ void drawPixelPanel(Rectangle r, Color fill, Color border) {
     int rw = (int)roundf(r.width), rh = (int)roundf(r.height);
     if (rw <= 0 || rh <= 0) return;
     DrawRectangle(rx, ry, rw, rh, fill);
-    DrawRectangleLinesEx({ (float)rx, (float)ry, (float)rw, (float)rh }, 1.0f, Color{ 0, 0, 0, 255 });
-    if (rw > 2 && rh > 2) {
-        DrawRectangleLinesEx({ (float)(rx + 1), (float)(ry + 1), (float)(rw - 2), (float)(rh - 2) },
-                             1.0f, border);
+    if (rh <= 13 || rw <= 13) {
+        // Compact native rows (e.g. battle 10px command row, inline BUY chip):
+        // single 1px crisp rim preserves vertical breathing room for glyphs.
+        DrawRectangleLines(rx, ry, rw, rh, border);
+    } else {
+        DrawRectangleLines(rx, ry, rw, rh, UiCol::GUTTER);
+        DrawRectangleLines(rx + 1, ry + 1, rw - 2, rh - 2, border);
     }
 }
 
 void drawPixelPanel(Rectangle r, bool selected) {
     drawPixelPanel(r,
-                   selected ? Color{ 56, 86, 164, 255 } : Color{ 26, 36, 78, 255 },
-                   selected ? Color{ 255, 232, 150, 255 } : Color{ 90, 110, 160, 255 });
+                   selected ? UiCol::SADDLE : Color{ 46, 29, 20, 240 },
+                   selected ? UiCol::GILD   : UiCol::BRONZE);
 }
 
 Vector2 getVirtualMouse() {
@@ -1132,11 +1288,10 @@ void drawWorldLabel(const char* text, float cx, float y, Color c, int size) {
     int ty = (int)floorf(y);
     int pw = (int)ceilf(s.x) + 6;
     int ph = size + 4;
-    unsigned char ba = (unsigned char)((int)c.a * 220 / 255);
-    unsigned char la = (unsigned char)((int)c.a * 175 / 255);
-    DrawRectangle(tx - 3, ty - 2, pw, ph, Color{ 10, 14, 28, ba });
-    DrawRectangleLinesEx({ (float)(tx - 3), (float)(ty - 2), (float)pw, (float)ph },
-                         1.0f, Color{ 112, 128, 196, la });
+    unsigned char ba = (unsigned char)((int)c.a * 228 / 255);
+    unsigned char la = (unsigned char)((int)c.a * 195 / 255);
+    DrawRectangle(tx - 3, ty - 2, pw, ph, Color{ 28, 18, 13, ba });
+    DrawRectangleLines(tx - 3, ty - 2, pw, ph, Color{ 178, 132, 62, la });
     drawLine(text, (float)tx, (float)ty, c, size);
 }
 
@@ -1201,10 +1356,33 @@ void drawTextWrapped(const char* text, float x, float y, float maxW, float lineH
 }
 
 void drawBar(float x, float y, float w, float h, float frac, Color fill, Color back) {
-    DrawRectangle((int)x, (int)y, (int)w, (int)h, back);
+    int bx = (int)floorf(x), by = (int)floorf(y), bw = (int)roundf(w), bh = (int)roundf(h);
+    if (bw <= 0 || bh <= 0) return;
+    DrawRectangle(bx - 1, by - 1, bw + 2, bh + 2, UiCol::GUTTER);
+    DrawRectangle(bx, by, bw, bh, back);
     float f = std::max(0.0f, std::min(1.0f, frac));
-    DrawRectangle((int)x, (int)y, (int)(w * f), (int)h, fill);
-    DrawRectangleLines((int)x, (int)y, (int)w, (int)h, Fade(WHITE, 0.35f));
+    int fw = (int)roundf((float)bw * f);
+    if (fw > 0) {
+        DrawRectangle(bx, by, fw, bh, fill);
+        if (bh >= 3) {
+            Color hi{
+                (unsigned char)std::min(255, (int)fill.r + 36),
+                (unsigned char)std::min(255, (int)fill.g + 36),
+                (unsigned char)std::min(255, (int)fill.b + 36),
+                fill.a
+            };
+            DrawRectangle(bx, by, fw, 1, hi);
+        }
+        if (bh >= 4) {
+            Color lo{
+                (unsigned char)((int)fill.r * 78 / 100),
+                (unsigned char)((int)fill.g * 78 / 100),
+                (unsigned char)((int)fill.b * 78 / 100),
+                fill.a
+            };
+            DrawRectangle(bx, by + bh - 1, fw, 1, lo);
+        }
+    }
 }
 
 void drawItemIcon(int itemId, float x, float y, float size) {
@@ -1226,11 +1404,9 @@ void drawButton(const char* text, Rectangle r, int size, bool selected) {
     Vector2 m = getVirtualMouse();
     bool hover = CheckCollisionPointRec(m, r);
     if (hover) g.hotButtons++;
-    bool hi = hover || selected;
-    drawPixelPanel(r, hi ? Color{ 64, 74, 150, 255 } : Color{ 30, 38, 92, 255 },
-                      hi ? Color{ 255, 214, 130, 255 } : Color{ 140, 150, 220, 255 });
+    drawLeatherButton(r, selected, hover);
     drawTextCentered(text, r.x + r.width / 2, r.y + r.height / 2 - size / 2.0f + 1,
-                     hi ? WHITE : Color{ 214, 220, 250, 255 }, size);
+                     (selected || hover) ? UiCol::CREAM_HI : UiCol::CREAM, size);
 }
 
 bool uiButtonHit(Rectangle r) {
@@ -1251,9 +1427,13 @@ bool uiButtonAt(const char* text, Rectangle r, int size) {
 }
 
 void drawCursor(float x, float y, Color c) {
-    // Blinks at ~2 Hz like an SNES menu cursor; steady when the caller wants
-    // a static marker by passing through a frame where the blink is on.
+    // Blinks at ~2 Hz like an SNES menu cursor; uses crisp 1:1 gilded pointer from window_frame.png.
     if (fmodf(g.totalTime * 2.0f, 1.0f) > 0.72f) return;
+    Texture2D& tex = g.assets.window;
+    if (tex.id != 0 && tex.width >= 48 && tex.height >= 32) {
+        blitUiTile(tex, 0, 22, 6, 7, (int)floorf(x), (int)floorf(y + 1.0f));
+        return;
+    }
     DrawTriangle({ x, y }, { x, y + 8 }, { x + 7, y + 4 }, c);
 }
 

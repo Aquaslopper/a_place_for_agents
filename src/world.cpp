@@ -657,10 +657,10 @@ void worldDrawOverviewMap() {
     const float px0 = floorf(((float)g.vw - panelW) * 0.5f);
     const float py0 = floorf(((float)g.vh - panelH) * 0.5f);
 
-    DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.55f));
+    DrawRectangle(0, 0, g.vw, g.vh, Fade(UiCol::GUTTER, 0.65f));
     drawWindow({ px0, py0, panelW, panelH }, true);
     drawTextCentered(g.onShip ? "SEA CHART" : "WORLD MAP",
-                     px0 + panelW * 0.5f, py0 + 7.0f, Color{ 255, 232, 150, 255 }, 8);
+                     px0 + panelW * 0.5f, py0 + 8.0f, Color{ 255, 232, 150, 255 }, 8);
 
     const float ox = px0 + 12.0f;
     const float oy = py0 + 21.0f;
@@ -708,6 +708,8 @@ void worldDrawOverviewMap() {
     if (!cache.regionNamed)
         cache.regionNamed = apfa::owRegionTitleCached(seed, centerTx, centerTy, cache.region);
 
+    DrawRectangleLines((int)ox - 2, (int)oy - 2, mapW + 4, mapH + 4, UiCol::GUTTER);
+    DrawRectangleLines((int)ox - 1, (int)oy - 1, mapW + 2, mapH + 2, UiCol::BRONZE);
     for (int r = 0; r < mapRows; ++r) {
         for (int c = 0; c < mapCols; ++c) {
             auto kind = (apfa::OwTileKind)cache.kind[(size_t)r * mapCols + c];

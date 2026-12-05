@@ -182,23 +182,31 @@ void drawAreaPlate() {
     int plateX = (g.vw - plateW) / 2;
     int plateY = 74 + (int)std::lround(gShot.plateRise);
 
-    // A deep band, a hairline of gold above and below, and the name in the
-    // gold the rest of the UI uses. Nothing rounded: this is a 16-bit plate.
+    // Deep espresso-leather arrival band with antique-gold and mahogany hairlines + corner studs.
     DrawRectangle(plateX - 1, plateY - 1, plateW + 2, plateH + 2,
-                  Color{ 4, 6, 14, (unsigned char)(alpha * 0.72f) });
-    DrawRectangle(plateX, plateY, plateW, plateH, Color{ 12, 18, 42, (unsigned char)(alpha * 0.90f) });
-    DrawRectangle(plateX, plateY + 2, plateW, 1, Color{ 255, 214, 130, (unsigned char)(alpha * 0.85f) });
-    DrawRectangle(plateX, plateY + plateH - 3, plateW, 1, Color{ 255, 214, 130, (unsigned char)(alpha * 0.85f) });
-    DrawRectangle(plateX, plateY + 3, plateW, 1, Color{ 60, 78, 130, alpha });
-    DrawRectangle(plateX, plateY + plateH - 4, plateW, 1, Color{ 60, 78, 130, alpha });
+                  Color{ 20, 13, 10, (unsigned char)(alpha * 0.85f) });
+    DrawRectangle(plateX, plateY, plateW, plateH, Color{ 38, 24, 18, (unsigned char)(alpha * 0.94f) });
+    DrawRectangle(plateX, plateY + 1, plateW, 1, Color{ 76, 46, 29, alpha });
+    DrawRectangle(plateX, plateY + plateH - 2, plateW, 1, Color{ 76, 46, 29, alpha });
+    DrawRectangle(plateX, plateY + 2, plateW, 1, Color{ 222, 176, 98, (unsigned char)(alpha * 0.92f) });
+    DrawRectangle(plateX, plateY + plateH - 3, plateW, 1, Color{ 222, 176, 98, (unsigned char)(alpha * 0.92f) });
+    DrawRectangle(plateX, plateY + 3, plateW, 1, Color{ 118, 76, 42, (unsigned char)(alpha * 0.78f) });
+    DrawRectangle(plateX, plateY + plateH - 4, plateW, 1, Color{ 118, 76, 42, (unsigned char)(alpha * 0.78f) });
+    DrawRectangle(plateX + 2, plateY + 2, 2, plateH - 4, Color{ 124, 84, 38, (unsigned char)(alpha * 0.75f) });
+    DrawRectangle(plateX + plateW - 4, plateY + 2, 2, plateH - 4, Color{ 124, 84, 38, (unsigned char)(alpha * 0.75f) });
+    Color studCol{ 246, 222, 160, alpha };
+    DrawRectangle(plateX + 2, plateY + 2, 2, 2, studCol);
+    DrawRectangle(plateX + plateW - 4, plateY + 2, 2, 2, studCol);
+    DrawRectangle(plateX + 2, plateY + plateH - 4, 2, 2, studCol);
+    DrawRectangle(plateX + plateW - 4, plateY + plateH - 4, 2, 2, studCol);
 
     float ty = (float)(plateY + (plateH - (int)tsz.y) / 2 - (ssz.x > 0.0f ? 5 : 0));
     drawTextCentered(title, (float)(plateX + plateW / 2), std::floor(ty),
-                     Color{ 255, 236, 176, alpha }, titleSize);
+                     Color{ 246, 222, 160, alpha }, titleSize);
     if (ssz.x > 0.0f) {
-        drawTextCentered(fitText(sub, (float)plateW - 12.0f).c_str(), (float)(plateX + plateW / 2),
+        drawTextCentered(fitText(sub, (float)plateW - 14.0f).c_str(), (float)(plateX + plateW / 2),
                          std::floor((float)(plateY + plateH) - 14.0f),
-                         Color{ 186, 204, 240, alpha }, 8);
+                         Color{ 235, 210, 172, alpha }, 8);
     }
 }
 

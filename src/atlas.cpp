@@ -54,8 +54,7 @@ void atlasJournalDraw(float ox, float oy) {
     const int spanY = BH * TILES_PER_BLOCK;
     const uint32_t seed = g.worldSeed ? g.worldSeed : 1337u;
 
-    drawPixelPanel({ px - 2, py - 2, pw + 4, ph + 4 }, Color{ 20, 26, 46, 255 },
-                   Color{ 70, 88, 140, 220 });
+    drawPixelPanel({ px - 2, py - 2, pw + 4, ph + 4 }, UiCol::ESPRESSO, UiCol::BRONZE);
 
     struct SurveyCache {
         uint32_t seed = 0;
@@ -184,9 +183,9 @@ void atlasJournalDraw(float ox, float oy) {
     if (scache.contNamed) {
         Vector2 cw = measureText(scache.cont.c_str(), 8);
         drawText(scache.cont.c_str(), px + pw - cw.x, py - 12.0f,
-                 Color{ 186, 214, 255, 255 }, 8);
+                 UiCol::GILD_LT, 8);
     }
     if (scache.provNamed)
         drawText(scache.prov.c_str(), px + 4.0f, py + ph + 3.0f,
-                 Color{ 226, 212, 178, 255 }, 8);
+                 UiCol::CREAM, 8);
 }

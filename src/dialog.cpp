@@ -15,11 +15,11 @@ static inline float uiOy() { return floorf((g.vh - BASE_VH) * 0.5f); }
 // Every clickable rectangle lives here so drawing and hit-testing cannot drift.
 constexpr int   MENU_TAB_COUNT = 6;
 constexpr int   kMenuTabPages[MENU_TAB_COUNT] = { 0, 8, 1, 2, 3, 4 };
-constexpr float MENU_TAB_X = 9.0f,  MENU_TAB_Y = 26.0f, MENU_TAB_W = 54.0f, MENU_TAB_H = 18.0f;
-constexpr float MENU_RETURN_X = 9.0f, MENU_RETURN_Y = 194.0f, MENU_RETURN_W = 54.0f, MENU_RETURN_H = 16.0f;
-constexpr float MENU_BODY_X = 66.0f, MENU_BODY_W = 186.0f;
-constexpr float MENU_IN_X = 72.0f,   MENU_IN_W = 174.0f;
-constexpr float MENU_FOOT_Y = 204.0f;
+constexpr float MENU_TAB_X = 6.0f,  MENU_TAB_Y = 30.0f, MENU_TAB_W = 56.0f, MENU_TAB_H = 18.0f;
+constexpr float MENU_RETURN_X = 7.0f, MENU_RETURN_Y = 192.0f, MENU_RETURN_W = 54.0f, MENU_RETURN_H = 18.0f;
+constexpr float MENU_BODY_X = 67.0f, MENU_BODY_W = 186.0f;
+constexpr float MENU_IN_X = 73.0f,   MENU_IN_W = 174.0f;
+constexpr float MENU_FOOT_Y = 205.0f;
 
 static inline int menuTabSlotForPage(int page) {
     for (int i = 0; i < MENU_TAB_COUNT; ++i)
@@ -28,7 +28,7 @@ static inline int menuTabSlotForPage(int page) {
 }
 static inline Rectangle menuTabRect(int i) { return { MENU_TAB_X, MENU_TAB_Y + i * 20.0f, MENU_TAB_W, MENU_TAB_H }; }
 static inline Rectangle menuReturnRect() { return { MENU_RETURN_X, MENU_RETURN_Y, MENU_RETURN_W, MENU_RETURN_H }; }
-static inline Rectangle partyCardRect(int i) { return { MENU_IN_X, 12.0f + i * 62.0f, MENU_IN_W, 58.0f }; }
+static inline Rectangle partyCardRect(int i) { return { 72.0f, 10.0f + i * 69.0f, 176.0f, 66.0f }; }
 static inline Rectangle itemRowRect(int row) { return { MENU_IN_X, 24.0f + row * 16.0f, MENU_IN_W, 15.0f }; }
 static inline Rectangle itemDetailRect() { return { MENU_IN_X, 170.0f, MENU_IN_W, 32.0f }; }
 static inline Rectangle heroPickerRow(int i) { return { 50.0f, 68.0f + i * 26.0f, 156.0f, 22.0f }; }
@@ -37,8 +37,8 @@ static inline Rectangle equipSlotRect(int s) { return { MENU_IN_X, 42.0f + s * 3
 static inline Rectangle equipCandRect(int i) { return { 34.0f, 66.0f + i * 17.0f, 188.0f, 16.0f }; }
 static inline Rectangle questTabRect2(int i) { return { MENU_IN_X + i * 87.0f, 10.0f, 87.0f, 16.0f }; }
 static inline Rectangle questRowRect(int row) { return { MENU_IN_X, 30.0f + row * 14.0f, MENU_IN_W, 13.0f }; }
-static inline Rectangle questDetailRect() { return { MENU_IN_X, 104.0f, MENU_IN_W, 102.0f }; }
-static inline Rectangle optionRowRect(int i) { return { MENU_IN_X, 24.0f + i * 19.0f, MENU_IN_W, 18.0f }; }
+static inline Rectangle questDetailRect() { return { MENU_IN_X, 104.0f, MENU_IN_W, 99.0f }; }
+static inline Rectangle optionRowRect(int i) { return { MENU_IN_X, 25.0f + i * 19.0f, MENU_IN_W, 18.0f }; }
 static inline Rectangle soundTrackRect(int i) { return { 10.0f + (i / 7) * 120.0f, 38.0f + (i % 7) * 16.0f, 114.0f, 15.0f }; }
 static inline Rectangle soundBackRect() { return { 164.0f, 192.0f, 80.0f, 16.0f }; }
 static inline Rectangle shopTabRect(int i) {
@@ -606,19 +606,20 @@ static void soundRoomUpdate() {
 }
 
 static void drawSoundRoom() {
-    DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.76f));
-    drawWindow({ 4, 10, 248, 204 });
-    drawText("SOUND ROOM", 12, 18, Color{ 255, 231, 166, 255 }, 16);
-    drawText("13 cues", 184, 22, Color{ 190, 205, 229, 255 }, 8);
+    drawLeatherBackdrop(0.88f);
+    drawWindowLaced({ 3, 8, 250, 208 }, false);
+    drawText("SOUND ROOM", 12, 17, UiCol::GILD_LT, 16);
+    drawText("13 cues", 184, 21, UiCol::MUTED, 8);
     for (int i = 0; i < MUS_COUNT; ++i) {
         Rectangle r = soundTrackRect(i);
         bool sel = g.audition == i;
         char n[4]; snprintf(n, sizeof(n), "%02d", i + 1);
-        DrawRectangleRec(r, sel ? Color{ 64, 80, 122, 255 } : Color{ 26, 37, 74, 230 });
-        if (sel) DrawRectangle((int)r.x, (int)r.y, 2, (int)r.height, Color{ 245, 210, 136, 255 });
-        drawText(n, r.x + 4, r.y + 4, Color{ 205, 186, 142, 255 }, 8);
-        drawText(fitText(cueTitle((MusicCue)i), r.width - 23.0f).c_str(), r.x + 21, r.y + 4,
-                 sel ? WHITE : Color{ 195, 208, 232, 255 }, 8);
+        drawPixelPanel(r, sel ? UiCol::SADDLE : Color{ 44, 28, 19, 235 },
+                          sel ? UiCol::GILD   : Color{ 82, 52, 32, 200 });
+        if (sel) DrawRectangle((int)r.x + 1, (int)r.y + 1, 2, (int)r.height - 2, UiCol::GILD_LT);
+        drawText(n, r.x + 5, r.y + 4, sel ? UiCol::GILD_LT : UiCol::MUTED, 8);
+        drawText(fitText(cueTitle((MusicCue)i), r.width - 24.0f).c_str(), r.x + 22, r.y + 4,
+                 sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
     }
     static const char* const cueStyles[MUS_COUNT] = {
         "92 BPM - F Lydian - RPG",
@@ -646,10 +647,10 @@ static void drawSoundRoom() {
         snprintf(info, sizeof(info), "%s (Music off)", cueTitle(g.audition));
     else
         snprintf(info, sizeof(info), "%s", cueTitle(g.audition));
-    drawText(fitText(info, 232.0f).c_str(), 12, 149, Color{ 255, 236, 176, 255 }, 8);
-    drawBar(12, 161, 232, 4, len > 0 ? time / len : 0, Color{ 223, 189, 123, 255 }, Color{ 38, 51, 84, 255 });
+    drawText(fitText(info, 232.0f).c_str(), 12, 151, UiCol::GILD_LT, 8);
+    drawBar(12, 163, 232, 4, len > 0 ? time / len : 0, UiCol::GILD, UiCol::BAR_BACK);
     const char* styleTxt = (g.audition >= 0 && g.audition < MUS_COUNT) ? cueStyles[g.audition] : "";
-    drawText(fitText(styleTxt, 172.0f).c_str(), 12, 174, Color{ 164, 206, 242, 255 }, 8);
+    drawText(fitText(styleTxt, 172.0f).c_str(), 12, 176, UiCol::MUTED, 8);
     drawButton("Back", soundBackRect(), 8, false);
 }
 
@@ -997,27 +998,29 @@ static void drawShopPage() {
     int count = (g.shopTab == 0) ? (int)stock.size() : (int)owned.size();
     clampShopScroll(count);
 
-    DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 8, 12, 26, 255 }, 0.85f));
-    drawWindow({ 4, 4, 248, 216 });
+    drawLeatherBackdrop(0.92f);
+    drawWindow({ 3, 3, 250, 218 }, true);
 
     const char* title = g.shopTitle.empty() ? "Mira's Sundries" : g.shopTitle.c_str();
-    drawText(fitText(title, 160.0f).c_str(), 12, 10, Color{ 255, 232, 150, 255 }, 8);
+    drawText(fitText(title, 160.0f).c_str(), 12, 11, UiCol::GILD_LT, 8);
     char gbuf[48]; snprintf(gbuf, sizeof(gbuf), "%d g", g.gil);
     Vector2 gsz = measureText(gbuf, 8);
-    drawText(gbuf, 244.0f - gsz.x, 10, Color{ 255, 232, 150, 255 }, 8);
+    drawText(gbuf, 244.0f - gsz.x, 11, UiCol::GILD_LT, 8);
 
+    Vector2 vm = getVirtualMouse();
     auto drawTab = [&](Rectangle r, const char* label, bool active) {
-        drawPixelPanel(r, active ? Color{ 62, 92, 170, 255 } : Color{ 26, 36, 78, 255 },
-                          active ? Color{ 255, 232, 150, 255 } : Color{ 90, 110, 160, 255 });
+        bool hov = CheckCollisionPointRec(vm, r);
+        if (hov) g.hotButtons++;
+        drawLeatherButton(r, active, hov);
         drawTextCentered(label, r.x + r.width * 0.5f, r.y + 4,
-                         active ? Color{ 255, 240, 180, 255 } : Color{ 185, 200, 235, 255 }, 8);
+                         (active || hov) ? UiCol::CREAM_HI : UiCol::MUTED, 8);
     };
     drawTab(shopTabRect(0), "BUY",  g.shopTab == 0);
     drawTab(shopTabRect(1), "SELL", g.shopTab == 1);
     drawTab(shopTabRect(2), "EXIT", false);
 
     if (count == 0) {
-        drawText("Your bag is empty.", 16, 60, Color{ 180, 190, 220, 255 }, 8);
+        drawText("Your bag is empty.", 16, 60, UiCol::MUTED, 8);
     } else {
         for (int row = 0; row < SHOP_VISIBLE; row++) {
             int idx = g.shopScroll + row;
@@ -1026,45 +1029,45 @@ static void drawShopPage() {
             bool sel = (idx == g.shopIndex);
             Rectangle rr = shopRowRect(row);
             if (sel) {
-                DrawRectangle((int)rr.x, (int)rr.y, (int)rr.width, (int)rr.height, Color{ 52, 76, 152, 230 });
-                DrawRectangleLines((int)rr.x, (int)rr.y, (int)rr.width, (int)rr.height, Color{ 255, 232, 150, 200 });
+                drawPixelPanel(rr, UiCol::SADDLE, UiCol::GILD);
             }
             int id = (g.shopTab == 0) ? stock[idx] : owned[idx];
             const ItemDef& d = itemDef(id);
             if (sel) drawCursor(rr.x + 3, y + 3);
             drawItemIcon(id, rr.x + 12, y + 1, 12);
-            drawText(fitText(d.name, sel ? 96.0f : 100.0f).c_str(), rr.x + 28, y + 4, WHITE, 8);
+            drawText(fitText(d.name, sel ? 96.0f : 100.0f).c_str(), rr.x + 28, y + 4,
+                     sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
 
-            Vector2 vm = getVirtualMouse();
             Rectangle btn = shopActionBtnRect(row);
             if (g.shopTab == 0) {
                 int own = itemCount(id);
                 char pbuf[24]; snprintf(pbuf, sizeof(pbuf), "%d g", d.price);
                 bool canAfford = (g.gil >= d.price);
-                Color pc = canAfford ? Color{ 255, 232, 150, 255 } : Color{ 220, 110, 110, 255 };
+                Color pc = canAfford ? UiCol::GILD_LT : UiCol::DANGER;
                 Vector2 psz = measureText(pbuf, 8);
                 if (sel) {
                     float priceX = btn.x - 4.0f - psz.x;
                     if (own > 0) {
                         char obuf[16]; snprintf(obuf, sizeof(obuf), "x%d", own);
                         if (136.0f + measureText(obuf, 8).x + 4.0f <= priceX)
-                            drawText(obuf, 136, y + 4, Color{ 165, 210, 255, 255 }, 8);
+                            drawText(obuf, 136, y + 4, UiCol::MUTED, 8);
                     }
                     drawText(pbuf, priceX, y + 4, pc, 8);
                     bool hov = CheckCollisionPointRec(vm, btn);
+                    if (hov) g.hotButtons++;
                     Color bg = canAfford
-                        ? (hov ? Color{ 56, 138, 86, 255 } : Color{ 38, 104, 68, 255 })
-                        : Color{ 68, 36, 46, 235 };
+                        ? (hov ? Color{ 58, 122, 68, 255 } : Color{ 42, 92, 52, 255 })
+                        : Color{ 74, 34, 30, 235 };
                     Color bd = canAfford
-                        ? (hov ? Color{ 255, 246, 178, 255 } : Color{ 152, 240, 176, 255 })
-                        : Color{ 170, 96, 106, 220 };
-                    Color tc = canAfford ? Color{ 246, 255, 232, 255 } : Color{ 206, 146, 152, 255 };
+                        ? (hov ? UiCol::GILD_LT : Color{ 138, 214, 146, 255 })
+                        : Color{ 168, 86, 78, 220 };
+                    Color tc = canAfford ? UiCol::CREAM_HI : Color{ 208, 148, 136, 255 };
                     drawPixelPanel(btn, bg, bd);
                     drawTextCentered("BUY", btn.x + btn.width * 0.5f, btn.y + 3, tc, 8);
                 } else {
                     if (own > 0) {
                         char obuf[24]; snprintf(obuf, sizeof(obuf), "Own:%d", own);
-                        drawText(obuf, 144, y + 4, Color{ 165, 210, 255, 255 }, 8);
+                        drawText(obuf, 144, y + 4, UiCol::MUTED, 8);
                     }
                     drawText(pbuf, 244.0f - psz.x, y + 4, pc, 8);
                 }
@@ -1072,26 +1075,27 @@ static void drawShopPage() {
                 bool canSell = (d.sells && d.kind != IK_KEY && d.price > 0);
                 char qbuf[24]; snprintf(qbuf, sizeof(qbuf), "x%d", itemCount(id));
                 if (!canSell) {
-                    drawText(qbuf, 144, y + 4, Color{ 180, 200, 240, 255 }, 8);
+                    drawText(qbuf, 144, y + 4, UiCol::MUTED, 8);
                     Vector2 ksz = measureText("Key", 8);
-                    drawText("Key", 244.0f - ksz.x, y + 4, Color{ 160, 170, 200, 255 }, 8);
+                    drawText("Key", 244.0f - ksz.x, y + 4, UiCol::DISABLED, 8);
                 } else {
                     char sbuf[24]; snprintf(sbuf, sizeof(sbuf), "+%d g", std::max(1, d.price / 2));
                     Vector2 ssz = measureText(sbuf, 8);
                     if (sel) {
                         float priceX = btn.x - 4.0f - ssz.x;
                         if (136.0f + measureText(qbuf, 8).x + 4.0f <= priceX)
-                            drawText(qbuf, 136, y + 4, Color{ 180, 200, 240, 255 }, 8);
-                        drawText(sbuf, priceX, y + 4, Color{ 150, 240, 170, 255 }, 8);
+                            drawText(qbuf, 136, y + 4, UiCol::MUTED, 8);
+                        drawText(sbuf, priceX, y + 4, UiCol::POSITIVE, 8);
                         bool hov = CheckCollisionPointRec(vm, btn);
+                        if (hov) g.hotButtons++;
                         drawPixelPanel(btn,
-                            hov ? Color{ 146, 108, 42, 255 } : Color{ 112, 82, 34, 255 },
-                            hov ? Color{ 255, 244, 172, 255 } : Color{ 246, 208, 120, 255 });
+                            hov ? Color{ 148, 102, 42, 255 } : Color{ 114, 78, 32, 255 },
+                            hov ? UiCol::GILD_LT : UiCol::GILD);
                         drawTextCentered("SELL", btn.x + btn.width * 0.5f, btn.y + 3,
-                                         Color{ 255, 248, 224, 255 }, 8);
+                                         UiCol::CREAM_HI, 8);
                     } else {
-                        drawText(qbuf, 144, y + 4, Color{ 180, 200, 240, 255 }, 8);
-                        drawText(sbuf, 244.0f - ssz.x, y + 4, Color{ 150, 240, 170, 255 }, 8);
+                        drawText(qbuf, 144, y + 4, UiCol::MUTED, 8);
+                        drawText(sbuf, 244.0f - ssz.x, y + 4, UiCol::POSITIVE, 8);
                     }
                 }
             }
@@ -1101,30 +1105,31 @@ static void drawShopPage() {
             snprintf(sc, sizeof(sc), "%d-%d / %d", g.shopScroll + 1,
                      std::min(count, g.shopScroll + SHOP_VISIBLE), count);
             Vector2 ssz = measureText(sc, 8);
-            drawText(sc, 244.0f - ssz.x, 174, Color{ 170, 185, 225, 255 }, 8);
+            drawText(sc, 244.0f - ssz.x, 173, UiCol::MUTED, 8);
         }
     }
 
-    DrawLine(12, 178, 244, 178, Color{ 90, 110, 160, 180 });
+    drawWindowDividerStuds({ 3, 3, 250, 218 }, 178.0f);
+    DrawRectangle(8, 179, 240, 1, UiCol::MAHOGANY);
     if (count > 0 && g.shopIndex >= 0 && g.shopIndex < count) {
         int id = (g.shopTab == 0) ? stock[g.shopIndex] : owned[g.shopIndex];
-        drawTextWrapped(itemDef(id).desc, 12, 182, 232, 9, Color{ 225, 235, 255, 255 }, 8);
+        drawTextWrapped(itemDef(id).desc, 12, 183, 232, 9, UiCol::CREAM, 8);
     }
     drawToast();
 }
 
 static void drawInnPage() {
-    DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 8, 12, 26, 255 }, 0.82f));
-    drawWindow({ 36, 36, 184, 164 });
+    drawLeatherBackdrop(0.88f);
+    drawWindowLaced({ 34, 34, 188, 168 }, false);
     const char* title = g.innTitle.empty() ? "The Sleeping Stag" : g.innTitle.c_str();
-    drawTextCentered(fitText(title, 168.0f).c_str(), 128, 46, Color{ 255, 232, 150, 255 }, 8);
+    drawTextCentered(fitText(title, 168.0f).c_str(), 128, 45, UiCol::GILD_LT, 8);
 
     char buf[96];
     snprintf(buf, sizeof(buf), "Room: %d gil", g.innCost);
-    drawTextCentered(buf, 128, 60, WHITE, 8);
+    drawTextCentered(buf, 128, 59, UiCol::CREAM, 8);
     snprintf(buf, sizeof(buf), "You carry %d gil.", g.gil);
-    drawTextCentered(buf, 128, 70, Color{ 200, 214, 240, 255 }, 8);
-    drawTextCentered("HP and MP restored.", 128, 82, Color{ 185, 205, 240, 255 }, 8);
+    drawTextCentered(buf, 128, 69, UiCol::MUTED, 8);
+    drawTextCentered("HP and MP restored.", 128, 81, UiCol::MUTED, 8);
 
     // Compact hero cards for joined crew members: name / HP / MP
     int innRow = 0;
@@ -1132,22 +1137,24 @@ static void drawInnPage() {
         if (!heroJoined(i)) continue;
         const Hero& h = g.party[i];
         Rectangle card = innCardRect(innRow++);
-        drawPixelPanel(card, Color{ 20, 30, 68, 225 }, Color{ 84, 104, 162, 200 });
-        drawText(heroName(h.klass), card.x + 4, card.y + 3,
-                 h.ko ? Color{ 240, 130, 130, 255 } : Color{ 255, 236, 176, 255 }, 8);
+        drawPixelPanel(card, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
+        drawText(heroName(h.klass), card.x + 5, card.y + 3,
+                 h.ko ? UiCol::DANGER : UiCol::CREAM_HI, 8);
         char hp[32], mp[32];
         snprintf(hp, sizeof(hp), "HP %d/%d", h.hp, h.maxHp);
         snprintf(mp, sizeof(mp), "MP %d/%d", h.mp, h.maxMp);
-        drawText(hp, card.x + 4, card.y + 12,
-                 h.ko ? Color{ 240, 120, 120, 255 } : Color{ 155, 235, 175, 255 }, 8);
-        drawText(fitText(mp, 68.0f).c_str(), card.x + 96, card.y + 12, Color{ 165, 205, 255, 255 }, 8);
+        drawText(hp, card.x + 5, card.y + 12,
+                 h.ko ? UiCol::DANGER : UiCol::POSITIVE, 8);
+        drawText(fitText(mp, 68.0f).c_str(), card.x + 96, card.y + 12, UiCol::MP_TEXT, 8);
     }
 
+    Vector2 vm = getVirtualMouse();
     auto drawBtn = [&](Rectangle r, const char* label, bool sel, bool dis) {
-        drawPixelPanel(r, sel ? Color{ 56, 86, 164, 255 } : Color{ 26, 36, 78, 255 },
-                          sel ? Color{ 255, 232, 150, 255 } : Color{ 95, 115, 165, 255 });
-        Color c = dis ? Color{ 160, 120, 120, 255 }
-                      : (sel ? Color{ 255, 236, 176, 255 } : WHITE);
+        bool hov = !dis && CheckCollisionPointRec(vm, r);
+        if (hov) g.hotButtons++;
+        drawLeatherButton(r, sel && !dis, hov);
+        Color c = dis ? UiCol::DISABLED
+                      : ((sel || hov) ? UiCol::CREAM_HI : UiCol::CREAM);
         drawTextCentered(label, r.x + r.width * 0.5f, r.y + 5, c, 8);
     };
     drawBtn(innBtnStay(),  "STAY",  g.innChoice == 0, g.gil < g.innCost);
@@ -1156,26 +1163,26 @@ static void drawInnPage() {
 }
 
 static void drawHeroPicker(const char* title, int sel) {
-    DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.52f));
-    drawWindow({ 44, 46, 168, 132 });
-    drawTextCentered(fitText(title, 152.0f).c_str(), 128, 54, Color{ 255, 232, 150, 255 }, 8);
+    DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 14, 9, 6, 255 }, 0.60f));
+    drawWindowLaced({ 42, 44, 172, 136 }, false);
+    drawTextCentered(fitText(title, 152.0f).c_str(), 128, 54, UiCol::GILD_LT, 8);
     int pickRow = 0;
     for (int i = 0; i < 3; i++) {
         if (!heroJoined(i)) continue;
         const Hero& h = g.party[i];
         Rectangle r = heroPickerRow(pickRow++);
         bool s = (i == sel);
-        drawPixelPanel(r, s ? Color{ 56, 86, 164, 255 } : Color{ 24, 34, 72, 255 },
-                          s ? Color{ 255, 232, 150, 255 } : Color{ 90, 110, 160, 255 });
+        drawPixelPanel(r, s ? UiCol::SADDLE : Color{ 44, 28, 19, 240 },
+                          s ? UiCol::GILD   : UiCol::BRONZE);
         if (s) drawCursor(r.x + 3, r.y + 7);
         drawText(heroName(h.klass), r.x + 13, r.y + 3,
-                 h.ko ? Color{ 240, 120, 120, 255 } : WHITE, 8);
+                 h.ko ? UiCol::DANGER : (s ? UiCol::CREAM_HI : UiCol::CREAM), 8);
         char hbuf[32], mbuf[24];
         snprintf(hbuf, sizeof(hbuf), "HP %d/%d", h.hp, h.maxHp);
         snprintf(mbuf, sizeof(mbuf), "MP %d", h.mp);
         drawText(hbuf, r.x + 13, r.y + 12,
-                 h.ko ? Color{ 240, 120, 120, 255 } : Color{ 175, 220, 190, 255 }, 8);
-        drawText(fitText(mbuf, 48.0f).c_str(), r.x + 106, r.y + 12, Color{ 165, 205, 255, 255 }, 8);
+                 h.ko ? UiCol::DANGER : UiCol::POSITIVE, 8);
+        drawText(fitText(mbuf, 48.0f).c_str(), r.x + 106, r.y + 12, UiCol::MP_TEXT, 8);
     }
 }
 
@@ -1184,24 +1191,36 @@ void drawMenuScreen() {
     if (g.menuPage == 5) { drawShopPage(); return; }
     if (g.menuPage == 6) { drawInnPage(); return; }
 
-    DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 8, 12, 26, 255 }, 0.85f));
-    drawWindow({ 4, 4, 60, 216 });
-    drawTextCentered("MENU", 34, 11, Color{ 255, 232, 150, 255 }, 8);
+    drawLeatherBackdrop(0.96f);
 
+    // Left walnut-leather sidebar with antique gold braid, corner rosettes & subtle embossed lace
+    const Rectangle sideWin{ 3, 3, 62, 218 };
+    drawWindowLaced(sideWin, true);
+    drawTextCentered("MENU", sideWin.x + sideWin.width * 0.5f, 13, UiCol::CREAM, 8);
+
+    Vector2 vm = getVirtualMouse();
     const char* tabs[MENU_TAB_COUNT] = { "Party", "Stat", "Items", "Equip", "Quest", "Opts" };
     for (int i = 0; i < MENU_TAB_COUNT; i++) {
         bool sel = (kMenuTabPages[i] == g.menuPage);
         Rectangle r = menuTabRect(i);
-        if (sel) drawPixelPanel(r, Color{ 56, 86, 164, 255 }, Color{ 255, 232, 150, 255 });
+        bool hov = CheckCollisionPointRec(vm, r);
+        if (hov) g.hotButtons++;
+        if (sel) {
+            drawLeatherButton({ r.x - 1.0f, r.y, r.width + 2.0f, r.height }, true, hov);
+        } else if (hov) {
+            drawLeatherButton(r, false, true);
+        }
         drawTextCentered(tabs[i], r.x + r.width * 0.5f, r.y + 5,
-                         sel ? Color{ 255, 236, 176, 255 } : Color{ 215, 225, 248, 255 }, 8);
+                         (sel || hov) ? UiCol::CREAM_HI : UiCol::CREAM, 8);
     }
     char gbuf[32]; snprintf(gbuf, sizeof(gbuf), "%d", g.gil);
-    drawText("Gil", 10, 158, Color{ 170, 185, 225, 255 }, 8);
-    drawText(gbuf, 10, 168, Color{ 255, 232, 150, 255 }, 8);
+    drawText("Gil", 12, 159, UiCol::CREAM, 8);
+    drawText(gbuf, 12, 170, UiCol::CREAM, 8);
     drawButton("Back", menuReturnRect(), 8);
 
-    drawWindow({ MENU_BODY_X, 4, MENU_BODY_W, 216 });
+    // Right shared ornate gold-braid panel
+    const Rectangle bodyWin{ MENU_BODY_X, 3, MENU_BODY_W, 218 };
+    drawWindow(bodyWin, true);
 
     // ---- Page 8: Character Stat Sheet (level, XP to next level, stats, gear, skills)
     if (g.menuPage == 8) {
@@ -1211,81 +1230,74 @@ void drawMenuScreen() {
             bool joined = heroJoined(i);
             bool sel = joined && (i == g.equipHero);
             if (joined) {
-                drawPixelPanel(r, sel);
+                bool hov = CheckCollisionPointRec(vm, r);
+                if (hov) g.hotButtons++;
+                drawLeatherButton(r, sel, hov);
                 drawTextCentered(heroName(g.party[i].klass), r.x + r.width * 0.5f, r.y + 4,
-                                 sel ? Color{ 255, 236, 176, 255 } : WHITE, 8);
+                                 (sel || hov) ? UiCol::CREAM_HI : UiCol::CREAM, 8);
             } else {
-                drawPixelPanel(r, Color{ 16, 22, 48, 175 }, Color{ 56, 68, 108, 160 });
-                drawTextCentered("---", r.x + r.width * 0.5f, r.y + 4, Color{ 110, 122, 158, 180 }, 8);
+                drawPixelPanel(r, Color{ 32, 20, 14, 195 }, Color{ 76, 48, 30, 170 });
+                drawTextCentered("---", r.x + r.width * 0.5f, r.y + 4, UiCol::DISABLED, 8);
             }
         }
         const Hero& h = g.party[g.equipHero];
 
         // 1. Portrait, class, level, status & HP/MP bars
         Rectangle hdr{ MENU_IN_X, 29, MENU_IN_W, 48 };
-        drawPixelPanel(hdr, Color{ 24, 36, 82, 235 }, Color{ 96, 120, 178, 225 });
+        drawPixelPanel(hdr, Color{ 44, 28, 19, 240 }, UiCol::BRONZE);
         int faceIdx = (h.klass == KLASS_KNIGHT) ? FACE_KNIGHT
                     : (h.klass == KLASS_MAGE ? FACE_MAGE : FACE_CLERIC);
-        Texture2D& f = g.assets.face[faceIdx];
-        if (f.id) DrawTexturePro(f, { 0, 0, (float)f.width, (float)f.height },
-                                 { hdr.x + 4, hdr.y + 8, 32, 32 }, { 0, 0 }, 0.0f,
-                                 h.ko ? Color{ 130, 130, 160, 255 } : WHITE);
+        drawPortraitFrame({ hdr.x + 5, hdr.y + 8, 32, 32 }, g.assets.face[faceIdx],
+                          h.ko ? Color{ 130, 118, 112, 255 } : WHITE);
         char buf[96];
         snprintf(buf, sizeof(buf), "%s - %s", heroName(h.klass), klassName(h.klass));
-        drawText(fitText(buf, 96.0f).c_str(), hdr.x + 40, hdr.y + 3, Color{ 255, 236, 176, 255 }, 8);
+        drawText(fitText(buf, 96.0f).c_str(), hdr.x + 41, hdr.y + 3, UiCol::CREAM_HI, 8);
         const char* rowLbl = (h.row == 0) ? "FRONT" : "BACK";
         float rw = measureText(rowLbl, 8).x;
-        drawText(rowLbl, hdr.x + hdr.width - rw - 4, hdr.y + 3,
-                 h.row == 0 ? Color{ 150, 235, 175, 255 } : Color{ 160, 200, 255, 255 }, 8);
+        drawText(rowLbl, hdr.x + hdr.width - rw - 4, hdr.y + 3, UiCol::CREAM, 8);
 
         snprintf(buf, sizeof(buf), "Lv.%d", h.level);
-        drawText(buf, hdr.x + 40, hdr.y + 13, Color{ 255, 224, 122, 255 }, 8);
+        drawText(buf, hdr.x + 41, hdr.y + 13, UiCol::GILD_LT, 8);
         const char* stLbl = h.ko ? "K.O." : (h.poisoned ? "PSN" : "OK");
-        Color stCol = h.ko ? Color{ 255, 110, 110, 255 }
-                    : (h.poisoned ? Color{ 195, 130, 255, 255 } : Color{ 150, 235, 175, 255 });
+        Color stCol = h.ko ? UiCol::DANGER : (h.poisoned ? UiCol::POISON : UiCol::POSITIVE);
         float sw = measureText(stLbl, 8).x;
         drawText(stLbl, hdr.x + hdr.width - sw - 4, hdr.y + 13, stCol, 8);
 
         snprintf(buf, sizeof(buf), "HP %d/%d", h.hp, h.maxHp);
-        drawText(buf, hdr.x + 40, hdr.y + 22, WHITE, 8);
-        drawBar(hdr.x + 40, hdr.y + 31, hdr.width - 45, 3,
-                (float)h.hp / (float)std::max(1, h.maxHp),
-                Color{ 96, 220, 120, 255 }, Color{ 18, 26, 56, 255 });
+        drawText(buf, hdr.x + 41, hdr.y + 22, UiCol::CREAM, 8);
+        drawBar(hdr.x + 41, hdr.y + 31, hdr.width - 46, 3,
+                (float)h.hp / (float)std::max(1, h.maxHp), UiCol::HP_GREEN, UiCol::BAR_BACK);
 
         snprintf(buf, sizeof(buf), "MP %d/%d", h.mp, h.maxMp);
-        drawText(buf, hdr.x + 40, hdr.y + 36, Color{ 180, 210, 255, 255 }, 8);
-        drawBar(hdr.x + 40, hdr.y + 43, hdr.width - 45, 3,
-                (float)h.mp / (float)std::max(1, h.maxMp),
-                Color{ 96, 160, 255, 255 }, Color{ 18, 26, 56, 255 });
+        drawText(buf, hdr.x + 41, hdr.y + 36, UiCol::CREAM, 8);
+        drawBar(hdr.x + 41, hdr.y + 43, hdr.width - 46, 3,
+                (float)h.mp / (float)std::max(1, h.maxMp), UiCol::MP_BLUE, UiCol::BAR_BACK);
 
         // 2. Experience & Next Level progress bar
         int need = std::max(1, xpToNext(h));
         int rem  = std::max(0, need - h.xp);
         float xpPct = std::max(0.0f, std::min(1.0f, (float)h.xp / (float)need));
         Rectangle xpBox{ MENU_IN_X, 81, MENU_IN_W, 27 };
-        drawPixelPanel(xpBox, Color{ 20, 30, 68, 230 }, Color{ 85, 108, 164, 215 });
+        drawPixelPanel(xpBox, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
         snprintf(buf, sizeof(buf), "EXP %d/%d", h.xp, need);
-        drawText(fitText(buf, 96.0f).c_str(), xpBox.x + 5, xpBox.y + 4, Color{ 245, 234, 192, 255 }, 8);
+        drawText(fitText(buf, 96.0f).c_str(), xpBox.x + 5, xpBox.y + 4, UiCol::CREAM, 8);
         snprintf(buf, sizeof(buf), "NEXT %d", rem);
         float nw = measureText(buf, 8).x;
-        drawText(buf, xpBox.x + xpBox.width - nw - 5, xpBox.y + 4, Color{ 255, 216, 106, 255 }, 8);
-        drawBar(xpBox.x + 5, xpBox.y + 15, xpBox.width - 10, 6, xpPct,
-                Color{ 244, 198, 72, 255 }, Color{ 16, 22, 46, 255 });
-        DrawRectangleLines((int)(xpBox.x + 5), (int)(xpBox.y + 15),
-                           (int)(xpBox.width - 10), 6, Color{ 130, 148, 196, 175 });
+        drawText(buf, xpBox.x + xpBox.width - nw - 5, xpBox.y + 4, UiCol::GILD_LT, 8);
+        drawBar(xpBox.x + 5, xpBox.y + 15, xpBox.width - 10, 6, xpPct, UiCol::GILD, UiCol::BAR_BACK);
 
         // 3. Total combat stats + equipment bonuses
         Rectangle stBox{ MENU_IN_X, 112, MENU_IN_W, 33 };
-        drawPixelPanel(stBox, Color{ 20, 30, 68, 230 }, Color{ 85, 108, 164, 215 });
+        drawPixelPanel(stBox, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
         int totA = heroAtk(h), totD = heroDef(h), totM = heroMag(h), totS = heroSpd(h);
         auto drawStatCell = [&](float cx, float cy, const char* lbl, int tot, int base) {
             int bonus = tot - base;
-            drawText(lbl, cx, cy, Color{ 170, 194, 236, 255 }, 8);
+            drawText(lbl, cx, cy, UiCol::MUTED, 8);
             char vb[24]; snprintf(vb, sizeof(vb), "%d", tot);
-            drawText(vb, cx + 26, cy, WHITE, 8);
+            drawText(vb, cx + 26, cy, UiCol::CREAM, 8);
             if (bonus > 0) {
                 char bb[24]; snprintf(bb, sizeof(bb), "+%d", bonus);
-                drawText(bb, cx + 26 + measureText(vb, 8).x + 3, cy, Color{ 140, 238, 168, 255 }, 8);
+                drawText(bb, cx + 26 + measureText(vb, 8).x + 3, cy, UiCol::POSITIVE, 8);
             }
         };
         drawStatCell(stBox.x + 6,  stBox.y + 6,  "ATK", totA, h.atk);
@@ -1294,28 +1306,28 @@ void drawMenuScreen() {
         drawStatCell(stBox.x + 92, stBox.y + 19, "SPD", totS, h.spd);
         DrawLine((int)(stBox.x + 86), (int)(stBox.y + 4),
                  (int)(stBox.x + 86), (int)(stBox.y + stBox.height - 4),
-                 Color{ 76, 98, 148, 180 });
+                 Color{ 108, 72, 42, 190 });
 
         // 4. Compact 2x2 equipped gear summary
         Rectangle eqBox{ MENU_IN_X, 149, MENU_IN_W, 27 };
-        drawPixelPanel(eqBox, Color{ 20, 30, 68, 230 }, Color{ 85, 108, 164, 215 });
+        drawPixelPanel(eqBox, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
         const char* slotTag[4] = { "W:", "S:", "A:", "R:" };
         int eqIds[4] = { h.weapon, h.shield, h.armor, h.accessory };
         for (int s = 0; s < 4; s++) {
             float ex = eqBox.x + 5 + (s & 1) * 85.0f;
             float ey = eqBox.y + 4 + (s >> 1) * 11.0f;
-            drawText(slotTag[s], ex, ey, Color{ 165, 188, 232, 255 }, 8);
+            drawText(slotTag[s], ex, ey, UiCol::MUTED, 8);
             if (eqIds[s] >= 0) {
                 drawText(fitText(itemDef(eqIds[s]).name, 69.0f).c_str(),
-                         ex + 12, ey, Color{ 232, 240, 255, 255 }, 8);
+                         ex + 12, ey, UiCol::CREAM, 8);
             } else {
-                drawText("--", ex + 12, ey, Color{ 126, 142, 178, 200 }, 8);
+                drawText("--", ex + 12, ey, UiCol::DISABLED, 8);
             }
         }
 
         // 5. Known skills + next unlock level
         Rectangle skBox{ MENU_IN_X, 180, MENU_IN_W, 21 };
-        drawPixelPanel(skBox, Color{ 20, 30, 68, 230 }, Color{ 85, 108, 164, 215 });
+        drawPixelPanel(skBox, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
         SpellList known = spellsFor(h.klass, h.level);
         SpellList all   = spellsFor(h.klass, 99);
         std::string sline;
@@ -1323,75 +1335,78 @@ void drawMenuScreen() {
             if (i > 0) sline += ", ";
             sline += known.spells[i].name;
         }
-        drawText("SKL", skBox.x + 5, skBox.y + 2, Color{ 255, 224, 122, 255 }, 8);
+        drawText("SKL", skBox.x + 5, skBox.y + 2, UiCol::GILD_LT, 8);
         drawText(fitText(sline.empty() ? "None" : sline.c_str(), skBox.width - 30.0f).c_str(),
-                 skBox.x + 25, skBox.y + 2, Color{ 208, 228, 255, 255 }, 8);
+                 skBox.x + 25, skBox.y + 2, UiCol::CREAM, 8);
         if (known.count < all.count && all.spells) {
             const SpellDef& nxt = all.spells[known.count];
             snprintf(buf, sizeof(buf), "Next: %s (Lv.%d)", nxt.name, nxt.level);
             drawText(fitText(buf, skBox.width - 10.0f).c_str(),
-                     skBox.x + 5, skBox.y + 11, Color{ 162, 184, 226, 235 }, 8);
+                     skBox.x + 5, skBox.y + 11, UiCol::MUTED, 8);
         } else {
-            drawText("All skills learned", skBox.x + 5, skBox.y + 11, Color{ 148, 230, 172, 230 }, 8);
+            drawText("All skills learned", skBox.x + 5, skBox.y + 11, UiCol::POSITIVE, 8);
         }
 
-        drawText("UP/DN hero  L/R tab", MENU_IN_X, MENU_FOOT_Y, Color{ 170, 185, 225, 230 }, 8);
+        drawText("UP/DN hero  L/R tab", MENU_IN_X, MENU_FOOT_Y, UiCol::MUTED, 8);
     }
 
-    // ---- Page 0: Party
+    // ---- Page 0: Party (3 rounded embossed-lace compartments inside shared gold-braid window)
     else if (g.menuPage == 0) {
         if (!heroJoined(g.menuIndex)) g.menuIndex = 0;
+        // Deep espresso gutter inside right outer frame between rounded hero compartments
+        DrawRectangleRec({ bodyWin.x + 5.0f, bodyWin.y + 5.0f, bodyWin.width - 10.0f, bodyWin.height - 10.0f },
+                         UiCol::ESPRESSO);
         for (int i = 0; i < 3; i++) {
             Rectangle card = partyCardRect(i);
             if (!heroJoined(i)) {
-                drawPixelPanel(card, Color{ 16, 22, 50, 175 }, Color{ 62, 76, 118, 170 });
+                drawWindowCompartment(card, false);
                 const char* who = (i == 1) ? "Iris  (Mage)" : "Pip  (Cleric)";
                 const char* where = (i == 1)
                     ? "Scouting Hollow Tunnel"
                     : "Waiting in Elmswick sq.";
-                drawText(who, card.x + 10, card.y + 12, Color{ 148, 162, 200, 215 }, 8);
-                drawText("NOT YET IN CREW", card.x + 10, card.y + 24, Color{ 216, 186, 108, 195 }, 8);
-                drawText(where, card.x + 10, card.y + 38, Color{ 130, 152, 196, 215 }, 8);
+                drawText(who, card.x + 12, card.y + 14, UiCol::MUTED, 8);
+                drawText("NOT YET IN CREW", card.x + 12, card.y + 27, UiCol::GILD, 8);
+                drawText(where, card.x + 12, card.y + 41, UiCol::DISABLED, 8);
                 continue;
             }
             const Hero& h = g.party[i];
             bool sel = (i == g.menuIndex);
-            drawPixelPanel(card, sel ? Color{ 34, 52, 114, 245 } : Color{ 22, 32, 74, 215 },
-                             sel ? Color{ 255, 232, 150, 255 } : Color{ 80, 100, 155, 220 });
+            drawWindowCompartment(card, sel);
             Texture2D& f = g.assets.face[i == 0 ? FACE_KNIGHT : (i == 1 ? FACE_MAGE : FACE_CLERIC)];
-            if (f.id) DrawTexturePro(f, { 0, 0, (float)f.width, (float)f.height },
-                                     { card.x + 4, card.y + 10, 28, 28 }, { 0, 0 }, 0.0f,
-                                     h.ko ? Color{ 130, 130, 160, 255 } : WHITE);
+            drawPortraitFrame({ card.x + 8, card.y + 17, 30, 30 }, f,
+                              h.ko ? Color{ 130, 118, 112, 255 } : WHITE);
             char line[96];
             snprintf(line, sizeof(line), "%s", heroName(h.klass));
-            drawText(line, card.x + 36, card.y + 3, Color{ 255, 236, 176, 255 }, 8);
+            drawText(line, card.x + 43, card.y + 6, sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
             const char* rowLabel = (h.row == 0) ? "FRONT" : "BACK";
             float rw = measureText(rowLabel, 8).x;
-            drawText(rowLabel, card.x + card.width - rw - 4, card.y + 3,
-                     h.row == 0 ? Color{ 150, 235, 175, 255 } : Color{ 160, 200, 255, 255 }, 8);
+            drawText(rowLabel, card.x + card.width - rw - 8, card.y + 6, UiCol::CREAM, 8);
             snprintf(line, sizeof(line), "Lv.%d", h.level);
-            drawText(line, card.x + 36, card.y + 13, Color{ 195, 210, 240, 255 }, 8);
-            if (h.ko) drawText("K.O.", card.x + card.width - 28, card.y + 13, Color{ 255, 110, 110, 255 }, 8);
-            else if (h.poisoned) drawText("PSN", card.x + card.width - 28, card.y + 13, Color{ 195, 130, 255, 255 }, 8);
+            drawText(line, card.x + 43, card.y + 16, UiCol::CREAM, 8);
+            if (h.ko) drawText("K.O.", card.x + card.width - 34, card.y + 16, UiCol::DANGER, 8);
+            else if (h.poisoned) drawText("PSN", card.x + card.width - 34, card.y + 16, UiCol::POISON, 8);
 
             snprintf(line, sizeof(line), "HP %d/%d", h.hp, h.maxHp);
-            drawText(line, card.x + 36, card.y + 23, WHITE, 8);
-            drawBar(card.x + 36, card.y + 33, 132, 4, (float)h.hp / std::max(1, h.maxHp),
-                    Color{ 96, 220, 120, 255 }, Color{ 24, 34, 70, 255 });
+            drawText(line, card.x + 43, card.y + 26, UiCol::CREAM, 8);
+            drawBar(card.x + 43, card.y + 36, 125, 5, (float)h.hp / std::max(1, h.maxHp),
+                    UiCol::HP_GREEN, UiCol::BAR_BACK);
             snprintf(line, sizeof(line), "MP %d/%d", h.mp, h.maxMp);
-            drawText(line, card.x + 36, card.y + 40, Color{ 180, 210, 255, 255 }, 8);
-            drawBar(card.x + 36, card.y + 50, 132, 4, (float)h.mp / std::max(1, h.maxMp),
-                    Color{ 96, 160, 255, 255 }, Color{ 24, 34, 70, 255 });
+            drawText(line, card.x + 43, card.y + 45, UiCol::CREAM, 8);
+            drawBar(card.x + 43, card.y + 55, 125, 5, (float)h.mp / std::max(1, h.maxMp),
+                    UiCol::MP_BLUE, UiCol::BAR_BACK);
         }
+        // Golden filigree cross-rosette side flourishes marking compartment dividers
+        drawWindowDividerStuds(bodyWin, 77.0f);
+        drawWindowDividerStuds(bodyWin, 146.0f);
     }
 
     // ---- Page 1: Items
     else if (g.menuPage == 1) {
-        drawText("BAG / ITEMS", MENU_IN_X, 8, Color{ 255, 232, 150, 255 }, 8);
+        drawText("BAG / ITEMS", MENU_IN_X, 11, UiCol::GILD_LT, 8);
         auto items = ownedItems();
         int n = (int)items.size();
         if (n == 0) {
-            drawText("Your bag is empty.", MENU_IN_X + 4, 60, Color{ 180, 190, 220, 255 }, 8);
+            drawText("Your bag is empty.", MENU_IN_X + 4, 60, UiCol::MUTED, 8);
         } else {
             int scroll = std::max(0, g.menuIndex - 8);
             for (int row = 0; row < 9 && scroll + row < n; row++) {
@@ -1400,23 +1415,22 @@ void drawMenuScreen() {
                 Rectangle r = itemRowRect(row);
                 bool sel = (idx == g.menuIndex);
                 if (sel) {
-                    DrawRectangle((int)r.x, (int)r.y, (int)r.width, 15, Color{ 52, 76, 152, 230 });
-                    DrawRectangleLines((int)r.x, (int)r.y, (int)r.width, 15, Color{ 255, 232, 150, 200 });
+                    drawPixelPanel(r, UiCol::SADDLE, UiCol::GILD);
                     drawCursor(r.x + 3, r.y + 3);
                 }
                 const ItemDef& d = itemDef(id);
                 drawItemIcon(id, r.x + 12, r.y + 1, 12);
-                drawText(fitText(d.name, 120.0f).c_str(), r.x + 28, r.y + 4, WHITE, 8);
+                drawText(fitText(d.name, 120.0f).c_str(), r.x + 28, r.y + 4,
+                         sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
                 char qbuf[16]; snprintf(qbuf, sizeof(qbuf), "x%d", itemCount(id));
                 float qw = measureText(qbuf, 8).x;
-                drawText(qbuf, r.x + r.width - qw - 2, r.y + 4, Color{ 255, 232, 150, 255 }, 8);
+                drawText(qbuf, r.x + r.width - qw - 3, r.y + 4, UiCol::GILD_LT, 8);
             }
             Rectangle d = itemDetailRect();
-            DrawLine((int)d.x, (int)d.y - 3, (int)(d.x + d.width), (int)d.y - 3,
-                     Color{ 90, 110, 160, 180 });
+            drawWindowDividerStuds(bodyWin, d.y - 3.0f);
             if (g.menuIndex >= 0 && g.menuIndex < n)
                 drawTextWrapped(itemDef(items[g.menuIndex]).desc, d.x + 1, d.y + 2,
-                                d.width - 2, 9, Color{ 225, 235, 255, 255 }, 8);
+                                d.width - 2, 9, UiCol::CREAM, 8);
         }
         if (g.menuItem >= 0) {
             std::string t = std::string("Use ") + itemDef(g.menuItem).name + " on:";
@@ -1433,33 +1447,36 @@ void drawMenuScreen() {
             bool joined = heroJoined(i);
             bool sel = joined && (i == g.equipHero);
             if (joined) {
-                drawPixelPanel(r, sel);
+                bool hov = CheckCollisionPointRec(vm, r);
+                if (hov) g.hotButtons++;
+                drawLeatherButton(r, sel, hov);
                 drawTextCentered(heroName(g.party[i].klass), r.x + r.width * 0.5f, r.y + 4,
-                                 sel ? Color{ 255, 236, 176, 255 } : WHITE, 8);
+                                 (sel || hov) ? UiCol::CREAM_HI : UiCol::CREAM, 8);
             } else {
-                drawPixelPanel(r, Color{ 16, 22, 48, 175 }, Color{ 56, 68, 108, 160 });
-                drawTextCentered("---", r.x + r.width * 0.5f, r.y + 4, Color{ 110, 122, 158, 180 }, 8);
+                drawPixelPanel(r, Color{ 32, 20, 14, 195 }, Color{ 76, 48, 30, 170 });
+                drawTextCentered("---", r.x + r.width * 0.5f, r.y + 4, UiCol::DISABLED, 8);
             }
         }
         const Hero& h = g.party[g.equipHero];
         char stats[64];
         snprintf(stats, sizeof(stats), "A%d D%d M%d S%d",
                  heroAtk(h), heroDef(h), heroMag(h), heroSpd(h));
-        drawText(stats, MENU_IN_X, 30, Color{ 165, 235, 180, 255 }, 8);
+        drawText(stats, MENU_IN_X, 30, UiCol::POSITIVE, 8);
 
         const char* sname[4] = { "Weapon", "Shield", "Armor", "Accessory" };
         int cur[4] = { h.weapon, h.shield, h.armor, h.accessory };
         for (int s = 0; s < 4; s++) {
             Rectangle r = equipSlotRect(s);
             bool sel = (g.equipSlot == s);
-            drawPixelPanel(r, sel ? Color{ 50, 74, 146, 240 } : Color{ 24, 34, 72, 220 },
-                              sel ? Color{ 255, 232, 150, 255 } : Color{ 85, 105, 155, 200 });
-            drawText(sname[s], r.x + 4, r.y + 3, Color{ 180, 200, 235, 255 }, 8);
+            drawPixelPanel(r, sel ? UiCol::SADDLE : Color{ 44, 28, 19, 235 },
+                              sel ? UiCol::GILD   : UiCol::BRONZE);
+            drawText(sname[s], r.x + 5, r.y + 3, sel ? UiCol::GILD_LT : UiCol::MUTED, 8);
             if (cur[s] >= 0) {
-                drawItemIcon(cur[s], r.x + 4, r.y + 12, 13);
-                drawText(fitText(itemDef(cur[s]).name, 144.0f).c_str(), r.x + 20, r.y + 14, WHITE, 8);
+                drawItemIcon(cur[s], r.x + 5, r.y + 12, 13);
+                drawText(fitText(itemDef(cur[s]).name, 144.0f).c_str(), r.x + 21, r.y + 14,
+                         sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
             } else {
-                drawText("- None -", r.x + 6, r.y + 14, Color{ 140, 156, 192, 210 }, 8);
+                drawText("- None -", r.x + 6, r.y + 14, UiCol::DISABLED, 8);
             }
         }
         if (cur[g.equipSlot] >= 0) {
@@ -1471,35 +1488,36 @@ void drawMenuScreen() {
             if (sd.mag) pos += snprintf(bonus + pos, sizeof(bonus) - (size_t)pos, "MAG+%d ", sd.mag);
             if (sd.spd) pos += snprintf(bonus + pos, sizeof(bonus) - (size_t)pos, "SPD+%d",  sd.spd);
             if (bonus[0]) {
-                drawText(bonus, MENU_IN_X, 166, Color{ 255, 232, 150, 245 }, 8);
+                drawText(bonus, MENU_IN_X, 166, UiCol::GILD_LT, 8);
             }
             // Show crisp note line below bonuses (strip redundant trailing stat tag if any)
             std::string note(sd.desc);
             size_t dot = note.find('.');
             if (dot != std::string::npos && dot > 4) note = note.substr(0, dot + 1);
             drawText(fitText(note.c_str(), MENU_IN_W).c_str(),
-                     MENU_IN_X, 179, Color{ 204, 222, 250, 230 }, 8);
+                     MENU_IN_X, 179, UiCol::MUTED, 8);
         }
 
         if (g.equipIndex >= 0) {
             auto cands = equippableForSlot(g.equipSlot);
             int total = (int)cands.size() + 1;
             int scroll = std::max(0, std::min(std::max(0, total - 8), g.equipIndex - 3));
-            DrawRectangle(24, 48, 208, 164, Fade(BLACK, 0.55f));
-            drawWindow({ 28, 48, 200, 160 });
+            DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 14, 9, 6, 255 }, 0.60f));
+            drawWindowLaced({ 26, 46, 204, 164 }, false);
             char hdr[40];
             snprintf(hdr, sizeof(hdr), "CHOOSE %s", sname[g.equipSlot]);
-            drawText(hdr, 34, 54, Color{ 255, 232, 150, 255 }, 8);
+            drawText(hdr, 35, 54, UiCol::GILD_LT, 8);
             for (int row = 0; row < 8 && scroll + row < total; row++) {
                 int idx = scroll + row;
                 Rectangle r = equipCandRect(row);
                 bool sel = (idx == g.equipIndex);
-                if (sel) drawPixelPanel(r, Color{ 56, 86, 164, 255 }, Color{ 255, 232, 150, 255 });
+                if (sel) drawPixelPanel(r, UiCol::SADDLE, UiCol::GILD);
                 if (idx < (int)cands.size()) {
                     drawItemIcon(cands[idx], r.x + 4, r.y + 1, 14);
-                    drawText(fitText(itemDef(cands[idx]).name, 152.0f).c_str(), r.x + 22, r.y + 4, WHITE, 8);
+                    drawText(fitText(itemDef(cands[idx]).name, 152.0f).c_str(), r.x + 22, r.y + 4,
+                             sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
                 } else {
-                    drawText("[Unequip]", r.x + 6, r.y + 4, Color{ 225, 165, 165, 255 }, 8);
+                    drawText("[Unequip]", r.x + 6, r.y + 4, UiCol::DANGER, 8);
                 }
             }
         }
@@ -1511,10 +1529,11 @@ void drawMenuScreen() {
         for (int i = 0; i < 2; i++) {
             Rectangle tr = questTabRect2(i);
             bool sel = (i == g.journalTab);
-            drawPixelPanel(tr, sel ? Color{ 56, 86, 164, 255 } : Color{ 22, 32, 74, 220 },
-                           sel ? Color{ 255, 232, 150, 255 } : Color{ 80, 100, 155, 200 });
+            bool hov = CheckCollisionPointRec(vm, tr);
+            if (hov) g.hotButtons++;
+            drawLeatherButton(tr, sel, hov);
             drawTextCentered(jt[i], tr.x + tr.width * 0.5f, tr.y + 4,
-                             sel ? Color{ 255, 236, 176, 255 } : Color{ 190, 202, 232, 255 }, 8);
+                             (sel || hov) ? UiCol::CREAM_HI : UiCol::MUTED, 8);
         }
         if (g.journalTab == 1) {
             atlasJournalDraw(uiOx(), uiOy());
@@ -1524,26 +1543,26 @@ void drawMenuScreen() {
             Rectangle r = questRowRect(q);
             bool sel = (q == g.menuIndex);
             int st = g.quests[q].state;
-            Color stateCol = (st == QS_DONE) ? Color{ 120, 240, 150, 255 }
-                           : (st == QS_ACTIVE ? Color{ 255, 225, 110, 255 } : Color{ 175, 190, 220, 255 });
-            if (sel) drawPixelPanel(r, Color{ 36, 54, 116, 240 }, Color{ 255, 232, 150, 255 });
+            Color stateCol = (st == QS_DONE) ? UiCol::POSITIVE
+                           : (st == QS_ACTIVE ? UiCol::GILD_LT : UiCol::MUTED);
+            if (sel) drawPixelPanel(r, UiCol::SADDLE, UiCol::GILD);
             if (sel) drawCursor(r.x + 2, r.y + 3);
             DrawRectangle((int)r.x + 10, (int)r.y + 5, 3, 3, stateCol);
             drawText(fitText(questTitle(q), 154.0f).c_str(), r.x + 17, r.y + 3,
-                     sel ? Color{ 255, 236, 176, 255 } : WHITE, 8);
+                     sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
         }
 
         int q = std::max(0, std::min(QUEST_COUNT - 1, g.menuIndex));
         Rectangle d = questDetailRect();
-        drawPixelPanel(d, Color{ 20, 30, 68, 225 }, Color{ 80, 100, 155, 200 });
+        drawPixelPanel(d, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
         int st = g.quests[q].state;
         const char* badge = (st == QS_DONE) ? "COMPLETE"
                           : (st == QS_ACTIVE ? "ACTIVE" : "AVAILABLE");
-        Color bc = (st == QS_DONE) ? Color{ 120, 240, 150, 255 }
-                 : (st == QS_ACTIVE ? Color{ 255, 225, 110, 255 } : Color{ 175, 190, 220, 255 });
-        drawText(badge, d.x + 4, d.y + 4, bc, 8);
-        drawTextWrapped(questGoalText(q), d.x + 4, d.y + 16, d.width - 8, 9,
-                        Color{ 200, 212, 240, 255 }, 8);
+        Color bc = (st == QS_DONE) ? UiCol::POSITIVE
+                 : (st == QS_ACTIVE ? UiCol::GILD_LT : UiCol::MUTED);
+        drawText(badge, d.x + 5, d.y + 4, bc, 8);
+        drawTextWrapped(questGoalText(q), d.x + 5, d.y + 16, d.width - 10, 9,
+                        UiCol::CREAM, 8);
 
         std::string prog;
         uint32_t seed = g.worldSeed ? g.worldSeed : 1337u;
@@ -1583,10 +1602,9 @@ void drawMenuScreen() {
             }
         }
         if (!prog.empty())
-            drawText(fitText(prog, d.width - 8).c_str(), d.x + 4, d.y + 74,
-                     Color{ 155, 235, 185, 255 }, 8);
+            drawText(fitText(prog, d.width - 10).c_str(), d.x + 5, d.y + 72, UiCol::POSITIVE, 8);
         if (st == QS_DONE)
-            drawText("Errand complete.", d.x + 4, d.y + 74, Color{ 155, 235, 185, 255 }, 8);
+            drawText("Errand complete.", d.x + 5, d.y + 72, UiCol::POSITIVE, 8);
 
         // Act 1 crew recruitment progress note
         std::string crewNote;
@@ -1598,18 +1616,18 @@ void drawMenuScreen() {
         } else {
             crewNote = "Crew 3/3: Ready for Route 765!";
         }
-        drawText(fitText(crewNote, d.width - 8).c_str(), d.x + 4, d.y + 86,
-                 partyCount() == 3 ? Color{ 148, 235, 175, 240 } : Color{ 255, 224, 120, 245 }, 8);
+        drawText(fitText(crewNote, d.width - 10).c_str(), d.x + 5, d.y + 84,
+                 partyCount() == 3 ? UiCol::POSITIVE : UiCol::GILD_LT, 8);
 
         char stat[64];
         int mins = (int)(g.runTime / 60.0f), secs = (int)g.runTime % 60;
         snprintf(stat, sizeof(stat), "Time %02d:%02d  Foes %d", mins, secs, g.defeatedCount);
-        drawText(stat, MENU_IN_X, 208, Color{ 185, 200, 235, 255 }, 8);
+        drawText(stat, MENU_IN_X, 206, UiCol::MUTED, 8);
     }
 
     // ---- Page 4: Options & Save/Load
     else if (g.menuPage == 4) {
-        drawText("OPTIONS & SAVE", MENU_IN_X, 8, Color{ 255, 232, 150, 255 }, 8);
+        drawText("OPTIONS & SAVE", MENU_IN_X, 11, UiCol::GILD_LT, 8);
         const char* rows[9] = {
             "Save Adventure",
             g.saveExists ? "Load Adventure" : "Load Save (none)",
@@ -1624,17 +1642,19 @@ void drawMenuScreen() {
         for (int i = 0; i < 9; i++) {
             Rectangle r = optionRowRect(i);
             bool sel = (i == g.optionsIndex);
-            drawPixelPanel(r, sel ? Color{ 56, 86, 164, 255 } : Color{ 24, 34, 72, 220 },
-                              sel ? Color{ 255, 232, 150, 255 } : Color{ 85, 105, 155, 200 });
-            Color c = (i == 8) ? Color{ 255, 175, 175, 255 }
-                               : (sel ? Color{ 255, 236, 176, 255 } : WHITE);
+            bool hov = CheckCollisionPointRec(vm, r);
+            if (hov) g.hotButtons++;
+            drawPixelPanel(r, (sel || hov) ? UiCol::SADDLE : Color{ 44, 28, 19, 235 },
+                              (sel || hov) ? UiCol::GILD   : UiCol::BRONZE);
+            Color c = (i == 8) ? UiCol::DANGER
+                               : ((sel || hov) ? UiCol::CREAM_HI : UiCol::CREAM);
             drawText(rows[i], r.x + 12, r.y + 5, c, 8);
             if (sel) drawCursor(r.x + 3, r.y + 5);
         }
         if (gShowControlsModal) {
-            DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, 0.65f));
-            drawWindow({ 4, 4, 248, 216 });
-            drawTextCentered("CONTROLS & TIPS", g.vw * 0.5f, 12, Color{ 255, 232, 150, 255 }, 8);
+            DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 14, 9, 6, 255 }, 0.72f));
+            drawWindowLaced({ 3, 3, 250, 218 }, false);
+            drawTextCentered("CONTROLS & TIPS", g.vw * 0.5f, 13, UiCol::GILD_LT, 8);
             const char* help[] = {
                 "Left-click: walk or sail",
                 "Right-click: menu / back",
@@ -1648,7 +1668,7 @@ void drawMenuScreen() {
                 "Works Garage / Last Corner.",
             };
             for (int i = 0; i < 10; i++)
-                drawText(help[i], 12, 28 + i * 14, Color{ 225, 235, 255, 255 }, 8);
+                drawText(help[i], 14, 30 + i * 15, UiCol::CREAM, 8);
         }
     }
 

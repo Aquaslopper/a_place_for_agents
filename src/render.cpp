@@ -113,9 +113,15 @@ void drawToast() {
     // Sit below the top HUD furniture (zone window y5-25, MAP/MENU chips and the
     // centred region banner around y26-44) so a toast never overlaps them.
     float y = g.mode == MODE_DUNGEON ? 116.0f : 84.0f;
-    DrawRectangle((int)x + 2, (int)y + 2, (int)w, (int)h, Fade(BLACK, 0.4f * a));
-    DrawRectangle((int)x, (int)y, (int)w, (int)h, Fade(Color{ 16, 22, 54, 255 }, 0.96f * a));
-    DrawRectangleLinesEx({ x, y, w, h }, 1.0f, Fade(Color{ 255, 220, 140, 255 }, a));
+    DrawRectangle((int)x + 2, (int)y + 2, (int)w, (int)h, Fade(UiCol::GUTTER, 0.55f * a));
+    DrawRectangle((int)x, (int)y, (int)w, (int)h, Fade(UiCol::CARD, 0.96f * a));
+    DrawRectangleLines((int)x, (int)y, (int)w, (int)h, Fade(UiCol::GUTTER, a));
+    DrawRectangleLines((int)x + 1, (int)y + 1, (int)w - 2, (int)h - 2, Fade(UiCol::GILD, 0.92f * a));
+    Color st = Fade(UiCol::GILD_LT, a);
+    DrawPixel((int)x + 1, (int)y + 1, st);
+    DrawPixel((int)(x + w) - 2, (int)y + 1, st);
+    DrawPixel((int)x + 1, (int)(y + h) - 2, st);
+    DrawPixel((int)(x + w) - 2, (int)(y + h) - 2, st);
     for (size_t i = 0; i < lines.size(); ++i)
         drawTextCentered(lines[i].c_str(), g.vw * 0.5f, y + 6.0f + 10.0f * i, Fade(WHITE, a), 8);
 }
@@ -124,36 +130,34 @@ void drawToast() {
 void drawDialogBox() {
     if (g.dialog.empty()) return;
     const DialogLine& line = g.dialog[std::min<int>(g.dialogIndex, (int)g.dialog.size() - 1)];
-    const float w = (float)g.vw - 8.0f;
-    const float h = 70.0f;
-    const float bx = 4.0f;
-    const float y = (float)g.vh - h - 4.0f;
-    drawWindow({ bx, y, w, h });
+    const float w = (float)g.vw - 6.0f;
+    const float h = 72.0f;
+    const float bx = 3.0f;
+    const float y = (float)g.vh - h - 3.0f;
+    DrawRectangle((int)bx + 2, (int)y + 2, (int)w, (int)h, Fade(UiCol::GUTTER, 0.48f));
+    drawWindowLaced({ bx, y, w, h }, false);
 
     bool hasFace = (line.face >= 0 && line.face < FACE_COUNT && g.assets.face[line.face].id);
     if (hasFace) {
-        Texture2D& f = g.assets.face[line.face];
-        DrawRectangle((int)bx + 7, (int)y + 9, 34, 34, Color{ 10, 14, 28, 255 });
-        DrawTexturePro(f, { 0, 0, (float)f.width, (float)f.height }, { bx + 8, y + 10, 32, 32 },
-                       { 0, 0 }, 0.0f, WHITE);
-        DrawRectangleLines((int)bx + 8, (int)y + 10, 32, 32, Color{ 255, 232, 150, 255 });
+        drawPortraitFrame({ bx + 10.0f, y + 12.0f, 32.0f, 32.0f }, g.assets.face[line.face]);
     }
-    float tx = bx + (hasFace ? 48.0f : 9.0f);
-    float maxW = (bx + w) - tx - 9.0f;
+    float tx = bx + (hasFace ? 49.0f : 11.0f);
+    float maxW = (bx + w) - tx - 11.0f;
     if (!line.speaker.empty()) {
         Vector2 nsz = measureText(line.speaker.c_str(), 8);
-        drawWindowBlue({ tx - 3, y - 8, nsz.x + 12, 16 });
-        drawText(line.speaker.c_str(), tx + 3, y - 3, Color{ 255, 232, 150, 255 }, 8);
+        drawWindowBlue({ tx - 4.0f, y - 9.0f, nsz.x + 14.0f, 17.0f });
+        drawText(line.speaker.c_str(), tx + 3.0f, y - 4.0f, Color{ 255, 232, 150, 255 }, 8);
     }
 
     size_t nchars = (size_t)std::max(0.0f, std::min((float)line.text.size(), g.dialogReveal));
     std::string shown = line.text.substr(0, nchars);
-    drawTextWrapped(shown.c_str(), tx, y + 8.0f, maxW, 10.0f, WHITE, 8);
+    drawTextWrapped(shown.c_str(), tx, y + 10.0f, maxW, 10.0f, WHITE, 8);
 
     if (g.dialogReveal >= (float)line.text.size()) {
         if (fmodf(g.totalTime * 2.0f, 1.0f) < 0.7f) {
-            float ax = bx + w - 15.0f, ay = y + h - 11.0f;
-            DrawTriangle({ ax, ay }, { ax + 8, ay }, { ax + 4, ay + 6 }, Color{ 255, 232, 150, 255 });
+            float ax = bx + w - 16.0f, ay = y + h - 13.0f;
+            DrawTriangle({ ax, ay + 1.0f }, { ax + 8.0f, ay + 1.0f }, { ax + 4.0f, ay + 6.0f }, UiCol::GUTTER);
+            DrawTriangle({ ax, ay }, { ax + 8.0f, ay }, { ax + 4.0f, ay + 5.0f }, UiCol::GILD_LT);
         }
     }
 }
@@ -198,20 +202,22 @@ void drawTitleScreen() {
 
     float menuTop = floorf(88.0f);
     const char* opts[3] = { "START RUN", "CONTINUE LAP", "QUIT" };
+    Vector2 vm = getVirtualMouse();
     for (int i = 0; i < 3; i++) {
         bool sel = (g.titleIndex == i);
         bool disabled = (i == 1 && !g.saveExists);
         float w = 144.0f;
         Rectangle box{ floorf(g.vw * 0.5f - w * 0.5f), menuTop + i * 19.0f, w, 17.0f };
-        if (sel && !disabled) drawWindowBlue(box);
-        else drawWindow(box);
-        Color c = disabled ? Color{ 140, 150, 178, 190 }
-                           : (sel ? Color{ 255, 236, 176, 255 } : Color{ 235, 240, 255, 245 });
+        bool hov = !disabled && CheckCollisionPointRec(vm, box);
+        if (hov) g.hotButtons++;
+        drawLeatherButton(box, sel && !disabled, hov);
+        Color c = disabled ? UiCol::DISABLED
+                           : ((sel || hov) ? UiCol::GILD_LT : UiCol::CREAM);
         drawTextCentered(opts[i], g.vw * 0.5f, box.y + 5.0f, c, 8);
-        if (sel && !disabled) drawCursor(box.x + 8.0f, box.y + 5.0f);
+        if (sel && !disabled) drawCursor(box.x + 8.0f, box.y + 4.5f);
     }
     if (fmodf(g.titleT * 1.4f, 1.0f) < 0.65f)
-        drawTextCentered("PRESS START", g.vw * 0.5f, menuTop + 62.0f, Color{ 255, 218, 130, 255 }, 8);
+        drawTextCentered("PRESS START", g.vw * 0.5f, menuTop + 62.0f, UiCol::GILD_LT, 8);
 
     // Mid & Near field: Ridge Racer midnight mountain highway with native 1:1 CC0
     // Kenney Pixel Vehicle overhead gantry, sodium lamps, red/white barriers & side-view racers!
@@ -278,24 +284,25 @@ void drawTitleScreen() {
         }
     }
 
-    DrawRectangle(0, g.vh - 12, g.vw, 12, Color{ 6, 8, 18, 225 });
+    DrawRectangle(0, g.vh - 12, g.vw, 12, Color{ 20, 13, 10, 230 });
     drawTextCentered("(C) 2026 A PLACE FOR AGENTS", g.vw * 0.5f, (float)g.vh - 9.0f,
-                     Color{ 182, 194, 224, 210 }, 8);
+                     Fade(UiCol::MUTED, 0.88f), 8);
     drawToast();
 }
 
 // ================================================================ game over
 void drawGameOverScreen() {
     if (g.assets.gameoverPlate.id) drawBackdropCover(g.assets.gameoverPlate);
-    else ClearBackground(Color{ 14, 6, 10, 255 });
-    DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 14, 4, 8, 255 }, 0.52f));
+    else ClearBackground(Color{ 20, 11, 10, 255 });
+    DrawRectangle(0, 0, g.vw, g.vh, Fade(Color{ 20, 10, 8, 255 }, 0.56f));
     float cy = floorf(g.vh * 0.5f - 52.0f);
-    drawTextCentered("PARTY DEFEATED", g.vw * 0.5f + 2, cy + 2, Color{ 16, 4, 8, 255 }, 16);
-    drawTextCentered("PARTY DEFEATED", g.vw * 0.5f,     cy,     Color{ 255, 196, 196, 255 }, 16);
+    drawWindowLaced({ floorf(g.vw * 0.5f - 108.0f), cy - 12.0f, 216.0f, 66.0f }, false);
+    drawTextCentered("PARTY DEFEATED", g.vw * 0.5f + 2, cy + 2, Color{ 18, 9, 6, 255 }, 16);
+    drawTextCentered("PARTY DEFEATED", g.vw * 0.5f,     cy,     UiCol::DANGER, 16);
     drawTextCentered("The crew brings you home.", g.vw * 0.5f, cy + 28,
-                     Color{ 230, 220, 230, 230 }, 8);
+                     UiCol::CREAM, 8);
     drawTextCentered("Recover at Elmswick (costs gil)", g.vw * 0.5f, (float)g.vh - 34.0f,
-                     Color{ 255, 236, 176, 255 }, 8);
+                     UiCol::GILD_LT, 8);
 }
 
 // ================================================================ intro
@@ -323,7 +330,7 @@ void drawIntroScreen() {
         float alpha = std::max(0.0f, std::min(1.0f, (g.introT - i * 0.35f) * 1.4f));
         if (alpha <= 0.01f) continue;
         bool isTag = (i == 6);
-        Color col = isTag ? Color{ 255, 236, 176, 255 } : Color{ 228, 234, 252, 255 };
+        Color col = isTag ? UiCol::GILD_LT : UiCol::CREAM;
         float y = startY + i * 12.0f + (isTag ? 5.0f : 0.0f);
         drawTextCentered(l, g.vw * 0.5f, y, Fade(col, alpha), 8);
     }
