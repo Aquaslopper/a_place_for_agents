@@ -2513,37 +2513,42 @@ static DunBiomeAtlas biomeAtlasFor(int theme) {
 
 static bool drawSnesDungeonProp(const Texture2D& sheet, const DunProp& p, float cx, float fy, int theme) {
     int col = -1, row = -1, cw = 1, ch = 1;
+    // Exact bottom transparent-pixel padding in assets/tiles/snes_dungeon.png
+    // so every static prop's visible base sits flush on the floor at fy.
+    int padBot = 0;
     uint32_t ph = hash2i((int)(p.x * 13.0f), (int)(p.y * 17.0f), D.seed ^ 0x44AAu);
     switch (p.tex) {
-        case DP_TORCH:      col = 23; row = 8;  cw = 1; ch = 2; break; // standing tripod brazier!
+        case DP_TORCH:      col = 23; row = 8;  cw = 1; ch = 2; padBot = 4; break; // standing tripod brazier
         case DP_STATUE:     col = (theme == TH_CRYPT || theme == TH_SUNSCORCH) ? 26 : 25;
-                            row = 4;  cw = 1; ch = 2; break;           // goddess / gargoyle statue
-        case DP_PILLAR:     col = 26; row = 14; cw = 1; ch = 2; break; // carved dungeon column
-        case DP_CRYSTAL:    if (ph & 1u) { col = 20; row = 10; cw = 2; ch = 2; }
-                            else         { col = 22; row = 8;  cw = 1; ch = 2; } break;
-        case DP_BOULDER:    col = 22; row = 10; cw = 2; ch = 2; break; // sculpted cavern boulder
+                            row = 4;  cw = 1; ch = 2; padBot = 1; break;           // goddess / gargoyle statue
+        case DP_PILLAR:     col = 26; row = 14; cw = 1; ch = 2; padBot = 1; break; // carved dungeon column
+        case DP_CRYSTAL:    if (ph & 1u) { col = 20; row = 10; cw = 2; ch = 2; padBot = 1; }
+                            else         { col = 22; row = 8;  cw = 1; ch = 2; padBot = 2; } break;
+        case DP_BOULDER:    col = 22; row = 10; cw = 2; ch = 2; padBot = 3; break; // sculpted cavern boulder
         case DP_BARREL:     col = 27; row = 13; cw = 1; ch = 1; break;
         case DP_URN:        col = 28; row = 13; cw = 1; ch = 1; break;
-        case DP_KEG:        col = 29; row = 13; cw = 1; ch = 1; break;
+        case DP_KEG:        col = 29; row = 13; cw = 1; ch = 1; padBot = 1; break;
         case DP_CRATE:      col = 29; row = 12; cw = 1; ch = 1; break;
         case DP_TABLE:      col = 26; row = 10; cw = 1; ch = 1; break;
         case DP_LONGTABLE:  col = 25; row = 12; cw = 3; ch = 1; break;
-        case DP_STOOL:      col = 26; row = 11; cw = 1; ch = 1; break;
-        case DP_SHELF:      col = 29; row = 10; cw = 1; ch = 2; break;
-        case DP_CAVE_FORM0: col = 21; row = 8;  cw = 1; ch = 2; break; // tall grey stalagmite
-        case DP_CAVE_FORM1: col = 22; row = 12; cw = 1; ch = 1; break; // grey stone cluster (same sheet, 1x1)
-        case DP_CAVE_FORM2: col = 19; row = 9;  cw = 1; ch = 1; break; // blue crystal spike
-        case DP_CAVE_FORM3: col = 22; row = 8;  cw = 1; ch = 2; break; // tall crystal spire
+        case DP_STOOL:      col = 26; row = 11; cw = 1; ch = 1; padBot = 2; break;
+        case DP_SHELF:      col = 29; row = 10; cw = 1; ch = 2; padBot = 7; break;
+        case DP_CAVE_FORM0: col = 21; row = 8;  cw = 1; ch = 2; padBot = 2; break; // tall grey stalagmite
+        case DP_CAVE_FORM1: col = 22; row = 12; cw = 1; ch = 1; padBot = 1; break; // grey stone cluster (same sheet, 1x1)
+        case DP_CAVE_FORM2: col = 19; row = 9;  cw = 1; ch = 1; break;             // blue crystal spike
+        case DP_CAVE_FORM3: col = 22; row = 8;  cw = 1; ch = 2; padBot = 2; break; // tall crystal spire
         case DP_CAVE_FORM4: col = (theme == TH_CRYPT) ? 27 : 29;
                             row = (theme == TH_CRYPT) ? 4  : 9;
-                            cw = 1; ch = 1; break;                     // tombstone / skull & bones!
-        case DP_CAVE_FORM5: col = 20; row = 9;  cw = 1; ch = 1; break; // rounded cave rock
+                            cw = 1; ch = 1;
+                            padBot = (theme == TH_CRYPT) ? 0 : 1; break;           // tombstone / skull & bones
+        case DP_CAVE_FORM5: col = 20; row = 9;  cw = 1; ch = 1; break;             // rounded cave rock
         default: return false;
     }
     float sw = cw * 16.0f, sh = ch * 16.0f;
     float dx = floorf(cx - sw * 0.5f);
-    float dy = floorf(fy - sh);
-    DrawEllipse((int)cx, (int)fy - 1, sw * 0.34f, 2.5f, Fade(BLACK, 0.28f));
+    float dy = floorf(fy - sh + (float)padBot);
+    // OpenRTP dungeon props already have dark pixel-art bases; skip detached oval
+    // drop shadows below them so boulders/crystals/shelves stay planted on the floor.
     DrawTexturePro(sheet, { col * 16.0f, row * 16.0f, sw, sh },
                    { dx, dy, sw, sh }, { 0, 0 }, 0.0f, WHITE);
     return true;
@@ -2673,13 +2678,14 @@ void dungeonDraw() {
                                        lightSq ? Color{ 242, 246, 252, 65 } : Color{ 10, 18, 28, 75 });
                 }
 
-                // Crisp SNES ambient-occlusion contact shadows cast by surrounding walls
+                // Tight 1px SNES wall-to-floor contact seam (no thick dark undercut bar
+                // that makes vertical north walls look like they hover above the floor).
                 if (!cellOpen(tx, ty - 1) && surfAt(tx, ty - 1) != DS_HAZARD)
-                    DrawRectangle((int)sx, (int)sy, TILE, 4, Fade(BLACK, 0.34f));
+                    DrawRectangle((int)sx, (int)sy, TILE, 1, Fade(BLACK, 0.14f));
                 if (!cellOpen(tx - 1, ty) && surfAt(tx - 1, ty) != DS_HAZARD)
-                    DrawRectangle((int)sx, (int)sy, 3, TILE, Fade(BLACK, 0.22f));
+                    DrawRectangle((int)sx, (int)sy, 1, TILE, Fade(BLACK, 0.12f));
                 if (!cellOpen(tx + 1, ty) && surfAt(tx + 1, ty) != DS_HAZARD)
-                    DrawRectangle((int)sx + TILE - 2, (int)sy, 2, TILE, Fade(BLACK, 0.16f));
+                    DrawRectangle((int)sx + TILE - 1, (int)sy, 1, TILE, Fade(BLACK, 0.10f));
             } else if (s == DS_HAZARD) {
                 auto isH = [&](int x, int y) {
                     uint8_t k = surfAt(x, y);
@@ -2729,8 +2735,8 @@ void dungeonDraw() {
                                        { sx, sy + 4.0f, 16.0f, 16.0f }, { 0, 0 }, 0.0f, Fade(WHITE, 0.78f));
                     }
                 } else {
-                    // Grounded plinth shadow meeting floor
-                    DrawRectangle((int)sx, (int)sy + TILE - 2, TILE, 2, Fade(BLACK, 0.44f));
+                    // Subtle 1px grounded bottom edge meeting floor cleanly
+                    DrawRectangle((int)sx, (int)sy + TILE - 1, TILE, 1, Fade(BLACK, 0.20f));
                 }
             } else {
                 // Solid void ceiling cap — draw 47-mask beveled rim ONLY on tiles adjacent to interior!
@@ -2830,8 +2836,6 @@ void dungeonDraw() {
             if (!useSnes || !drawSnesDungeonProp(sheet, p, cx, fy, D.theme)) {
                 Texture2D* t = dunPropTexture(p.tex);
                 if (!t || t->id == 0) continue;
-                if (p.tex != DP_MUSHROOM && p.tex != DP_CANDLE && p.tex != DP_LANTERN)
-                    DrawEllipse((int)cx, (int)fy - 1, t->width * 0.28f, 2.5f, Fade(BLACK, 0.25f));
                 texFootLocal(*t, cx, fy);
             }
             if (p.tex == DP_TORCH || p.tex == DP_LANTERN) {
