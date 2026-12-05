@@ -202,29 +202,134 @@ struct SpellList { const SpellDef* spells; int count; };
 SpellList spellsFor(int klass, int level);
 
 // ============================================================== enemies
+// Unified OpenRTP / RPG Maker 2000-2003 (EasyRPG liblcf rpg::Enemy) architecture.
+enum MonsterSheet : uint8_t {
+    MS_MONSTER1 = 0, // assets/sprites/openrtp_monster1.png (288x256, 4x2 of 72x128)
+    MS_MONSTER2,     // assets/sprites/openrtp_monster2.png
+    MS_MONSTER3,     // assets/sprites/openrtp_monster3.png
+    MS_ANIMAL,       // assets/sprites/openrtp_animal.png
+    MS_FOES_A,       // assets/sprites/openrtp_foes_a.png (Actor3 / People2 / People3)
+    MS_FOES_B,       // assets/sprites/openrtp_foes_b.png (People5 / People2 / Actor3 / Object1)
+    MS_COUNT
+};
+
+// How a 72x128 OpenRTP CharSet block (3 cols x 4 rows of 24x32) animates.
+enum MonsterAnimMode : uint8_t {
+    MANIM_WALK4 = 0, // standard 4-dir (0=U, 1=R, 2=D, 3=L) x 3-frame ping-pong 0-1-2-1
+    MANIM_BURROW,    // Monster3 (0,1): emerging earth-mound drake (cols 1-2-2-1)
+    MANIM_OOZE,      // Monster3 (2,1) col 1: bubbling crimson mass across rows 1-2
+    MANIM_SPAWN,     // Monster3 (2,1) col 2: emerging blood reaper across rows 0-3
+    MANIM_SWING,     // Monster3 (3,1): front-facing blade-draw pose 0-1-2-1
+    MANIM_MIMIC,     // Object1 (2,1)/(3,1): snapping chest lid (rows 2-1-0-1)
+};
+
+// Proportional crisp pixel scale classes (OpenRTP 24x32 frames already encode body silhouette size).
+enum EnemySize : uint8_t {
+    ESZ_STD   = 0,   // 1.0x (24x32) dungeon & battle — exact 1:1 texel parity with heroes
+    ESZ_LARGE = 1,   // 1.0x (24x32) dungeon, 1.5x (36x48) battle — bruisers/knights/drakes
+    ESZ_BOSS  = 2,   // 1.5x (36x48) dungeon, 2.0x (48x64) battle — apex dragons/fiends/bosses
+};
+
+// RM2k/2k3 A-E Attribute Ranks (mirrors lcf::rpg::Enemy::attribute_ranks).
+enum ElemRank : uint8_t {
+    ER_A = 0, // 160% major weakness (WEAK!)
+    ER_B = 1, // 130% weakness (WEAK!)
+    ER_C = 2, // 100% neutral
+    ER_D = 3, //  60% resist (RESIST)
+    ER_E = 4, //  25% heavy resist (RESIST)
+};
+
+// Mirrors lcf::rpg::EnemyAction (basic/skill, condition, priority rating).
+enum EnemyActKind : uint8_t {
+    EACT_ATTACK = 0, // basic physical strike
+    EACT_DUAL,       // swift double strike (0.68x each)
+    EACT_DEFEND,     // guard until next turn (halves damage taken)
+    EACT_CHARGE,     // gather power (next offensive action 1.65x)
+    EACT_ESCAPE,     // flee attempt (e.g. Gilded Slime)
+    EACT_SKILL,      // elemental/status/drain/AoE attack costing MP
+    EACT_HEAL,       // self-heal or restore lowest-HP ally
+};
+
+enum EnemyActCond : uint8_t {
+    ECOND_ALWAYS = 0,
+    ECOND_HP_HALF,   // active only when hp <= 50% maxHp
+    ECOND_HP_LOW,    // active only when hp <= 30% maxHp
+};
+
+enum EnemyActFlag : uint8_t {
+    EAF_NONE   = 0,
+    EAF_AOE    = 1 << 0, // hits entire living party
+    EAF_DRAIN  = 1 << 1, // restores 50% of damage dealt
+    EAF_POISON = 1 << 2, // can inflict poison
+    EAF_PIERCE = 1 << 3, // ignores back-row mitigation
+};
+
+struct EnemyActionDef {
+    const char* name;    // "" or nullptr => unused slot (or default basic strike)
+    EnemyActKind kind;
+    EnemyActCond cond;
+    uint8_t rating;      // RM2k priority weight (0 = unused)
+    uint8_t spCost;      // MP consumed
+    uint8_t school;      // SpellSchool
+    uint8_t power;       // base skill power
+    uint8_t flags;       // EnemyActFlag bitmask
+};
+
 enum EnemyKind {
-    EN_SLIME = 0, EN_IMP, EN_BAT, EN_HORNET, EN_WISP, EN_WOLF, EN_SKELETON,
+    // Core 40 slots (unified on authentic OpenRTP sheets; zero agent-drawn PNGs)
+    EN_SLIME = 0, EN_IMP, EN_PIXIE, EN_COCKATRICE, EN_WISP, EN_WOLF, EN_SKELETON,
     EN_GHOST, EN_ORC, EN_SERPENT, EN_GOLEM, EN_NIGHT_RIDER, EN_SLIME_KING,
-    // Additional OpenRTP field and battle sprites; keep the original IDs stable.
     EN_BANDIT, EN_GOBLIN, EN_REAPER, EN_FAERIE, EN_DRAKE, EN_NAGA, EN_SHADE,
-    EN_DREAD_KNIGHT, EN_ARCHFIEND, EN_TIGER, EN_PORCUPINE,
-    // Phase 3 expanded unified OpenRTP roster (9 unused CC0 base sprites + 7 elemental species)
+    EN_DREAD_KNIGHT, EN_ARCHFIEND, EN_TIGER, EN_LION,
     EN_ZOMBIE, EN_BLOOD_OOZE, EN_BURROWER, EN_HARPY, EN_VAMPIRE, EN_WYVERN,
     EN_DEATH_FIEND, EN_FLAME_DRAGON, EN_DEMON_LORD,
     EN_FROST_SLIME, EN_GOLD_SLIME, EN_CINDER_IMP, EN_SHADOW_WOLF,
     EN_BONE_KNIGHT, EN_FROST_GOLEM, EN_MAGMA_GOLEM,
+    // Expanded unified OpenRTP roster (+22 animated species across all 6 sheets)
+    EN_HOUND, EN_LYNX, EN_RAM, EN_CULTIST, EN_BOG_SLIME,
+    EN_AUROCHS, EN_MUSTANG, EN_JESTER, EN_RONIN, EN_MONK, EN_OAK_MIMIC,
+    EN_KUNOICHI, EN_WARLOCK, EN_BAMBOO_RONIN, EN_CHIEFTAIN,
+    EN_COBALT_KNIGHT, EN_SHINOBI, EN_SAMURAI, EN_RED_MIMIC,
+    EN_SERAPH, EN_BLOOD_FIEND, EN_NIGHTMARE,
     EN_COUNT
 };
+
 int enemyNativeLevel(int tier);
 struct EnemyDef {
     const char* name;
-    int hp, atk, def, spd, xp, gil;
-    int weak;        // bitmask of SpellSchool it is weak to (1<<school)
-    int drop;        // ItemId or -1
-    int dropChance;  // percent
-    int tier;        // 1..5, where it starts appearing
+    MonsterSheet sheet;
+    uint8_t cellX, cellY;    // 0..3, 0..1 on the 288x256 OpenRTP CharSet
+    MonsterAnimMode anim;
+    EnemySize size;
+    int16_t hueDeg;          // lcf::rpg::Enemy::battler_hue (0..359, 0 = unmodified base sheet)
+    int8_t  satShift;        // saturation delta (-100..+60)
+    int8_t  valShift;        // value delta (-40..+35)
+    uint8_t tier;            // 1..5, native level anchor (1, 4, 7, 10, 14)
+    bool levitate;           // lcf::rpg::Enemy::levitate (airborne hover)
+    bool transparent;        // lcf::rpg::Enemy::transparent (ghostly alpha)
+    uint8_t critChance;      // critical hit percent
+    int hp, mp;              // max_hp, max_sp
+    int atk, def, spi, spd;  // attack, defense, spirit (MAG/MDEF), agility
+    int xp, gil;             // exp, gold
+    int drop;                // ItemId or -1
+    int dropChance;          // percent
+    // Attribute ranks indexed by [SCH_FIRE-1, SCH_STORM-1, SCH_HOLY-1, SCH_PHYS-1]
+    ElemRank elemRank[4];
+    EnemyActionDef actions[3];
 };
 const EnemyDef& enemyDef(int kind);
+bool enemyIsFlying(int kind);
+int enemyPadBotForDir(int kind, int dir); // dir: 0=Up, 1=Right, 2=Down, 3=Left (OpenRTP order)
+int enemyVisualHeight(int kind, int dir); // opaque silhouette height in native 1x px
+int enemyPadBot(int kind, bool battle);
+float enemyBattleScale(int kind, bool isBoss);
+float enemyDungeonScale(int kind, bool isGuardian);
+float enemyElemMult(int kind, int school);
+ElemRank enemyElemRank(int kind, int school);
+int enemyWeakMask(int kind);
+int enemyResistMask(int kind);
+void drawMonsterSprite(int kind, int dir, int animStep, float footX, float footY,
+                       float scale, Color tint = WHITE);
 EnemyKind rollBiomeEnemy(int tx, int ty, int zoneLevel);
 EnemyKind rollSeaEnemy(int tx, int ty, int zoneLevel);
 std::vector<EnemyKind> buildEncounterGroup(EnemyKind primary, int tx, int ty, int zoneLevel);
@@ -315,7 +420,10 @@ struct Assets {
     Texture2D npc[NS_KIND_COUNT]{};
     Texture2D face[32]{};          // portraits addressed by index
     Texture2D battlefield[BI_COUNT]{}, castleBattlefield{};
-    Texture2D enemy[EN_COUNT]{}, enemyBig[EN_COUNT]{};
+    Texture2D monsterSheet[MS_COUNT]{};      // 6 native 288x256 RGBA OpenRTP CharSet sheets
+    Texture2D monsterHueTex[EN_COUNT]{};     // runtime 72x128 HSV-shifted caches (only when hue/sat/val != 0)
+    uint8_t   monsterPadBot[MS_COUNT][8][4]{}; // auto-measured transparent bottom px per (sheet, cell, dir)
+    uint8_t   monsterVisH[MS_COUNT][8][4]{};   // auto-measured opaque visual height px per (sheet, cell, dir)
     Texture2D icon[ICON_COUNT]{};
     Shader crtShader{};
     int crtSourceSizeLoc = -1;

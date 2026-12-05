@@ -1962,7 +1962,8 @@ void townDraw() {
             Color thisBldTint = (b.kind == apfa::TB_TEMPLE || b.kind == apfa::TB_CASTLE)
                               ? bldTint
                               : kRoofTints[t.roofPalette % 5u];
-            texFootT(*tex, cx, fy, thisBldTint);
+            float bldPadBot = (b.kind == apfa::TB_TEMPLE) ? 1.0f : 0.0f;
+            texFootT(*tex, cx, fy + bldPadBot, thisBldTint);
         } else if (it.kind == 1) {
             const auto& p = t.props[it.idx];
             Texture2D* tex = nullptr;
@@ -2057,7 +2058,14 @@ void townDraw() {
                 bool warmStone = t.isStartTown || t.roofPalette == 0 || t.roofPalette == 4;
                 thisPropTint = warmStone ? WHITE : Color{ 196, 214, 240, 255 };
             }
-            texFootT(*tex, cx, fy, thisPropTint);
+            // Compensate bottom transparent pixels so grounded town props sit flush on shadows.
+            float propPadBot = 0.0f;
+            if (p.kind == apfa::TP_ROCK && (p.variant % 3) != 2) propPadBot = 2.0f;
+            else if (p.kind == apfa::TP_BUSH) propPadBot = 1.0f;
+            else if (p.kind == apfa::TP_WELL && p.variant <= 1) propPadBot = 1.0f;
+            else if (p.kind == apfa::TP_TREE && t.climate != apfa::OWC_SNOW && (p.variant % 3) == 1) propPadBot = 1.0f;
+            else if (p.kind == apfa::TP_GATE_DOUBLE) propPadBot = 1.0f;
+            texFootT(*tex, cx, fy + propPadBot, thisPropTint);
             if (p.kind == apfa::TP_WELL && p.variant >= 1) {
                 // Gentle animated water sparkle glints on plaza fountains & spring basins
                 int phase = ((int)(g.totalTime * 4.5f) + p.tx * 3) & 3;

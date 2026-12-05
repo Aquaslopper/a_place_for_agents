@@ -23,54 +23,55 @@ float hashf(int x, int y, uint32_t seed) {
 
 // ================================================================ encounters
 static EnemyKind rollEnemyForBiome(Biome biome, int saltX, int saltY, int zoneLevel) {
-    // Tiered encounter roster spanning all 40 OpenRTP species:
-    //   starter  (Lv 1-3): T1-T2 foes
-    //   mid      (Lv 4-6): T2-T3 foes
-    //   frontier (Lv 7-10): T3-T4 foes
-    //   far      (Lv 11+): T4-T5 foes
+    // Tiered encounter roster across all unified OpenRTP overworld species:
+    //   starter  (Lv 1-3): T1 foes (plus light early variety)
+    //   mid      (Lv 4-6): T2 foes
+    //   frontier (Lv 7-11): T3-T4 foes
+    //   far      (Lv 12+): T4-T5 foes
+    // (Mimics are dungeon-only; Slime King is boss-only; Gilded Slime is a rare spawn.)
     static const EnemyKind starter[BI_COUNT][6] = {
-        { EN_SLIME, EN_SLIME, EN_BAT, EN_IMP, EN_GOBLIN, EN_WOLF },           // MEADOW
-        { EN_BAT, EN_SLIME, EN_IMP, EN_FAERIE, EN_GOBLIN, EN_WOLF },          // FOREST
-        { EN_SLIME, EN_HORNET, EN_FAERIE, EN_WOLF, EN_GOBLIN, EN_IMP },       // AMBER
-        { EN_SLIME, EN_WISP, EN_BAT, EN_ZOMBIE, EN_FROST_SLIME, EN_GOBLIN },  // FEN
-        { EN_IMP, EN_BAT, EN_WOLF, EN_BANDIT, EN_GOBLIN, EN_PORCUPINE },      // HEATH
-        { EN_FROST_SLIME, EN_FROST_SLIME, EN_WISP, EN_WOLF, EN_BAT, EN_IMP }, // FROST
-        { EN_IMP, EN_HORNET, EN_CINDER_IMP, EN_BAT, EN_GOBLIN, EN_BANDIT },   // DUNES
+        { EN_SLIME, EN_HOUND, EN_RAM, EN_PIXIE, EN_GOBLIN, EN_IMP },            // MEADOW
+        { EN_PIXIE, EN_SLIME, EN_LYNX, EN_IMP, EN_GOBLIN, EN_HOUND },           // FOREST
+        { EN_SLIME, EN_LYNX, EN_PIXIE, EN_IMP, EN_GOBLIN, EN_RAM },             // AMBER
+        { EN_BOG_SLIME, EN_SLIME, EN_CULTIST, EN_PIXIE, EN_FROST_SLIME, EN_GOBLIN }, // FEN
+        { EN_IMP, EN_HOUND, EN_RAM, EN_CULTIST, EN_GOBLIN, EN_LYNX },           // HEATH
+        { EN_FROST_SLIME, EN_FROST_SLIME, EN_RAM, EN_LYNX, EN_HOUND, EN_CULTIST },   // FROST
+        { EN_IMP, EN_HOUND, EN_GOBLIN, EN_LYNX, EN_CULTIST, EN_SLIME },         // DUNES
     };
-    static const EnemyKind mid[BI_COUNT][5] = {
-        { EN_GOBLIN, EN_BANDIT, EN_WOLF, EN_PORCUPINE, EN_ORC },              // MEADOW
-        { EN_WOLF, EN_FAERIE, EN_ZOMBIE, EN_SHADOW_WOLF, EN_TIGER },          // FOREST
-        { EN_HORNET, EN_PORCUPINE, EN_HARPY, EN_TIGER, EN_BANDIT },           // AMBER
-        { EN_ZOMBIE, EN_WISP, EN_GHOST, EN_BLOOD_OOZE, EN_SKELETON },         // FEN
-        { EN_BANDIT, EN_ORC, EN_BURROWER, EN_SKELETON, EN_HARPY },            // HEATH
-        { EN_FROST_SLIME, EN_WOLF, EN_SHADOW_WOLF, EN_GHOST, EN_TIGER },      // FROST
-        { EN_CINDER_IMP, EN_PORCUPINE, EN_BURROWER, EN_ORC, EN_HARPY },       // DUNES
+    static const EnemyKind mid[BI_COUNT][6] = {
+        { EN_WOLF, EN_BANDIT, EN_AUROCHS, EN_MUSTANG, EN_RONIN, EN_JESTER },    // MEADOW
+        { EN_WOLF, EN_FAERIE, EN_ZOMBIE, EN_COCKATRICE, EN_MONK, EN_BANDIT },   // FOREST
+        { EN_COCKATRICE, EN_FAERIE, EN_MUSTANG, EN_RONIN, EN_BANDIT, EN_JESTER }, // AMBER
+        { EN_ZOMBIE, EN_WISP, EN_SKELETON, EN_JESTER, EN_COCKATRICE, EN_MONK }, // FEN
+        { EN_BANDIT, EN_AUROCHS, EN_SKELETON, EN_RONIN, EN_MONK, EN_WOLF },     // HEATH
+        { EN_WOLF, EN_WISP, EN_AUROCHS, EN_MONK, EN_SKELETON, EN_FAERIE },      // FROST
+        { EN_CINDER_IMP, EN_COCKATRICE, EN_MUSTANG, EN_RONIN, EN_BANDIT, EN_SKELETON }, // DUNES
     };
-    static const EnemyKind frontier[BI_COUNT][5] = {
-        { EN_ORC, EN_TIGER, EN_HARPY, EN_NIGHT_RIDER, EN_WYVERN },            // MEADOW
-        { EN_SHADOW_WOLF, EN_REAPER, EN_SHADE, EN_WYVERN, EN_SERPENT },       // FOREST
-        { EN_TIGER, EN_HARPY, EN_SERPENT, EN_WYVERN, EN_DRAKE },              // AMBER
-        { EN_BLOOD_OOZE, EN_SHADE, EN_NAGA, EN_SERPENT, EN_BONE_KNIGHT },     // FEN
-        { EN_ORC, EN_REAPER, EN_GOLEM, EN_BONE_KNIGHT, EN_DREAD_KNIGHT },     // HEATH
-        { EN_SHADOW_WOLF, EN_SHADE, EN_REAPER, EN_GOLEM, EN_DRAKE },          // FROST
-        { EN_BURROWER, EN_NAGA, EN_SERPENT, EN_DRAKE, EN_GOLEM },             // DUNES
+    static const EnemyKind frontier[BI_COUNT][6] = {
+        { EN_ORC, EN_LION, EN_HARPY, EN_BAMBOO_RONIN, EN_COBALT_KNIGHT, EN_NIGHT_RIDER }, // MEADOW
+        { EN_SHADOW_WOLF, EN_TIGER, EN_KUNOICHI, EN_WARLOCK, EN_WYVERN, EN_REAPER },      // FOREST
+        { EN_TIGER, EN_LION, EN_HARPY, EN_BAMBOO_RONIN, EN_SAMURAI, EN_WYVERN },          // AMBER
+        { EN_GHOST, EN_BLOOD_OOZE, EN_WARLOCK, EN_SHADE, EN_NAGA, EN_SERPENT },           // FEN
+        { EN_ORC, EN_BURROWER, EN_KUNOICHI, EN_REAPER, EN_GOLEM, EN_BONE_KNIGHT },        // HEATH
+        { EN_SHADOW_WOLF, EN_GHOST, EN_SHADE, EN_COBALT_KNIGHT, EN_GOLEM, EN_REAPER },    // FROST
+        { EN_BURROWER, EN_CHIEFTAIN, EN_LION, EN_SHINOBI, EN_SAMURAI, EN_GOLEM },         // DUNES
     };
-    static const EnemyKind far[BI_COUNT][4] = {
-        { EN_WYVERN, EN_NIGHT_RIDER, EN_DREAD_KNIGHT, EN_VAMPIRE },           // MEADOW
-        { EN_WYVERN, EN_VAMPIRE, EN_DEATH_FIEND, EN_ARCHFIEND },              // FOREST
-        { EN_DRAKE, EN_WYVERN, EN_FLAME_DRAGON, EN_ARCHFIEND },               // AMBER
-        { EN_NAGA, EN_BONE_KNIGHT, EN_VAMPIRE, EN_DEATH_FIEND },              // FEN
-        { EN_DREAD_KNIGHT, EN_BONE_KNIGHT, EN_DEATH_FIEND, EN_DEMON_LORD },   // HEATH
-        { EN_DRAKE, EN_FROST_GOLEM, EN_VAMPIRE, EN_DEMON_LORD },              // FROST
-        { EN_DRAKE, EN_MAGMA_GOLEM, EN_FLAME_DRAGON, EN_DEMON_LORD },         // DUNES
+    static const EnemyKind far[BI_COUNT][5] = {
+        { EN_COBALT_KNIGHT, EN_NIGHT_RIDER, EN_DREAD_KNIGHT, EN_SERAPH, EN_VAMPIRE },     // MEADOW
+        { EN_WYVERN, EN_SHINOBI, EN_VAMPIRE, EN_DEATH_FIEND, EN_ARCHFIEND },              // FOREST
+        { EN_SAMURAI, EN_DRAKE, EN_SERAPH, EN_FLAME_DRAGON, EN_ARCHFIEND },               // AMBER
+        { EN_NAGA, EN_BONE_KNIGHT, EN_BLOOD_FIEND, EN_VAMPIRE, EN_DEATH_FIEND },          // FEN
+        { EN_DREAD_KNIGHT, EN_NIGHTMARE, EN_BLOOD_FIEND, EN_DEATH_FIEND, EN_DEMON_LORD }, // HEATH
+        { EN_DRAKE, EN_FROST_GOLEM, EN_NIGHTMARE, EN_SERAPH, EN_DEMON_LORD },             // FROST
+        { EN_DRAKE, EN_MAGMA_GOLEM, EN_NIGHTMARE, EN_FLAME_DRAGON, EN_DEMON_LORD },       // DUNES
     };
     int bi = std::max(0, std::min((int)BI_COUNT - 1, (int)biome));
     uint32_t h = hash2i(saltX, saltY, g.worldSeed ^ 0xbad1ceu);
     // Rare golden treasure slime encounter in mid/high zones!
     if (zoneLevel >= 5 && (h % 64u) == 7u) return EN_GOLD_SLIME;
-    if (zoneLevel >= 12) return (h % 4u == 0u) ? frontier[bi][(h >> 8) % 5] : far[bi][(h >> 8) % 4];
-    if (zoneLevel >= 7)  return (h % 4u == 0u) ? mid[bi][(h >> 8) % 5] : frontier[bi][(h >> 8) % 5];
-    if (zoneLevel >= 4)  return (h % 4u == 0u) ? starter[bi][(h >> 8) % 6] : mid[bi][(h >> 8) % 5];
+    if (zoneLevel >= 12) return (h % 4u == 0u) ? frontier[bi][(h >> 8) % 6] : far[bi][(h >> 8) % 5];
+    if (zoneLevel >= 7)  return (h % 4u == 0u) ? mid[bi][(h >> 8) % 6] : frontier[bi][(h >> 8) % 6];
+    if (zoneLevel >= 4)  return (h % 4u == 0u) ? starter[bi][(h >> 8) % 6] : mid[bi][(h >> 8) % 6];
     return starter[bi][(h >> 8) % 6];
 }
 
@@ -96,12 +97,12 @@ std::vector<EnemyKind> buildEncounterGroup(EnemyKind primary, int tx, int ty, in
 }
 
 EnemyKind rollSeaEnemy(int tx, int ty, int zoneLevel) {
-    static const EnemyKind coastal[4] = { EN_FROST_SLIME, EN_WISP, EN_SERPENT, EN_NAGA };
-    static const EnemyKind midSea[4]  = { EN_SERPENT, EN_NAGA, EN_SERPENT, EN_WISP };
-    static const EnemyKind deepSea[4] = { EN_SERPENT, EN_NAGA, EN_DRAKE, EN_NAGA };
+    static const EnemyKind coastal[4] = { EN_FROST_SLIME, EN_BOG_SLIME, EN_WISP, EN_HARPY };
+    static const EnemyKind midSea[4]  = { EN_HARPY, EN_GHOST, EN_NAGA, EN_SERPENT };
+    static const EnemyKind deepSea[4] = { EN_SERPENT, EN_NAGA, EN_WYVERN, EN_DRAKE };
     uint32_t h = hash2i(tx + g.stepCounter * 5, ty - g.defeatedCount * 3, g.worldSeed ^ 0x5ea9u);
-    if (zoneLevel >= 6) return deepSea[(h >> 8) & 3u];
-    if (zoneLevel >= 3) return midSea[(h >> 8) & 3u];
+    if (zoneLevel >= 8) return deepSea[(h >> 8) & 3u];
+    if (zoneLevel >= 4) return midSea[(h >> 8) & 3u];
     return coastal[(h >> 8) & 3u];
 }
 

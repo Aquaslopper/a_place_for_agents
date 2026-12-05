@@ -3,7 +3,8 @@
 Third-party libraries and open-licensed assets used in this project:
 
 - **Raylib 5.5** — zlib/libpng license (https://www.raylib.com/)
-- **LPC / OpenGameArt & OpenRTP sprite foundations** — CC-BY-SA 3.0 / CC0 (character walks, town/building sprites, portraits, terrain tiles, UI frames)
+- **EasyRPG OpenRTP** — CC-BY 4.0 / CC0 / OGA-BY 3.0 per `assets/source/openrtp/AUTHORS.md` (https://github.com/EasyRPG/RTP — unified monster, animal, character walk, portrait, and terrain sheets)
+- **LPC / OpenGameArt sprite foundations** — CC-BY-SA 3.0 / CC0 (town/building sprites, UI frames, supplemental props)
 - **Kenney Racing Pack / RPG Audio** — CC0 1.0 Universal (track props and sound effects, https://kenney.nl/)
 - **Departure Mono** — SIL Open Font License 1.1 (pixel font atlas)
 

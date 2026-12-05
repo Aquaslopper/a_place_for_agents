@@ -402,70 +402,585 @@ SpellList spellsFor(int klass, int level) {
     return out;
 }
 
-// ================================================================ enemies (40 total)
-// Balanced smoothly around canonical native tier anchor levels so intra-tier
-// variance stays fair and battleStart() scales *relative* to enemyNativeLevel(tier)
-// instead of double-scaling from level 1.
-//   T1 (native Lv 1):  HP  20-32,  ATK  6-9,  DEF  2-4,  XP  15-24, GIL  11-18
-//   T2 (native Lv 4):  HP  42-62,  ATK 11-15, DEF  4-7,  XP  34-54, GIL  25-42
-//   T3 (native Lv 7):  HP  76-106, ATK 17-22, DEF  8-12, XP  74-108,GIL  56-84
-//   T4 (native Lv 10): HP 130-182, ATK 24-30, DEF 13-19, XP 145-215,GIL 110-165
-//   T5 (native Lv 14): HP 215-340, ATK 32-39, DEF 19-24, XP 295-470,GIL 230-370
+// ================================================================ enemies (62 total)
+// Unified OpenRTP / RPG Maker 2000-2003 (EasyRPG liblcf rpg::Enemy) monster database.
+// Every species renders directly from the 6 native 288x256 OpenRTP CharSet sheets
+// (zero extracted single-frame PNGs, zero agent-drawn sprites, full 4-dir animation).
+// Recolor variants use runtime HSV rotation mirroring lcf::rpg::Enemy::battler_hue.
+//
+// Tier anchor levels: nativeLv = { 1, 4, 7, 10, 14 } (battleStart scales relative to anchor).
+// Calibrated against hero stats + gear + xpToNext() (~6-9 fights/level, 2-4 rounds/pack):
+//   T1 (Lv  1): HP  22-38,  ATK  7-11, DEF  2-6,  SPI  3-10, XP  22-36,  GIL  14-26
+//   T2 (Lv  4): HP  58-96,  ATK 18-24, DEF  8-16, SPI  9-22, XP  70-112, GIL  42-72
+//   T3 (Lv  7): HP 115-172, ATK 30-39, DEF 14-26, SPI 15-34, XP 168-248, GIL  98-158
+//   T4 (Lv 10): HP 195-290, ATK 42-52, DEF 23-40, SPI 22-44, XP 310-440, GIL 178-270
+//   T5 (Lv 14): HP 330-550, ATK 54-69, DEF 32-52, SPI 32-58, XP 560-880, GIL 320-560
+//   (Special: EN_SLIME_KING is tuned as the Act 1 climax boss around Lv 6;
+//    EN_GOLD_SLIME is a classic high-DEF/high-SPI fleeing treasure slime.)
 int enemyNativeLevel(int tier) {
     static const int kNative[5] = { 1, 4, 7, 10, 14 };
     int idx = std::max(0, std::min(4, tier - 1));
     return kNative[idx];
 }
 
+// Compact action-row builders matching lcf::rpg::EnemyAction fields.
+static constexpr EnemyActionDef EA_NONE = { "", EACT_ATTACK, ECOND_ALWAYS, 0, 0, SCH_NONE, 0, EAF_NONE };
+static constexpr EnemyActionDef EA_ATK(uint8_t r, uint8_t fl = EAF_NONE) {
+    return { "", EACT_ATTACK, ECOND_ALWAYS, r, 0, SCH_PHYS, 0, fl };
+}
+static constexpr EnemyActionDef EA_DUAL(const char* nm, uint8_t r, uint8_t sp = 0, EnemyActCond c = ECOND_ALWAYS) {
+    return { nm, EACT_DUAL, c, r, sp, SCH_PHYS, 0, EAF_NONE };
+}
+static constexpr EnemyActionDef EA_DEF(uint8_t r, EnemyActCond c = ECOND_ALWAYS) {
+    return { "Guard", EACT_DEFEND, c, r, 0, SCH_NONE, 0, EAF_NONE };
+}
+static constexpr EnemyActionDef EA_CHG(const char* nm, uint8_t r, EnemyActCond c = ECOND_ALWAYS) {
+    return { nm, EACT_CHARGE, c, r, 0, SCH_NONE, 0, EAF_NONE };
+}
+static constexpr EnemyActionDef EA_FLEE(uint8_t r, EnemyActCond c = ECOND_HP_HALF) {
+    return { "Flee", EACT_ESCAPE, c, r, 0, SCH_NONE, 0, EAF_NONE };
+}
+static constexpr EnemyActionDef EA_SKL(const char* nm, uint8_t r, uint8_t sp, uint8_t sch,
+                                       uint8_t pow, uint8_t fl = EAF_NONE, EnemyActCond c = ECOND_ALWAYS) {
+    return { nm, EACT_SKILL, c, r, sp, sch, pow, fl };
+}
+static constexpr EnemyActionDef EA_HEAL(const char* nm, uint8_t r, uint8_t sp, uint8_t pow,
+                                        EnemyActCond c = ECOND_HP_HALF) {
+    return { nm, EACT_HEAL, c, r, sp, SCH_HOLY, pow, EAF_NONE };
+}
+
 static const EnemyDef ENEMIES[EN_COUNT] = {
-    // name               hp   atk def spd   xp  gil  weak            drop              %  tier
-    { "Slime",            22,   6,  2,  6,   16,  12, 1 << SCH_FIRE,  IT_POTION,       26, 1 },
-    { "Imp",              28,   9,  3, 11,   22,  16, 1 << SCH_HOLY,  IT_POTION,       20, 1 },
-    { "Cave Bat",         20,   7,  2, 14,   15,  11, 1 << SCH_STORM, IT_ANTIDOTE,     18, 1 },
-    { "Giant Hornet",     42,  12,  4, 15,   36,  26, 1 << SCH_FIRE,  IT_ANTIDOTE,     26, 2 },
-    { "Will-o-Wisp",      44,  13,  4, 11,   40,  28, 1 << SCH_HOLY,  IT_ETHER,        22, 2 },
-    { "Timber Wolf",      52,  14,  5, 13,   44,  32, 1 << SCH_FIRE,  IT_HERB_TEA,     20, 2 },
-    { "Skeleton",         76,  18,  9,  9,   74,  56, 1 << SCH_HOLY,  IT_PHOENIX,      12, 3 },
-    { "Ghost",            80,  19,  8, 12,   80,  62, 1 << SCH_HOLY,  IT_ETHER,        18, 3 },
-    { "Orc",              98,  21, 11,  8,   96,  74, 1 << SCH_FIRE,  IT_HIPOTION,     20, 3 },
-    { "Fang Serpent",    132,  25, 13, 13,  148, 112, 1 << SCH_STORM, IT_MAGIC_DROP,   18, 4 },
-    { "Stone Golem",     168,  27, 19,  5,  188, 145, 1 << SCH_STORM, IT_ELIXIR,       10, 4 },
-    { "Night Rider",     174,  30, 15, 15,  208, 162, 1 << SCH_HOLY,  IT_HIPOTION,     24, 4 },
-    { "Slime King",      440,  34, 16, 11,  900, 800, 1 << SCH_FIRE,  IT_CROWN,       100, 5 },
-    // OpenRTP entries (IDs 13..23)
-    { "Bandit",           56,  14,  6, 12,   48,  42, 1 << SCH_FIRE,  IT_SMOKE_BOMB,   18, 2 },
-    { "Goblin",           48,  13,  5, 13,   42,  32, 1 << SCH_FIRE,  IT_POTION,       22, 2 },
-    { "Reaper",           88,  20,  9, 13,   88,  70, 1 << SCH_HOLY,  IT_MAGIC_DROP,   18, 3 },
-    { "Faerie",           44,  11,  4, 16,   40,  34, 1 << SCH_FIRE,  IT_HERB_TEA,     18, 2 },
-    { "Storm Drake",     176,  29, 16, 14,  204, 158, 1 << SCH_STORM, IT_HIETHER,      18, 4 },
-    { "Coral Naga",      146,  26, 14, 14,  166, 128, 1 << SCH_STORM, IT_TURBO_TONIC,  16, 4 },
-    { "Shade",            86,  21,  9, 15,   92,  72, 1 << SCH_HOLY,  IT_REMEDY,       18, 3 },
-    { "Dread Knight",    182,  30, 18, 11,  215, 165, 1 << SCH_HOLY,  IT_HIPOTION,     20, 4 },
-    { "Archfiend",       275,  36, 22, 16,  390, 310, 1 << SCH_HOLY,  IT_ELIXIR,       12, 5 },
-    { "Sabre Tiger",     102,  22, 10, 16,  104,  80, 1 << SCH_FIRE,  IT_HIPOTION,     16, 3 },
-    { "Dire Lion",        62,  15,  7, 12,   54,  40, 1 << SCH_FIRE,  IT_HERB_TEA,     18, 2 },
-    // Phase 3 brand-new OpenRTP CC0 monsters (IDs 24..39)
-    { "Risen Zombie",     58,  12,  6,  6,   46,  34, 1 << SCH_HOLY,  IT_REMEDY,       18, 2 },
-    { "Crimson Ooze",     92,  18, 11,  7,   86,  68, 1 << SCH_STORM, IT_HIPOTION,     20, 3 },
-    { "Rock Burrower",    84,  17, 12,  7,   82,  64, 1 << SCH_STORM, IT_TURBO_TONIC,  15, 3 },
-    { "Storm Harpy",     104,  22,  9, 17,  106,  84, 1 << SCH_STORM, IT_FEATHER_CHARM, 8, 3 },
-    { "Vampire Lord",    230,  33, 19, 16,  325, 260, 1 << SCH_HOLY,  IT_STAR_ELIXIR,  10, 5 },
-    { "Emerald Wyvern",  160,  28, 15, 15,  186, 148, 1 << SCH_STORM, IT_HIETHER,      18, 4 },
-    { "Death Fiend",     255,  35, 21, 15,  365, 290, 1 << SCH_HOLY,  IT_ELIXIR,       14, 5 },
-    { "Flame Dragon",    295,  37, 23, 14,  430, 340, 1 << SCH_STORM, IT_MEGAPOTION,   22, 5 },
-    { "Demon Lord",      330,  39, 24, 17,  470, 370, 1 << SCH_HOLY,  IT_STAR_ELIXIR,  16, 5 },
-    { "Frost Slime",      30,   8,  3,  7,   24,  18, 1 << SCH_FIRE,  IT_POTION,       25, 1 },
-    { "Gilded Slime",     30,  11, 22, 20,  260, 320, 1 << SCH_STORM, IT_ELIXIR,       30, 3 },
-    { "Cinder Imp",       50,  14,  5, 14,   46,  36, 1 << SCH_STORM, IT_MAGIC_DROP,   18, 2 },
-    { "Shadow Wolf",      96,  21, 10, 16,   98,  78, 1 << SCH_HOLY,  IT_TURBO_TONIC,  16, 3 },
-    { "Bone Knight",     154,  27, 17, 11,  176, 138, 1 << SCH_HOLY,  IT_REMEDY,       20, 4 },
-    { "Frost Golem",     218,  32, 22,  6,  298, 235, 1 << SCH_FIRE,  IT_MEGAPOTION,   18, 5 },
-    { "Magma Golem",     240,  34, 23,  6,  338, 268, 1 << SCH_STORM, IT_MEGAPOTION,   18, 5 },
+    // 0: EN_SLIME
+    { "Meadow Slime", MS_MONSTER1, 0, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      1, false, false, 6,  24,  6,   7,  3,  4,  7,   22,  14, IT_POTION, 28,
+      { ER_A, ER_C, ER_C, ER_C },
+      { EA_ATK(74, EAF_POISON), EA_SKL("Goo Splash", 26, 3, SCH_PHYS, 3, EAF_POISON), EA_NONE } },
+    // 1: EN_IMP
+    { "Bramble Imp", MS_MONSTER1, 1, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      1, false, false, 8,  30, 12,  10,  3,  6, 11,   29,  19, IT_POTION, 22,
+      { ER_D, ER_C, ER_A, ER_C },
+      { EA_ATK(66), EA_SKL("Ember Dart", 34, 4, SCH_FIRE, 5), EA_NONE } },
+    // 2: EN_PIXIE (replaces legacy agent-drawn Cave Bat)
+    { "Forest Pixie", MS_FOES_A, 2, 1, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      1, true, false, 7,   22, 14,   8,  2,  9, 13,   24,  17, IT_HERB_TEA, 20,
+      { ER_A, ER_B, ER_D, ER_C },
+      { EA_ATK(58), EA_SKL("Gale Dust", 28, 4, SCH_STORM, 4), EA_HEAL("Dewdrop", 22, 5, 10) } },
+    // 3: EN_COCKATRICE (replaces legacy downscaled static Hornet)
+    { "Gale Cockatrice", MS_ANIMAL, 2, 0, MANIM_WALK4, ESZ_STD, 102, 22, 4,
+      2, false, false, 12, 62, 14,  20,  9, 12, 17,   76,  48, IT_ANTIDOTE, 26,
+      { ER_B, ER_D, ER_C, ER_C },
+      { EA_ATK(55, EAF_POISON), EA_SKL("Venom Peck", 30, 5, SCH_STORM, 9, EAF_POISON), EA_DUAL("Fury Flurry", 15, 6) } },
+    // 4: EN_WISP (replaces legacy agent-drawn Will-o-Wisp; translucent cyan OpenRTP spirit)
+    { "Will-o-Wisp", MS_MONSTER1, 3, 0, MANIM_WALK4, ESZ_STD, 196, 40, 16,
+      2, true, true, 6,    58, 28,  16, 10, 22, 14,   82,  52, IT_ETHER, 24,
+      { ER_D, ER_D, ER_A, ER_D },
+      { EA_ATK(36), EA_SKL("Cold Flare", 46, 6, SCH_STORM, 10), EA_SKL("Soul Sip", 18, 8, SCH_HOLY, 8, EAF_DRAIN) } },
+    // 5: EN_WOLF (authentic canine Animal.png (0,0), desaturated ash-grey)
+    { "Timber Wolf", MS_ANIMAL, 0, 0, MANIM_WALK4, ESZ_STD, 0, -78, -14,
+      2, false, false, 12, 72, 10,  22, 10, 10, 16,   80,  46, IT_HERB_TEA, 22,
+      { ER_A, ER_C, ER_C, ER_C },
+      { EA_ATK(66), EA_DUAL("Twin Fang", 22, 4), EA_CHG("Low Howl", 18, ECOND_HP_HALF) } },
+    // 6: EN_SKELETON
+    { "Bone Soldier", MS_MONSTER1, 0, 1, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      2, false, false, 9,  76,  8,  21, 14, 10, 11,   84,  52, IT_PHOENIX, 12,
+      { ER_C, ER_C, ER_A, ER_C },
+      { EA_ATK(70), EA_DEF(16), EA_SKL("Rattle Cleave", 14, 4, SCH_PHYS, 8) } },
+    // 7: EN_GHOST
+    { "Restless Ghost", MS_MONSTER1, 3, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      3, true, true, 7,   118, 38,  28, 16, 32, 18,  178, 112, IT_ETHER, 22,
+      { ER_C, ER_D, ER_A, ER_D },
+      { EA_ATK(38), EA_SKL("Wail Bolt", 40, 8, SCH_STORM, 13), EA_SKL("Chill Drain", 22, 10, SCH_HOLY, 11, EAF_DRAIN) } },
+    // 8: EN_ORC
+    { "Orc Brute", MS_MONSTER1, 3, 1, MANIM_WALK4, ESZ_LARGE, 0, 0, 0,
+      3, false, false, 10,164, 14,  37, 22, 15, 13,  218, 136, IT_HIPOTION, 22,
+      { ER_B, ER_C, ER_C, ER_C },
+      { EA_ATK(62), EA_CHG("War Cry", 20, ECOND_HP_HALF), EA_SKL("Heavy Smash", 24, 6, SCH_PHYS, 12) } },
+    // 9: EN_SERPENT
+    { "Sea Serpent", MS_MONSTER3, 1, 0, MANIM_WALK4, ESZ_LARGE, 158, 14, 6,
+      4, false, false, 10,224, 42,  45, 27, 34, 21,  345, 205, IT_MAGIC_DROP, 20,
+      { ER_D, ER_A, ER_C, ER_C },
+      { EA_ATK(50, EAF_POISON), EA_SKL("Tidal Fang", 34, 9, SCH_STORM, 16, EAF_POISON), EA_SKL("Brine Surge", 16, 14, SCH_STORM, 11, EAF_AOE) } },
+    // 10: EN_GOLEM
+    { "Stone Golem", MS_MONSTER2, 0, 1, MANIM_WALK4, ESZ_LARGE, 0, 0, 0,
+      4, false, false, 8, 286, 20,  50, 42, 22, 12,  395, 240, IT_ELIXIR, 12,
+      { ER_D, ER_A, ER_C, ER_D },
+      { EA_ATK(56), EA_DEF(18), EA_SKL("Quake Slam", 26, 10, SCH_PHYS, 12, EAF_AOE) } },
+    // 11: EN_NIGHT_RIDER
+    { "Night Rider", MS_MONSTER3, 3, 0, MANIM_WALK4, ESZ_LARGE, 0, 0, 0,
+      4, false, false, 14,252, 40,  51, 30, 31, 25,  410, 252, IT_HIPOTION, 24,
+      { ER_C, ER_C, ER_A, ER_C },
+      { EA_ATK(52), EA_SKL("Lance Charge", 28, 8, SCH_PHYS, 15, EAF_PIERCE), EA_SKL("Dread Bolt", 20, 10, SCH_STORM, 16) } },
+    // 12: EN_SLIME_KING (Act 1 story boss "The Works Phantom", tuned for Lv 5-7 party; crisp 2x royal hue!)
+    { "Slime King", MS_MONSTER1, 0, 0, MANIM_WALK4, ESZ_BOSS, 116, 14, 12,
+      3, false, false, 10,460, 90,  32, 18, 20, 13, 1200, 850, IT_CROWN, 100,
+      { ER_B, ER_C, ER_C, ER_D },
+      { EA_ATK(44, EAF_POISON), EA_SKL("Royal Quake", 34, 12, SCH_STORM, 12, EAF_AOE | EAF_POISON), EA_CHG("Crown Swell", 24, ECOND_HP_HALF) } },
+    // 13: EN_BANDIT
+    { "Highway Bandit", MS_FOES_A, 0, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      2, false, false, 13, 68, 12,  21, 11, 11, 15,   78,  66, IT_SMOKE_BOMB, 22,
+      { ER_B, ER_C, ER_C, ER_C },
+      { EA_ATK(64), EA_DUAL("Cheap Shot", 24, 5), EA_SKL("Throwing Dirk", 12, 4, SCH_PHYS, 8, EAF_PIERCE) } },
+    // 14: EN_GOBLIN
+    { "Goblin Scout", MS_MONSTER1, 2, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      1, false, false, 9,  34,  8,  10,  4,  5, 11,   32,  24, IT_POTION, 24,
+      { ER_B, ER_C, ER_C, ER_C },
+      { EA_ATK(74), EA_SKL("Jagged Toss", 26, 3, SCH_PHYS, 4, EAF_PIERCE), EA_NONE } },
+    // 15: EN_REAPER
+    { "Soul Reaper", MS_MONSTER1, 2, 1, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      4, false, false, 14,228, 52,  48, 26, 40, 22,  380, 232, IT_MAGIC_DROP, 20,
+      { ER_C, ER_D, ER_A, ER_C },
+      { EA_ATK(46), EA_SKL("Reap Arc", 30, 10, SCH_PHYS, 15, EAF_PIERCE), EA_SKL("Soul Harvest", 24, 12, SCH_STORM, 15, EAF_DRAIN) } },
+    // 16: EN_FAERIE
+    { "Glade Faerie", MS_MONSTER2, 0, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      2, true, false, 8,   60, 28,  17,  8, 21, 17,   76,  54, IT_HERB_TEA, 22,
+      { ER_A, ER_D, ER_D, ER_C },
+      { EA_ATK(44), EA_SKL("Sparkle Wind", 34, 6, SCH_STORM, 9), EA_HEAL("Sylvan Mend", 28, 8, 24) } },
+    // 17: EN_DRAKE
+    { "Azure Drake", MS_MONSTER2, 1, 0, MANIM_WALK4, ESZ_LARGE, 0, 0, 0,
+      5, true, false, 12, 410, 68,  60, 38, 46, 26,  680, 410, IT_HIETHER, 22,
+      { ER_B, ER_E, ER_C, ER_C },
+      { EA_ATK(46), EA_SKL("Tempest Breath", 34, 14, SCH_STORM, 18, EAF_AOE), EA_SKL("Bolt Fang", 20, 10, SCH_STORM, 22) } },
+    // 18: EN_NAGA
+    { "Coral Naga", MS_MONSTER3, 1, 0, MANIM_WALK4, ESZ_LARGE, 0, 0, 0,
+      4, false, false, 11,238, 48,  46, 28, 38, 22,  365, 220, IT_TURBO_TONIC, 18,
+      { ER_D, ER_A, ER_C, ER_C },
+      { EA_ATK(48, EAF_POISON), EA_SKL("Venom Coil", 32, 9, SCH_PHYS, 14, EAF_POISON), EA_HEAL("Tide Balm", 24, 12, 64) } },
+    // 19: EN_SHADE
+    { "Grave Shade", MS_MONSTER3, 2, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      4, false, true, 12, 202, 54,  44, 24, 42, 26,  340, 212, IT_REMEDY, 20,
+      { ER_C, ER_D, ER_A, ER_D },
+      { EA_ATK(40), EA_SKL("Umbra Bolt", 38, 10, SCH_STORM, 17), EA_SKL("Night Siphon", 22, 12, SCH_HOLY, 14, EAF_DRAIN) } },
+    // 20: EN_DREAD_KNIGHT
+    { "Dread Knight", MS_MONSTER2, 3, 0, MANIM_WALK4, ESZ_LARGE, 0, 0, 0,
+      5, false, false, 13,425, 44,  62, 46, 36, 21,  690, 425, IT_HIPOTION, 26,
+      { ER_D, ER_C, ER_A, ER_D },
+      { EA_ATK(50), EA_SKL("Dark Cleave", 30, 10, SCH_PHYS, 20), EA_CHG("Oath of Ruin", 22, ECOND_HP_HALF) } },
+    // 21: EN_ARCHFIEND
+    { "Archfiend", MS_MONSTER2, 3, 1, MANIM_WALK4, ESZ_BOSS, 0, 0, 0,
+      5, false, false, 15,490, 82,  65, 44, 52, 27,  800, 495, IT_ELIXIR, 16,
+      { ER_D, ER_D, ER_A, ER_C },
+      { EA_ATK(42), EA_SKL("Abyssal Bolt", 32, 12, SCH_STORM, 22), EA_SKL("Hellwave", 26, 18, SCH_FIRE, 18, EAF_AOE) } },
+    // 22: EN_TIGER
+    { "Striped Tiger", MS_ANIMAL, 2, 1, MANIM_WALK4, ESZ_LARGE, 0, 0, 0,
+      3, false, false, 16,148, 16,  38, 18, 17, 22,  212, 126, IT_HIPOTION, 18,
+      { ER_A, ER_C, ER_C, ER_C },
+      { EA_ATK(56), EA_DUAL("Razor Pounce", 30, 6), EA_CHG("Stalk", 18, ECOND_HP_HALF) } },
+    // 23: EN_LION (authentic Animal.png (3,1); replaces misnamed EN_PORCUPINE)
+    { "Dire Lion", MS_ANIMAL, 3, 1, MANIM_WALK4, ESZ_LARGE, 0, 0, 0,
+      3, false, false, 14,158, 16,  36, 21, 18, 19,  206, 124, IT_HERB_TEA, 22,
+      { ER_A, ER_C, ER_C, ER_C },
+      { EA_ATK(58), EA_SKL("Mane Roar", 22, 7, SCH_PHYS, 10, EAF_AOE), EA_CHG("Predator Poise", 20, ECOND_HP_HALF) } },
+    // 24: EN_ZOMBIE
+    { "Risen Zombie", MS_MONSTER1, 1, 1, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      2, false, false, 5,  88,  8,  19, 12,  9,  8,   78,  44, IT_REMEDY, 20,
+      { ER_A, ER_C, ER_A, ER_C },
+      { EA_ATK(74, EAF_POISON), EA_SKL("Plague Bite", 26, 4, SCH_PHYS, 8, EAF_POISON | EAF_DRAIN), EA_NONE } },
+    // 25: EN_BLOOD_OOZE (Monster3 (2,1) col 1 bubbling crimson ooze)
+    { "Crimson Ooze", MS_MONSTER3, 2, 1, MANIM_OOZE, ESZ_STD, 0, 0, 0,
+      3, false, false, 6, 142, 30,  31, 20, 26, 12,  188, 118, IT_HIPOTION, 22,
+      { ER_D, ER_A, ER_B, ER_D },
+      { EA_ATK(46), EA_SKL("Blood Siphon", 38, 7, SCH_FIRE, 12, EAF_DRAIN), EA_SKL("Acid Mist", 16, 10, SCH_STORM, 8, EAF_AOE | EAF_POISON) } },
+    // 26: EN_BURROWER (Monster3 (0,1) emerging earth-mound drake)
+    { "Sand Burrower", MS_MONSTER3, 0, 1, MANIM_BURROW, ESZ_STD, 0, 0, 0,
+      3, false, false, 9, 152, 18,  34, 26, 18, 13,  192, 122, IT_TURBO_TONIC, 16,
+      { ER_D, ER_A, ER_C, ER_D },
+      { EA_ATK(56), EA_DEF(22), EA_SKL("Tremor Burst", 22, 8, SCH_PHYS, 10, EAF_AOE) } },
+    // 27: EN_HARPY
+    { "Storm Harpy", MS_MONSTER3, 0, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      3, true, false, 13, 132, 32,  35, 16, 27, 23,  204, 130, IT_FEATHER_CHARM, 10,
+      { ER_B, ER_D, ER_C, ER_C },
+      { EA_ATK(48), EA_SKL("Tempest Shriek", 30, 8, SCH_STORM, 10, EAF_AOE), EA_DUAL("Talon Dive", 22, 6) } },
+    // 28: EN_VAMPIRE
+    { "Vampire Lord", MS_MONSTER2, 2, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      5, false, false, 14,395, 72,  58, 36, 48, 28,  650, 415, IT_STAR_ELIXIR, 12,
+      { ER_B, ER_C, ER_A, ER_C },
+      { EA_ATK(38), EA_SKL("Crimson Drain", 40, 12, SCH_HOLY, 20, EAF_DRAIN), EA_SKL("Blood Mist", 22, 16, SCH_STORM, 16, EAF_AOE) } },
+    // 29: EN_WYVERN
+    { "Green Wyvern", MS_MONSTER2, 1, 1, MANIM_WALK4, ESZ_LARGE, 0, 0, 0,
+      4, true, false, 13, 246, 36,  49, 29, 30, 24,  388, 238, IT_HIETHER, 20,
+      { ER_C, ER_A, ER_C, ER_C },
+      { EA_ATK(50, EAF_POISON), EA_SKL("Gale Wing", 28, 10, SCH_STORM, 13, EAF_AOE), EA_SKL("Sting Tail", 22, 8, SCH_PHYS, 16, EAF_POISON | EAF_PIERCE) } },
+    // 30: EN_DEATH_FIEND
+    { "Death Fiend", MS_MONSTER2, 2, 1, MANIM_WALK4, ESZ_LARGE, 0, 0, 0,
+      5, true, false, 16, 445, 76,  64, 40, 50, 27,  740, 460, IT_ELIXIR, 16,
+      { ER_C, ER_D, ER_A, ER_C },
+      { EA_ATK(42), EA_SKL("Scythe Doom", 32, 12, SCH_PHYS, 22, EAF_PIERCE), EA_SKL("Void Drain", 26, 14, SCH_STORM, 19, EAF_DRAIN) } },
+    // 31: EN_FLAME_DRAGON
+    { "Flame Dragon", MS_MONSTER3, 1, 1, MANIM_WALK4, ESZ_BOSS, 0, 0, 0,
+      5, true, false, 14, 520, 88,  67, 46, 48, 24,  835, 520, IT_MEGAPOTION, 26,
+      { ER_E, ER_A, ER_C, ER_D },
+      { EA_ATK(40), EA_SKL("Inferno Breath", 36, 16, SCH_FIRE, 20, EAF_AOE), EA_CHG("Magma Draw", 24, ECOND_HP_HALF) } },
+    // 32: EN_DEMON_LORD
+    { "Demon Lord", MS_MONSTER3, 3, 1, MANIM_SWING, ESZ_BOSS, 0, 0, 0,
+      5, false, false, 17,550, 96,  69, 48, 56, 28,  880, 560, IT_STAR_ELIXIR, 18,
+      { ER_D, ER_D, ER_A, ER_C },
+      { EA_ATK(38), EA_SKL("Ruin Blade", 34, 14, SCH_PHYS, 24, EAF_PIERCE), EA_SKL("Cataclysm", 28, 20, SCH_FIRE, 21, EAF_AOE) } },
+    // 33: EN_FROST_SLIME
+    { "Frost Slime", MS_MONSTER1, 0, 0, MANIM_WALK4, ESZ_STD, 78, 4, 18,
+      1, false, false, 6,  32, 10,   9,  4,  7,  8,   28,  18, IT_POTION, 28,
+      { ER_A, ER_D, ER_C, ER_C },
+      { EA_ATK(66), EA_SKL("Rime Glob", 34, 4, SCH_STORM, 4), EA_NONE } },
+    // 34: EN_GOLD_SLIME (rare high-DEF/SPI treasure slime — flees when hurt!)
+    { "Gilded Slime", MS_MONSTER1, 0, 0, MANIM_WALK4, ESZ_STD, 298, 16, 34,
+      3, false, false, 10, 44, 24,  22, 48, 46, 27,  920, 1150, IT_ELIXIR, 38,
+      { ER_D, ER_B, ER_B, ER_E },
+      { EA_ATK(42), EA_SKL("Gilt Flash", 24, 6, SCH_HOLY, 10), EA_FLEE(46, ECOND_HP_HALF) } },
+    // 35: EN_CINDER_IMP
+    { "Cinder Imp", MS_MONSTER1, 1, 0, MANIM_WALK4, ESZ_STD, 28, 16, 14,
+      2, false, false, 10, 64, 24,  20,  9, 18, 16,   82,  54, IT_MAGIC_DROP, 20,
+      { ER_E, ER_A, ER_B, ER_C },
+      { EA_ATK(48), EA_SKL("Cinder Flame", 38, 6, SCH_FIRE, 10), EA_SKL("Ash Puff", 14, 9, SCH_FIRE, 6, EAF_AOE) } },
+    // 36: EN_SHADOW_WOLF
+    { "Shadow Wolf", MS_ANIMAL, 0, 0, MANIM_WALK4, ESZ_STD, 210, -58, -36,
+      3, false, false, 15,138, 22,  36, 17, 22, 23,  198, 122, IT_TURBO_TONIC, 18,
+      { ER_C, ER_C, ER_A, ER_C },
+      { EA_ATK(54), EA_DUAL("Eclipse Bite", 28, 6), EA_SKL("Gloom Howl", 18, 8, SCH_STORM, 10) } },
+    // 37: EN_BONE_KNIGHT
+    { "Bone Knight", MS_MONSTER2, 3, 0, MANIM_WALK4, ESZ_STD, 35, -68, 22,
+      4, false, false, 12,248, 24,  48, 36, 25, 17,  375, 228, IT_REMEDY, 22,
+      { ER_C, ER_C, ER_A, ER_D },
+      { EA_ATK(56), EA_DEF(18), EA_SKL("Crypt Slash", 26, 8, SCH_PHYS, 16) } },
+    // 38: EN_FROST_GOLEM
+    { "Frost Golem", MS_MONSTER2, 0, 1, MANIM_WALK4, ESZ_LARGE, 172, 30, 18,
+      5, false, false, 8, 430, 44,  57, 50, 38, 14,  665, 395, IT_MEGAPOTION, 20,
+      { ER_A, ER_E, ER_C, ER_D },
+      { EA_ATK(50), EA_SKL("Glacier Crush", 28, 10, SCH_STORM, 18), EA_SKL("Whiteout", 22, 16, SCH_STORM, 15, EAF_AOE) } },
+    // 39: EN_MAGMA_GOLEM
+    { "Magma Golem", MS_MONSTER2, 0, 1, MANIM_WALK4, ESZ_LARGE, 342, 42, -4,
+      5, false, false, 9, 455, 48,  61, 52, 36, 14,  710, 430, IT_MEGAPOTION, 22,
+      { ER_E, ER_A, ER_C, ER_D },
+      { EA_ATK(48), EA_SKL("Lava Fist", 30, 10, SCH_FIRE, 20), EA_SKL("Eruption", 22, 16, SCH_FIRE, 17, EAF_AOE) } },
+
+    // ---- Expanded authentic animated OpenRTP roster (40..61) ----
+    // 40: EN_HOUND
+    { "Wild Hound", MS_ANIMAL, 0, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      1, false, false, 10, 28,  4,   9,  3,  4, 12,   26,  15, IT_HERB_TEA, 18,
+      { ER_B, ER_C, ER_C, ER_C },
+      { EA_ATK(80), EA_DUAL("Snap Twice", 20, 4), EA_NONE } },
+    // 41: EN_LYNX
+    { "Feral Lynx", MS_ANIMAL, 1, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      1, false, false, 14, 26,  6,   9,  2,  5, 13,   27,  17, IT_POTION, 20,
+      { ER_B, ER_C, ER_C, ER_C },
+      { EA_ATK(72), EA_SKL("Claw Swipe", 28, 3, SCH_PHYS, 4), EA_NONE } },
+    // 42: EN_RAM
+    { "Horned Ram", MS_ANIMAL, 3, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      1, false, false, 8,  38,  4,   9,  6,  4,  8,   31,  18, IT_POTION, 24,
+      { ER_B, ER_C, ER_C, ER_D },
+      { EA_ATK(66), EA_DEF(18), EA_CHG("Headbutt Wind", 16) } },
+    // 43: EN_CULTIST
+    { "Dusk Cultist", MS_FOES_B, 0, 1, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      1, false, false, 7,  32, 16,   8,  3, 10,  9,   35,  26, IT_ETHER, 18,
+      { ER_C, ER_C, ER_A, ER_C },
+      { EA_ATK(50), EA_SKL("Hex Spark", 34, 4, SCH_STORM, 5), EA_HEAL("Dark Chant", 16, 6, 12) } },
+    // 44: EN_BOG_SLIME
+    { "Venom Slime", MS_MONSTER1, 0, 0, MANIM_WALK4, ESZ_STD, 162, 6, -6,
+      1, false, false, 6,  34,  8,   8,  4,  6,  7,   30,  20, IT_ANTIDOTE, 32,
+      { ER_A, ER_C, ER_B, ER_C },
+      { EA_ATK(62, EAF_POISON), EA_SKL("Mire Spit", 38, 4, SCH_PHYS, 4, EAF_POISON), EA_NONE } },
+    // 45: EN_AUROCHS
+    { "Wild Aurochs", MS_ANIMAL, 0, 1, MANIM_WALK4, ESZ_LARGE, 0, 0, 0,
+      2, false, false, 10, 96, 10,  23, 15,  9, 10,   98,  56, IT_HERB_TEA, 24,
+      { ER_B, ER_C, ER_C, ER_D },
+      { EA_ATK(60), EA_CHG("Stampede", 24, ECOND_HP_HALF), EA_SKL("Horn Gore", 20, 5, SCH_PHYS, 9) } },
+    // 46: EN_MUSTANG
+    { "Wild Mustang", MS_ANIMAL, 1, 1, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      2, false, false, 11, 74, 10,  21, 10, 12, 18,   84,  50, IT_FEATHER_CHARM, 6,
+      { ER_B, ER_C, ER_C, ER_C },
+      { EA_ATK(64), EA_DUAL("Hoof Barrage", 24, 5), EA_SKL("Kick Back", 12, 4, SCH_PHYS, 9, EAF_PIERCE) } },
+    // 47: EN_JESTER
+    { "Mad Jester", MS_FOES_B, 0, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      2, false, false, 16, 66, 24,  19,  9, 17, 17,   88,  72, IT_SMOKE_BOMB, 22,
+      { ER_C, ER_B, ER_C, ER_C },
+      { EA_ATK(44), EA_SKL("Spark Juggle", 34, 6, SCH_FIRE, 9), EA_SKL("Mocking Gale", 22, 8, SCH_STORM, 6, EAF_AOE) } },
+    // 48: EN_RONIN
+    { "Wandering Ronin", MS_FOES_A, 2, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      2, false, false, 15, 82, 14,  24, 13, 12, 15,   96,  68, IT_HIPOTION, 16,
+      { ER_C, ER_B, ER_C, ER_C },
+      { EA_ATK(58), EA_SKL("Iai Cut", 26, 6, SCH_PHYS, 10, EAF_PIERCE), EA_DEF(16) } },
+    // 49: EN_MONK
+    { "Iron Monk", MS_FOES_B, 3, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      2, false, false, 12, 86, 20,  22, 14, 18, 14,   94,  62, IT_REMEDY, 20,
+      { ER_B, ER_C, ER_D, ER_C },
+      { EA_ATK(54), EA_DUAL("Palm Combo", 26, 5), EA_HEAL("Chakra Breath", 24, 8, 28) } },
+    // 50: EN_OAK_MIMIC (Object1 (3,1) snapping wood chest!)
+    { "Oak Mimic", MS_FOES_B, 3, 1, MANIM_MIMIC, ESZ_STD, 0, 0, 0,
+      2, false, false, 12, 92, 12,  24, 16, 14, 11,  112, 118, IT_HIPOTION, 35,
+      { ER_A, ER_C, ER_C, ER_D },
+      { EA_ATK(58), EA_SKL("Snap Jaws", 28, 5, SCH_PHYS, 11), EA_DEF(14) } },
+    // 51: EN_KUNOICHI
+    { "Shadow Kunoichi", MS_FOES_A, 3, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      3, false, false, 18,124, 24,  34, 16, 22, 24,  208, 148, IT_SMOKE_BOMB, 24,
+      { ER_C, ER_B, ER_C, ER_C },
+      { EA_ATK(46, EAF_POISON), EA_DUAL("Kunai Flurry", 32, 6), EA_SKL("Flame Lotus", 22, 8, SCH_FIRE, 12, EAF_PIERCE) } },
+    // 52: EN_WARLOCK
+    { "Dark Warlock", MS_FOES_A, 0, 1, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      3, false, false, 8, 122, 44,  29, 15, 34, 17,  214, 154, IT_MAGIC_DROP, 24,
+      { ER_D, ER_D, ER_A, ER_C },
+      { EA_ATK(28), EA_SKL("Cinder Hex", 38, 8, SCH_FIRE, 14), EA_SKL("Arcane Storm", 34, 12, SCH_STORM, 10, EAF_AOE) } },
+    // 53: EN_BAMBOO_RONIN
+    { "Bamboo Ronin", MS_FOES_B, 2, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      3, false, false, 16,150, 22,  38, 22, 20, 20,  228, 158, IT_TURBO_TONIC, 16,
+      { ER_B, ER_D, ER_C, ER_C },
+      { EA_ATK(52), EA_SKL("Gale Draw", 30, 8, SCH_STORM, 14, EAF_PIERCE), EA_DEF(18) } },
+    // 54: EN_CHIEFTAIN
+    { "Dune Chieftain", MS_FOES_B, 1, 1, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      3, false, false, 13,166, 20,  39, 21, 19, 18,  238, 156, IT_RUBY_PENDANT, 8,
+      { ER_D, ER_A, ER_C, ER_C },
+      { EA_ATK(54), EA_SKL("Sun Cleave", 28, 7, SCH_FIRE, 13), EA_CHG("War Drum", 22, ECOND_HP_HALF) } },
+    // 55: EN_COBALT_KNIGHT
+    { "Cobalt Knight", MS_FOES_A, 3, 1, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      4, false, false, 11,272, 28,  47, 40, 28, 16,  405, 258, IT_HIPOTION, 28,
+      { ER_C, ER_A, ER_D, ER_D },
+      { EA_ATK(52), EA_DEF(22), EA_SKL("Shield Crush", 26, 9, SCH_PHYS, 16) } },
+    // 56: EN_SHINOBI
+    { "Blood Shinobi", MS_FOES_B, 1, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      4, false, false, 20,210, 36,  51, 24, 29, 29,  398, 265, IT_TURBO_TONIC, 20,
+      { ER_C, ER_C, ER_B, ER_C },
+      { EA_ATK(42, EAF_POISON), EA_DUAL("Shadow Twin", 36, 8), EA_SKL("Crimson Star", 22, 10, SCH_FIRE, 16, EAF_PIERCE) } },
+    // 57: EN_SAMURAI
+    { "Crimson Samurai", MS_FOES_A, 1, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      4, false, false, 18,264, 34,  52, 34, 30, 23,  432, 270, IT_MEGAPOTION, 18,
+      { ER_D, ER_A, ER_C, ER_C },
+      { EA_ATK(46), EA_SKL("Blaze Katana", 32, 10, SCH_FIRE, 18, EAF_PIERCE), EA_CHG("Kiai Focus", 22, ECOND_HP_HALF) } },
+    // 58: EN_RED_MIMIC (Object1 (2,1) snapping ornate red chest!)
+    { "Crimson Mimic", MS_FOES_B, 2, 1, MANIM_MIMIC, ESZ_STD, 0, 0, 0,
+      4, false, false, 15,278, 32,  52, 38, 32, 18,  440, 420, IT_ELIXIR, 30,
+      { ER_A, ER_C, ER_B, ER_D },
+      { EA_ATK(48, EAF_POISON), EA_SKL("Cursed Bite", 32, 9, SCH_PHYS, 18, EAF_DRAIN), EA_SKL("Gold Burst", 20, 12, SCH_FIRE, 12, EAF_AOE) } },
+    // 59: EN_SERAPH
+    { "Fallen Seraph", MS_FOES_A, 1, 1, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+      5, true, false, 12, 385, 86,  55, 36, 58, 27,  705, 445, IT_STAR_ELIXIR, 14,
+      { ER_B, ER_B, ER_E, ER_C },
+      { EA_ATK(32), EA_SKL("Radiant Lance", 36, 14, SCH_HOLY, 21, EAF_PIERCE), EA_HEAL("Seraph Hymn", 32, 18, 110) } },
+    // 60: EN_BLOOD_FIEND (Monster3 (2,1) col 2 emerging blood reaper!)
+    { "Blood Fiend", MS_MONSTER3, 2, 1, MANIM_SPAWN, ESZ_LARGE, 0, 0, 0,
+      5, false, false, 15,435, 68,  63, 39, 44, 24,  755, 470, IT_ELIXIR, 16,
+      { ER_D, ER_B, ER_A, ER_C },
+      { EA_ATK(42), EA_SKL("Sanguine Reap", 34, 12, SCH_FIRE, 21, EAF_DRAIN), EA_SKL("Crimson Tide", 24, 16, SCH_FIRE, 17, EAF_AOE) } },
+    // 61: EN_NIGHTMARE
+    { "Nightmare Steed", MS_ANIMAL, 1, 1, MANIM_WALK4, ESZ_LARGE, 252, -16, -42,
+      5, false, false, 15,368, 52,  61, 34, 42, 32,  635, 390, IT_HIETHER, 22,
+      { ER_D, ER_C, ER_A, ER_C },
+      { EA_ATK(46), EA_DUAL("Hell Hooves", 30, 10), EA_SKL("Dark Gallop", 24, 14, SCH_FIRE, 16, EAF_AOE) } },
 };
+
 const EnemyDef& enemyDef(int kind) {
-    static const EnemyDef none{ "???", 1, 1, 1, 1, 0, 0, 0, -1, 0, 0 };
+    static const EnemyDef none{
+        "???", MS_MONSTER1, 0, 0, MANIM_WALK4, ESZ_STD, 0, 0, 0,
+        1, false, false, 5, 1, 0, 1, 1, 1, 1, 0, 0, -1, 0,
+        { ER_C, ER_C, ER_C, ER_C }, { EA_ATK(100), EA_NONE, EA_NONE }
+    };
     if (kind < 0 || kind >= EN_COUNT) return none;
     return ENEMIES[kind];
+}
+
+bool enemyIsFlying(int kind) {
+    return enemyDef(kind).levitate;
+}
+
+ElemRank enemyElemRank(int kind, int school) {
+    if (school < SCH_FIRE || school > SCH_PHYS) return ER_C;
+    return enemyDef(kind).elemRank[school - SCH_FIRE];
+}
+
+float enemyElemMult(int kind, int school) {
+    static const float kMult[5] = { 1.60f, 1.30f, 1.00f, 0.60f, 0.25f };
+    int r = (int)enemyElemRank(kind, school);
+    return kMult[std::max(0, std::min(4, r))];
+}
+
+int enemyWeakMask(int kind) {
+    int mask = 0;
+    for (int s = SCH_FIRE; s <= SCH_PHYS; ++s) {
+        ElemRank r = enemyElemRank(kind, s);
+        if (r == ER_A || r == ER_B) mask |= (1 << s);
+    }
+    return mask;
+}
+
+int enemyResistMask(int kind) {
+    int mask = 0;
+    for (int s = SCH_FIRE; s <= SCH_PHYS; ++s) {
+        ElemRank r = enemyElemRank(kind, s);
+        if (r == ER_D || r == ER_E) mask |= (1 << s);
+    }
+    return mask;
+}
+
+float enemyBattleScale(int kind, bool isBoss) {
+    const EnemyDef& d = enemyDef(kind);
+    // OpenRTP's Slime sits in only the bottom ~10px of its 24x32 frame, so the
+    // Slime King boss gets a crisp integer 3.0x (~42x30px body) for true boss presence.
+    if (kind == EN_SLIME_KING) return 3.0f;
+    int sz = (int)d.size;
+    // Promote non-apex dungeon vault guardians up one crisp step for clear boss presence.
+    if (isBoss && sz < ESZ_BOSS) sz++;
+    if (sz == ESZ_BOSS)  return 2.0f; // 48x64 crisp integer 2x
+    if (sz == ESZ_LARGE) return 1.5f; // 36x48
+    return 1.0f;                      // 24x32 exact 1:1 texel parity with heroes
+}
+
+float enemyDungeonScale(int kind, bool isGuardian) {
+    const EnemyDef& d = enemyDef(kind);
+    if (isGuardian || d.size == ESZ_BOSS) return 1.5f; // 36x48 menacing vault guardian
+    return 1.0f;                                       // 24x32 exact 1:1 texel parity with heroes
+}
+
+int enemyPadBotForDir(int kind, int dir) {
+    const EnemyDef& d = enemyDef(kind);
+    int s = std::max(0, std::min((int)MS_COUNT - 1, (int)d.sheet));
+    int cell = (int)d.cellY * 4 + (int)d.cellX;
+    int r = ((dir % 4) + 4) % 4;
+    if (d.anim == MANIM_MIMIC) r = 2;
+    else if (d.anim == MANIM_OOZE) return 1;
+    else if (d.anim == MANIM_SPAWN) return 1;
+    else if (d.anim == MANIM_SWING) r = 2;
+    return (int)g.assets.monsterPadBot[s][cell][r];
+}
+
+int enemyVisualHeight(int kind, int dir) {
+    const EnemyDef& d = enemyDef(kind);
+    int s = std::max(0, std::min((int)MS_COUNT - 1, (int)d.sheet));
+    int cell = (int)d.cellY * 4 + (int)d.cellX;
+    int r = ((dir % 4) + 4) % 4;
+    int vh = (int)g.assets.monsterVisH[s][cell][r];
+    return (vh > 0) ? vh : 24;
+}
+
+int enemyPadBot(int kind, bool battle) {
+    return enemyPadBotForDir(kind, battle ? 1 : 2);
+}
+
+void drawMonsterSprite(int kind, int dir, int animStep, float footX, float footY,
+                       float scale, Color tint) {
+    const EnemyDef& d = enemyDef(kind);
+    int s = std::max(0, std::min((int)MS_COUNT - 1, (int)d.sheet));
+    const bool hasHue = (kind >= 0 && kind < EN_COUNT && g.assets.monsterHueTex[kind].id != 0);
+    const Texture2D& tex = hasHue ? g.assets.monsterHueTex[kind] : g.assets.monsterSheet[s];
+    if (tex.id == 0) return;
+
+    int step = ((animStep % 4) + 4) % 4;
+    static const int kPingPong[4] = { 0, 1, 2, 1 };
+    int col = kPingPong[step];
+    int row = ((dir % 4) + 4) % 4;
+    bool flipX = false;
+
+    switch (d.anim) {
+        case MANIM_WALK4:
+            break;
+        case MANIM_BURROW: {
+            static const int kBurrowCol[4] = { 1, 2, 2, 1 };
+            col = kBurrowCol[step];
+            break;
+        }
+        case MANIM_OOZE: {
+            static const int kOozeRow[4] = { 1, 2, 1, 2 };
+            col = 1;
+            row = kOozeRow[step];
+            break;
+        }
+        case MANIM_SPAWN: {
+            col = 2;
+            row = step;
+            break;
+        }
+        case MANIM_SWING: {
+            // Monster3 (3,1) is a front-facing blade-draw sequence across cols 0..2.
+            row = (dir == 0) ? 0 : 2;
+            if (dir == 1) flipX = true; // angle drawn blade toward right-side party
+            break;
+        }
+        case MANIM_MIMIC: {
+            // Object1 (2,1)/(3,1): row 2 shut, row 1 cracking, row 0/3 jaws open.
+            static const int kMimicRow[4] = { 2, 1, 3, 1 };
+            col = 1;
+            row = kMimicRow[step];
+            break;
+        }
+    }
+
+    int baseX = hasHue ? 0 : ((int)d.cellX * 72);
+    int baseY = hasHue ? 0 : ((int)d.cellY * 128);
+    Rectangle src{
+        (float)(baseX + col * 24),
+        (float)(baseY + row * 32),
+        flipX ? -24.0f : 24.0f,
+        32.0f
+    };
+    float drawW = roundf(24.0f * scale);
+    float drawH = roundf(32.0f * scale);
+    float padPx = (float)enemyPadBotForDir(kind, dir) * scale;
+    Rectangle dst{
+        floorf(footX - drawW * 0.5f),
+        floorf(footY - drawH + padPx),
+        drawW,
+        drawH
+    };
+    Color outTint = tint;
+    if (d.transparent) {
+        outTint.a = (unsigned char)((int)outTint.a * 212 / 255);
+    }
+    DrawTexturePro(tex, src, dst, { 0.0f, 0.0f }, 0.0f, outTint);
+}
+
+// Runtime HSV hue/sat/val transform mirroring EasyRPG Player's Bitmap::HueChange
+// (lcf::rpg::Enemy::battler_hue). Preserves dark pixel-art outlines and white glints.
+static void applyOpenRtpHueShift(Image& img, int hueDeg, int satShift, int valShift) {
+    if (!img.data || img.width <= 0 || img.height <= 0) return;
+    Color* px = (Color*)img.data;
+    int total = img.width * img.height;
+    float dh = fmodf((float)hueDeg, 360.0f);
+    if (dh < 0.0f) dh += 360.0f;
+    float ds = (float)satShift * 0.01f;
+    float dv = (float)valShift * 0.01f;
+    for (int i = 0; i < total; ++i) {
+        Color c = px[i];
+        if (c.a == 0) continue;
+        float r = c.r / 255.0f, gC = c.g / 255.0f, b = c.b / 255.0f;
+        float mx = std::max(r, std::max(gC, b));
+        float mn = std::min(r, std::min(gC, b));
+        float d = mx - mn;
+        // Preserve crisp dark pixel-art outlines untouched.
+        if (mx < 0.14f) continue;
+        float h = 0.0f;
+        float s = (mx > 0.0001f) ? (d / mx) : 0.0f;
+        float v = mx;
+        // Preserve pure white eye highlights unless heavily tinting a spectral spirit (e.g. Will-o-Wisp).
+        if (s < 0.08f && v > 0.88f && satShift < 35) continue;
+        if (d > 0.0001f) {
+            if (mx == r)      h = 60.0f * fmodf((gC - b) / d + 6.0f, 6.0f);
+            else if (mx == gC) h = 60.0f * ((b - r) / d + 2.0f);
+            else              h = 60.0f * ((r - gC) / d + 4.0f);
+            h = fmodf(h + dh, 360.0f);
+            s = std::max(0.0f, std::min(1.0f, s + ds));
+        } else if (satShift >= 35) {
+            // Colorize neutral grey/white ghostly cloth toward the requested spectral hue.
+            h = dh;
+            s = std::max(0.0f, std::min(1.0f, (satShift - 10) * 0.01f));
+        }
+        // Also gently tint pale cloth on spirits (low-sat non-white) when satShift >= 35.
+        if (satShift >= 35 && d <= 0.18f && mx >= 0.25f) {
+            h = dh;
+            s = std::max(s, std::min(0.65f, 0.30f + (1.0f - v) * 0.40f));
+        }
+        v = std::max(0.10f, std::min(1.0f, v + dv * v));
+        float cH = v * s;
+        float xH = cH * (1.0f - fabsf(fmodf(h / 60.0f, 2.0f) - 1.0f));
+        float mH = v - cH;
+        float nr = 0, ng = 0, nb = 0;
+        if      (h < 60.0f)  { nr = cH; ng = xH; nb = 0; }
+        else if (h < 120.0f) { nr = xH; ng = cH; nb = 0; }
+        else if (h < 180.0f) { nr = 0;  ng = cH; nb = xH; }
+        else if (h < 240.0f) { nr = 0;  ng = xH; nb = cH; }
+        else if (h < 300.0f) { nr = xH; ng = 0;  nb = cH; }
+        else                 { nr = cH; ng = 0;  nb = xH; }
+        px[i] = Color{
+            (unsigned char)std::max(0, std::min(255, (int)roundf((nr + mH) * 255.0f))),
+            (unsigned char)std::max(0, std::min(255, (int)roundf((ng + mH) * 255.0f))),
+            (unsigned char)std::max(0, std::min(255, (int)roundf((nb + mH) * 255.0f))),
+            c.a
+        };
+    }
 }
 
 // ================================================================ quests
@@ -840,23 +1355,73 @@ bool loadAllAssets() {
     };
     for (int i = 0; i < FACE_COUNT; i++) a.face[i] = loadTex(d, faces[i]);
 
-    // --- enemies, in EN_* order (40 unified CC0 OpenRTP sprites, point-filtered!)
-    const char* enemies[EN_COUNT] = {
-        "slime", "imp", "bat", "hornet", "wisp", "wolf", "skeleton", "ghost",
-        "orc", "serpent", "golem", "night_rider", "slime_king",
-        "bandit", "goblin", "reaper", "faerie", "drake", "naga", "shade",
-        "dread_knight", "archfiend", "tiger", "porcupine",
-        "zombie", "blood_ooze", "burrower", "harpy", "vampire", "wyvern",
-        "death_fiend", "flame_dragon", "demon_lord",
-        "frost_slime", "gold_slime", "cinder_imp", "shadow_wolf",
-        "bone_knight", "frost_golem", "magma_golem",
+    // --- enemies: 6 unified native 288x256 RGBA OpenRTP CharSet sheets (point-filtered)
+    //     plus runtime HSV-shifted 72x128 blocks mirroring lcf::rpg::Enemy::battler_hue.
+    const char* sheetFiles[MS_COUNT] = {
+        "sprites/openrtp_monster1.png",
+        "sprites/openrtp_monster2.png",
+        "sprites/openrtp_monster3.png",
+        "sprites/openrtp_animal.png",
+        "sprites/openrtp_foes_a.png",
+        "sprites/openrtp_foes_b.png",
     };
-    for (int i = 0; i < EN_COUNT; i++) {
-        char buf[96];
-        snprintf(buf, sizeof(buf), "sprites/%s.png", enemies[i]);
-        a.enemy[i] = loadTex(d, buf);
-        snprintf(buf, sizeof(buf), "sprites/%s_battle.png", enemies[i]);
-        a.enemyBig[i] = loadTex(d, buf);
+    Image sheetImgs[MS_COUNT]{};
+    for (int s = 0; s < MS_COUNT; ++s) {
+        std::string full = d + "/" + sheetFiles[s];
+        if (!FileExists(full.c_str())) continue;
+        Image img = LoadImage(full.c_str());
+        if (!img.data) continue;
+        ImageFormat(&img, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        sheetImgs[s] = img;
+
+        // Auto-measure exact bottom transparent padding and visual height per (cell, dir)
+        // from the center frame (col 1) so every species plants flush on its shadow.
+        const Color* px = (const Color*)img.data;
+        if (img.width >= 288 && img.height >= 256) {
+            for (int cell = 0; cell < 8; ++cell) {
+                int cx = cell % 4, cy = cell / 4;
+                for (int dir = 0; dir < 4; ++dir) {
+                    int fx0 = cx * 72 + 24;
+                    int fy0 = cy * 128 + dir * 32;
+                    int minY = 32, maxY = -1;
+                    for (int y = 0; y < 32; ++y) {
+                        for (int x = 0; x < 24; ++x) {
+                            if (px[(fy0 + y) * img.width + (fx0 + x)].a > 16) {
+                                if (y < minY) minY = y;
+                                if (y > maxY) maxY = y;
+                            }
+                        }
+                    }
+                    a.monsterPadBot[s][cell][dir] = (maxY >= 0) ? (uint8_t)(31 - maxY) : 0;
+                    a.monsterVisH[s][cell][dir]   = (maxY >= minY) ? (uint8_t)(maxY - minY + 1) : 24;
+                }
+            }
+        }
+        a.monsterSheet[s] = LoadTextureFromImage(img);
+        if (a.monsterSheet[s].id) {
+            SetTextureFilter(a.monsterSheet[s], TEXTURE_FILTER_POINT);
+            SetTextureWrap(a.monsterSheet[s], TEXTURE_WRAP_CLAMP);
+        }
+    }
+    for (int i = 0; i < EN_COUNT; ++i) {
+        const EnemyDef& ed = ENEMIES[i];
+        if (ed.hueDeg == 0 && ed.satShift == 0 && ed.valShift == 0) continue;
+        const Image& base = sheetImgs[ed.sheet];
+        if (!base.data || base.width < 288 || base.height < 256) continue;
+        Rectangle sub{ (float)(ed.cellX * 72), (float)(ed.cellY * 128), 72.0f, 128.0f };
+        Image block = ImageFromImage(base, sub);
+        if (!block.data) continue;
+        ImageFormat(&block, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+        applyOpenRtpHueShift(block, ed.hueDeg, ed.satShift, ed.valShift);
+        a.monsterHueTex[i] = LoadTextureFromImage(block);
+        if (a.monsterHueTex[i].id) {
+            SetTextureFilter(a.monsterHueTex[i], TEXTURE_FILTER_POINT);
+            SetTextureWrap(a.monsterHueTex[i], TEXTURE_WRAP_CLAMP);
+        }
+        UnloadImage(block);
+    }
+    for (int s = 0; s < MS_COUNT; ++s) {
+        if (sheetImgs[s].data) UnloadImage(sheetImgs[s]);
     }
 
     // --- icons, in ICON_* order

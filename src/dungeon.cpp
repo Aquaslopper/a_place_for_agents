@@ -54,7 +54,7 @@ enum DunPropTex {
 };
 
 struct DunChest { int tx, ty; int item; int amount; int gil; uint64_t id; };
-struct DunMob   { uint64_t id; EnemyKind kind; float x, y, ax, ay, phase; };
+struct DunMob   { uint64_t id; EnemyKind kind; float x, y, ax, ay, phase; uint8_t dir = 2; bool moving = false; };
 struct DunProp  { int tex; float x, y; bool solid; float w, h; };
 struct Room     { int x, y, w, h; };
 
@@ -261,48 +261,93 @@ const char* cavernNameFor(uint32_t seed) {
 }
 
 EnemyKind pickDungeonEnemy(Rng& rng, int zl) {
-    // Theme-weighted pools across all 40 unified CC0 OpenRTP monsters, tier-filtered smoothly by depth
-    static const EnemyKind kMossy[]   = { EN_SLIME, EN_BAT, EN_GOBLIN, EN_WOLF, EN_BANDIT, EN_PORCUPINE, EN_ORC, EN_WYVERN };
-    static const EnemyKind kRooted[]  = { EN_BAT, EN_SLIME, EN_FAERIE, EN_WOLF, EN_GOBLIN, EN_SHADOW_WOLF, EN_TIGER, EN_WYVERN };
-    static const EnemyKind kAmber[]   = { EN_IMP, EN_HORNET, EN_FAERIE, EN_PORCUPINE, EN_HARPY, EN_TIGER, EN_WYVERN, EN_DRAKE };
-    static const EnemyKind kMire[]    = { EN_SLIME, EN_WISP, EN_ZOMBIE, EN_GHOST, EN_BLOOD_OOZE, EN_SHADE, EN_SERPENT, EN_NAGA };
-    static const EnemyKind kHeath[]   = { EN_BAT, EN_BANDIT, EN_BURROWER, EN_SKELETON, EN_ORC, EN_REAPER, EN_GOLEM, EN_BONE_KNIGHT };
-    static const EnemyKind kFrost[]   = { EN_FROST_SLIME, EN_WISP, EN_WOLF, EN_SHADOW_WOLF, EN_TIGER, EN_SHADE, EN_DRAKE, EN_FROST_GOLEM };
-    static const EnemyKind kSun[]     = { EN_IMP, EN_HORNET, EN_CINDER_IMP, EN_PORCUPINE, EN_BURROWER, EN_ORC, EN_SERPENT, EN_DRAKE };
-    static const EnemyKind kCrypt[]   = { EN_ZOMBIE, EN_SKELETON, EN_GHOST, EN_SHADE, EN_REAPER, EN_BONE_KNIGHT, EN_DREAD_KNIGHT, EN_VAMPIRE, EN_DEATH_FIEND, EN_ARCHFIEND };
-    static const EnemyKind kCrystal[] = { EN_FROST_SLIME, EN_WISP, EN_FAERIE, EN_HARPY, EN_SHADE, EN_NAGA, EN_GOLEM, EN_DRAKE, EN_FROST_GOLEM, EN_VAMPIRE };
-    static const EnemyKind kSanctum[] = { EN_WISP, EN_SKELETON, EN_GHOST, EN_HARPY, EN_BONE_KNIGHT, EN_NIGHT_RIDER, EN_DREAD_KNIGHT, EN_VAMPIRE, EN_ARCHFIEND, EN_DEMON_LORD };
-    static const EnemyKind kVolcano[] = { EN_IMP, EN_CINDER_IMP, EN_BLOOD_OOZE, EN_ORC, EN_BURROWER, EN_SERPENT, EN_DRAKE, EN_MAGMA_GOLEM, EN_FLAME_DRAGON, EN_DEMON_LORD };
-    static const EnemyKind kMine[]    = { EN_SLIME, EN_BAT, EN_GOBLIN, EN_BANDIT, EN_BURROWER, EN_ORC, EN_BLOOD_OOZE, EN_GOLEM, EN_NIGHT_RIDER };
+    // Theme-weighted pools across all 62 unified OpenRTP monsters (tier-filtered by depth)
+    static const EnemyKind kMossy[]   = {
+        EN_SLIME, EN_PIXIE, EN_HOUND, EN_RAM, EN_GOBLIN, EN_WOLF, EN_BANDIT, EN_AUROCHS,
+        EN_OAK_MIMIC, EN_LION, EN_ORC, EN_BAMBOO_RONIN, EN_COBALT_KNIGHT, EN_WYVERN
+    };
+    static const EnemyKind kRooted[]  = {
+        EN_PIXIE, EN_SLIME, EN_LYNX, EN_HOUND, EN_GOBLIN, EN_FAERIE, EN_WOLF, EN_MONK,
+        EN_SHADOW_WOLF, EN_TIGER, EN_KUNOICHI, EN_WYVERN, EN_RED_MIMIC, EN_DRAKE
+    };
+    static const EnemyKind kAmber[]   = {
+        EN_IMP, EN_PIXIE, EN_LYNX, EN_COCKATRICE, EN_FAERIE, EN_RONIN, EN_MUSTANG,
+        EN_LION, EN_HARPY, EN_TIGER, EN_BAMBOO_RONIN, EN_SAMURAI, EN_WYVERN, EN_DRAKE
+    };
+    static const EnemyKind kMire[]    = {
+        EN_SLIME, EN_BOG_SLIME, EN_CULTIST, EN_WISP, EN_ZOMBIE, EN_OAK_MIMIC,
+        EN_GHOST, EN_BLOOD_OOZE, EN_WARLOCK, EN_SHADE, EN_SERPENT, EN_NAGA, EN_BLOOD_FIEND
+    };
+    static const EnemyKind kHeath[]   = {
+        EN_HOUND, EN_RAM, EN_CULTIST, EN_BANDIT, EN_RONIN, EN_SKELETON, EN_AUROCHS,
+        EN_BURROWER, EN_ORC, EN_KUNOICHI, EN_REAPER, EN_GOLEM, EN_BONE_KNIGHT, EN_SHINOBI
+    };
+    static const EnemyKind kFrost[]   = {
+        EN_FROST_SLIME, EN_RAM, EN_LYNX, EN_WISP, EN_WOLF, EN_MONK,
+        EN_SHADOW_WOLF, EN_TIGER, EN_SHADE, EN_COBALT_KNIGHT, EN_DRAKE, EN_FROST_GOLEM, EN_NIGHTMARE
+    };
+    static const EnemyKind kSun[]     = {
+        EN_IMP, EN_HOUND, EN_COCKATRICE, EN_CINDER_IMP, EN_MUSTANG, EN_RONIN,
+        EN_LION, EN_BURROWER, EN_ORC, EN_CHIEFTAIN, EN_SERPENT, EN_SAMURAI, EN_DRAKE, EN_MAGMA_GOLEM
+    };
+    static const EnemyKind kCrypt[]   = {
+        EN_CULTIST, EN_BOG_SLIME, EN_ZOMBIE, EN_SKELETON, EN_JESTER, EN_OAK_MIMIC,
+        EN_GHOST, EN_WARLOCK, EN_SHADE, EN_REAPER, EN_BONE_KNIGHT, EN_RED_MIMIC,
+        EN_DREAD_KNIGHT, EN_VAMPIRE, EN_DEATH_FIEND, EN_BLOOD_FIEND, EN_ARCHFIEND
+    };
+    static const EnemyKind kCrystal[] = {
+        EN_FROST_SLIME, EN_PIXIE, EN_WISP, EN_FAERIE, EN_JESTER, EN_OAK_MIMIC,
+        EN_HARPY, EN_WARLOCK, EN_SHADE, EN_NAGA, EN_GOLEM, EN_COBALT_KNIGHT,
+        EN_RED_MIMIC, EN_DRAKE, EN_FROST_GOLEM, EN_SERAPH, EN_VAMPIRE
+    };
+    static const EnemyKind kSanctum[] = {
+        EN_CULTIST, EN_WISP, EN_SKELETON, EN_MONK, EN_JESTER, EN_GHOST, EN_HARPY,
+        EN_BAMBOO_RONIN, EN_BONE_KNIGHT, EN_NIGHT_RIDER, EN_COBALT_KNIGHT, EN_SAMURAI,
+        EN_RED_MIMIC, EN_DREAD_KNIGHT, EN_SERAPH, EN_VAMPIRE, EN_ARCHFIEND, EN_DEMON_LORD
+    };
+    static const EnemyKind kVolcano[] = {
+        EN_IMP, EN_CINDER_IMP, EN_COCKATRICE, EN_BLOOD_OOZE, EN_ORC, EN_BURROWER,
+        EN_CHIEFTAIN, EN_SERPENT, EN_SHINOBI, EN_SAMURAI, EN_MAGMA_GOLEM,
+        EN_BLOOD_FIEND, EN_NIGHTMARE, EN_FLAME_DRAGON, EN_DEMON_LORD
+    };
+    static const EnemyKind kMine[]    = {
+        EN_SLIME, EN_BOG_SLIME, EN_GOBLIN, EN_BANDIT, EN_OAK_MIMIC, EN_MONK,
+        EN_BURROWER, EN_ORC, EN_BLOOD_OOZE, EN_KUNOICHI, EN_GOLEM, EN_NIGHT_RIDER,
+        EN_SHINOBI, EN_RED_MIMIC
+    };
     static const EnemyKind kGeneric[] = {
-        EN_SLIME, EN_BAT, EN_IMP, EN_FROST_SLIME, EN_GOBLIN, EN_BANDIT, EN_WOLF, EN_PORCUPINE,
-        EN_ZOMBIE, EN_CINDER_IMP, EN_SKELETON, EN_GHOST, EN_ORC, EN_BLOOD_OOZE, EN_BURROWER,
-        EN_HARPY, EN_SHADOW_WOLF, EN_SHADE, EN_REAPER, EN_TIGER, EN_SERPENT, EN_NAGA, EN_GOLEM,
-        EN_WYVERN, EN_BONE_KNIGHT, EN_NIGHT_RIDER, EN_DREAD_KNIGHT, EN_DRAKE,
-        EN_VAMPIRE, EN_DEATH_FIEND, EN_FROST_GOLEM, EN_MAGMA_GOLEM, EN_ARCHFIEND, EN_FLAME_DRAGON, EN_DEMON_LORD
+        EN_SLIME, EN_IMP, EN_PIXIE, EN_GOBLIN, EN_FROST_SLIME, EN_HOUND, EN_LYNX, EN_RAM, EN_CULTIST, EN_BOG_SLIME,
+        EN_COCKATRICE, EN_WISP, EN_WOLF, EN_SKELETON, EN_BANDIT, EN_FAERIE, EN_ZOMBIE, EN_CINDER_IMP,
+        EN_AUROCHS, EN_MUSTANG, EN_JESTER, EN_RONIN, EN_MONK, EN_OAK_MIMIC,
+        EN_GHOST, EN_ORC, EN_TIGER, EN_LION, EN_BLOOD_OOZE, EN_BURROWER, EN_HARPY, EN_SHADOW_WOLF,
+        EN_KUNOICHI, EN_WARLOCK, EN_BAMBOO_RONIN, EN_CHIEFTAIN,
+        EN_SERPENT, EN_GOLEM, EN_NIGHT_RIDER, EN_REAPER, EN_NAGA, EN_SHADE, EN_WYVERN, EN_BONE_KNIGHT,
+        EN_COBALT_KNIGHT, EN_SHINOBI, EN_SAMURAI, EN_RED_MIMIC,
+        EN_DRAKE, EN_DREAD_KNIGHT, EN_ARCHFIEND, EN_VAMPIRE, EN_DEATH_FIEND, EN_FLAME_DRAGON,
+        EN_DEMON_LORD, EN_FROST_GOLEM, EN_MAGMA_GOLEM, EN_SERAPH, EN_BLOOD_FIEND, EN_NIGHTMARE
     };
     // Rare sparkling Gilded Slime sighting on B2+ / mid-tier depths!
     if (zl >= 5 && (rng.next() % 48u) == 0u) return EN_GOLD_SLIME;
 
     const EnemyKind* pool = kGeneric; int n = (int)(sizeof(kGeneric) / sizeof(kGeneric[0]));
     switch (D.theme) {
-        case TH_MOSSY:     pool=kMossy;   n=8; break;
-        case TH_ROOTED:    pool=kRooted;  n=8; break;
-        case TH_AMBER:     pool=kAmber;   n=8; break;
-        case TH_MIRE:      pool=kMire;    n=8; break;
-        case TH_HEATH:     pool=kHeath;   n=8; break;
-        case TH_FROST:     pool=kFrost;   n=8; break;
-        case TH_SUNSCORCH: pool=kSun;     n=8; break;
-        case TH_CRYPT:     pool=kCrypt;   n=10; break;
-        case TH_CRYSTAL:   pool=kCrystal; n=10; break;
-        case TH_SANCTUM:   pool=kSanctum; n=10; break;
-        case TH_VOLCANO:   pool=kVolcano; n=10; break;
-        case TH_MINE:      pool=kMine;    n=9; break;
+        case TH_MOSSY:     pool=kMossy;   n=(int)(sizeof(kMossy)/sizeof(kMossy[0])); break;
+        case TH_ROOTED:    pool=kRooted;  n=(int)(sizeof(kRooted)/sizeof(kRooted[0])); break;
+        case TH_AMBER:     pool=kAmber;   n=(int)(sizeof(kAmber)/sizeof(kAmber[0])); break;
+        case TH_MIRE:      pool=kMire;    n=(int)(sizeof(kMire)/sizeof(kMire[0])); break;
+        case TH_HEATH:     pool=kHeath;   n=(int)(sizeof(kHeath)/sizeof(kHeath[0])); break;
+        case TH_FROST:     pool=kFrost;   n=(int)(sizeof(kFrost)/sizeof(kFrost[0])); break;
+        case TH_SUNSCORCH: pool=kSun;     n=(int)(sizeof(kSun)/sizeof(kSun[0])); break;
+        case TH_CRYPT:     pool=kCrypt;   n=(int)(sizeof(kCrypt)/sizeof(kCrypt[0])); break;
+        case TH_CRYSTAL:   pool=kCrystal; n=(int)(sizeof(kCrystal)/sizeof(kCrystal[0])); break;
+        case TH_SANCTUM:   pool=kSanctum; n=(int)(sizeof(kSanctum)/sizeof(kSanctum[0])); break;
+        case TH_VOLCANO:   pool=kVolcano; n=(int)(sizeof(kVolcano)/sizeof(kVolcano[0])); break;
+        case TH_MINE:      pool=kMine;    n=(int)(sizeof(kMine)/sizeof(kMine[0])); break;
         default: break;
     }
     int maxTier = std::max(1, std::min(5, 1 + zl / 3));
     int minTier = std::max(1, maxTier - 1);
-    int candidates[40], c = 0;
+    int candidates[EN_COUNT], c = 0;
     for (int i = 0; i < n; i++) {
         int t = enemyDef(pool[i]).tier;
         if (t >= minTier && t <= maxTier) candidates[c++] = i;
@@ -321,7 +366,7 @@ EnemyKind pickDungeonEnemy(Rng& rng, int zl) {
             if (t >= minTier && t <= maxTier) candidates[c++] = i;
         }
     }
-    if (c == 0) return EN_BAT;
+    if (c == 0) return EN_PIXIE;
     return pool[candidates[(int)(rng.next() % (uint32_t)c)]];
 }
 
@@ -1494,6 +1539,8 @@ void generateFloor() {
                 if ((x == F.entryTx && y == F.entryTy) || (x == F.downTx && y == F.downTy) ||
                     (x == F.vaultTx && y == F.vaultTy)) return true;
                 for (const auto& c : F.chests) if (c.tx == x && c.ty == y) return true;
+                for (const auto& rn : F.runes) if (rn.first == x && rn.second == y) return true;
+                for (const auto& ma : F.mobAnchors) if (ma.first == x && ma.second == y) return true;
                 for (const auto& m : F.mobs) if ((int)m.x == x && (int)m.y == y) return true;
                 for (const auto& p : F.props) if ((int)p.x == x && (int)p.y == y) return true;
                 return false;
@@ -1916,14 +1963,14 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     D.frontierCavern = (!startCavern && siteTx == fc.tx && siteTy == fc.ty);
     g.onShip = false;
     D.seed = g.worldSeed ^ hash2i(siteTx, siteTy, 0xD0A6Eu) ^ (startCavern ? 0x57ACu : 0u);
-    static const EnemyKind nearGuardians[] = {EN_WOLF, EN_GOBLIN, EN_BANDIT, EN_PORCUPINE, EN_ZOMBIE, EN_CINDER_IMP};
-    static const EnemyKind midGuardians[]  = {EN_ORC, EN_GHOST, EN_REAPER, EN_HARPY, EN_BURROWER, EN_SHADOW_WOLF};
-    static const EnemyKind farGuardians[]  = {EN_GOLEM, EN_DREAD_KNIGHT, EN_DRAKE, EN_WYVERN, EN_BONE_KNIGHT, EN_VAMPIRE};
-    static const EnemyKind deepGuardians[] = {EN_VAMPIRE, EN_DEATH_FIEND, EN_FROST_GOLEM, EN_MAGMA_GOLEM, EN_FLAME_DRAGON, EN_DEMON_LORD};
+    static const EnemyKind nearGuardians[] = { EN_WOLF, EN_BANDIT, EN_AUROCHS, EN_RONIN, EN_ZOMBIE, EN_CINDER_IMP, EN_OAK_MIMIC, EN_MONK };
+    static const EnemyKind midGuardians[]  = { EN_ORC, EN_LION, EN_HARPY, EN_BURROWER, EN_WARLOCK, EN_BAMBOO_RONIN, EN_CHIEFTAIN, EN_SHADOW_WOLF };
+    static const EnemyKind farGuardians[]  = { EN_GOLEM, EN_COBALT_KNIGHT, EN_SAMURAI, EN_WYVERN, EN_BONE_KNIGHT, EN_NIGHT_RIDER, EN_RED_MIMIC, EN_SHINOBI };
+    static const EnemyKind deepGuardians[] = { EN_VAMPIRE, EN_DEATH_FIEND, EN_FROST_GOLEM, EN_MAGMA_GOLEM, EN_SERAPH, EN_BLOOD_FIEND, EN_FLAME_DRAGON, EN_DEMON_LORD };
     int tier = apfa::owDangerTier(siteTx, siteTy);
     const EnemyKind* pool = (startCavern || tier <= 1) ? nearGuardians
                           : (tier <= 3 ? midGuardians : (tier <= 5 ? farGuardians : deepGuardians));
-    D.guardian = pool[hash2i(siteTx, siteTy, D.seed ^ 0x609d1u) % 6u];
+    D.guardian = pool[hash2i(siteTx, siteTy, D.seed ^ 0x609d1u) % 8u];
     if (forcedTheme >= 0 && forcedTheme < TH_COUNT) D.theme = forcedTheme;
     else if (startCavern) D.theme = TH_MOSSY;
     else D.theme = themeForSite(siteTx, siteTy, D.seed);
@@ -2384,8 +2431,21 @@ void dungeonUpdate(float dt) {
         float ph = m.phase + g.totalTime;
         float cx = m.ax + sinf(ph * 0.7f) * 0.65f;
         float cy = m.ay + cosf(ph * 0.9f) * 0.45f;
-        if (!dunBlocked(cx, cy, 0.22f)) { m.x = cx; m.y = cy; }
-        else { m.x = m.ax; m.y = m.ay; }
+        if (!dunBlocked(cx, cy, 0.28f)) {
+            float vx = cx - m.x;
+            float vy = cy - m.y;
+            m.x = cx; m.y = cy;
+            m.moving = (vx * vx + vy * vy > 1e-7f);
+            if (m.moving) {
+                // OpenRTP CharSet rows: 0=Up, 1=Right, 2=Down, 3=Left
+                if (fabsf(vx) > fabsf(vy)) m.dir = (vx >= 0.0f) ? 1 : 3;
+                else                       m.dir = (vy >= 0.0f) ? 2 : 0;
+            }
+        } else {
+            m.x = m.ax; m.y = m.ay;
+            m.moving = false;
+            m.dir = 2;
+        }
         if (g.encounterGrace > 0.0f) continue;
         float dx = D.px - m.x, dy = D.py - m.y;
         if (dx * dx + dy * dy < 0.72f * 0.72f) {
@@ -2847,7 +2907,7 @@ void dungeonDraw() {
     if (!guardianCleared()) {
         for (int i = 0; i < (int)D.F.runes.size(); ++i)
             list.push_back({ (D.F.runes[i].second + 0.8f) * TILE, 4, i });
-        list.push_back({ (D.F.vaultTy + 0.8f) * TILE, 5, 0 });
+        list.push_back({ (D.F.vaultTy + 0.85f) * TILE, 5, 0 });
     }
     list.push_back({ (D.py + 0.35f) * TILE, 3, 0 });
     std::stable_sort(list.begin(), list.end(),
@@ -2888,17 +2948,21 @@ void dungeonDraw() {
             }
         } else if (it.kind == 2) {
             const DunMob& m = D.F.mobs[it.idx];
-            Texture2D& t = g.assets.enemy[m.kind];
-            if (t.id == 0) continue;
+            const float sc = enemyDungeonScale(m.kind, false);
+            const bool flying = enemyIsFlying(m.kind);
             float ph = m.phase + g.totalTime;
-            float bob = sinf(ph * 3.0f) * 1.5f;
-            float sx = m.x * TILE - camX;
-            float sy = (m.y + 0.35f) * TILE - camY;
-            DrawEllipse((int)sx, (int)sy - 1, t.width * 0.28f, 3.0f, Fade(BLACK, 0.28f));
-            texFootLocal(t, sx, sy + bob, WHITE, 0.62f);
+            float bob = flying ? (-2.6f + sinf(ph * 3.4f) * 1.3f) : 0.0f;
+            float sx = floorf(m.x * TILE) - camX;
+            float sy = floorf((m.y + 0.35f) * TILE) - camY;
+            float shRx = std::max(5.5f, 24.0f * sc * 0.32f);
+            DrawEllipse((int)sx, (int)sy - 1, shRx, 2.5f, Fade(BLACK, flying ? 0.26f : 0.38f));
+            float animHz = flying ? 5.2f : (m.moving ? 4.2f : 2.0f);
+            int animStep = (int)floorf(ph * animHz);
+            drawMonsterSprite(m.kind, m.dir, animStep, sx, sy + bob, sc, WHITE);
+            float visH = (float)enemyVisualHeight(m.kind, m.dir) * sc;
             float dx = D.px - m.x, dy = D.py - m.y;
             if (dx * dx + dy * dy < 9.0f && fmodf(g.totalTime * 2.0f, 1.0f) < 0.6f)
-                drawWorldLabel("!", sx, sy - t.height * 0.62f - 13,
+                drawWorldLabel("!", sx, sy - visH + std::min(0.0f, bob) - 12.0f,
                                Color{ 255, 110, 110, 255 }, 8);
         } else if (it.kind == 4) {
             const auto& rune = D.F.runes[it.idx];
@@ -2908,26 +2972,40 @@ void dungeonDraw() {
             DrawCircleGradient((int)sx, (int)(sy - 10), 22,
                                Fade(lit ? Color{255, 222, 128, 255} : Color{120, 190, 255, 255}, 0.36f), BLANK);
             if (useSnes) {
+                // snes_dungeon.png tile (29,3,1x2) has 6px transparent bottom padding.
                 DrawTexturePro(sheet, { 29 * 16.0f, 3 * 16.0f, 16.0f, 32.0f },
-                               { floorf(sx - 8.0f), floorf(sy - 30.0f), 16.0f, 32.0f },
+                               { floorf(sx - 8.0f), floorf(sy - 32.0f + 6.0f), 16.0f, 32.0f },
                                { 0, 0 }, 0.0f, lit ? Color{ 255, 234, 140, 255 } : Color{ 175, 220, 255, 255 });
             } else {
                 texFootLocal(g.assets.crystal, sx, sy, lit ? Color{255, 232, 145, 255} : Color{170, 205, 255, 255});
             }
             float dx = D.px - rune.first - 0.5f, dy = D.py - rune.second - 0.5f;
             if (dx * dx + dy * dy < 16.0f)
-                drawWorldLabel(lit ? "AWAKE" : "RUNE", sx, sy - 35, Color{215, 232, 255, 255}, 8);
+                drawWorldLabel(lit ? "AWAKE" : "RUNE", sx, sy - 33, Color{215, 232, 255, 255}, 8);
         } else if (it.kind == 5) {
-            Texture2D& t = g.assets.enemy[D.guardian];
+            const float sc = enemyDungeonScale(D.guardian, true);
+            const bool flying = enemyIsFlying(D.guardian);
+            float bob = flying ? (-3.0f + sinf(g.totalTime * 3.2f) * 1.4f) : 0.0f;
             float sx = (D.F.vaultTx + 0.5f) * TILE - camX;
-            float sy = (D.F.vaultTy + 0.65f) * TILE - camY;
-            DrawCircleGradient((int)sx, (int)(sy - 12), 26,
+            float sy = (D.F.vaultTy + 0.85f) * TILE - camY;
+            DrawCircleGradient((int)sx, (int)(sy - 14), 28,
                                Fade(Color{224, 96, 108, 255}, 0.30f), BLANK);
-            if (t.id) texFootLocal(t, sx, sy, WHITE, 0.74f);
             float dx = D.px - D.F.vaultTx - 0.5f, dy = D.py - D.F.vaultTy - 0.5f;
-            if (dx * dx + dy * dy < 36.0f)
-                drawWorldLabel(runesLit() ? "GUARDIAN" : "SEALED VAULT", sx, sy - 48,
+            int gDir = 2; // default south facing
+            if (dx * dx + dy * dy < 36.0f) {
+                if (fabsf(dx) > fabsf(dy)) gDir = (dx >= 0.0f) ? 1 : 3;
+                else                       gDir = (dy >= 0.0f) ? 2 : 0;
+            }
+            float shRx = std::max(8.0f, 24.0f * sc * 0.36f);
+            DrawEllipse((int)sx, (int)sy - 1, shRx, 3.2f, Fade(BLACK, flying ? 0.28f : 0.42f));
+            int animStep = (int)floorf(g.totalTime * (flying ? 4.8f : 2.8f));
+            drawMonsterSprite(D.guardian, gDir, animStep, sx, sy + bob, sc, WHITE);
+            if (dx * dx + dy * dy < 36.0f) {
+                float visH = (float)enemyVisualHeight(D.guardian, gDir) * sc;
+                drawWorldLabel(runesLit() ? "GUARDIAN" : "SEALED VAULT", sx,
+                               sy - visH + std::min(0.0f, bob) - 14.0f,
                                Color{255, 214, 152, 255}, 8);
+            }
         } else {
             int row = (D.facing == 0) ? 0 : (D.facing == 1 ? 1 : 2);
             int frame = D.moving ? (1 + ((int)(D.animT * 7.0f) & 1)) : 0;
