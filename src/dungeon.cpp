@@ -2023,11 +2023,11 @@ static void giveChestLoot(const DunChest& c) {
                 playSoundIf(g.assets.levelup);
                 std::vector<DialogLine> lines;
                 if (heroJoined(1))
-                    lines.push_back({ FACE_MAGE, "Iris", "Cold to the touch — and it hums like a struck bell." });
+                    lines.push_back({ FACE_HERO_BASE + 1, heroDisplayName(g.party[1]), "Cold to the touch — and it hums like a struck bell." });
                 if (heroJoined(2))
-                    lines.push_back({ FACE_CLERIC, "Pip", "Star Metal! Nell and Bram at the garage will want to see this." });
+                    lines.push_back({ FACE_HERO_BASE + 2, heroDisplayName(g.party[2]), "Star Metal! Nell and Bram at the garage will want to see this." });
                 else
-                    lines.push_back({ FACE_KNIGHT, "Aldric", "Star Metal. Nell at Bram's Works Garage will want to see this." });
+                    lines.push_back({ FACE_HERO_BASE + 0, heroDisplayName(g.party[0]), "Star Metal. Nell at Bram's Works Garage will want to see this." });
                 startDialog(lines);
             } else {
                 playSoundIf(g.assets.treasure);
@@ -2903,16 +2903,14 @@ void dungeonDraw() {
                 drawWorldLabel(runesLit() ? "GUARDIAN" : "SEALED VAULT", sx, sy - 48,
                                Color{255, 214, 152, 255}, 8);
         } else {
-            Texture2D& hero = g.assets.heroWalk[std::max(0, std::min(2, g.party[0].klass))];
             int row = (D.facing == 0) ? 0 : (D.facing == 1 ? 1 : 2);
             int frame = D.moving ? (1 + ((int)(D.animT * 7.0f) & 1)) : 0;
             float cx = D.px * TILE - camX;
             float fy = (D.py + 0.35f) * TILE - camY;
             DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.30f));
-            Rectangle src{ (float)(frame * 24), (float)(row * 32), 24, 32 };
-            if (D.facing == 2 && D.sideFlip) src.width = -24;
-            DrawTexturePro(hero, src, { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 },
-                           { 0, 0 }, 0.0f, WHITE);
+            drawHeroWalkSprite(g.party[0], row, frame,
+                               { floorf(cx - 12.0f), floorf(fy - 32.0f), 24.0f, 32.0f },
+                               D.facing == 2 && D.sideFlip, WHITE);
         }
     }
 

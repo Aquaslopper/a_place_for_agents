@@ -900,10 +900,21 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
     if (sTown.def.isStartTown && !g.prologueSeen) {
         g.prologueSeen = true;
         std::vector<DialogLine> intro;
-        intro.push_back({ FACE_KNIGHT, "Aldric",
-            "Elmswick Paddock... made it in on half a tank and a single bronze blade!" });
-        intro.push_back({ FACE_KNIGHT, "Aldric",
-            "First lap: find Pip just ahead in the square, then say hi to Chief Rowan before cruising Route 765." });
+        const char* lead = heroDisplayName(g.party[0]);
+        if (heroJoined(1) && heroJoined(2)) {
+            char line1[160];
+            snprintf(line1, sizeof(line1),
+                     "Elmswick Paddock... %s, %s, and I made it in ready to ride!",
+                     heroDisplayName(g.party[1]), heroDisplayName(g.party[2]));
+            intro.push_back({ FACE_HERO_BASE + 0, lead, line1 });
+            intro.push_back({ FACE_HERO_BASE + 0, lead,
+                "First lap: say hi to Chief Rowan in the square before cruising Route 765." });
+        } else {
+            intro.push_back({ FACE_HERO_BASE + 0, lead,
+                "Elmswick Paddock... made it in on half a tank and a single bronze blade!" });
+            intro.push_back({ FACE_HERO_BASE + 0, lead,
+                "First lap: find Pip just ahead in the square, then say hi to Chief Rowan before cruising Route 765." });
+        }
         g.dialogReturn = MODE_TOWN;
         startDialog(intro, DLG_NONE);
     }
@@ -1988,14 +1999,14 @@ void townDraw() {
                 }
             }
         } else {
-            int klass = std::max(0, std::min(2, g.party[0].klass));
-            Texture2D& sheet = g.assets.heroWalk[klass];
             int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
             float cx = floorf(g.px * TILE) - camXi;
             float fy = floorf((g.py + 0.35f) * TILE) - camYi;
             if (g.interactT > 0.0f) fy -= sinf((0.22f - g.interactT) * 14.0f) * 2.0f;
             DrawEllipse((int)cx, (int)fy - 2, 6.0f, 3.0f, Fade(BLACK, 0.34f));
-            drawCharT(sheet, g.facing, frame, cx, fy, g.facing == 2 && g.sideFlip, chrTint);
+            drawHeroWalkSprite(g.party[0], g.facing, frame,
+                               { floorf(cx - 12.0f), floorf(fy - 32.0f), 24.0f, 32.0f },
+                               g.facing == 2 && g.sideFlip, chrTint);
         }
     }
 

@@ -48,7 +48,7 @@ static void titleUpdate(float dt) {
     auto trigger = [&](int idx) {
         if (idx == 0) {
             playSoundIf(g.assets.confirm);
-            startNewAdventure();
+            openPartyBuilder();
         } else if (idx == 1) {
             if (g.saveExists && loadGame()) {
                 g.fade = 1.0f; g.fadeDir = -1;
@@ -190,8 +190,9 @@ int main() {
         }
 
         switch (g.mode) {
-            case MODE_TITLE:     titleUpdate(dt); break;
-            case MODE_INTRO:     introUpdate(dt); break;
+            case MODE_TITLE:        titleUpdate(dt); break;
+            case MODE_PARTY_CREATE: partyBuilderUpdate(dt); break;
+            case MODE_INTRO:        introUpdate(dt); break;
             case MODE_OVERWORLD: overworldUpdate(dt); break;
             case MODE_TOWN:      townUpdate(dt); break;
             case MODE_ROOM:      roomUpdate(dt); break;
@@ -220,6 +221,9 @@ int main() {
         switch (g.mode) {
             case MODE_TITLE:
                 drawTitleScreen();
+                break;
+            case MODE_PARTY_CREATE:
+                drawPartyBuilderScreen();
                 break;
             case MODE_INTRO:
                 drawIntroScreen();

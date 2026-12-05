@@ -437,7 +437,7 @@ static void checkBattleEnd() {
             h.xp += share;
             if (levelUpCheck(h) > 0) {
                 char buf[64];
-                snprintf(buf, sizeof(buf), "%s reached Lv.%d!", heroName(h.klass), h.level);
+                snprintf(buf, sizeof(buf), "%s reached Lv.%d!", heroDisplayName(h), h.level);
                 B.rewards.push_back(buf);
             }
         }
@@ -497,7 +497,7 @@ static void runEnemyTurn(int fi) {
         int heal = std::max(4, dmg / 2);
         f.hp = std::min(f.maxHp, f.hp + heal);
         char b[96];
-        snprintf(b, sizeof(b), "%s drains %s!", enemyDef(f.kind).name, heroName(g.party[ti].klass));
+        snprintf(b, sizeof(b), "%s drains %s!", enemyDef(f.kind).name, heroDisplayName(g.party[ti]));
         setBanner(b, 1.3f);
         spawnFx(FX_SPARK, heroX(ti), heroY(ti) - 10);
         spawnFloater("+" + std::to_string(heal), foeScreenX(f), foeScreenY(f) - 24, Color{ 150, 255, 165, 255 });
@@ -527,7 +527,7 @@ static void runEnemyTurn(int fi) {
     bool poisonous = (f.kind == EN_SLIME || f.kind == EN_HORNET || f.kind == EN_SERPENT ||
                       f.kind == EN_SLIME_KING || f.kind == EN_ZOMBIE || f.kind == EN_NAGA);
     char b[96];
-    snprintf(b, sizeof(b), "%s strikes %s!", enemyDef(f.kind).name, heroName(g.party[ti].klass));
+    snprintf(b, sizeof(b), "%s strikes %s!", enemyDef(f.kind).name, heroDisplayName(g.party[ti]));
     setBanner(b, 1.2f);
     damageHero(ti, dmg, crit, poisonous);
 }
@@ -555,7 +555,7 @@ static void executeHeroAttack(int hi, int fi) {
     bool crit = false;
     int dmg = physicalDamage(heroAtk(h), B.foes[fi].def, h.row == 1, false, crit);
     char b[96];
-    snprintf(b, sizeof(b), "%s attacks %s!", heroName(h.klass), enemyDef(B.foes[fi].kind).name);
+    snprintf(b, sizeof(b), "%s attacks %s!", heroDisplayName(h), enemyDef(B.foes[fi].kind).name);
     setBanner(b, 1.2f);
     damageFoe(fi, dmg, crit, false, FX_SLASH);
     endHeroTurn();
@@ -567,7 +567,7 @@ static void executeHeroSpellOnFoe(int hi, const SpellDef& sp, int fi) {
     h.mp -= sp.cost;
     B.heroLungeT[hi] = 0.24f;
     char b[96];
-    snprintf(b, sizeof(b), "%s uses %s!", heroName(h.klass), sp.name);
+    snprintf(b, sizeof(b), "%s uses %s!", heroDisplayName(h), sp.name);
     setBanner(b, 1.3f);
     FxKind fx = spellFxKind(sp.fx);
 
@@ -624,7 +624,7 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
         spawnFx(FX_SPARKLE, heroX(targetHero), heroY(targetHero) - 10);
         spawnFloater("REVIVE!", heroX(targetHero), heroY(targetHero) - 22, Color{ 255, 240, 140, 255 });
         playSoundIf(g.assets.heal);
-        setBanner(std::string(heroName(h.klass)) + " revives " + heroName(t.klass) + "!", 1.4f);
+        setBanner(std::string(heroDisplayName(h)) + " revives " + heroDisplayName(t) + "!", 1.4f);
         endHeroTurn();
         return;
     }
@@ -638,7 +638,7 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
             spawnFx(FX_SPARKLE, heroX(i), heroY(i) - 10);
             spawnFloater("+" + std::to_string(amt), heroX(i), heroY(i) - 20, Color{ 110, 255, 140, 255 });
         }
-        setBanner(std::string(heroName(h.klass)) + " casts " + sp.name + "!", 1.4f);
+        setBanner(std::string(heroDisplayName(h)) + " casts " + sp.name + "!", 1.4f);
     } else {
         Hero& t = g.party[targetHero];
         if (!t.ko) {
@@ -647,7 +647,7 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
             spawnFx(FX_SPARKLE, heroX(targetHero), heroY(targetHero) - 10);
             spawnFloater("+" + std::to_string(amt), heroX(targetHero), heroY(targetHero) - 20, Color{ 110, 255, 140, 255 });
         }
-        setBanner(std::string(heroName(h.klass)) + " casts " + sp.name + " on " + heroName(t.klass) + "!", 1.3f);
+        setBanner(std::string(heroDisplayName(h)) + " casts " + sp.name + " on " + heroDisplayName(t) + "!", 1.3f);
     }
     playSoundIf(g.assets.heal);
     endHeroTurn();
@@ -686,7 +686,7 @@ static void executeHeroItem(int hi, int id, int targetHero) {
                          Color{ 110, 255, 140, 255 });
         }
         playSoundIf(g.assets.potion);
-        setBanner(std::string(heroName(g.party[hi].klass)) + " uses " + itemDef(id).name + " on " + heroName(t.klass) + "!", 1.3f);
+        setBanner(std::string(heroDisplayName(g.party[hi])) + " uses " + itemDef(id).name + " on " + heroDisplayName(t) + "!", 1.3f);
         endHeroTurn();
     } else {
         playSoundIf(g.assets.cancel);
@@ -828,7 +828,7 @@ void battleUpdate(float dt) {
                 }
             } else if (c == 3) {
                 B.defending[B.activeHero] = true;
-                setBanner(std::string(heroName(g.party[B.activeHero].klass)) + " braces for impact.", 1.1f);
+                setBanner(std::string(heroDisplayName(g.party[B.activeHero])) + " braces for impact.", 1.1f);
                 playSoundIf(g.assets.confirm);
                 endHeroTurn();
             } else if (c == 4) {
@@ -1468,20 +1468,18 @@ void battleDraw() {
         float hy = heroY(i) + sy;
         DrawEllipse((int)hx, (int)hy - 1, 7.0f, 3.0f, Fade(BLACK, 0.30f));
 
-        Texture2D& sheet = g.assets.heroWalk[std::max(0, std::min(2, h.klass))];
         int frame = (B.activeHero == i) ? (1 + ((int)(g.totalTime * 5.0f) & 1)) : 0;
         Color tint = WHITE;
         if (h.ko) tint = Color{ 130, 120, 150, 210 };
         else if (B.heroHitT[i] > 0 && ((int)(B.heroHitT[i] * 30) & 1)) tint = Color{ 255, 130, 130, 255 };
         else if (h.poisoned) tint = Color{ 215, 175, 255, 255 };
 
-        Rectangle src{ (float)(frame * 24), 64.0f, -24.0f, 32.0f };
         if (h.ko) {
-            DrawTexturePro(sheet, src, { floorf(hx), floorf(hy - 6.0f), 24, 32 },
-                           { 12, 16 }, 90.0f, tint);
+            drawHeroWalkSprite(h, 2, frame, { floorf(hx), floorf(hy - 6.0f), 24, 32 },
+                               true, tint, 90.0f, { 12, 16 });
         } else {
-            DrawTexturePro(sheet, src, { floorf(hx - 12.0f), floorf(hy - 30.0f), 24, 32 },
-                           { 0, 0 }, 0.0f, tint);
+            drawHeroWalkSprite(h, 2, frame, { floorf(hx - 12.0f), floorf(hy - 30.0f), 24, 32 },
+                               true, tint, 0.0f, { 0, 0 });
         }
 
         if (B.defending[i] && !h.ko)
@@ -1565,7 +1563,7 @@ void battleDraw() {
         if (B.phase == BP_TARGET_ALLY && B.targetCursor == i) {
             float ptrBob = sinf(g.totalTime * 8.0f) * 2.0f;
             float labelY = std::max(minMarkerY + 2.0f, hy - 46.0f + ptrBob);
-            drawWorldLabel(heroName(h.klass), hx, labelY, Color{ 150, 255, 180, 255 }, 8);
+            drawWorldLabel(heroDisplayName(h), hx, labelY, Color{ 150, 255, 180, 255 }, 8);
             float ax = floorf(hx);
             float ay = labelY + 13.0f;
             DrawTriangle({ ax - 4.0f, ay }, { ax + 4.0f, ay }, { ax, ay + 5.0f }, Color{ 130, 255, 170, 255 });
@@ -1687,7 +1685,7 @@ void battleDraw() {
         Color nc = h.ko ? UiCol::DANGER
                  : (h.poisoned ? UiCol::POISON
                                : (act ? UiCol::GILD_LT : UiCol::CREAM));
-        drawText(heroName(h.klass), 89, y + 2, nc, 8);
+        drawText(fitText(heroDisplayName(h), 41.0f).c_str(), 89, y + 2, nc, 8);
 
         // Status tag pill (KO / PSN / DEF) or clean MP counter
         if (h.ko) {

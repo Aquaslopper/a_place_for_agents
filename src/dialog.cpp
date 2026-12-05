@@ -1138,7 +1138,7 @@ static void drawInnPage() {
         const Hero& h = g.party[i];
         Rectangle card = innCardRect(innRow++);
         drawPixelPanel(card, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
-        drawText(heroName(h.klass), card.x + 5, card.y + 3,
+        drawText(fitText(heroDisplayName(h), card.width - 10.0f).c_str(), card.x + 5, card.y + 3,
                  h.ko ? UiCol::DANGER : UiCol::CREAM_HI, 8);
         char hp[32], mp[32];
         snprintf(hp, sizeof(hp), "HP %d/%d", h.hp, h.maxHp);
@@ -1175,7 +1175,7 @@ static void drawHeroPicker(const char* title, int sel) {
         drawPixelPanel(r, s ? UiCol::SADDLE : Color{ 44, 28, 19, 240 },
                           s ? UiCol::GILD   : UiCol::BRONZE);
         if (s) drawCursor(r.x + 3, r.y + 7);
-        drawText(heroName(h.klass), r.x + 13, r.y + 3,
+        drawText(fitText(heroDisplayName(h), r.width - 18.0f).c_str(), r.x + 13, r.y + 3,
                  h.ko ? UiCol::DANGER : (s ? UiCol::CREAM_HI : UiCol::CREAM), 8);
         char hbuf[32], mbuf[24];
         snprintf(hbuf, sizeof(hbuf), "HP %d/%d", h.hp, h.maxHp);
@@ -1233,7 +1233,7 @@ void drawMenuScreen() {
                 bool hov = CheckCollisionPointRec(vm, r);
                 if (hov) g.hotButtons++;
                 drawLeatherButton(r, sel, hov);
-                drawTextCentered(heroName(g.party[i].klass), r.x + r.width * 0.5f, r.y + 4,
+                drawTextCentered(fitText(heroDisplayName(g.party[i]), r.width - 6.0f).c_str(), r.x + r.width * 0.5f, r.y + 4,
                                  (sel || hov) ? UiCol::CREAM_HI : UiCol::CREAM, 8);
             } else {
                 drawPixelPanel(r, Color{ 32, 20, 14, 195 }, Color{ 76, 48, 30, 170 });
@@ -1245,12 +1245,10 @@ void drawMenuScreen() {
         // 1. Portrait, class, level, status & HP/MP bars
         Rectangle hdr{ MENU_IN_X, 29, MENU_IN_W, 51 };
         drawPixelPanel(hdr, Color{ 44, 28, 19, 240 }, UiCol::BRONZE);
-        int faceIdx = (h.klass == KLASS_KNIGHT) ? FACE_KNIGHT
-                    : (h.klass == KLASS_MAGE ? FACE_MAGE : FACE_CLERIC);
-        drawPortraitFrame({ hdr.x + 5, hdr.y + 9, 32, 32 }, g.assets.face[faceIdx],
-                          h.ko ? Color{ 130, 118, 112, 255 } : WHITE);
+        drawHeroPortrait({ hdr.x + 5, hdr.y + 9, 32, 32 }, h,
+                         h.ko ? Color{ 130, 118, 112, 255 } : WHITE);
         char buf[96];
-        snprintf(buf, sizeof(buf), "%s - %s", heroName(h.klass), klassName(h.klass));
+        snprintf(buf, sizeof(buf), "%s - %s", heroDisplayName(h), klassName(h.klass));
         drawText(fitText(buf, 96.0f).c_str(), hdr.x + 41, hdr.y + 3, UiCol::CREAM_HI, 8);
         const char* rowLbl = (h.row == 0) ? "FRONT" : "BACK";
         float rw = measureText(rowLbl, 8).x;
@@ -1370,12 +1368,11 @@ void drawMenuScreen() {
             const Hero& h = g.party[i];
             bool sel = (i == g.menuIndex);
             drawWindowCompartment(card, sel);
-            Texture2D& f = g.assets.face[i == 0 ? FACE_KNIGHT : (i == 1 ? FACE_MAGE : FACE_CLERIC)];
-            drawPortraitFrame({ card.x + 8, card.y + 17, 30, 30 }, f,
-                              h.ko ? Color{ 130, 118, 112, 255 } : WHITE);
+            drawHeroPortrait({ card.x + 8, card.y + 17, 30, 30 }, h,
+                             h.ko ? Color{ 130, 118, 112, 255 } : WHITE);
             char line[96];
-            snprintf(line, sizeof(line), "%s", heroName(h.klass));
-            drawText(line, card.x + 43, card.y + 6, sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
+            snprintf(line, sizeof(line), "%s", heroDisplayName(h));
+            drawText(fitText(line, card.width - 88.0f).c_str(), card.x + 43, card.y + 6, sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
             const char* rowLabel = (h.row == 0) ? "FRONT" : "BACK";
             float rw = measureText(rowLabel, 8).x;
             drawText(rowLabel, card.x + card.width - rw - 8, card.y + 6, UiCol::CREAM, 8);
@@ -1448,7 +1445,7 @@ void drawMenuScreen() {
                 bool hov = CheckCollisionPointRec(vm, r);
                 if (hov) g.hotButtons++;
                 drawLeatherButton(r, sel, hov);
-                drawTextCentered(heroName(g.party[i].klass), r.x + r.width * 0.5f, r.y + 4,
+                drawTextCentered(fitText(heroDisplayName(g.party[i]), r.width - 6.0f).c_str(), r.x + r.width * 0.5f, r.y + 4,
                                  (sel || hov) ? UiCol::CREAM_HI : UiCol::CREAM, 8);
             } else {
                 drawPixelPanel(r, Color{ 32, 20, 14, 195 }, Color{ 76, 48, 30, 170 });

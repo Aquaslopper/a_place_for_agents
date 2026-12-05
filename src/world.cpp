@@ -602,8 +602,9 @@ void worldDrawOverworld() {
                 bool onHighway = here.hasRoad ||
                                  here.kind == apfa::OWT_BRIDGE_H || here.kind == apfa::OWT_BRIDGE_V ||
                                  here.kind == apfa::OWT_PASS_H || here.kind == apfa::OWT_PASS_V;
-                int klass = std::max(0, std::min(2, g.party[0].klass));
-                int carIdx = (klass == 0) ? 3 : (klass == 1 ? 1 : 2);
+                static const int kCarForKlass[KLASS_COUNT] = { 3, 1, 2, 0, 4, 5 };
+                int klass = std::max(0, std::min((int)KLASS_COUNT - 1, g.party[0].klass));
+                int carIdx = kCarForKlass[klass];
                 Texture2D& carTex = g.assets.car[carIdx];
                 if (onHighway && carTex.id != 0) {
                     float dirX = (g.facing == 2) ? (g.sideFlip ? -1.0f : 1.0f) : 0.0f;
@@ -627,16 +628,13 @@ void worldDrawOverworld() {
                                    { floorf(cx), carY, dw, dh },
                                    { dw * 0.5f, dh * 0.5f }, angle, WHITE);
                 } else {
-                    Texture2D& sheet = g.assets.heroWalk[klass];
                     int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
                     DrawEllipse((int)cx, (int)fy - 1, 5.2f, 2.4f, Fade(BLACK, 0.36f));
-                    if (sheet.id != 0) {
-                        Rectangle src{ (float)(frame * 24), (float)(g.facing * 32), 24.0f, 32.0f };
-                        if (g.facing == 2 && g.sideFlip) src.width = -24.0f;
-                        float dw = 19.0f, dh = 25.0f;
-                        DrawTexturePro(sheet, src, { floorf(cx - dw * 0.5f), floorf(fy - dh), dw, dh },
-                                       { 0, 0 }, 0.0f, Color{ 238, 242, 252, 255 });
-                    }
+                    float dw = 19.0f, dh = 25.0f;
+                    drawHeroWalkSprite(g.party[0], g.facing, frame,
+                                       { floorf(cx - dw * 0.5f), floorf(fy - dh), dw, dh },
+                                       g.facing == 2 && g.sideFlip,
+                                       Color{ 238, 242, 252, 255 });
                 }
             }
         }
