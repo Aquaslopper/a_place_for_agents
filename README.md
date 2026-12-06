@@ -23,6 +23,7 @@ cmake --build build -j
 | World Map | `M` |
 | Quick Save | `F5` |
 | CRT Filter Toggle | `F2` |
+| Mode-7 Ground Tilt (first town prototype) | `F3` |
 | Music / SFX Mute | `F9` / `F10` |
 
 

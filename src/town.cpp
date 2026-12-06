@@ -6,6 +6,7 @@
 // exact town doorstep). Walking out any open town gate returns to MODE_OVERWORLD.
 #include "town.hpp"
 #include "game.hpp"
+#include "rlgl.h"
 #include "overworld_gen.hpp"
 #include "town_gen.hpp"
 
@@ -44,6 +45,90 @@ struct TownState {
 
 static TownState sTown;
 
+// Mode-7 ground tilt prototype (start town only, F3 toggle). Presentation-only:
+// ground tiles/rects are projected onto a tilted floor; everything in the
+// y-sorted pass keeps its whole sprite upright, anchored at its projected foot.
+struct TownMode7View {
+    static constexpr float kHorizonY = -150.0f; // horizon above viewport top
+    static constexpr float kRefY     = 150.0f;  // screen row with 1:1 sprite scale
+    static constexpr float kSinTilt  = 0.62f;   // ground foreshortening
+
+    float halfW = 128.0f;
+    float camWX = 0.0f, camWY = 0.0f; // world point shown at (halfW, kRefY)
+
+    float scaleAt(float sy) const { return (sy - kHorizonY) / (kRefY - kHorizonY); }
+
+    void project(float wx, float wy, float& sx, float& sy, float& sc) const {
+        const float fOverCos = (kRefY - kHorizonY) * kSinTilt;
+        sc = 1.0f / (1.0f - (wy - camWY) / fOverCos);
+        sy = kHorizonY + sc * (kRefY - kHorizonY);
+        sx = halfW + (wx - camWX) * sc;
+    }
+
+    void screenToWorld(float sx, float sy, float& wx, float& wy) const {
+        const float fOverCos = (kRefY - kHorizonY) * kSinTilt;
+        const float sc = scaleAt(sy);
+        wx = camWX + (sx - halfW) / sc;
+        wy = camWY + fOverCos * (1.0f - 1.0f / sc);
+    }
+
+    void targetFor(const apfa::TownDef& t, float vw, float vh, float& tx, float& ty) const {
+        const float mapW = (float)(t.w * TILE), mapH = (float)(t.h * TILE);
+        const float fOverCos = (kRefY - kHorizonY) * kSinTilt;
+        const float topHalfW = (vw * 0.5f) / scaleAt(0.0f);
+        const float northReach = fOverCos * (1.0f - 1.0f / scaleAt(0.0f));
+        const float southReach = fOverCos * (1.0f / scaleAt(vh) - 1.0f);
+        tx = g.px * TILE;
+        ty = floorf((g.py + 0.35f) * TILE);
+        tx = (mapW >= 2.0f * topHalfW) ? std::max(topHalfW, std::min(mapW - topHalfW, tx)) : mapW * 0.5f;
+        ty = (mapH >= northReach + southReach) ? std::max(northReach, std::min(mapH - southReach, ty)) : mapH * 0.5f;
+    }
+
+    void snap(const apfa::TownDef& t, float vw, float vh) {
+        halfW = vw * 0.5f;
+        targetFor(t, vw, vh, camWX, camWY);
+    }
+};
+
+static bool sTownM7 = false;
+static TownMode7View sM7;
+
+static bool townMode7Active() {
+    return sTownM7 && sTown.active && sTown.def.isStartTown;
+}
+
+// Emits a ground-plane rect in world pixel coords as <=8x8 projected quads in
+// the current 2D render target (no offscreen FBO, no depth pass, stays batched).
+static void m7GroundQuad(const TownMode7View& m7, unsigned texId, Rectangle src,
+                         float texW, float texH, float wx, float wy, float ww, float wh, Color tint) {
+    const int nx = std::max(1, (int)ceilf(ww / 8.0f));
+    const int ny = std::max(1, (int)ceilf(wh / 8.0f));
+    if (texId != 0) rlSetTexture(texId);
+    rlBegin(RL_QUADS);
+    rlColor4ub(tint.r, tint.g, tint.b, tint.a);
+    for (int j = 0; j < ny; ++j) {
+        float y0 = wy + wh * (float)j / (float)ny, y1 = wy + wh * (float)(j + 1) / (float)ny;
+        for (int i = 0; i < nx; ++i) {
+            float x0 = wx + ww * (float)i / (float)nx, x1 = wx + ww * (float)(i + 1) / (float)nx;
+            float sx00, sy00, s00, sx10, sy10, s10, sx11, sy11, s11, sx01, sy01, s01;
+            m7.project(x0, y0, sx00, sy00, s00);
+            m7.project(x1, y0, sx10, sy10, s10);
+            m7.project(x1, y1, sx11, sy11, s11);
+            m7.project(x0, y1, sx01, sy01, s01);
+            float u0 = (src.x + src.width  * (float)i / (float)nx) / texW;
+            float u1 = (src.x + src.width  * (float)(i + 1) / (float)nx) / texW;
+            float v0 = (src.y + src.height * (float)j / (float)ny) / texH;
+            float v1 = (src.y + src.height * (float)(j + 1) / (float)ny) / texH;
+            rlTexCoord2f(u0, v0); rlVertex2f(sx00, sy00);
+            rlTexCoord2f(u0, v1); rlVertex2f(sx01, sy01);
+            rlTexCoord2f(u1, v1); rlVertex2f(sx11, sy11);
+            rlTexCoord2f(u1, v0); rlVertex2f(sx10, sy10);
+        }
+    }
+    rlEnd();
+    if (texId != 0) rlSetTexture(0);
+}
+
 static void texFootT(Texture2D t, float cx, float footY, Color tint = WHITE, float scale = 1.0f) {
     if (t.id == 0) return;
     DrawTexturePro(t, { 0, 0, (float)t.width, (float)t.height },
@@ -52,7 +137,7 @@ static void texFootT(Texture2D t, float cx, float footY, Color tint = WHITE, flo
                    { 0, 0 }, 0.0f, tint);
 }
 
-static void drawCharT(Texture2D& sheet, int row, int frame, float cx, float footY, bool flip, Color tint = WHITE) {
+static void drawCharT(Texture2D& sheet, int row, int frame, float cx, float footY, bool flip, Color tint = WHITE, float scale = 1.0f) {
     if (sheet.id == 0) return;
     int cols = sheet.width / 24;
     int rows = sheet.height / 32;
@@ -61,7 +146,7 @@ static void drawCharT(Texture2D& sheet, int row, int frame, float cx, float foot
     frame = std::max(0, std::min(2, frame));
     Rectangle src{ (float)(frame * 24), (float)(row * 32), 24, 32 };
     if (flip) src.width = -24;
-    Rectangle dst{ floorf(cx - 12.0f), floorf(footY - 32.0f), 24, 32 };
+    Rectangle dst{ floorf(cx - 12.0f * scale), floorf(footY - 32.0f * scale), 24.0f * scale, 32.0f * scale };
     DrawTexturePro(sheet, src, dst, { 0, 0 }, 0.0f, tint);
 }
 
@@ -197,6 +282,7 @@ static void snapTownCamera() {
     else g.camX = std::max(0.0f, std::min(mapW - (float)g.vw, targetX));
     if (mapH <= (float)g.vh) g.camY = floorf((mapH - (float)g.vh) * 0.5f);
     else g.camY = std::max(0.0f, std::min(mapH - (float)g.vh, targetY));
+    if (townMode7Active()) sM7.snap(sTown.def, (float)g.vw, (float)g.vh);
 }
 
 static float townBuildingHalfWidthTiles(apfa::TownBuildingKind k) {
@@ -754,6 +840,11 @@ static void townClickMove() {
     if (!IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) return;
     const auto& t = sTown.def;
     float wx = (m.x + g.camX) / TILE, wy = (m.y + g.camY) / TILE;
+    if (townMode7Active()) {
+        float wpx, wpy;
+        sM7.screenToWorld(m.x, m.y, wpx, wpy);
+        wx = wpx / TILE; wy = wpy / TILE;
+    }
     int tx = (int)floorf(wx), ty = (int)floorf(wy);
     if (!apfa::townInBounds(t, tx, ty)) { pulseBlocked(); return; }
 
@@ -936,6 +1027,7 @@ int townClimate() {
 void townResetRuntime() {
     sTown.active = false;
     sTown.npcs.clear();
+    sTownM7 = false;
 }
 
 void townRebuildRuntime(int owTx, int owTy) {
@@ -1174,6 +1266,19 @@ void townUpdate(float dt) {
         else pushToast("Save failed.");
     }
 
+    // Mode-7 ground tilt prototype (start town only; simulation unchanged)
+    if (IsKeyPressed(KEY_F3) && sTown.def.isStartTown) {
+        sTownM7 = !sTownM7;
+        if (sTownM7) {
+            sM7.snap(sTown.def, (float)g.vw, (float)g.vh);
+            pushToast("Mode 7 ground ON (prototype) - F3 for 2D.");
+        } else {
+            snapTownCamera();
+            pushToast("2D town view.");
+        }
+        playSoundIf(g.assets.cursor);
+    }
+
     // Interact button (Space / Enter)
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
         if (tryTownInteract()) return;
@@ -1379,13 +1484,22 @@ void townUpdate(float dt) {
     g.camY += (desiredY - g.camY) * k;
     if (fabsf(desiredX - g.camX) < 0.05f) g.camX = desiredX;
     if (fabsf(desiredY - g.camY) < 0.05f) g.camY = desiredY;
+    if (townMode7Active()) {
+        float m7X, m7Y;
+        sM7.targetFor(sTown.def, (float)g.vw, (float)g.vh, m7X, m7Y);
+        sM7.halfW = (float)g.vw * 0.5f;
+        sM7.camWX += (m7X - sM7.camWX) * k;
+        sM7.camWY += (m7Y - sM7.camWY) * k;
+        if (fabsf(m7X - sM7.camWX) < 0.05f) sM7.camWX = m7X;
+        if (fabsf(m7Y - sM7.camWY) < 0.05f) sM7.camWY = m7Y;
+    }
 }
 
 // 47-mask RPG Maker 2000 8x8 quadrant autotile renderer from a 48x64 (3x4) CC0 sheet.
 static void drawRm2kAuto(const Texture2D& tex, float sx, float sy,
                          bool hN, bool hE, bool hS, bool hW,
                          bool hNW, bool hNE, bool hSW, bool hSE,
-                         Color tint) {
+                         Color tint, const TownMode7View* m7 = nullptr) {
     for (int qy = 0; qy < 2; ++qy) {
         for (int qx = 0; qx < 2; ++qx) {
             bool hs = (qx == 0) ? hW : hE;
@@ -1408,9 +1522,14 @@ static void drawRm2kAuto(const Texture2D& tex, float sx, float sy,
                 ux = 16.0f + qx * 8.0f;
                 uy = 32.0f + qy * 8.0f;
             }
-            DrawTexturePro(tex, { ux, uy, 8.0f, 8.0f },
-                           { sx + qx * 8.0f, sy + qy * 8.0f, 8.0f, 8.0f },
-                           { 0, 0 }, 0.0f, tint);
+            if (m7) {
+                m7GroundQuad(*m7, tex.id, { ux, uy, 8.0f, 8.0f }, (float)tex.width, (float)tex.height,
+                             sx + qx * 8.0f, sy + qy * 8.0f, 8.0f, 8.0f, tint);
+            } else {
+                DrawTexturePro(tex, { ux, uy, 8.0f, 8.0f },
+                               { sx + qx * 8.0f, sy + qy * 8.0f, 8.0f, 8.0f },
+                               { 0, 0 }, 0.0f, tint);
+            }
         }
     }
 }
@@ -1426,10 +1545,40 @@ void townDraw() {
     const float camXi = floorf(g.camX + 0.5f);
     const float camYi = floorf(g.camY + 0.5f);
 
+    // In Mode 7 the ground loop works directly in world pixel coords (origin 0,0).
+    const bool m7On = townMode7Active();
+    const TownMode7View* m7 = m7On ? &sM7 : nullptr;
+    const float groundOX = m7On ? 0.0f : camXi;
+    const float groundOY = m7On ? 0.0f : camYi;
+
     int x0 = std::max(0, (int)floorf(camXi / TILE) - 1);
     int y0 = std::max(0, (int)floorf(camYi / TILE) - 1);
     int x1 = std::min(t.w - 1, (int)ceilf((camXi + (float)g.vw) / TILE) + 1);
     int y1 = std::min(t.h - 1, (int)ceilf((camYi + (float)g.vh) / TILE) + 1);
+    if (m7On) {
+        float wxN, wyN, wxS, wyS;
+        m7->screenToWorld(0.0f, 0.0f, wxN, wyN);
+        m7->screenToWorld((float)g.vw, (float)g.vh, wxS, wyS);
+        x0 = std::max(-4, (int)floorf(wxN / TILE) - 1);
+        y0 = std::max(-4, (int)floorf(wyN / TILE) - 1);
+        x1 = std::min(t.w + 3, (int)ceilf(wxS / TILE) + 1);
+        y1 = std::min(t.h + 3, (int)ceilf(wyS / TILE) + 1);
+    }
+
+    // Ground-only draw wrappers: forward verbatim to raylib in 2D; project onto
+    // the tilted floor when Mode 7 is on.
+    auto groundTex = [&](Texture2D tex, Rectangle src, Rectangle dst, Vector2 origin, float rot, Color tint) {
+        if (!m7On) { DrawTexturePro(tex, src, dst, origin, rot, tint); return; }
+        m7GroundQuad(*m7, tex.id, src, (float)tex.width, (float)tex.height,
+                     dst.x + groundOX, dst.y + groundOY, dst.width, dst.height, tint);
+    };
+    auto groundRect = [&](int rx, int ry, int rw, int rh, Color c) {
+        if (!m7On) { DrawRectangle(rx, ry, rw, rh, c); return; }
+        Texture2D st = GetShapesTexture();
+        Rectangle sr = GetShapesTextureRectangle();
+        m7GroundQuad(*m7, st.id, sr, (float)st.width, (float)st.height,
+                     (float)rx + groundOX, (float)ry + groundOY, (float)rw, (float)rh, c);
+    };
 
     // Clear 16-bit twilight SNES lighting: lush emerald grass, crisp beveled stone curbs,
     // warm gabled roofs, and golden doorway glow pools (no crushed blue mud!).
@@ -1464,10 +1613,10 @@ void townDraw() {
     // 1. Autotiled SNES Ground (47-mask rounded paths, beveled stone curbs, lush meadow)
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
-            apfa::TownTileKind tk = apfa::townTileAt(t, x, y);
+            apfa::TownTileKind tk = m7On ? sampleAt(x, y) : apfa::townTileAt(t, x, y);
             uint32_t th = apfa::owHash2(x, y, t.townSeed ^ 0x5EED16u);
-            float sx = (float)(x * TILE) - camXi;
-            float sy = (float)(y * TILE) - camYi;
+            float sx = (float)(x * TILE) - groundOX;
+            float sy = (float)(y * TILE) - groundOY;
 
             bool isGreenClimate = (t.climate != apfa::OWC_SAND && t.climate != apfa::OWC_SNOW);
             bool drewAuto = false;
@@ -1478,7 +1627,7 @@ void townDraw() {
                         isTallGrass(sampleAt(x, y + 1)), isTallGrass(sampleAt(x - 1, y)),
                         isTallGrass(sampleAt(x - 1, y - 1)), isTallGrass(sampleAt(x + 1, y - 1)),
                         isTallGrass(sampleAt(x - 1, y + 1)), isTallGrass(sampleAt(x + 1, y + 1)),
-                        gndTint);
+                        gndTint, m7);
                     drewAuto = true;
                 } else if (tk == apfa::TT_ROAD && g.assets.autoDirt.id != 0) {
                     drawRm2kAuto(g.assets.autoDirt, sx, sy,
@@ -1486,7 +1635,7 @@ void townDraw() {
                         isDirtGroup(sampleAt(x, y + 1)), isDirtGroup(sampleAt(x - 1, y)),
                         isDirtGroup(sampleAt(x - 1, y - 1)), isDirtGroup(sampleAt(x + 1, y - 1)),
                         isDirtGroup(sampleAt(x - 1, y + 1)), isDirtGroup(sampleAt(x + 1, y + 1)),
-                        gndTint);
+                        gndTint, m7);
                     drewAuto = true;
                 } else if ((tk == apfa::TT_COBBLE || tk == apfa::TT_GATE_FLOOR) && g.assets.autoCobble.id != 0) {
                     drawRm2kAuto(g.assets.autoCobble, sx, sy,
@@ -1494,7 +1643,7 @@ void townDraw() {
                         isCobbleGroup(sampleAt(x, y + 1)), isCobbleGroup(sampleAt(x - 1, y)),
                         isCobbleGroup(sampleAt(x - 1, y - 1)), isCobbleGroup(sampleAt(x + 1, y - 1)),
                         isCobbleGroup(sampleAt(x - 1, y + 1)), isCobbleGroup(sampleAt(x + 1, y + 1)),
-                        gndTint);
+                        gndTint, m7);
                     drewAuto = true;
                 } else if (tk == apfa::TT_COURT && g.assets.autoFlagstone.id != 0) {
                     drawRm2kAuto(g.assets.autoFlagstone, sx, sy,
@@ -1502,7 +1651,7 @@ void townDraw() {
                         isCourtGroup(sampleAt(x, y + 1)), isCourtGroup(sampleAt(x - 1, y)),
                         isCourtGroup(sampleAt(x - 1, y - 1)), isCourtGroup(sampleAt(x + 1, y - 1)),
                         isCourtGroup(sampleAt(x - 1, y + 1)), isCourtGroup(sampleAt(x + 1, y + 1)),
-                        gndTint);
+                        gndTint, m7);
                     drewAuto = true;
                 }
             } else if ((tk == apfa::TT_COBBLE || tk == apfa::TT_GATE_FLOOR) && g.assets.autoCobble.id != 0) {
@@ -1511,7 +1660,7 @@ void townDraw() {
                     isCobbleGroup(sampleAt(x, y + 1)), isCobbleGroup(sampleAt(x - 1, y)),
                     isCobbleGroup(sampleAt(x - 1, y - 1)), isCobbleGroup(sampleAt(x + 1, y - 1)),
                     isCobbleGroup(sampleAt(x - 1, y + 1)), isCobbleGroup(sampleAt(x + 1, y + 1)),
-                    t.climate == apfa::OWC_SNOW ? Color{ 226, 234, 248, 255 } : Color{ 238, 228, 206, 255 });
+                    t.climate == apfa::OWC_SNOW ? Color{ 226, 234, 248, 255 } : Color{ 238, 228, 206, 255 }, m7);
                 drewAuto = true;
             } else if (tk == apfa::TT_COURT && g.assets.autoFlagstone.id != 0) {
                 drawRm2kAuto(g.assets.autoFlagstone, sx, sy,
@@ -1519,7 +1668,7 @@ void townDraw() {
                     isCourtGroup(sampleAt(x, y + 1)), isCourtGroup(sampleAt(x - 1, y)),
                     isCourtGroup(sampleAt(x - 1, y - 1)), isCourtGroup(sampleAt(x + 1, y - 1)),
                     isCourtGroup(sampleAt(x - 1, y + 1)), isCourtGroup(sampleAt(x + 1, y + 1)),
-                    gndTint);
+                    gndTint, m7);
                 drewAuto = true;
             }
 
@@ -1592,9 +1741,9 @@ void townDraw() {
                         break;
                 }
                 if (tex && tex->id != 0)
-                    DrawTexturePro(*tex, src, { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, tint);
+                    groundTex(*tex, src, { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, tint);
                 else
-                    DrawRectangle((int)sx, (int)sy, 16, 16, Color{ 52, 94, 48, 255 });
+                    groundRect((int)sx, (int)sy, 16, 16, Color{ 52, 94, 48, 255 });
             }
 
             // Lufia II stepped stone bastion fortification walls (borderStyle == 4 inner island!)
@@ -1609,25 +1758,25 @@ void townDraw() {
                 Color faceDk = (t.climate == apfa::OWC_SAND) ? Color{ 108, 88, 62, 255 }
                              : ((t.climate == apfa::OWC_SNOW) ? Color{ 72, 86, 108, 255 } : Color{ 78, 78, 76, 255 });
                 Color mortar = Color{ 52, 54, 58, 220 };
-                DrawRectangle(ix, iy, 16, 16, faceMd);
+                groundRect(ix, iy, 16, 16, faceMd);
                 if (isCap) {
                     // Crenellated sunlit parapet cap + merlon notches
-                    DrawRectangle(ix, iy, 16, 5, capLt);
-                    DrawRectangle(ix, iy, 16, 1, Color{ 232, 228, 214, 230 });
-                    DrawRectangle(ix + 1, iy + 1, 5, 2, Color{ 158, 156, 148, 140 });
-                    DrawRectangle(ix + 10, iy + 1, 5, 2, Color{ 158, 156, 148, 140 });
-                    DrawRectangle(ix, iy + 5, 16, 1, mortar);
+                    groundRect(ix, iy, 16, 5, capLt);
+                    groundRect(ix, iy, 16, 1, Color{ 232, 228, 214, 230 });
+                    groundRect(ix + 1, iy + 1, 5, 2, Color{ 158, 156, 148, 140 });
+                    groundRect(ix + 10, iy + 1, 5, 2, Color{ 158, 156, 148, 140 });
+                    groundRect(ix, iy + 5, 16, 1, mortar);
                 }
                 // Crisp 16-bit ashlar masonry courses
-                DrawRectangle(ix, iy + 10, 16, 1, mortar);
-                DrawRectangle(ix + 7, iy + 6, 1, 4, mortar);
-                DrawRectangle(ix + 3, iy + 11, 1, 4, mortar);
-                DrawRectangle(ix + 12, iy + 11, 1, 4, mortar);
-                DrawRectangle(ix, iy + 14, 16, 2, faceDk);
+                groundRect(ix, iy + 10, 16, 1, mortar);
+                groundRect(ix + 7, iy + 6, 1, 4, mortar);
+                groundRect(ix + 3, iy + 11, 1, 4, mortar);
+                groundRect(ix + 12, iy + 11, 1, 4, mortar);
+                groundRect(ix, iy + 14, 16, 2, faceDk);
                 // Soft stone highlight inside alternating blocks
-                DrawRectangle(ix + 1, iy + 6, 5, 1, Fade(capLt, 0.45f));
-                DrawRectangle(ix + 8, iy + 6, 7, 1, Fade(capLt, 0.35f));
-                DrawRectangle(ix + 4, iy + 11, 7, 1, Fade(capLt, 0.35f));
+                groundRect(ix + 1, iy + 6, 5, 1, Fade(capLt, 0.45f));
+                groundRect(ix + 8, iy + 6, 7, 1, Fade(capLt, 0.35f));
+                groundRect(ix + 4, iy + 11, 7, 1, Fade(capLt, 0.35f));
             }
 
             // Lufia II terraced stone retaining wall (TT_LEDGE) — warm beveled stone courses!
@@ -1641,24 +1790,24 @@ void townDraw() {
                              : ((t.climate == apfa::OWC_SNOW) ? Color{ 74, 88, 110, 255 } : Color{ 90, 78, 62, 255 });
                 Color seam   = Color{ 56, 48, 40, 215 };
                 // Top grass/stone lip connecting seamlessly to elevated upper tier
-                DrawRectangle(ix, iy, 16, 4, capLt);
-                DrawRectangle(ix, iy, 16, 1, Color{ 238, 226, 198, 225 });
-                DrawRectangle(ix, iy + 4, 16, 1, seam);
-                DrawRectangle(ix, iy + 5, 16, 9, brickM);
-                DrawRectangle(ix, iy + 9, 16, 1, seam);
-                DrawRectangle(ix + ((x & 1) ? 5 : 8), iy + 5, 1, 4, seam);
-                DrawRectangle(ix + ((x & 1) ? 12 : 3), iy + 10, 1, 4, seam);
-                DrawRectangle(ix + 1, iy + 5, 6, 1, Fade(capLt, 0.42f));
-                DrawRectangle(ix + 1, iy + 10, 6, 1, Fade(capLt, 0.30f));
+                groundRect(ix, iy, 16, 4, capLt);
+                groundRect(ix, iy, 16, 1, Color{ 238, 226, 198, 225 });
+                groundRect(ix, iy + 4, 16, 1, seam);
+                groundRect(ix, iy + 5, 16, 9, brickM);
+                groundRect(ix, iy + 9, 16, 1, seam);
+                groundRect(ix + ((x & 1) ? 5 : 8), iy + 5, 1, 4, seam);
+                groundRect(ix + ((x & 1) ? 12 : 3), iy + 10, 1, 4, seam);
+                groundRect(ix + 1, iy + 5, 6, 1, Fade(capLt, 0.42f));
+                groundRect(ix + 1, iy + 10, 6, 1, Fade(capLt, 0.30f));
                 // Base dark shadow + tiny moss tuft on green climates
-                DrawRectangle(ix, iy + 14, 16, 2, brickD);
+                groundRect(ix, iy + 14, 16, 2, brickD);
                 if (isGreenClimate && ((th % 3u) == 0u)) {
-                    DrawRectangle(ix + (int)(th & 7u) + 2, iy + 13, 4, 2, Color{ 62, 108, 52, 220 });
+                    groundRect(ix + (int)(th & 7u) + 2, iy + 13, 4, 2, Color{ 62, 108, 52, 220 });
                 }
             }
             // Crisp ground drop shadow directly south of any retaining wall (3/4 SNES elevation pop!)
             if (tk != apfa::TT_LEDGE && tk != apfa::TT_STAIRS && y > 0 && sampleAt(x, y - 1) == apfa::TT_LEDGE) {
-                DrawRectangle((int)sx, (int)sy, 16, 3, Color{ 16, 24, 28, 72 });
+                groundRect((int)sx, (int)sy, 16, 3, Color{ 16, 24, 28, 72 });
             }
 
             // Lufia II chiseled stone terrace stair flight (TT_STAIRS)
@@ -1671,16 +1820,16 @@ void townDraw() {
                 Color cheek   = Color{ 152, 140, 120, 255 };
                 for (int step = 0; step < 4; ++step) {
                     int syStep = iy + step * 4;
-                    DrawRectangle(ix, syStep, 16, 2, treadLt);
-                    DrawRectangle(ix, syStep + 2, 16, 2, riserDk);
+                    groundRect(ix, syStep, 16, 2, treadLt);
+                    groundRect(ix, syStep + 2, 16, 2, riserDk);
                 }
                 if (sampleAt(x - 1, y) != apfa::TT_STAIRS) {
-                    DrawRectangle(ix, iy, 2, 16, cheek);
-                    DrawRectangle(ix, iy, 1, 16, Color{ 74, 66, 56, 215 });
+                    groundRect(ix, iy, 2, 16, cheek);
+                    groundRect(ix, iy, 1, 16, Color{ 74, 66, 56, 215 });
                 }
                 if (sampleAt(x + 1, y) != apfa::TT_STAIRS) {
-                    DrawRectangle(ix + 14, iy, 2, 16, cheek);
-                    DrawRectangle(ix + 15, iy, 1, 16, Color{ 74, 66, 56, 215 });
+                    groundRect(ix + 14, iy, 2, 16, cheek);
+                    groundRect(ix + 15, iy, 1, 16, Color{ 74, 66, 56, 215 });
                 }
             }
 
@@ -1697,43 +1846,43 @@ void townDraw() {
                 Color mortar = warmStone ? Color{ 56, 36, 26, 255 }    : Color{ 44, 54, 68, 255 };
                 apfa::TownTileKind northK = (y > 0) ? sampleAt(x, y - 1) : apfa::TT_GRASS;
                 bool showMerlons = (northK != apfa::TT_CASTLE_WALL && northK != apfa::TT_CASTLE_ROOF);
-                DrawRectangle(ix, iy, 16, 16, brickM);
+                groundRect(ix, iy, 16, 16, brickM);
                 // Crisp staggered running-bond ashlar courses
                 for (int r = 0; r < 3; ++r) {
                     int ry = iy + 4 + r * 4;
-                    DrawRectangle(ix, ry, 16, 1, mortar);
+                    groundRect(ix, ry, 16, 1, mortar);
                     int off = ((r + x) & 1) ? 4 : 8;
-                    DrawRectangle(ix + off, ry + 1, 1, 3, mortar);
-                    DrawRectangle(ix + ((off + 8) & 15), ry + 1, 1, 3, mortar);
-                    DrawRectangle(ix + ((off + 1) & 15), ry + 1, 5, 1, brickL);
+                    groundRect(ix + off, ry + 1, 1, 3, mortar);
+                    groundRect(ix + ((off + 8) & 15), ry + 1, 1, 3, mortar);
+                    groundRect(ix + ((off + 1) & 15), ry + 1, 5, 1, brickL);
                 }
                 if (showMerlons) {
                     // Crenellated sunlit parapet walkway & twin merlons
-                    DrawRectangle(ix, iy, 16, 4, mortar);
-                    DrawRectangle(ix, iy, 6, 4, brickL);
-                    DrawRectangle(ix + 1, iy, 4, 2, capHi);
-                    DrawRectangle(ix + 9, iy, 6, 4, brickL);
-                    DrawRectangle(ix + 10, iy, 4, 2, capHi);
-                    DrawRectangle(ix, iy + 4, 16, 1, capHi);
-                    DrawRectangle(ix, iy + 5, 16, 1, ink);
+                    groundRect(ix, iy, 16, 4, mortar);
+                    groundRect(ix, iy, 6, 4, brickL);
+                    groundRect(ix + 1, iy, 4, 2, capHi);
+                    groundRect(ix + 9, iy, 6, 4, brickL);
+                    groundRect(ix + 10, iy, 4, 2, capHi);
+                    groundRect(ix, iy + 4, 16, 1, capHi);
+                    groundRect(ix, iy + 5, 16, 1, ink);
                 } else {
-                    DrawRectangle(ix, iy, 16, 1, capHi);
+                    groundRect(ix, iy, 16, 1, capHi);
                 }
                 // Molded dark plinth shadow along base of south-facing walls
                 apfa::TownTileKind southK = (y + 1 < t.h) ? sampleAt(x, y + 1) : apfa::TT_GRASS;
                 if (southK != apfa::TT_CASTLE_WALL) {
-                    DrawRectangle(ix, iy + 13, 16, 2, brickD);
-                    DrawRectangle(ix, iy + 15, 16, 1, ink);
+                    groundRect(ix, iy + 13, 16, 2, brickD);
+                    groundRect(ix, iy + 15, 16, 1, ink);
                     if (isGreenClimate && ((th % 4u) == 0u)) {
-                        DrawRectangle(ix + 2 + (int)(th & 7u), iy + 12, 3, 3, Color{ 44, 114, 46, 255 });
-                        DrawRectangle(ix + 3 + (int)(th & 7u), iy + 11, 2, 2, Color{ 82, 162, 66, 255 });
+                        groundRect(ix + 2 + (int)(th & 7u), iy + 12, 3, 3, Color{ 44, 114, 46, 255 });
+                        groundRect(ix + 3 + (int)(th & 7u), iy + 11, 2, 2, Color{ 82, 162, 66, 255 });
                     }
                 }
             }
             // Crisp ground drop shadow immediately south of castle walls!
             if (tk != apfa::TT_CASTLE_WALL && tk != apfa::TT_WATERFALL && tk != apfa::TT_STAIRS &&
                 y > 0 && sampleAt(x, y - 1) == apfa::TT_CASTLE_WALL) {
-                DrawRectangle((int)sx, (int)sy, 16, 4, Color{ 14, 16, 24, 88 });
+                groundRect((int)sx, (int)sy, 16, 4, Color{ 14, 16, 24, 88 });
             }
 
             // Parcelyte crimson-shingled battlement parapet eave roof (TT_CASTLE_ROOF)
@@ -1745,21 +1894,21 @@ void townDraw() {
                 Color rMd = warmRoof ? Color{ 168, 44, 30, 255 } : Color{ 68, 104, 164, 255 };
                 Color rDk = warmRoof ? Color{ 106, 24, 18, 255 } : Color{ 40, 64, 112, 255 };
                 Color lip = warmRoof ? Color{ 214, 174, 136, 255 } : Color{ 192, 206, 224, 255 };
-                DrawRectangle(ix, iy, 16, 16, rMd);
-                DrawRectangle(ix, iy, 16, 1, ink);
-                DrawRectangle(ix, iy + 1, 16, 1, rHi);
+                groundRect(ix, iy, 16, 16, rMd);
+                groundRect(ix, iy, 16, 1, ink);
+                groundRect(ix, iy + 1, 16, 1, rHi);
                 for (int r = 0; r < 3; ++r) {
                     int ry = iy + 2 + r * 4;
-                    DrawRectangle(ix, ry + 3, 16, 1, rDk);
+                    groundRect(ix, ry + 3, 16, 1, rDk);
                     int off = ((r + x) & 1) ? 3 : 7;
                     for (int bx = 0; bx < 16; bx += 5) {
                         int sx0 = (bx + off) & 15;
-                        DrawRectangle(ix + sx0, ry, 1, 3, rDk);
-                        if (sx0 + 1 < 15) DrawRectangle(ix + sx0 + 1, ry + 1, 2, 1, rHi);
+                        groundRect(ix + sx0, ry, 1, 3, rDk);
+                        if (sx0 + 1 < 15) groundRect(ix + sx0 + 1, ry + 1, 2, 1, rHi);
                     }
                 }
-                DrawRectangle(ix, iy + 14, 16, 1, lip);
-                DrawRectangle(ix, iy + 15, 16, 1, ink);
+                groundRect(ix, iy + 14, 16, 1, lip);
+                groundRect(ix, iy + 15, 16, 1, ink);
             }
 
             // Animated sparkling Parcelyte twin castle waterfall (TT_WATERFALL)
@@ -1771,29 +1920,29 @@ void townDraw() {
                 Color wMd  = Color{ 62, 146, 228, 255 };
                 Color wLt  = Color{ 148, 218, 255, 255 };
                 Color foam = Color{ 238, 250, 255, 255 };
-                DrawRectangle(ix, iy, 16, 16, wDk);
-                DrawRectangle(ix, iy, 2, 16, rim);
-                DrawRectangle(ix + 14, iy, 2, 16, rim);
-                DrawRectangle(ix + 2, iy, 12, 16, wMd);
+                groundRect(ix, iy, 16, 16, wDk);
+                groundRect(ix, iy, 2, 16, rim);
+                groundRect(ix + 14, iy, 2, 16, rim);
+                groundRect(ix + 2, iy, 12, 16, wMd);
                 // Vertical scrolling sunlit cascade streams
                 for (int py = 0; py < 16; py += 4) {
                     int fy = iy + ((py + scroll) & 15);
                     int fh = std::min(3, (iy + 16) - fy);
-                    DrawRectangle(ix + 4, fy, 2, fh, wLt);
-                    DrawRectangle(ix + 10, fy, 2, fh, wLt);
+                    groundRect(ix + 4, fy, 2, fh, wLt);
+                    groundRect(ix + 10, fy, 2, fh, wLt);
                     int fy2 = iy + ((py + scroll + 2) & 15);
                     int fh2 = std::min(2, (iy + 16) - fy2);
-                    DrawRectangle(ix + 7, fy2, 2, fh2, foam);
+                    groundRect(ix + 7, fy2, 2, fh2, foam);
                 }
                 // Top crest lip & bottom billowing white splash foam!
                 if (y > 0 && sampleAt(x, y - 1) != apfa::TT_WATERFALL) {
-                    DrawRectangle(ix + 2, iy, 12, 2, foam);
-                    DrawRectangle(ix + 3, iy + 2, 10, 1, wLt);
+                    groundRect(ix + 2, iy, 12, 2, foam);
+                    groundRect(ix + 3, iy + 2, 10, 1, wLt);
                 }
                 if (y + 1 < t.h && sampleAt(x, y + 1) == apfa::TT_WATER) {
                     int pulse = ((int)(g.totalTime * 8.0f) + x) & 1;
-                    DrawRectangle(ix + 1, iy + 13 - pulse, 14, 3 + pulse, foam);
-                    DrawRectangle(ix + 2, iy + 12, 12, 1, wLt);
+                    groundRect(ix + 1, iy + 13 - pulse, 14, 3 + pulse, foam);
+                    groundRect(ix + 2, iy + 12, 12, 1, wLt);
                 }
             }
 
@@ -1805,20 +1954,20 @@ void townDraw() {
                 Color brickM = warmStone ? Color{ 142, 102, 74, 255 }  : Color{ 110, 126, 148, 255 };
                 Color ink    = Color{ 24, 15, 11, 255 };
                 // Crisp recessed arch floor shadow + stone jamb pillars
-                DrawRectangle(ix, iy, 16, 16, Color{ 18, 22, 34, 48 });
+                groundRect(ix, iy, 16, 16, Color{ 18, 22, 34, 48 });
                 bool isLeft = (sampleAt(x - 1, y) != apfa::TT_CASTLE_ARCH);
                 bool isRight = (sampleAt(x + 1, y) != apfa::TT_CASTLE_ARCH);
                 bool isTop = (sampleAt(x, y - 1) != apfa::TT_CASTLE_ARCH);
                 if (isTop) {
                     // Crenellated overhead stone arch lintel & radial voussoir keystones!
-                    DrawRectangle(ix, iy, 16, 4, brickM);
-                    DrawRectangle(ix + 1, iy, 5, 2, capHi);
-                    DrawRectangle(ix + 10, iy, 5, 2, capHi);
-                    DrawRectangle(ix, iy + 4, 16, 1, capHi);
-                    DrawRectangle(ix, iy + 5, 16, 1, ink);
+                    groundRect(ix, iy, 16, 4, brickM);
+                    groundRect(ix + 1, iy, 5, 2, capHi);
+                    groundRect(ix + 10, iy, 5, 2, capHi);
+                    groundRect(ix, iy + 4, 16, 1, capHi);
+                    groundRect(ix, iy + 5, 16, 1, ink);
                 }
-                if (isLeft)  DrawRectangle(ix, iy, 2, 16, brickM);
-                if (isRight) DrawRectangle(ix + 14, iy, 2, 16, brickM);
+                if (isLeft)  groundRect(ix, iy, 2, 16, brickM);
+                if (isRight) groundRect(ix + 14, iy, 2, 16, brickM);
             }
 
             // Arched stone/timber bridge balustrades along water-facing edges (Lufia II canal/moat feel!)
@@ -1827,20 +1976,20 @@ void townDraw() {
                 Color railLt{ 212, 194, 162, 240 };
                 Color railDk{ 94, 78, 58, 235 };
                 if (sampleAt(x, y - 1) == apfa::TT_WATER) {
-                    DrawRectangle(ix, iy, 16, 2, railLt);
-                    DrawRectangle(ix, iy + 2, 16, 1, railDk);
+                    groundRect(ix, iy, 16, 2, railLt);
+                    groundRect(ix, iy + 2, 16, 1, railDk);
                 }
                 if (sampleAt(x, y + 1) == apfa::TT_WATER) {
-                    DrawRectangle(ix, iy + 13, 16, 2, railLt);
-                    DrawRectangle(ix, iy + 15, 16, 1, railDk);
+                    groundRect(ix, iy + 13, 16, 2, railLt);
+                    groundRect(ix, iy + 15, 16, 1, railDk);
                 }
                 if (sampleAt(x - 1, y) == apfa::TT_WATER) {
-                    DrawRectangle(ix, iy, 2, 16, railLt);
-                    DrawRectangle(ix + 2, iy, 1, 16, railDk);
+                    groundRect(ix, iy, 2, 16, railLt);
+                    groundRect(ix + 2, iy, 1, 16, railDk);
                 }
                 if (sampleAt(x + 1, y) == apfa::TT_WATER) {
-                    DrawRectangle(ix + 14, iy, 2, 16, railLt);
-                    DrawRectangle(ix + 13, iy, 1, 16, railDk);
+                    groundRect(ix + 14, iy, 2, 16, railLt);
+                    groundRect(ix + 13, iy, 1, 16, railDk);
                 }
             }
 
@@ -1848,10 +1997,10 @@ void townDraw() {
             if (tk == apfa::TT_GRASS && isGreenClimate) {
                 uint32_t fh = apfa::owHash2(x, y, t.townSeed ^ 0xF10FE7u);
                 if ((fh % 11u) == 0u && g.assets.flowers[1].id != 0) {
-                    DrawTexturePro(g.assets.flowers[1], { 0, 0, 16, 16 },
+                    groundTex(g.assets.flowers[1], { 0, 0, 16, 16 },
                                    { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, gndTint);
                 } else if ((fh % 17u) == 0u && g.assets.flowers[0].id != 0) {
-                    DrawTexturePro(g.assets.flowers[0], { 0, 0, 16, 16 },
+                    groundTex(g.assets.flowers[0], { 0, 0, 16, 16 },
                                    { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, gndTint);
                 }
             }
@@ -1859,15 +2008,15 @@ void townDraw() {
             // Clean stone canal quay edge along northern bank of water tiles
             if (tk == apfa::TT_WATER) {
                 if (y > 0 && sampleAt(x, y - 1) != apfa::TT_WATER && sampleAt(x, y - 1) != apfa::TT_BRIDGE) {
-                    DrawRectangle((int)sx, (int)sy, 16, 3, Color{ 118, 110, 96, 215 });
-                    DrawRectangle((int)sx, (int)sy + 3, 16, 2, Color{ 28, 56, 98, 130 });
+                    groundRect((int)sx, (int)sy, 16, 3, Color{ 118, 110, 96, 215 });
+                    groundRect((int)sx, (int)sy + 3, 16, 2, Color{ 28, 56, 98, 130 });
                 }
                 float wave = sinf(g.totalTime * 2.4f + (float)x * 0.9f + (float)y * 1.3f);
                 if (wave > 0.42f)
-                    DrawRectangle((int)sx + 3, (int)sy + 7 + (x & 3), 6, 1, Fade(Color{ 210, 236, 255, 255 }, 0.52f));
+                    groundRect((int)sx + 3, (int)sy + 7 + (x & 3), 6, 1, Fade(Color{ 210, 236, 255, 255 }, 0.52f));
             }
             if (tk == apfa::TT_SOIL && g.assets.turnips.id != 0) {
-                DrawTexturePro(g.assets.turnips,
+                groundTex(g.assets.turnips,
                     { 0, 0, (float)g.assets.turnips.width, (float)g.assets.turnips.height },
                     { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, gndTint);
             }
@@ -1877,16 +2026,16 @@ void townDraw() {
                 const Color kStoneLt{ 218, 206, 182, 205 };
                 const Color kStoneDk{ 122, 108, 90, 205 };
                 if (!isCobbleGroup(sampleAt(x - 1, y))) {
-                    DrawRectangle((int)sx, (int)sy, 2, 16, kStoneDk);
-                    DrawRectangle((int)sx + 1, (int)sy, 1, 16, kStoneLt);
+                    groundRect((int)sx, (int)sy, 2, 16, kStoneDk);
+                    groundRect((int)sx + 1, (int)sy, 1, 16, kStoneLt);
                 }
                 if (!isCobbleGroup(sampleAt(x + 1, y))) {
-                    DrawRectangle((int)sx + 14, (int)sy, 2, 16, kStoneDk);
-                    DrawRectangle((int)sx + 14, (int)sy, 1, 16, kStoneLt);
+                    groundRect((int)sx + 14, (int)sy, 2, 16, kStoneDk);
+                    groundRect((int)sx + 14, (int)sy, 1, 16, kStoneLt);
                 }
                 if (y == 0 || y == t.h - 1 || x == 0 || x == t.w - 1) {
                     float pulse = 0.35f + 0.25f * sinf(g.totalTime * 2.6f);
-                    DrawRectangle((int)sx + 3, (int)sy + 6, 10, 3,
+                    groundRect((int)sx + 3, (int)sy + 6, 10, 3,
                                   Fade(Color{ 255, 224, 146, 255 }, pulse * 0.50f));
                 }
             }
@@ -1916,7 +2065,21 @@ void townDraw() {
     std::stable_sort(items.begin(), items.end(),
                      [](const DrawItem& a, const DrawItem& b) { return a.sortY < b.sortY; });
 
+    // Upright foot placement: 2D camera offset, or projected floor point + depth scale.
+    const float shSquash = m7On ? TownMode7View::kSinTilt : 1.0f;
+    auto place = [&](float wx, float wy, float& cx, float& fy, float& sc) {
+        if (m7On) m7->project(wx, wy, cx, fy, sc);
+        else { cx = wx - camXi; fy = wy - camYi; sc = 1.0f; }
+    };
+    auto onScreen = [&](float cx, float fy) {
+        return cx > -160.0f && cx < (float)g.vw + 160.0f && fy > -32.0f && fy < (float)g.vh + 48.0f;
+    };
+    auto shadowRect = [&](float rx, float ry, float rw, float rh, Color c) {
+        DrawRectangle((int)rx, (int)ry, std::max(1, (int)rw), std::max(1, (int)rh), c);
+    };
+
     for (const auto& it : items) {
+        float cx = 0.0f, fy = 0.0f, sc = 1.0f;
         if (it.kind == 0) {
             const auto& b = t.buildings[it.idx];
             Texture2D* tex = nullptr;
@@ -1935,15 +2098,16 @@ void townDraw() {
                 default: tex = &g.assets.house[std::max(0, std::min(4, (int)b.kind))]; break;
             }
             if (!tex || tex->id == 0) continue;
-            float cx = floorf(((float)b.tx + 0.5f) * TILE) - camXi;
-            float fy = (float)((b.ty + 1) * TILE) - camYi;
+            if (m7On) place(((float)b.tx + 0.5f) * TILE, (float)((b.ty + 1) * TILE), cx, fy, sc);
+            else { cx = floorf(((float)b.tx + 0.5f) * TILE) - camXi; fy = (float)((b.ty + 1) * TILE) - camYi; }
+            if (!onScreen(cx, fy)) continue;
             // Authentic SNES ground ambient occlusion & east-side diagonal cast drop shadow!
-            float halfW = (float)tex->width * 0.5f;
-            DrawRectangle((int)(cx - halfW + 3.0f), (int)(fy - 2.0f),
-                          tex->width, 5, Fade(Color{ 14, 24, 34, 255 }, 0.34f));
-            DrawRectangle((int)(cx + halfW - 1.0f), (int)(fy - (float)tex->height * 0.52f),
-                          5, (int)((float)tex->height * 0.52f) + 3,
-                          Fade(Color{ 14, 24, 34, 255 }, 0.26f));
+            float halfW = (float)tex->width * 0.5f * sc;
+            shadowRect(cx - halfW + 3.0f * sc, fy - 2.0f * sc,
+                       (float)tex->width * sc, 5.0f * sc * shSquash, Fade(Color{ 14, 24, 34, 255 }, 0.34f));
+            shadowRect(cx + halfW - 1.0f * sc, fy - (float)tex->height * 0.52f * sc,
+                       5.0f * sc, (float)((int)((float)tex->height * 0.52f) + 3) * sc,
+                       Fade(Color{ 14, 24, 34, 255 }, 0.26f));
             // Subtle per-town Lufia II architectural palette modulation (distinct regional identity:
             // terracotta Elcid, slate-blue moat town, indigo hill-town, spruce alpine, warm ochre!)
             static const Color kRoofTints[5] = {
@@ -1957,7 +2121,7 @@ void townDraw() {
                               ? bldTint
                               : kRoofTints[t.roofPalette % 5u];
             float bldPadBot = (b.kind == apfa::TB_TEMPLE) ? 1.0f : 0.0f;
-            texFootT(*tex, cx, fy + bldPadBot, thisBldTint);
+            texFootT(*tex, cx, fy + bldPadBot * sc, thisBldTint, sc);
         } else if (it.kind == 1) {
             const auto& p = t.props[it.idx];
             Texture2D* tex = nullptr;
@@ -2014,35 +2178,37 @@ void townDraw() {
                 int rot = (int)(p.variant % 2); // 0 north-south, 1 east-west
                 Texture2D& carTex = g.assets.car[carIdx];
                 if (carTex.id == 0) continue;
-                float cx = floorf(((float)p.tx + 0.5f) * TILE) - camXi;
-                float fy = floorf(((float)p.ty + 0.5f) * TILE) - camYi;
-                float rw = (float)carTex.width;   // native pixel-snapped 20x34!
-                float rh = (float)carTex.height;
+                place(((float)p.tx + 0.5f) * TILE, ((float)p.ty + 0.5f) * TILE, cx, fy, sc);
+                if (!m7On) { cx = floorf(cx); fy = floorf(fy); }
+                if (!onScreen(cx, fy)) continue;
+                float rw = (float)carTex.width * sc;   // native pixel-snapped 20x34!
+                float rh = (float)carTex.height * sc * shSquash;
                 float sw = rot ? rh : rw;
                 float sh = rot ? rw : rh;
-                DrawEllipse((int)(cx + 1.0f), (int)(fy + sh * 0.36f), sw * 0.44f, 3.5f,
+                DrawEllipse((int)(cx + sc), (int)(fy + sh * 0.36f), sw * 0.44f, 3.5f * sc * shSquash,
                             Fade(Color{ 10, 16, 26, 255 }, 0.46f));
-                DrawTexturePro(carTex, { 0, 0, rw, rh },
-                               { cx, fy - 2.0f, rw * 0.85f, rh * 0.85f },
+                DrawTexturePro(carTex, { 0, 0, (float)carTex.width, (float)carTex.height },
+                               { cx, fy - 2.0f * sc, rw * 0.85f, rh * 0.85f },
                                { rw * 0.425f, rh * 0.425f },
                                rot ? 90.0f : 0.0f, Color{ 244, 246, 252, 255 });
                 continue;
             }
             if (!tex || tex->id == 0) continue;
-            float cx = floorf(((float)p.tx + 0.5f) * TILE) - camXi;
-            float fy = (float)((p.ty + 1) * TILE) - camYi;
+            if (m7On) place(((float)p.tx + 0.5f) * TILE, (float)((p.ty + 1) * TILE), cx, fy, sc);
+            else { cx = floorf(((float)p.tx + 0.5f) * TILE) - camXi; fy = (float)((p.ty + 1) * TILE) - camYi; }
+            if (p.kind == apfa::TP_GATE_DOUBLE || (p.kind == apfa::TP_WELL && p.variant == 1))
+                cx += 8.0f * sc;
+            if (!onScreen(cx, fy)) continue;
             if (p.kind == apfa::TP_BARRIER) {
                 DrawTexturePro(*tex, { 0, 0, (float)tex->width, (float)tex->height },
-                               { cx - 14.0f, fy - 7.0f, 28.0f, 7.0f }, { 0, 0 }, 0.0f, WHITE);
+                               { cx - 14.0f * sc, fy - 7.0f * sc, 28.0f * sc, 7.0f * sc }, { 0, 0 }, 0.0f, WHITE);
                 continue;
             }
-            if (p.kind == apfa::TP_GATE_DOUBLE || (p.kind == apfa::TP_WELL && p.variant == 1))
-                cx += 8.0f;
             bool isTreeBorder = (p.kind == apfa::TP_TREE || p.kind == apfa::TP_PINE);
             if ((p.solid || isTreeBorder || p.kind == apfa::TP_GATE_POST) &&
                 p.kind != apfa::TP_FENCE_H && p.kind != apfa::TP_HEDGE && p.kind != apfa::TP_HEDGE_FLOWER) {
-                float rad = isTreeBorder ? (float)tex->width * 0.36f : (float)tex->width * 0.30f;
-                DrawEllipse((int)(cx + 1.0f), (int)fy - 1, rad, 3.0f, Fade(Color{ 14, 24, 30, 255 }, 0.32f));
+                float rad = (isTreeBorder ? (float)tex->width * 0.36f : (float)tex->width * 0.30f) * sc;
+                DrawEllipse((int)(cx + sc), (int)(fy - sc), rad, std::max(1.0f, 3.0f * sc * shSquash), Fade(Color{ 14, 24, 30, 255 }, 0.32f));
             }
             bool litProp = (p.kind == apfa::TP_CONE || p.kind == apfa::TP_TIRES ||
                             p.kind == apfa::TP_PITBARREL || p.kind == apfa::TP_TORCH ||
@@ -2059,43 +2225,47 @@ void townDraw() {
             else if (p.kind == apfa::TP_WELL && p.variant <= 1) propPadBot = 1.0f;
             else if (p.kind == apfa::TP_TREE && t.climate != apfa::OWC_SNOW && (p.variant % 3) == 1) propPadBot = 1.0f;
             else if (p.kind == apfa::TP_GATE_DOUBLE) propPadBot = 1.0f;
-            texFootT(*tex, cx, fy + propPadBot, thisPropTint);
+            texFootT(*tex, cx, fy + propPadBot * sc, thisPropTint, sc);
             if (p.kind == apfa::TP_WELL && p.variant >= 1) {
                 // Gentle animated water sparkle glints on plaza fountains & spring basins
                 int phase = ((int)(g.totalTime * 4.5f) + p.tx * 3) & 3;
-                int syOff = (p.variant == 1) ? -14 : -11;
+                float syOff = ((p.variant == 1) ? -14.0f : -11.0f) * sc;
+                float gs = std::max(1.0f, sc);
                 if (phase == 0 || phase == 2)
-                    DrawRectangle((int)cx - 5 + phase * 2, (int)fy + syOff, 2, 1, Color{ 235, 252, 255, 235 });
+                    DrawRectangle((int)(cx + (-5 + phase * 2) * sc), (int)(fy + syOff), (int)ceilf(2 * gs), (int)gs, Color{ 235, 252, 255, 235 });
                 if (phase == 1 || phase == 3)
-                    DrawRectangle((int)cx + 4 - phase, (int)fy + syOff - 2, 2, 1, Color{ 235, 252, 255, 225 });
+                    DrawRectangle((int)(cx + (4 - phase) * sc), (int)(fy + syOff - 2 * sc), (int)ceilf(2 * gs), (int)gs, Color{ 235, 252, 255, 225 });
             }
         } else if (it.kind == 2) {
             const auto& c = t.chests[it.idx];
             bool opened = g.openedChests.count(c.id) > 0;
             Texture2D& tex = opened ? g.assets.chestOpen : g.assets.chestClosed;
-            float cx = floorf(((float)c.tx + 0.5f) * TILE) - camXi;
-            float fy = (float)((c.ty + 1) * TILE) - camYi;
-            DrawEllipse((int)cx, (int)fy - 1, 6.0f, 2.5f, Fade(BLACK, 0.30f));
-            texFootT(tex, cx, fy, chrTint);
+            if (m7On) place(((float)c.tx + 0.5f) * TILE, (float)((c.ty + 1) * TILE), cx, fy, sc);
+            else { cx = floorf(((float)c.tx + 0.5f) * TILE) - camXi; fy = (float)((c.ty + 1) * TILE) - camYi; }
+            if (!onScreen(cx, fy)) continue;
+            DrawEllipse((int)cx, (int)(fy - sc), 6.0f * sc, std::max(1.0f, 2.5f * sc * shSquash), Fade(BLACK, 0.30f));
+            texFootT(tex, cx, fy, chrTint, sc);
         } else if (it.kind == 3) {
             const auto& n = sTown.npcs[it.idx];
             Texture2D& sheet = (n.heroKlassSprite >= 0 && n.heroKlassSprite < 3)
                 ? g.assets.heroWalk[n.heroKlassSprite]
                 : g.assets.npc[std::max(0, std::min((int)NS_KIND_COUNT - 1, n.npcSprite))];
             int frame = n.moving ? (1 + ((int)(n.animT * 6.0f) & 1)) : 0;
-            float cx = floorf(n.x * TILE) - camXi;
-            float fy = floorf((n.y + 0.35f) * TILE) - camYi;
-            DrawEllipse((int)cx, (int)fy - 2, 5.5f, 2.5f, Fade(BLACK, 0.32f));
-            drawCharT(sheet, n.facing, frame, cx, fy, n.facing == 2 && n.sideFlip, chrTint);
+            if (m7On) place(n.x * TILE, floorf((n.y + 0.35f) * TILE), cx, fy, sc);
+            else { cx = floorf(n.x * TILE) - camXi; fy = floorf((n.y + 0.35f) * TILE) - camYi; }
+            if (!onScreen(cx, fy)) continue;
+            DrawEllipse((int)cx, (int)(fy - 2.0f * sc), 5.5f * sc, std::max(1.0f, 2.5f * sc * shSquash), Fade(BLACK, 0.32f));
+            drawCharT(sheet, n.facing, frame, cx, fy, n.facing == 2 && n.sideFlip, chrTint, sc);
+            const float headY = fy - 39.0f * sc;
             if (n.heroKlassSprite >= 0) {
                 float bob = sinf(g.totalTime * 4.2f) * 1.6f;
-                drawWorldLabel("PIP!", cx, fy - 39.0f + bob, Color{ 255, 234, 124, 255 }, 8);
+                drawWorldLabel("PIP!", cx, headY + bob, Color{ 255, 234, 124, 255 }, 8);
             } else if (n.isTutorialGuide && !(g.tutorialMask & TUT_MENTOR)) {
                 float bob = sinf(g.totalTime * 4.2f) * 1.6f;
-                drawWorldLabel("GUIDE!", cx, fy - 39.0f + bob, Color{ 255, 234, 124, 255 }, 8);
+                drawWorldLabel("GUIDE!", cx, headY + bob, Color{ 255, 234, 124, 255 }, 8);
             } else if (n.isTutorialGuide && !(g.tutorialMask & TUT_SPAR)) {
                 float bob = sinf(g.totalTime * 3.6f) * 1.4f;
-                drawWorldLabel("SPAR?", cx, fy - 39.0f + bob, Color{ 148, 240, 178, 255 }, 8);
+                drawWorldLabel("SPAR?", cx, headY + bob, Color{ 148, 240, 178, 255 }, 8);
             }
             if (t.isStartTown && n.spec.questId >= 0) {
                 char qm = 0;
@@ -2124,21 +2294,25 @@ void townDraw() {
                     char mbuf[2] = { qm, 0 };
                     float bob = sinf(g.totalTime * 3.5f + (float)it.idx) * 1.5f;
                     Color mc = (qm == '?') ? Color{ 130, 245, 165, 255 } : Color{ 255, 228, 120, 255 };
-                    drawWorldLabel(mbuf, cx, fy - 39.0f + bob, mc, 8);
+                    drawWorldLabel(mbuf, cx, headY + bob, mc, 8);
                 }
             }
         } else {
             int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
-            float cx = floorf(g.px * TILE) - camXi;
-            float fy = floorf((g.py + 0.35f) * TILE) - camYi;
-            if (g.interactT > 0.0f) fy -= sinf((0.22f - g.interactT) * 14.0f) * 2.0f;
-            DrawEllipse((int)cx, (int)fy - 2, 6.0f, 3.0f, Fade(BLACK, 0.34f));
+            if (m7On) place(g.px * TILE, floorf((g.py + 0.35f) * TILE), cx, fy, sc);
+            else { cx = floorf(g.px * TILE) - camXi; fy = floorf((g.py + 0.35f) * TILE) - camYi; }
+            if (g.interactT > 0.0f) fy -= sinf((0.22f - g.interactT) * 14.0f) * 2.0f * sc;
+            DrawEllipse((int)cx, (int)(fy - 2.0f * sc), 6.0f * sc, std::max(1.0f, 3.0f * sc * shSquash), Fade(BLACK, 0.34f));
             drawHeroWalkSprite(g.party[0], g.facing, frame,
-                               { floorf(cx - 12.0f), floorf(fy - 32.0f), 24.0f, 32.0f },
+                               { floorf(cx - 12.0f * sc), floorf(fy - 32.0f * sc), 24.0f * sc, 32.0f * sc },
                                g.facing == 2 && g.sideFlip, chrTint);
         }
     }
 
-    drawClickFlash();
-    drawBlockedPulse();
+    if (!m7On) {
+        drawClickFlash();
+        drawBlockedPulse();
+    } else {
+        drawText("F3: 2D", 5, g.vh - 10, Color{ 235, 240, 255, 220 }, 8);
+    }
 }
