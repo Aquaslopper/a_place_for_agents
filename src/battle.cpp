@@ -7,10 +7,52 @@
 
 enum BattlePhase : uint8_t {
     BP_INTRO = 0, BP_ACTIVE, BP_COMMAND, BP_MAGIC, BP_ITEM, BP_TARGET_FOE, BP_TARGET_ALLY,
+    BP_RESOLVING,               // a cast is playing out; ATB holds its breath
     BP_VICTORY, BP_DEFEAT, BP_FLED
 };
 
+// Cheap legacy sprites stay for the odd sparkle; the PVFX sheets carry the show.
 enum FxKind : uint8_t { FX_SLASH = 0, FX_FIREBALL, FX_SPARK, FX_SPARKLE, FX_IMPACT, FX_POOF };
+
+// One scheduled spell/attack effect. The damage is applied at `impactT`, not
+// when the player presses the button, so the number lands with the picture.
+struct BattleFx {
+    FxKind kind = FX_SLASH;
+    float x = 0, y = 0, life = 0, maxLife = 0;
+    bool legacy = true;
+
+    int pvfx = -1;               // FxPvfx, when this is a sheet animation
+    int frames = 1, frameMs = 70;
+    bool loop = false;
+    float pivotX = 0, pivotY = 0; // anchor inside the cell, source pixels
+    float sx = 1.0f, sy = 1.0f;   // scale, applied outside the atlas cell
+    float rot = 0.0f;             // degrees, spun about the pivot
+    bool flip = false;            // mirror about the pivot
+    float t = 0.0f;               // seconds alive
+    float t0 = 0.0f;              // start time in the beat's clock
+    bool hitDone = true;          // nothing to resolve (plain legacy spark)
+    float impactT = 0.0f;
+    int foeIdx = -1, heroIdx = -1; // damage target, resolved on impact
+    int dmg = 0;
+    bool crit = false;
+    bool poison = false;
+    bool kill = false;            // foe was finished off by this hit
+    uint8_t rank = 0;             // ElemRank, for WEAK!/RESIST tags
+    Color tint = WHITE;
+    Color glow = BLANK;           // additive halo behind the effect
+};
+
+// A whole action's worth of effects, played on one clock while the ATB waits.
+struct FxBeat {
+    float t = 0.0f;
+    std::vector<BattleFx> items;
+    int pending = 0;              // effects that still have damage to resolve
+};
+
+// Result-screen reveal stages (Lufia-ish, one beat at a time).
+enum ResultStage : uint8_t { RES_NONE = 0, RES_TITLE, RES_REWARDS, RES_LEVELS, RES_DONE };
+// How the party leaves the field.
+enum BattleExit : uint8_t { EXIT_NONE = 0, EXIT_CURTAIN, EXIT_GAMEOVER };
 
 struct BattleEnemy {
     EnemyKind kind = EN_SLIME;
@@ -31,17 +73,19 @@ struct BattleEnemy {
     float x = 0, y = 0;
     float hitT = 0;
     float lungeT = 0;
+    float fade = 1.0f;           // death collapse: 1 alive .. 0 gone
+    bool collapsing = false;     // finished off; fades instead of vanishing
+    float hitFlash = 0.0f;       // white flash on the killing blow
+    bool charging = false;       // mid cast, shows a school glow at the feet
+    int  chargePvfx = -1;
 };
 
 struct Floater {
     std::string text;
     float x, y, vy, life;
     Color col;
-};
-
-struct BattleFx {
-    FxKind kind;
-    float x, y, life, maxLife;
+    float delay = 0.0f;          // hold before it starts rising
+    float scale = 1.0f;          // punchier for crits and level-ups
 };
 
 struct BattleState {
@@ -71,9 +115,36 @@ struct BattleState {
     int zoneLevel = 1;
     Biome backdropBiome = BI_MEADOW;
     bool isSeaBattle = false;
+
+    // --- effect scheduling -------------------------------------------------
+    FxBeat beat;                 // the action currently playing out
+    float flash = 0.0f;          // full-screen flash strength
+    Color flashCol = WHITE;
+
+    // --- victory / flee / defeat ------------------------------------------
+    ResultStage resStage = RES_NONE;
+    float resT = 0.0f;
+    bool  resReady = false;      // prompt is live, input is accepted
+    bool  resRushed = false;     // player skipped the reveal
+    float xpShown = 0.0f, gilShown = 0.0f;
+    int   levelCount = 0;
+    int   resLevelShown = 0;
+    float victoryHold = 0.0f;    // arena stays clean this long after the deaths
+    float resTransition = 0.0f;  // 0..1 opacity of the whole result overlay
+    BattleExit exitState = EXIT_NONE;
+    float exitT = 0.0f;
 };
 
 static BattleState B;
+
+// The result overlay fades in once and stays opaque: it dims the arena, then the
+// window pops a beat later. Stage deadlines are absolute positions on that clock.
+static constexpr float RES_FADE_IN = 0.22f;
+static constexpr float TITLE_AT    = 0.30f;
+static constexpr float REWARDS_AT  = 0.52f;
+static constexpr float LEVELS_AT   = 0.74f;
+static constexpr float DONE_AT     = 0.99f;
+
 MusicCue battleMusicCue() {
     if (B.phase == BP_VICTORY) return MUS_VICTORY;
     if (B.phase == BP_DEFEAT) return MUS_GAMEOVER;
@@ -86,10 +157,6 @@ bool battleIsActive() { return g.mode == MODE_BATTLE; }
 
 static void spawnFloater(const std::string& t, float x, float y, Color c) {
     B.floaters.push_back({ t, x, y, -26.0f, 1.15f, c });
-}
-
-static void spawnFx(FxKind kind, float x, float y, float dur = 0.34f) {
-    B.fx.push_back({ kind, x, y, dur, dur });
 }
 
 static void setBanner(const std::string& s, float dur = 1.6f) {
@@ -148,6 +215,222 @@ static int aliveFoeCount() {
 static int aliveHeroCount() {
     int n = 0; for (int i = 0; i < 3; i++) if (heroJoined(i) && !g.party[i].ko) n++;
     return n;
+}
+
+// ================================================================ effect layer
+// A PVFX sheet at `age` seconds old, anchored on (x, y). Pure drawing, no state.
+static void drawPvfxSheet(const BattleFx& e, float x, float y, float age,
+                          Color tint, float alpha, float extraRot = 0.0f) {
+    if (e.pvfx < 0 || e.pvfx >= FXPV_COUNT) return;
+    Texture2D& tex = g.assets.fxPvfx[e.pvfx];
+    if (!tex.id) return;
+    const FxPvfxDef& d = FX_PVFX[e.pvfx];
+    int frame = (int)floorf(age * 1000.0f / std::max(1, e.frameMs));
+    if (d.loop) frame = ((frame % d.frames) + d.frames) % d.frames;
+    else frame = std::max(0, std::min(d.frames - 1, frame));
+    const int col = frame % d.cols, row = frame / d.cols;
+    Rectangle src{ (float)(col * d.cellW), (float)(row * d.cellH),
+                   (float)d.cellW, (float)d.cellH };
+    const float sc = (e.sx > 0.0f ? e.sx : 1.0f);
+    if (e.flip) { src.x += src.width; src.width = -src.width; }   // mirror in place
+    Vector2 origin{ (float)d.pivotX, (float)d.pivotY };
+    Rectangle dst{ floorf(x), floorf(y), (float)d.cellW * sc, (float)d.cellH * sc };
+    Color c = tint; c.a = (unsigned char)std::max(0, std::min(255, (int)(alpha * 255.0f)));
+    DrawTexturePro(tex, src, dst, origin, e.rot + extraRot, c);
+}
+
+static FxPvfx spellPvfx(const SpellDef& sp) {
+    const char* n = sp.name;
+    if (sp.ally) {
+        if (strcmp(n, "Revive") == 0) return FXPV_HOLY_RESURRECT;
+        if (strcmp(n, "Cure All") == 0) return FXPV_HOLY_ANGEL_FEATHERS;
+        if (strcmp(n, "Sanctuary") == 0) return FXPV_HOLY_REGEN_AURA;
+        if (strcmp(n, "Last Stand") == 0) return FXPV_HOLY_SHIELD_BUBBLE;
+        return FXPV_HOLY_HOLY_HEAL;
+    }
+    if (strcmp(n, "Power Slash") == 0 || strcmp(n, "Backstab") == 0 ||
+        strcmp(n, "Power Shot") == 0) return FXPV_MELEE_SWORD_COMBO;
+    if (strcmp(n, "Shield Bash") == 0) return FXPV_IMPACTS_PARRY;
+    if (strcmp(n, "Whirlwind") == 0) return FXPV_WIND_WHIRLWIND;
+    if (strcmp(n, "Fan Knives") == 0) return FXPV_WIND_WIND_GUST;
+    if (strcmp(n, "Venom Edge") == 0) return FXPV_MELEE_SHADOW_CLAW;
+    if (strcmp(n, "Shadow Cut") == 0) return FXPV_SHADOW_SHADOW_BOLT;
+    if (strcmp(n, "Quick Cut") == 0) return FXPV_MELEE_SPEAR_THRUST;
+    if (strcmp(n, "Fire") == 0) return FXPV_FIRE_FIREBALL_IMPACT;
+    if (strcmp(n, "Firaga") == 0) return FXPV_FIRE_FIRE_PILLAR;
+    if (strcmp(n, "Spark") == 0) return FXPV_LIGHTNING_LIGHTNING_STRIKE;
+    if (strcmp(n, "Frost") == 0) return FXPV_ICE_ICE_SPIKE;
+    if (strcmp(n, "Stormcall") == 0) return FXPV_LIGHTNING_CHAIN_LIGHTNING;
+    if (strcmp(n, "Holy Bolt") == 0 || strcmp(n, "Holy Strike") == 0) return FXPV_HOLY_DIVINE_BEAM;
+    if (strcmp(n, "Storm Arrow") == 0) return FXPV_LIGHTNING_BALL_LIGHTNING;
+    if (strcmp(n, "Volley") == 0) return FXPV_PROJECTILES_ARROW_IMPACT;
+    if (strcmp(n, "Gale Arrow") == 0) return FXPV_WIND_WIND_BLADE;
+    switch (sp.school) {
+        case SCH_FIRE:  return FXPV_FIRE_FIREBALL_IMPACT;
+        case SCH_STORM: return FXPV_LIGHTNING_STATIC_BURST;
+        case SCH_HOLY:  return FXPV_HOLY_HOLY_SMITE;
+        default:        return FXPV_IMPACTS_HIT_SPARK;
+    }
+}
+
+// Enemy skills map by school + area, so new species get effects for free.
+static FxPvfx enemyPvfx(const EnemyActionDef& act) {
+    const bool aoe = (act.flags & EAF_AOE) != 0;
+    switch (act.school) {
+        case SCH_FIRE:  return aoe ? FXPV_EXPLOSIONS_FIRE_NOVA : FXPV_FIRE_FIREBALL_IMPACT;
+        case SCH_STORM: return aoe ? FXPV_LIGHTNING_CHAIN_LIGHTNING : FXPV_LIGHTNING_STATIC_BURST;
+        case SCH_HOLY:  return FXPV_HOLY_HOLY_SMITE;
+        default:        return aoe ? FXPV_WIND_WIND_GUST : FXPV_IMPACTS_HIT_SPARK;
+    }
+}
+
+static Color schoolGlowColor(int school) {
+    switch (school) {
+        case SCH_FIRE:  return Color{ 255, 148, 64, 255 };
+        case SCH_STORM: return Color{ 140, 200, 255, 255 };
+        case SCH_HOLY:  return Color{ 255, 236, 150, 255 };
+        default:        return Color{ 226, 226, 236, 255 };
+    }
+}
+
+// Damage maths lives further down; these forward declarations let the effect
+// scheduler resolve a hit the frame its animation lands.
+static int physicalDamage(int atk, int def, bool defenderBackRow, bool defending, bool& crit,
+                          int critChance = 10, float elemMult = 1.0f);
+static int magicDamage(int mag, int power, int targetSpirit, float elemMult = 1.0f);
+static inline int heroSpirit(const Hero& h);
+static void checkBattleEnd();
+static void endHeroTurn();
+static void finishBeat();
+
+static BattleFx makeSheetFx(FxPvfx id, float x, float y, float start, float scale = 1.0f) {
+    BattleFx e;
+    e.legacy = false;
+    e.pvfx = id;
+    e.x = x; e.y = y;
+    e.t0 = start;
+    const FxPvfxDef& d = FX_PVFX[id];
+    e.frames = d.frames;
+    e.frameMs = d.frameMs;
+    e.loop = d.loop;
+    e.pivotX = (float)d.pivotX;
+    e.pivotY = (float)d.pivotY;
+    e.sx = e.sy = scale;
+    e.maxLife = (float)d.frames * (float)d.frameMs / 1000.0f;
+    return e;
+}
+
+static void queueFx(const BattleFx& e) {
+    B.beat.items.push_back(e);
+    if (!e.hitDone) B.beat.pending++;
+}
+
+// Splash a small glow behind an effect.
+static void withGlow(BattleFx& e, Color glow) { e.glow = glow; }
+
+// Legacy pop used by the plain "X attacks!" paths: still has a real beat, so a
+// basic attack reads as wind-up -> impact rather than a number appearing.
+static void spawnFx(FxKind kind, float x, float y, float dur = 0.34f) {
+    BattleFx e;
+    e.legacy = true;
+    e.kind = kind; e.x = x; e.y = y;
+    e.life = e.maxLife = dur;
+    B.fx.push_back(e);
+}
+
+static void applyFoeHit(BattleFx& e) {
+    if (e.foeIdx < 0 || e.foeIdx >= (int)B.foes.size()) return;
+    BattleEnemy& f = B.foes[e.foeIdx];
+    if (!f.alive || e.dmg <= 0) return;
+    int dmg = e.dmg;
+    if (f.defending) dmg = std::max(1, dmg / 2);
+    f.hp = std::max(0, f.hp - dmg);
+    f.hitT = 0.26f;
+    float dw = 0.0f, dh = 0.0f;
+    foeDrawSize(f, dw, dh);
+    const bool isWeak   = (e.rank == ER_A || e.rank == ER_B);
+    const bool isResist = (e.rank == ER_D || e.rank == ER_E);
+    char buf[32];
+    snprintf(buf, sizeof(buf), e.crit ? "%d!" : "%d", dmg);
+    Color col = isWeak   ? Color{ 255, 224, 96, 255 }
+              : isResist ? Color{ 165, 195, 225, 255 }
+              : (e.crit    ? Color{ 255, 232, 130, 255 } : WHITE);
+    spawnFloater(buf, foeScreenX(f), foeScreenY(f) - dh * 0.72f - 4.0f, col);
+    B.floaters.back().scale = e.crit ? 1.25f : 1.0f;
+    if (isWeak)
+        spawnFloater("WEAK!", foeScreenX(f), foeScreenY(f) - dh * 0.72f - 17.0f, Color{ 255, 185, 80, 255 });
+    else if (isResist)
+        spawnFloater("RESIST", foeScreenX(f), foeScreenY(f) - dh * 0.72f - 17.0f, Color{ 148, 186, 230, 255 });
+    playSoundIf(e.kind == FX_SLASH ? g.assets.sword : g.assets.spell);
+    if (f.hp <= 0) {
+        f.alive = false;
+        f.collapsing = true;
+        f.hitFlash = 0.18f;
+        f.fade = 1.0f;
+        B.xpGain += f.xp;
+        B.gilGain += f.gil;
+        g.defeatedCount++;
+        spawnFx(FX_POOF, foeScreenX(f), foeScreenY(f) - 14, 0.45f);
+        if (f.kind == EN_SLIME || f.kind == EN_FROST_SLIME || f.kind == EN_BOG_SLIME ||
+            (!f.boss && g.battleReturn == MODE_OVERWORLD && g.quests[QUEST_SLIMES].state == QS_ACTIVE)) {
+            g.slimesSlain++;
+            if (g.quests[QUEST_SLIMES].state == QS_ACTIVE)
+                g.quests[QUEST_SLIMES].progress = std::min(6, g.slimesSlain);
+        }
+        if (f.kind == EN_SLIME_KING) {
+            // The guards can still defeat the party. Do not open a region or
+            // grant its key until the whole encounter has actually been won.
+            B.kingKilled = true;
+        } else if (f.drop >= 0 && f.drop < IT_COUNT && f.drop != IT_CROWN &&
+                   GetRandomValue(0, 99) < f.dropChance) {
+            addItem(f.drop, 1, true);
+            B.rewards.push_back(std::string("Found ") + itemDef(f.drop).name + "!");
+        }
+    }
+}
+
+static void applyHeroHit(BattleFx& e) {
+    if (e.heroIdx < 0 || e.heroIdx >= 3) return;
+    Hero& h = g.party[e.heroIdx];
+    if (h.ko || e.dmg <= 0) return;
+    h.hp = std::max(0, h.hp - e.dmg);
+    B.heroHitT[e.heroIdx] = 0.28f;
+    B.screenShake = std::max(B.screenShake, e.crit ? 0.22f : 0.12f);
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%d", e.dmg);
+    spawnFloater(buf, heroX(e.heroIdx), heroY(e.heroIdx) - 18, Color{ 255, 110, 110, 255 });
+    B.floaters.back().scale = e.crit ? 1.2f : 1.0f;
+    playSoundIf(g.assets.hit);
+    if (h.hp <= 0) {
+        h.ko = true;
+        h.poisoned = false;
+        B.atb[e.heroIdx] = 0;
+        spawnFloater("K.O.", heroX(e.heroIdx), heroY(e.heroIdx) - 30, Color{ 255, 80, 80, 255 });
+    } else if (e.poison && !h.poisoned && GetRandomValue(0, 99) < 22) {
+        h.poisoned = true;
+        spawnFloater("POISON!", heroX(e.heroIdx), heroY(e.heroIdx) - 30, Color{ 195, 115, 255, 255 });
+    }
+}
+
+// Land every hit that has come due on this beat's clock.
+static void tickBeatHits() {
+    bool landed = false;
+    for (auto& e : B.beat.items) {
+        if (e.hitDone || B.beat.t < e.t0 + e.impactT) continue;
+        e.hitDone = true;
+        if (B.beat.pending > 0) B.beat.pending--;
+        if (e.foeIdx >= 0) applyFoeHit(e);
+        else if (e.heroIdx >= 0) applyHeroHit(e);
+        landed = true;
+    }
+    if (landed) checkBattleEnd();
+}
+
+// Start playing an action. From here the ATB waits until every hit has landed.
+static void beginBeat() {
+    if (B.beat.items.empty()) { endHeroTurn(); return; }
+    B.beat.t = 0.0f;
+    B.phase = BP_RESOLVING;
 }
 
 void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fieldMonsterId,
@@ -283,7 +566,7 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
 
 // ================================================================ damage math
 static int physicalDamage(int atk, int def, bool defenderBackRow, bool defending, bool& crit,
-                          int critChance = 10, float elemMult = 1.0f) {
+                          int critChance, float elemMult) {
     float r = 0.88f + hashf(GetRandomValue(0, 9999), (int)(g.totalTime * 100), 17u) * 0.24f;
     float base = std::max(1.0f, atk * 1.45f - def * 0.65f);
     crit = (GetRandomValue(0, 99) < std::max(0, std::min(60, critChance)));
@@ -299,7 +582,7 @@ static int physicalDamage(int atk, int def, bool defenderBackRow, bool defending
 }
 
 // RM2k3 spirit-defended magic formula with A-E attribute rank multiplier.
-static int magicDamage(int mag, int power, int targetSpirit, float elemMult = 1.0f) {
+static int magicDamage(int mag, int power, int targetSpirit, float elemMult) {
     float r = 0.90f + hashf(GetRandomValue(0, 9999), (int)(g.totalTime * 100), 23u) * 0.20f;
     float base = std::max(2.0f, (power + mag * 1.50f) - targetSpirit * 0.72f);
     base *= elemMult;
@@ -331,113 +614,77 @@ static FxKind spellFxKind(int fx) {
 
 static void checkBattleEnd();
 
+// ------------------------------------------------------------------ legacy
+// The plain "X attacks!" paths still resolve immediately; the visible hit is a
+// short legacy pop on top, so nothing draws before the beat finishes.
 static void damageFoe(int idx, int dmg, bool crit, ElemRank rank, FxKind fx = FX_SLASH) {
-    BattleEnemy& f = B.foes[idx];
-    if (!f.alive) return;
-    if (f.defending) dmg = std::max(1, dmg / 2);
-    f.hp = std::max(0, f.hp - dmg);
-    f.hitT = 0.26f;
-    float dw = 0.0f, dh = 0.0f;
-    foeDrawSize(f, dw, dh);
-    spawnFx(crit ? FX_IMPACT : fx, foeScreenX(f), foeScreenY(f) - dh * 0.50f);
-    const bool isWeak   = (rank == ER_A || rank == ER_B);
-    const bool isResist = (rank == ER_D || rank == ER_E);
-    char buf[32];
-    snprintf(buf, sizeof(buf), crit ? "%d!" : "%d", dmg);
-    Color col = isWeak   ? Color{ 255, 224, 96, 255 }
-              : isResist ? Color{ 165, 195, 225, 255 }
-              : (crit    ? Color{ 255, 232, 130, 255 } : WHITE);
-    spawnFloater(buf, foeScreenX(f), foeScreenY(f) - dh * 0.72f - 4.0f, col);
-    if (isWeak)
-        spawnFloater("WEAK!", foeScreenX(f), foeScreenY(f) - dh * 0.72f - 17.0f, Color{ 255, 185, 80, 255 });
-    else if (isResist)
-        spawnFloater("RESIST", foeScreenX(f), foeScreenY(f) - dh * 0.72f - 17.0f, Color{ 148, 186, 230, 255 });
-    playSoundIf(fx == FX_SLASH ? g.assets.sword : g.assets.spell);
-    if (f.hp <= 0) {
-        f.alive = false;
-        B.xpGain += f.xp;
-        B.gilGain += f.gil;
-        g.defeatedCount++;
-        spawnFx(FX_POOF, foeScreenX(f), foeScreenY(f) - 14, 0.45f);
-        if (f.kind == EN_SLIME || f.kind == EN_FROST_SLIME || f.kind == EN_BOG_SLIME ||
-            (!f.boss && g.battleReturn == MODE_OVERWORLD && g.quests[QUEST_SLIMES].state == QS_ACTIVE)) {
-            g.slimesSlain++;
-            if (g.quests[QUEST_SLIMES].state == QS_ACTIVE)
-                g.quests[QUEST_SLIMES].progress = std::min(6, g.slimesSlain);
-        }
-        if (f.kind == EN_SLIME_KING) {
-            // The guards can still defeat the party. Do not open a region or
-            // grant its key until the whole encounter has actually been won.
-            B.kingKilled = true;
-        } else if (f.drop >= 0 && f.drop < IT_COUNT && f.drop != IT_CROWN &&
-                   GetRandomValue(0, 99) < f.dropChance) {
-            addItem(f.drop, 1, true);
-            B.rewards.push_back(std::string("Found ") + itemDef(f.drop).name + "!");
-        }
-    }
+    if (idx < 0 || idx >= (int)B.foes.size()) return;
+    BattleFx e;
+    e.foeIdx = idx;
+    e.dmg = dmg;
+    e.crit = crit;
+    e.rank = (uint8_t)rank;
+    e.kind = fx;
+    applyFoeHit(e);
     checkBattleEnd();
 }
 
 static void damageHero(int idx, int dmg, bool crit, bool canPoison = false) {
-    Hero& h = g.party[idx];
-    if (h.ko) return;
-    h.hp = std::max(0, h.hp - dmg);
-    B.heroHitT[idx] = 0.28f;
-    B.screenShake = std::max(B.screenShake, crit ? 0.22f : 0.12f);
-    spawnFx(crit ? FX_IMPACT : FX_SLASH, heroX(idx), heroY(idx) - 10);
-    char buf[32];
-    snprintf(buf, sizeof(buf), "%d", dmg);
-    spawnFloater(buf, heroX(idx), heroY(idx) - 18, Color{ 255, 110, 110, 255 });
-    playSoundIf(g.assets.hit);
-    if (h.hp <= 0) {
-        h.ko = true;
-        h.poisoned = false;
-        B.atb[idx] = 0;
-        spawnFloater("K.O.", heroX(idx), heroY(idx) - 30, Color{ 255, 80, 80, 255 });
-    } else if (canPoison && !h.poisoned && GetRandomValue(0, 99) < 22) {
-        h.poisoned = true;
-        spawnFloater("POISON!", heroX(idx), heroY(idx) - 30, Color{ 195, 115, 255, 255 });
-    }
+    BattleFx e;
+    e.heroIdx = idx;
+    e.dmg = dmg;
+    e.crit = crit;
+    e.poison = canPoison;
+    e.kind = crit ? FX_IMPACT : FX_SLASH;
+    applyHeroHit(e);
     checkBattleEnd();
+}
+
+// Shut the book on a won fight: rewards, quest flags, XP, level-ups. Called
+// once, from finishBeat, after the last effect of the final action has landed.
+static void bankVictory() {
+    B.phase = BP_VICTORY;
+    B.phaseT = 0.0f;
+    B.victoryHold = B.isBoss ? 1.45f : 0.95f;
+    B.resStage = RES_NONE;
+    B.resT = 0.0f;
+    B.resReady = false;
+    g.gil += B.gilGain;
+    if (B.fieldMonsterId != 0) g.defeatedMonsters.insert(B.fieldMonsterId);
+    if (B.kingKilled) {
+        g.bossDefeated = true;
+        if (itemCount(IT_CROWN) == 0) {
+            addItem(IT_CROWN, 1, true);
+            B.crownDropped = true;
+        }
+        if (g.quests[QUEST_CROWN].state == QS_ACTIVE) g.quests[QUEST_CROWN].progress = 1;
+        B.rewards.push_back("Crown reclaimed! Return to Chief Rowan.");
+    } else if (B.guardianReward == GUARDIAN_WAYSTONE) {
+        g.hasWaystone = true;
+        B.rewards.push_back("Waystone found! Vault cleared.");
+    } else if (B.guardianReward == GUARDIAN_FRONTIER) {
+        g.frontierGuardian = true;
+        addItem(IT_ELIXIR, 1, true);
+        B.rewards.push_back("Frontier guardian felled! Elixir found.");
+    }
+    B.levelCount = 0;
+    for (int i = 0; i < 3; i++) {
+        if (!heroJoined(i)) continue;
+        Hero& h = g.party[i];
+        int share = h.ko ? std::max(1, B.xpGain / 4) : B.xpGain;
+        h.xp += share;
+        if (levelUpCheck(h) > 0) B.levelCount++;
+    }
+    setBanner(B.kingKilled ? "The Works Phantom yields the Crown!"
+                          : (B.isBoss ? "The vault guardian falls!" : "Victory!"), 2.2f);
 }
 
 static void checkBattleEnd() {
     if (B.phase == BP_VICTORY || B.phase == BP_DEFEAT || B.phase == BP_FLED) return;
+    // A cast in flight is allowed to finish before anyone is declared the loser.
+    if (B.phase == BP_RESOLVING) return;
     if (aliveFoeCount() == 0) {
-        B.phase = BP_VICTORY;
-        B.phaseT = 0.45f;
-        g.gil += B.gilGain;
-        if (B.fieldMonsterId != 0) g.defeatedMonsters.insert(B.fieldMonsterId);
-        if (B.kingKilled) {
-            g.bossDefeated = true;
-            if (itemCount(IT_CROWN) == 0) {
-                addItem(IT_CROWN, 1, true);
-                B.crownDropped = true;
-            }
-            if (g.quests[QUEST_CROWN].state == QS_ACTIVE) g.quests[QUEST_CROWN].progress = 1;
-            B.rewards.push_back("Crown reclaimed! Return to Chief Rowan.");
-        } else if (B.guardianReward == GUARDIAN_WAYSTONE) {
-            g.hasWaystone = true;
-            B.rewards.push_back("Waystone found! Vault cleared.");
-        } else if (B.guardianReward == GUARDIAN_FRONTIER) {
-            g.frontierGuardian = true;
-            addItem(IT_ELIXIR, 1, true);
-            B.rewards.push_back("Frontier guardian felled! Elixir found.");
-        }
-        for (int i = 0; i < 3; i++) {
-            if (!heroJoined(i)) continue;
-            Hero& h = g.party[i];
-            int share = h.ko ? std::max(1, B.xpGain / 4) : B.xpGain;
-            h.xp += share;
-            if (levelUpCheck(h) > 0) {
-                char buf[64];
-                snprintf(buf, sizeof(buf), "%s reached Lv.%d!", heroDisplayName(h), h.level);
-                B.rewards.push_back(buf);
-            }
-        }
-        playSoundIf(g.assets.levelup);
-        setBanner(B.kingKilled ? "The Works Phantom yields the Crown!"
-                              : (B.isBoss ? "The vault guardian falls!" : "Victory!"), 4.0f);
+        bankVictory();
     } else if (aliveHeroCount() == 0) {
         B.phase = BP_DEFEAT;
         B.phaseT = 1.4f;
@@ -510,44 +757,71 @@ static void runEnemyTurn(int fi) {
                                  !pierce && g.party[ti].row == 1, B.defending[ti], crit, f.critChance);
         snprintf(b, sizeof(b), "%s strikes %s!", d.name, heroDisplayName(g.party[ti]));
         setBanner(b, 1.2f);
-        damageHero(ti, dmg, crit, poison);
+        // The creature leans in, then the claw mark lands on the hero.
+        float hx = heroX(ti), hy = heroY(ti) - 10;
+        BattleFx e = makeSheetFx(crit ? FXPV_IMPACTS_CRIT_HIT : FXPV_MELEE_SHADOW_CLAW,
+                                 hx, hy, 0.10f, crit ? 0.85f : 0.7f);
+        e.heroIdx = ti; e.dmg = dmg; e.crit = crit; e.poison = poison;
+        e.hitDone = false; e.impactT = 0.20f;
+        e.flip = true;
+        withGlow(e, crit ? Color{ 255, 226, 150, 255 } : Color{ 210, 200, 255, 255 });
+        queueFx(e);
+        beginBeat();
         return;
     }
 
     if (act->spCost > 0) f.mp = std::max(0, f.mp - act->spCost);
 
     switch (act->kind) {
-        case EACT_DEFEND:
+        case EACT_DEFEND: {
             f.defending = true;
             snprintf(b, sizeof(b), "%s braces for impact!", d.name);
             setBanner(b, 1.1f);
             spawnFloater("GUARD", foeScreenX(f), foeScreenY(f) - 24, Color{ 150, 210, 255, 255 });
+            BattleFx e = makeSheetFx(FXPV_HOLY_BARRIER_BLOCK, foeScreenX(f), foeScreenY(f) - 12,
+                                     0.0f, 0.6f);
+            withGlow(e, Color{ 150, 210, 255, 255 });
+            queueFx(e);
             playSoundIf(g.assets.cursor);
+            beginBeat();
             return;
+        }
 
-        case EACT_CHARGE:
+        case EACT_CHARGE: {
             f.charged = true;
             snprintf(b, sizeof(b), "%s uses %s!", d.name, (act->name && act->name[0]) ? act->name : "Charge");
             setBanner(b, 1.2f);
-            spawnFx(FX_SPARKLE, foeScreenX(f), foeScreenY(f) - 16);
             spawnFloater("POWER UP!", foeScreenX(f), foeScreenY(f) - 26, Color{ 255, 212, 92, 255 });
+            BattleFx e = makeSheetFx(FXPV_STATUS_POWER_UP_AURA, foeScreenX(f), foeScreenY(f) + 2,
+                                     0.0f, 0.7f);
+            withGlow(e, Color{ 255, 212, 92, 255 });
+            queueFx(e);
             playSoundIf(g.assets.spell);
+            beginBeat();
             return;
+        }
 
-        case EACT_ESCAPE:
+        case EACT_ESCAPE: {
             f.alive = false;
-            spawnFx(FX_POOF, foeScreenX(f), foeScreenY(f) - 14, 0.45f);
+            f.collapsing = true;
+            f.fade = 1.0f;
             snprintf(b, sizeof(b), "%s slipped away!", d.name);
             setBanner(b, 1.4f);
             spawnFloater("FLED!", foeScreenX(f), foeScreenY(f) - 24, Color{ 255, 232, 130, 255 });
+            BattleFx e = makeSheetFx(FXPV_SMOKE_DUST_PUFF, foeScreenX(f), foeScreenY(f) + 2, 0.0f, 0.9f);
+            queueFx(e);
             playSoundIf(g.assets.cancel);
             if (aliveFoeCount() == 0 && B.xpGain == 0 && B.gilGain == 0) {
                 B.phase = BP_FLED;
                 B.phaseT = 0.65f;
+                B.beat.items.clear();
+                B.beat.pending = 0;
             } else {
                 checkBattleEnd();
+                beginBeat();
             }
             return;
+        }
 
         case EACT_HEAL: {
             int best = fi;
@@ -562,10 +836,14 @@ static void runEnemyTurn(int fi) {
             ally.hp = std::min(ally.maxHp, ally.hp + amt);
             snprintf(b, sizeof(b), "%s casts %s!", d.name, act->name);
             setBanner(b, 1.25f);
-            spawnFx(FX_SPARKLE, foeScreenX(ally), foeScreenY(ally) - 16);
             spawnFloater("+" + std::to_string(amt), foeScreenX(ally), foeScreenY(ally) - 26,
                          Color{ 140, 255, 165, 255 });
+            BattleFx e = makeSheetFx(FXPV_HOLY_HOLY_HEAL, foeScreenX(ally), foeScreenY(ally) + 2,
+                                     0.05f, 0.75f);
+            withGlow(e, Color{ 140, 255, 165, 255 });
+            queueFx(e);
             playSoundIf(g.assets.heal);
+            beginBeat();
             return;
         }
 
@@ -575,16 +853,23 @@ static void runEnemyTurn(int fi) {
             snprintf(b, sizeof(b), "%s uses %s!", d.name, act->name);
             setBanner(b, 1.3f);
             for (int hit = 0; hit < 2; ++hit) {
-                targets.clear();
-                for (int i = 0; i < 3; ++i) if (heroJoined(i) && !g.party[i].ko) targets.push_back(i);
-                if (targets.empty() || B.phase != BP_ACTIVE) break;
-                int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
+                std::vector<int> live;
+                for (int i = 0; i < 3; ++i) if (heroJoined(i) && !g.party[i].ko) live.push_back(i);
+                if (live.empty()) break;
+                int ti = live[GetRandomValue(0, (int)live.size() - 1)];
                 bool crit = false;
                 int raw = physicalDamage((int)roundf(f.atk * chgMult), heroDef(g.party[ti]),
                                          g.party[ti].row == 1, B.defending[ti], crit, f.critChance);
                 int dmg = std::max(1, (int)roundf(raw * 0.68f));
-                damageHero(ti, dmg, crit, false);
+                BattleFx e = makeSheetFx(hit == 0 ? FXPV_MELEE_SHADOW_CLAW : FXPV_IMPACTS_CRIT_HIT,
+                                         heroX(ti), heroY(ti) - 10, 0.14f + hit * 0.16f, 0.75f);
+                e.heroIdx = ti; e.dmg = dmg; e.crit = crit;
+                e.hitDone = false; e.impactT = 0.20f;
+                e.flip = true;
+                withGlow(e, Color{ 226, 200, 255, 255 });
+                queueFx(e);
             }
+            beginBeat();
             return;
         }
 
@@ -597,11 +882,20 @@ static void runEnemyTurn(int fi) {
             const bool isPoison = (act->flags & EAF_POISON) != 0;
             const bool isPierce = (act->flags & EAF_PIERCE) != 0;
             const bool isPhys   = (act->school == SCH_PHYS);
-            FxKind fx = schoolFxKind(act->school);
             snprintf(b, sizeof(b), "%s uses %s!", d.name, act->name);
             setBanner(b, 1.35f);
-            int totalHeal = 0;
-            auto strikeHero = [&](int ti) {
+
+            // A cast glow at the creature's feet, then the school's sheet lands
+            // on each hero (staggered when it hits the whole party).
+            BattleFx windup = makeSheetFx(FXPV_STATUS_POWER_UP_AURA, foeScreenX(f), foeScreenY(f) + 2,
+                                          0.0f, 0.6f);
+            withGlow(windup, schoolGlowColor(act->school));
+            queueFx(windup);
+
+            FxPvfx sheet = enemyPvfx(*act);
+            const float stagger = isAoe ? 0.115f : 0.0f;
+            int order = 0;
+            auto addStrike = [&](int ti) {
                 int dmg = 1;
                 bool crit = false;
                 if (isPhys) {
@@ -615,24 +909,30 @@ static void runEnemyTurn(int fi) {
                     if (isAoe) dmg = std::max(1, (int)roundf(dmg * 0.78f));
                     if (B.defending[ti]) dmg = std::max(1, dmg / 2);
                 }
-                spawnFx(fx, heroX(ti), heroY(ti) - 10);
-                if (isDrain) totalHeal += std::max(4, dmg / 2);
-                damageHero(ti, dmg, crit, isPoison);
+                const bool heavyEnemy = (act->power >= 70);
+                float start = (heavyEnemy ? 0.42f : 0.30f) + stagger * order++;
+                if (heavyEnemy) { B.flash = 0.45f; B.flashCol = schoolGlowColor(act->school); }
+                BattleFx e = makeSheetFx(sheet, heroX(ti), heroY(ti) - 8, start,
+                                         isPhys ? 0.7f : 0.9f);
+                e.heroIdx = ti; e.dmg = dmg; e.crit = crit; e.poison = isPoison;
+                e.hitDone = false;
+                e.impactT = 0.16f;
+                e.flip = !isPhys;      // magic sheets are authored left-facing
+                withGlow(e, schoolGlowColor(act->school));
+                queueFx(e);
+                return dmg;
             };
-            if (isAoe) {
-                for (int ti : targets) {
-                    strikeHero(ti);
-                    if (B.phase != BP_ACTIVE) break;
-                }
-            } else {
-                int ti = targets[GetRandomValue(0, (int)targets.size() - 1)];
-                strikeHero(ti);
-            }
-            if (isDrain && totalHeal > 0 && f.alive) {
-                f.hp = std::min(f.maxHp, f.hp + totalHeal);
-                spawnFloater("+" + std::to_string(totalHeal), foeScreenX(f), foeScreenY(f) - 26,
+
+            std::vector<int> hit = targets;
+            if (!isAoe) hit.assign(1, targets[GetRandomValue(0, (int)targets.size() - 1)]);
+            int drained = 0;
+            for (int ti : hit) drained += std::max(4, addStrike(ti) / 2);
+            if (isDrain && drained > 0) {
+                f.hp = std::min(f.maxHp, f.hp + drained);
+                spawnFloater("+" + std::to_string(drained), foeScreenX(f), foeScreenY(f) - 26,
                              Color{ 150, 255, 165, 255 });
             }
+            beginBeat();
             return;
         }
     }
@@ -655,7 +955,28 @@ static void endHeroTurn() {
         B.phase = BP_ACTIVE;
 }
 
+// Every queued effect has finished drawing. Settle the books for whatever the
+// beat was worth, then hand control back (or roll credits on the fight).
+static void finishBeat() {
+    const bool heroBeat = (B.activeHero >= 0);
+    B.beat.items.clear();
+    B.beat.pending = 0;
+    B.beat.t = 0.0f;
+    if (aliveFoeCount() == 0) { bankVictory(); return; }
+    if (aliveHeroCount() == 0) {
+        B.phase = BP_DEFEAT;
+        B.phaseT = 1.4f;
+        playSoundIf(g.assets.cancel);
+        setBanner("The party has fallen...", 3.0f);
+        return;
+    }
+    if (B.phase == BP_VICTORY || B.phase == BP_DEFEAT || B.phase == BP_FLED) return;
+    if (heroBeat) endHeroTurn();
+    else B.phase = BP_ACTIVE;
+}
+
 static void executeHeroAttack(int hi, int fi) {
+    if (fi < 0 || fi >= (int)B.foes.size() || !B.foes[fi].alive) { endHeroTurn(); return; }
     Hero& h = g.party[hi];
     B.heroLungeT[hi] = 0.22f;
     bool crit = false;
@@ -665,8 +986,19 @@ static void executeHeroAttack(int hi, int fi) {
     char b[96];
     snprintf(b, sizeof(b), "%s attacks %s!", heroDisplayName(h), enemyDef(B.foes[fi].kind).name);
     setBanner(b, 1.2f);
-    damageFoe(fi, dmg, crit, rank, FX_SLASH);
-    endHeroTurn();
+
+    // The hero leans in; the slash lands a beat later on the creature.
+    BattleEnemy& f = B.foes[fi];
+    float dw = 0.0f, dh = 0.0f;
+    foeDrawSize(f, dw, dh);
+    BattleFx e = makeSheetFx(crit ? FXPV_IMPACTS_CRIT_HIT : FXPV_MELEE_SWORD_COMBO,
+                             foeScreenX(f), foeScreenY(f) - dh * 0.5f, 0.08f,
+                             crit ? 1.0f : 0.85f);
+    e.foeIdx = fi; e.dmg = dmg; e.crit = crit; e.rank = (uint8_t)rank;
+    e.hitDone = false; e.impactT = 0.19f;
+    withGlow(e, crit ? Color{ 255, 226, 150, 255 } : Color{ 230, 230, 240, 255 });
+    queueFx(e);
+    beginBeat();
 }
 
 static void executeHeroSpellOnFoe(int hi, const SpellDef& sp, int fi) {
@@ -677,40 +1009,59 @@ static void executeHeroSpellOnFoe(int hi, const SpellDef& sp, int fi) {
     char b[96];
     snprintf(b, sizeof(b), "%s uses %s!", heroDisplayName(h), sp.name);
     setBanner(b, 1.3f);
-    FxKind fx = spellFxKind(sp.fx);
 
     bool isShieldBash = (strcmp(sp.name, "Shield Bash") == 0);
     if (isShieldBash) B.defending[hi] = true;
 
-    auto hitOne = [&](int idx) {
-        ElemRank rank = (sp.school != SCH_NONE) ? enemyElemRank(B.foes[idx].kind, sp.school) : ER_C;
-        float mult = (sp.school != SCH_NONE) ? enemyElemMult(B.foes[idx].kind, sp.school) : 1.0f;
-        if (sp.school == SCH_PHYS) {
-            bool crit = false;
-            int dmg = physicalDamage(heroAtk(h) + sp.power / 2, B.foes[idx].def, false, false, crit, 12, mult);
-            damageFoe(idx, dmg, crit, rank, fx);
-            if (isShieldBash && B.foes[idx].alive) {
-                float delay = B.foes[idx].boss ? 0.35f : 0.55f;
-                B.foes[idx].atb = std::max(0.0f, B.foes[idx].atb - delay);
-                spawnFloater("STAGGER!", foeScreenX(B.foes[idx]), foeScreenY(B.foes[idx]) - 36,
-                             Color{ 148, 224, 255, 255 });
-            }
-        } else {
-            int dmg = magicDamage(heroMag(h), sp.power, B.foes[idx].spi, mult);
-            damageFoe(idx, dmg, false, rank, fx);
-        }
-    };
+    const bool physical = (sp.school == SCH_PHYS);
+    FxPvfx sheet = spellPvfx(sp);
+    Color glow = schoolGlowColor(sp.school == SCH_NONE ? SCH_PHYS : sp.school);
 
-    if (sp.aoe) {
-        for (int i = 0; i < (int)B.foes.size(); i++) {
-            if (!B.foes[i].alive) continue;
-            hitOne(i);
-            if (B.phase == BP_VICTORY) break;
-        }
-    } else if (fi >= 0 && fi < (int)B.foes.size() && B.foes[fi].alive) {
-        hitOne(fi);
+    // Wind-up at the caster: the school's colour gathers before anything flies.
+    BattleFx windup = makeSheetFx(FXPV_HOLY_BARRIER_BLOCK, heroX(hi), heroY(hi) - 12, 0.0f, 0.55f);
+    windup.flip = true;
+    withGlow(windup, glow);
+    queueFx(windup);
+
+    // Top-tier spells punch the screen: a white flash and a shove on impact.
+    const bool heavy = (strcmp(sp.name, "Firaga") == 0 || strcmp(sp.name, "Sanctuary") == 0 ||
+                        strcmp(sp.name, "Stormcall") == 0 || strcmp(sp.name, "Meteor") == 0);
+    const float castStart = sp.aoe ? (heavy ? 0.46f : 0.34f) : (heavy ? 0.40f : 0.30f);
+    if (heavy) {
+        B.flash = 0.55f;
+        B.flashCol = schoolGlowColor(sp.school == SCH_NONE ? SCH_PHYS : sp.school);
+        B.screenShake = 0.16f;
     }
-    endHeroTurn();
+    const float stagger = 0.10f;
+    int order = 0;
+    for (int i = 0; i < (int)B.foes.size(); i++) {
+        if (!B.foes[i].alive) continue;
+        if (!sp.aoe && i != fi) continue;
+        ElemRank rank = (sp.school != SCH_NONE) ? enemyElemRank(B.foes[i].kind, sp.school) : ER_C;
+        float mult = (sp.school != SCH_NONE) ? enemyElemMult(B.foes[i].kind, sp.school) : 1.0f;
+        int dmg = 0;
+        bool crit = false;
+        if (physical) {
+            dmg = physicalDamage(heroAtk(h) + sp.power / 2, B.foes[i].def, false, false, crit, 12, mult);
+        } else {
+            dmg = magicDamage(heroMag(h), sp.power, B.foes[i].spi, mult);
+        }
+        BattleEnemy& f = B.foes[i];
+        float dw = 0.0f, dh = 0.0f;
+        foeDrawSize(f, dw, dh);
+        BattleFx e = makeSheetFx(sheet, foeScreenX(f), foeScreenY(f) - (physical ? dh * 0.5f : 10.0f),
+                                 castStart + stagger * order++, physical ? 0.95f : 1.0f);
+        e.foeIdx = i; e.dmg = dmg; e.crit = crit; e.rank = (uint8_t)rank;
+        e.hitDone = false; e.impactT = 0.15f;
+        withGlow(e, glow);
+        queueFx(e);
+    }
+    if (B.beat.items.size() <= 1) {   // no living target resolved
+        B.beat.items.clear();
+        endHeroTurn();
+        return;
+    }
+    beginBeat();
 }
 
 static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
@@ -730,22 +1081,39 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
         t.poisoned = false;
         t.hp = std::max(1, t.maxHp / 2);
         B.atb[targetHero] = 0.25f;
-        spawnFx(FX_SPARKLE, heroX(targetHero), heroY(targetHero) - 10);
-        spawnFloater("REVIVE!", heroX(targetHero), heroY(targetHero) - 22, Color{ 255, 240, 140, 255 });
+        spawnFloater("REVIVE!", heroX(targetHero), heroY(targetHero) - 30, Color{ 255, 240, 140, 255 });
         playSoundIf(g.assets.heal);
         setBanner(std::string(heroDisplayName(h)) + " revives " + heroDisplayName(t) + "!", 1.4f);
-        endHeroTurn();
+        BattleFx st = makeSheetFx(FXPV_HOLY_BARRIER_BLOCK, heroX(hi), heroY(hi) - 12, 0.0f, 0.55f);
+        st.flip = true;
+        withGlow(st, Color{ 255, 236, 150, 255 });
+        queueFx(st);
+        BattleFx e = makeSheetFx(FXPV_HOLY_RESURRECT, heroX(targetHero), heroY(targetHero) + 2,
+                                 0.26f, 0.9f);
+        withGlow(e, Color{ 255, 236, 150, 255 });
+        queueFx(e);
+        beginBeat();
         return;
     }
 
     h.mp -= sp.cost;
     int amt = sp.power + heroMag(h) * 2;
+    FxPvfx sheet = spellPvfx(sp);
+    BattleFx windup = makeSheetFx(FXPV_HOLY_BARRIER_BLOCK, heroX(hi), heroY(hi) - 12, 0.0f, 0.55f);
+    windup.flip = true;
+    withGlow(windup, Color{ 255, 236, 150, 255 });
+    queueFx(windup);
+
+    int order = 0;
     if (sp.aoe) {
         for (int i = 0; i < 3; i++) {
             if (!heroJoined(i) || g.party[i].ko) continue;
             g.party[i].hp = std::min(g.party[i].maxHp, g.party[i].hp + amt);
-            spawnFx(FX_SPARKLE, heroX(i), heroY(i) - 10);
             spawnFloater("+" + std::to_string(amt), heroX(i), heroY(i) - 20, Color{ 110, 255, 140, 255 });
+            BattleFx e = makeSheetFx(i == hi ? FXPV_HOLY_REGEN_AURA : sheet,
+                                     heroX(i), heroY(i) + 2, 0.24f + 0.09f * order++, 0.8f);
+            withGlow(e, Color{ 255, 236, 150, 255 });
+            queueFx(e);
         }
         setBanner(std::string(heroDisplayName(h)) + " casts " + sp.name + "!", 1.4f);
     } else {
@@ -753,13 +1121,16 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
         if (!t.ko) {
             t.hp = std::min(t.maxHp, t.hp + amt);
             if (strcmp(sp.name, "Last Stand") == 0) B.defending[targetHero] = true;
-            spawnFx(FX_SPARKLE, heroX(targetHero), heroY(targetHero) - 10);
-            spawnFloater("+" + std::to_string(amt), heroX(targetHero), heroY(targetHero) - 20, Color{ 110, 255, 140, 255 });
+            spawnFloater("+" + std::to_string(amt), heroX(targetHero), heroY(targetHero) - 20,
+                         Color{ 110, 255, 140, 255 });
         }
+        BattleFx e = makeSheetFx(sheet, heroX(targetHero), heroY(targetHero) + 2, 0.24f, 0.85f);
+        withGlow(e, Color{ 255, 236, 150, 255 });
+        queueFx(e);
         setBanner(std::string(heroDisplayName(h)) + " casts " + sp.name + " on " + heroDisplayName(t) + "!", 1.3f);
     }
     playSoundIf(g.assets.heal);
-    endHeroTurn();
+    beginBeat();
 }
 
 static void executeHeroItem(int hi, int id, int targetHero) {
@@ -767,7 +1138,6 @@ static void executeHeroItem(int hi, int id, int targetHero) {
     bool wasPoisoned = t.poisoned;
     bool wasKo = t.ko;
     if (applyConsumable(id, targetHero)) {
-        spawnFx(FX_SPARKLE, heroX(targetHero), heroY(targetHero) - 10);
         if (id == IT_PHOENIX) {
             B.atb[targetHero] = 0.25f;
             spawnFloater("REVIVE!", heroX(targetHero), heroY(targetHero) - 20, Color{ 255, 240, 140, 255 });
@@ -796,7 +1166,14 @@ static void executeHeroItem(int hi, int id, int targetHero) {
         }
         playSoundIf(g.assets.potion);
         setBanner(std::string(heroDisplayName(g.party[hi])) + " uses " + itemDef(id).name + " on " + heroDisplayName(t) + "!", 1.3f);
-        endHeroTurn();
+        bool revive = (id == IT_PHOENIX || id == IT_STAR_ELIXIR);
+        BattleFx e = makeSheetFx(revive ? FXPV_HOLY_RESURRECT
+                                        : (id == IT_ETHER || id == IT_HIETHER || id == IT_MAGIC_DROP
+                                           ? FXPV_HOLY_SHIELD_BUBBLE : FXPV_UI_TREASURE_GLINT),
+                                 heroX(targetHero), heroY(targetHero) + 1, 0.06f, 0.85f);
+        withGlow(e, revive ? Color{ 255, 236, 150, 255 } : Color{ 150, 240, 200, 255 });
+        queueFx(e);
+        beginBeat();
     } else {
         playSoundIf(g.assets.cancel);
         setBanner("It had no effect!", 1.0f);
@@ -808,11 +1185,121 @@ static Rectangle cmdRect(int i)     { return { 7.0f,  btTrayY() + 8.0f + i * 12.
 static Rectangle subListRect(int i) { return { 7.0f,  btTrayY() - 86.0f + i * 16.0f, 168.0f, 15.0f }; }
 
 // ================================================================ update
+// The party leaves the field behind a real curtain: fade to black, swap mode
+// under the cover of darkness, then fade back in. No hard cut either way.
+static void startExit(BattleExit kind) {
+    if (B.exitState != EXIT_NONE) return;
+    B.exitState = kind;
+    B.exitT = 0.0f;
+    g.fadeDir = 0;
+    g.fade = 0.0f;
+}
+
+static void runExit(float dt) {
+    B.exitT += dt;
+    g.fade = std::min(1.0f, B.exitT / 0.30f);
+    if (g.fade < 1.0f) return;
+
+    const bool wasSpar = (g.battleReturn == MODE_TOWN);
+    if (B.exitState == EXIT_GAMEOVER) {
+        g.mode = MODE_GAMEOVER;
+        g.fadeDir = -1;
+        return;
+    }
+    g.mode = (g.battleReturn == MODE_DUNGEON) ? MODE_DUNGEON
+           : (wasSpar                         ? MODE_TOWN : MODE_OVERWORLD);
+    // fadeDir is left at 0 with fade at 1 so the destination holds black for a
+    // frame, then the ordinary fade-in takes over.
+    g.fadeDir = -1;
+    g.encounterGrace = 3.5f;
+    if (wasSpar) {
+        const bool wonSpar = (B.phase == BP_VICTORY);
+        for (int i = 0; i < 3; ++i) {
+            g.party[i].hp = g.party[i].maxHp;
+            g.party[i].mp = g.party[i].maxMp;
+            g.party[i].ko = false;
+            g.party[i].poisoned = false;
+        }
+        pushToast(wonSpar
+            ? "Great spar! Guide Mara restored HP & MP."
+            : "Spar ended. Guide Mara restored HP & MP.");
+    } else if (g.mode == MODE_DUNGEON) {
+        dungeonAfterBattle();
+    }
+}
+
+// Stage the result window in beats: title, then rewards, then level-ups, then
+// the prompt. A press during the reveal fast-forwards to the finished window.
+static void updateResult(float dt) {
+    B.resT += dt;
+    const bool pressed = IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) ||
+                         IsKeyPressed(KEY_Z) || IsMouseButtonPressed(MOUSE_LEFT_BUTTON);
+    if (B.phase == BP_VICTORY) {
+        if (B.victoryHold > 0.0f) {
+            B.victoryHold = std::max(0.0f, B.victoryHold - dt);
+            return;
+        }
+        B.resTransition = std::min(1.0f, B.resT / RES_FADE_IN);
+        // Rolling counters, SNES style.
+        B.xpShown = std::min((float)B.xpGain, B.xpShown + dt * std::max(24.0f, (float)B.xpGain / 0.55f));
+        B.gilShown = std::min((float)B.gilGain, B.gilShown + dt * std::max(18.0f, (float)B.gilGain / 0.55f));
+        if (B.resStage == RES_NONE) {
+            B.resStage = RES_TITLE;
+            B.resT = 0.0f;      // clock starts with the window, once
+            playSoundIf(g.assets.chime);
+        } else if (pressed && !B.resReady) {
+            B.resRushed = true;
+        }
+        const bool rush = B.resRushed;
+        // Stage deadlines are absolute positions on the window clock.
+        if (B.resStage == RES_TITLE && (B.resT > (rush ? 0.05f : TITLE_AT))) {
+            B.resStage = RES_REWARDS;   // resT keeps running; the fades need a fixed origin
+        } else if (B.resStage == RES_REWARDS &&
+                   (B.resT > (rush ? 0.05f : REWARDS_AT + 0.16f * (float)B.rewards.size()))) {
+            B.resStage = RES_LEVELS;   // resT keeps running; the fades need a fixed origin
+            if (B.levelCount > 0) playSoundIf(g.assets.levelup);
+        } else if (B.resStage == RES_LEVELS &&
+                   (B.resT > (rush ? 0.05f : LEVELS_AT + 0.20f * (float)B.levelCount))) {
+            B.resStage = RES_DONE;   // resT keeps running; the fades need a fixed origin
+        } else if (B.resStage == RES_DONE && B.resT > (rush ? 0.05f : DONE_AT)) {
+            B.resReady = true;
+        }
+        if (B.resRushed) {   // snap the counters so the rushed window is honest
+            B.xpShown = (float)B.xpGain;
+            B.gilShown = (float)B.gilGain;
+            B.resLevelShown = B.levelCount;
+        } else {
+            B.resLevelShown = (B.resStage > RES_LEVELS) ? B.levelCount
+                : std::max(0, std::min(B.levelCount, (int)((B.resT - LEVELS_AT) / 0.20f) + 1));
+        }
+        if (B.resReady && pressed) startExit(EXIT_CURTAIN);
+        return;
+    }
+
+    // Fled: a single short beat, then out.
+    if (B.phase == BP_FLED) {
+        if (B.victoryHold > 0.0f) { B.victoryHold = std::max(0.0f, B.victoryHold - dt); return; }
+        if (B.resStage == RES_NONE) { B.resStage = RES_TITLE; B.resT = 0.0f; }
+        B.resTransition = std::min(1.0f, B.resT / RES_FADE_IN);
+        if (B.resT > 0.45f) B.resReady = true;
+        if (B.resReady && (pressed || B.resT > 2.4f)) startExit(EXIT_CURTAIN);
+        return;
+    }
+
+    // Defeat: let the fall land, then black.
+    if (B.phase == BP_DEFEAT) {
+        B.phaseT -= dt;
+        if (B.phaseT <= 0) startExit(EXIT_GAMEOVER);
+        return;
+    }
+}
+
 void battleUpdate(float dt) {
     g.totalTime += dt;
     g.runTime += dt;
     if (B.bannerT > 0) B.bannerT = std::max(0.0f, B.bannerT - dt);
     if (B.screenShake > 0) B.screenShake = std::max(0.0f, B.screenShake - dt);
+    if (B.flash > 0) B.flash = std::max(0.0f, B.flash - dt * 2.6f);
     for (int i = 0; i < 3; i++) {
         if (B.heroHitT[i] > 0) B.heroHitT[i] = std::max(0.0f, B.heroHitT[i] - dt);
         if (B.heroLungeT[i] > 0) B.heroLungeT[i] = std::max(0.0f, B.heroLungeT[i] - dt);
@@ -820,13 +1307,26 @@ void battleUpdate(float dt) {
     for (auto& f : B.foes) {
         if (f.hitT > 0) f.hitT = std::max(0.0f, f.hitT - dt);
         if (f.lungeT > 0) f.lungeT = std::max(0.0f, f.lungeT - dt);
+        if (f.hitFlash > 0) f.hitFlash = std::max(0.0f, f.hitFlash - dt);
+        // Finished foes shrink and fade out instead of blinking off screen.
+        if (f.collapsing && f.fade > 0.0f) f.fade = std::max(0.0f, f.fade - dt * 2.4f);
     }
-    for (auto& fl : B.floaters) { fl.y += fl.vy * dt; fl.life -= dt; }
+    for (auto& fl : B.floaters) {
+        if (fl.delay > 0) { fl.delay -= dt; continue; }
+        fl.y += fl.vy * dt; fl.life -= dt;
+    }
     B.floaters.erase(std::remove_if(B.floaters.begin(), B.floaters.end(),
-                                    [](const Floater& f) { return f.life <= 0; }), B.floaters.end());
+                                    [](const Floater& f) { return f.life <= 0 && f.delay <= 0; }), B.floaters.end());
     for (auto& e : B.fx) e.life -= dt;
     B.fx.erase(std::remove_if(B.fx.begin(), B.fx.end(),
                               [](const BattleFx& e) { return e.life <= 0; }), B.fx.end());
+
+    // A result screen is a one-way door: nothing else ticks while it plays.
+    if (B.phase == BP_VICTORY || B.phase == BP_FLED || B.phase == BP_DEFEAT) {
+        updateResult(dt);
+        if (B.exitState != EXIT_NONE) runExit(dt);
+        return;
+    }
 
     if (B.phase == BP_INTRO) {
         B.phaseT -= dt;
@@ -834,50 +1334,20 @@ void battleUpdate(float dt) {
         return;
     }
 
-    if (B.phase == BP_VICTORY || B.phase == BP_FLED) {
-        B.phaseT = std::max(0.0f, B.phaseT - dt);
-        if (B.phaseT <= 0 && (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER) || IsMouseButtonPressed(MOUSE_LEFT_BUTTON))) {
-            bool wasSpar = (g.battleReturn == MODE_TOWN);
-            bool wonSpar = wasSpar && (B.phase == BP_VICTORY);
-            g.mode = (g.battleReturn == MODE_DUNGEON) ? MODE_DUNGEON
-                   : (wasSpar                         ? MODE_TOWN : MODE_OVERWORLD);
-            g.fade = 1.0f; g.fadeDir = -1;
-            g.encounterGrace = 3.5f;
-            if (wasSpar) {
-                for (int i = 0; i < 3; ++i) {
-                    g.party[i].hp = g.party[i].maxHp;
-                    g.party[i].mp = g.party[i].maxMp;
-                    g.party[i].ko = false;
-                    g.party[i].poisoned = false;
-                }
-                pushToast(wonSpar
-                    ? "Great spar! Guide Mara restored HP & MP."
-                    : "Spar ended. Guide Mara restored HP & MP.");
-            } else if (g.mode == MODE_DUNGEON) {
-                dungeonAfterBattle();
-            }
-        }
-        return;
-    }
+    // ---- an action is playing out ----------------------------------------
+    if (B.phase == BP_RESOLVING) {
+        B.beat.t += dt;
+        tickBeatHits();
+        if (B.exitState != EXIT_NONE) return;
+        if (B.phase == BP_VICTORY || B.phase == BP_DEFEAT || B.phase == BP_FLED) return;
 
-    if (B.phase == BP_DEFEAT) {
-        B.phaseT -= dt;
-        if (B.phaseT <= 0) {
-            if (g.battleReturn == MODE_TOWN) {
-                for (int i = 0; i < 3; ++i) {
-                    g.party[i].hp = g.party[i].maxHp;
-                    g.party[i].mp = g.party[i].maxMp;
-                    g.party[i].ko = false;
-                    g.party[i].poisoned = false;
-                }
-                g.mode = MODE_TOWN;
-                g.fade = 1.0f; g.fadeDir = -1;
-                pushToast("Spar halted -- Mara patched everyone up!");
-                return;
-            }
-            g.mode = MODE_GAMEOVER;
-            g.fade = 1.0f; g.fadeDir = -1;
+        bool finished = true;
+        for (const auto& e : B.beat.items) {
+            float span = e.legacy ? e.maxLife : (e.t0 + e.maxLife);
+            if (B.beat.t < span) { finished = false; break; }
         }
+        if (!finished) return;
+        finishBeat();
         return;
     }
 
@@ -886,6 +1356,7 @@ void battleUpdate(float dt) {
     bool pauseAtb = g.waitBattle && (B.phase == BP_COMMAND || B.phase == BP_MAGIC ||
                                      B.phase == BP_ITEM || B.phase == BP_TARGET_FOE ||
                                      B.phase == BP_TARGET_ALLY);
+    if (B.phase == BP_RESOLVING) pauseAtb = true;   // holds its breath mid-cast
     if (!pauseAtb) {
         for (int i = 0; i < 3; i++) {
             if (!heroJoined(i)) continue;
@@ -899,7 +1370,7 @@ void battleUpdate(float dt) {
             f.atb += dt * (0.12f + f.spd * 0.012f);
             if (f.atb >= 1.0f && B.phase == BP_ACTIVE) {
                 runEnemyTurn(i);
-                if (B.phase != BP_ACTIVE) return;
+                return;   // either a beat started or the fight ended
             }
         }
     }
@@ -974,8 +1445,15 @@ void battleUpdate(float dt) {
                 } else if (GetRandomValue(0, 99) < 68) {
                     B.phase = BP_FLED;
                     B.phaseT = 0.25f;
+                    B.victoryHold = 0.35f;
+                    B.resStage = RES_NONE;
+                    B.resReady = false;
+                    B.beat.items.clear();
+                    B.beat.pending = 0;
                     playSoundIf(g.assets.flee);
                     setBanner("Escaped safely!", 1.6f);
+                    BattleFx smoke = makeSheetFx(FXPV_SMOKE_DUST_PUFF, g.vw * 0.62f, 120.0f, 0.0f, 1.1f);
+                    B.fx.push_back(smoke);
                 } else {
                     playSoundIf(g.assets.cancel);
                     setBanner("Couldn't get away!", 1.2f);
@@ -1072,8 +1550,15 @@ void battleUpdate(float dt) {
                     takeItem(IT_SMOKE_BOMB, 1);
                     B.phase = BP_FLED;
                     B.phaseT = 0.25f;
+                    B.victoryHold = 0.35f;
+                    B.resStage = RES_NONE;
+                    B.resReady = false;
+                    B.beat.items.clear();
+                    B.beat.pending = 0;
                     playSoundIf(g.assets.flee);
                     setBanner("Smoke bomb! The party slips away.", 1.6f);
+                    BattleFx smoke = makeSheetFx(FXPV_SMOKE_SMOKE_BOMB, g.vw * 0.55f, 118.0f, 0.0f, 1.2f);
+                    B.fx.push_back(smoke);
                 } else {
                     setBanner("No smoke bombs left!", 1.2f);
                 }
@@ -1560,7 +2045,8 @@ void battleDraw() {
     // 1. Enemies (left side, depth-sorted back-to-front by foot Y)
     std::vector<int> foeOrder;
     foeOrder.reserve(B.foes.size());
-    for (int i = 0; i < (int)B.foes.size(); i++) if (B.foes[i].alive) foeOrder.push_back(i);
+    for (int i = 0; i < (int)B.foes.size(); i++)
+        if (B.foes[i].alive || (B.foes[i].collapsing && B.foes[i].fade > 0.01f)) foeOrder.push_back(i);
     std::sort(foeOrder.begin(), foeOrder.end(), [](int a, int b) {
         return B.foes[a].y < B.foes[b].y;
     });
@@ -1586,7 +2072,9 @@ void battleDraw() {
             DrawEllipseLines((int)ex, (int)ey - 1, shR + 2.0f, shH + 1.0f, Fade(Color{ 255, 232, 118, 255 }, p));
         }
         Color tint = WHITE;
-        if (f.hitT > 0 && ((int)(f.hitT * 30) & 1)) {
+        if (f.hitFlash > 0) {
+            tint = Color{ 255, 255, 255, 255 };
+        } else if (f.hitT > 0 && ((int)(f.hitT * 30) & 1)) {
             tint = Color{ 255, 130, 130, 255 };
         } else if (f.charged) {
             float glow = 0.5f + 0.5f * sinf(g.totalTime * 11.0f);
@@ -1595,12 +2083,22 @@ void battleDraw() {
         // Live OpenRTP 3-frame ping-pong animation facing right (row 1) toward heroes!
         float animHz = (f.lungeT > 0) ? 10.0f : (flying ? 5.2f : 3.2f);
         int animStep = (int)floorf(g.totalTime * animHz + f.animPhase);
-        drawMonsterSprite(f.kind, 1, animStep, ex, ey + bob, sc, tint);
+        if (f.collapsing) {
+            // Dissolve: shrink into the ground, wash out to white, then vanish.
+            float k = std::max(0.0f, std::min(1.0f, f.fade));
+            float shrink = 0.35f + 0.65f * k;
+            unsigned char a = (unsigned char)(255.0f * k);
+            tint = Color{ tint.r, tint.g, tint.b, a };
+            drawMonsterSprite(f.kind, 1, animStep, ex, ey + bob, sc * shrink, tint);
+        } else {
+            drawMonsterSprite(f.kind, 1, animStep, ex, ey + bob, sc, tint);
+        }
         if (f.defending) {
             float rr = std::max(11.0f, drawW * 0.44f);
             DrawRing({ ex, ey - drawH * 0.45f }, rr - 1.5f, rr, 0, 360, 18,
                      Fade(Color{ 130, 200, 255, 255 }, 0.52f));
         }
+        if (f.collapsing) continue;
         float bw = f.boss ? 46.0f : std::max(22.0f, std::min(34.0f, drawW));
         float hpPct = (float)f.hp / std::max(1, f.maxHp);
         Color barCol = f.boss ? Color{ 255, 192, 68, 255 }
@@ -1636,16 +2134,52 @@ void battleDraw() {
             DrawRing({ hx, hy - 14 }, 13, 15, 0, 360, 18, Fade(Color{ 130, 200, 255, 255 }, 0.55f));
     }
 
-    // 3. FX sprites
-    for (const auto& e : B.fx) {
-        Texture2D* t = fxTex(e.kind);
-        if (!t || t->id == 0) continue;
-        float a = std::max(0.0f, e.life / std::max(0.01f, e.maxLife));
-        float sc = 1.0f + (1.0f - a) * 0.45f;
-        DrawTexturePro(*t, { 0, 0, (float)t->width, (float)t->height },
-                       { e.x - t->width * sc * 0.5f, e.y - t->height * sc * 0.5f,
-                         t->width * sc, t->height * sc },
-                       { 0, 0 }, 0.0f, Fade(WHITE, a));
+    // 3. Effects. Beats first (glow, then the sheet itself), legacy pops on top.
+    auto paintFx = [&](const BattleFx& e, float age) {
+        float a = 1.0f;
+        float fadeIn = std::min(1.0f, age / 0.045f);
+        if (e.legacy) {
+            a = std::max(0.0f, e.life / std::max(0.01f, e.maxLife));
+        } else {
+            // Sheets end on their own bright frame; hold, then bow out quickly.
+            float left = (e.t0 + e.maxLife) - age;
+            a = std::min(fadeIn, std::max(0.0f, std::min(1.0f, left / 0.16f + 0.35f)));
+        }
+        if (a <= 0.01f) return;
+        if (e.glow.a > 0 && !e.legacy) {
+            Texture2D& gtex = g.assets.fxPvfx[e.pvfx];
+            if (gtex.id) {
+                float rad = 14.0f + 10.0f * (e.sx > 1.0f ? e.sx : 1.0f);
+                float pulse = 0.55f + 0.45f * sinf(age * 22.0f);
+                DrawCircleGradient((int)e.x, (int)e.y, rad,
+                                   Fade(e.glow, 0.20f * a * pulse), BLANK);
+            }
+        }
+        if (e.legacy) {
+            Texture2D* t = fxTex(e.kind);
+            if (!t || t->id == 0) return;
+            float sc = 1.0f + (1.0f - a) * 0.45f;
+            DrawTexturePro(*t, { 0, 0, (float)t->width, (float)t->height },
+                           { e.x - t->width * sc * 0.5f, e.y - t->height * sc * 0.5f,
+                             t->width * sc, t->height * sc },
+                           { 0, 0 }, 0.0f, Fade(e.tint, a));
+        } else {
+            drawPvfxSheet(e, e.x, e.y, age, e.tint, a);
+        }
+    };
+    for (const auto& e : B.beat.items) {
+        float age = B.beat.t - e.t0;
+        if (age < 0.0f) continue;
+        if (!e.legacy && age > e.maxLife) continue;
+        paintFx(e, age);
+    }
+    for (const auto& e : B.fx) {        // legacy pops live out their own life
+        paintFx(e, std::max(0.0f, e.maxLife - e.life));
+    }
+
+    // 3b. Screen flash for the big spells.
+    if (B.flash > 0.01f) {
+        DrawRectangle(0, 0, g.vw, g.vh, Fade(B.flashCol, std::min(0.55f, B.flash * 0.55f)));
     }
 
     // 4. Top action banner & targeting hint
@@ -1720,6 +2254,7 @@ void battleDraw() {
         }
     }
     for (const auto& fl : B.floaters) {
+        if (fl.delay > 0) continue;
         float a = std::min(1.0f, fl.life * 2.0f);
         drawWorldLabel(fl.text.c_str(), fl.x, fl.y, Fade(fl.col, a), 8);
     }
@@ -1871,28 +2406,90 @@ void battleDraw() {
                 UiCol::BAR_BACK);
     }
 
-    // Victory / Fled summary modal
+    // ------------------------------------------------------------------ results
+    // Nothing overlays the arena until the killing blow has finished playing.
     if (B.phase == BP_VICTORY || B.phase == BP_FLED) {
-        DrawRectangle(0, 0, g.vw, g.vh, Fade(UiCol::GUTTER, 0.58f));
-        int showRows = std::min(5, (int)B.rewards.size());
-        float mw = 224.0f;
-        float mh = (B.phase == BP_VICTORY) ? (80.0f + (float)showRows * 12.0f) : 64.0f;
-        float mx = floorf(g.vw * 0.5f - mw * 0.5f);
-        float my = floorf(g.vh * 0.5f - mh * 0.5f - 10.0f);
-        drawWindowLaced({ mx, my, mw, mh }, false);
-        if (B.phase == BP_VICTORY) {
-            drawTextCentered(B.isBoss ? "BOSS DEFEATED!" : "VICTORY!", g.vw * 0.5f, my + 14,
-                             UiCol::GILD_LT, 8);
-            char rew[96];
-            snprintf(rew, sizeof(rew), "Gained +%d XP   +%d Gil", B.xpGain, B.gilGain);
-            drawTextCentered(rew, g.vw * 0.5f, my + 32, UiCol::POSITIVE, 8);
-            for (int i = 0; i < showRows; i++) {
-                drawTextCentered(fitText(B.rewards[i], mw - 20.0f).c_str(), g.vw * 0.5f, my + 48 + i * 11,
-                                 UiCol::CREAM, 8);
+        const bool victory = (B.phase == BP_VICTORY);
+        const bool curtain = (B.victoryHold > 0.0f) || (B.resStage == RES_NONE);
+        if (!curtain) {
+            // Dim in once, fast, and stay dim: the scrim must never re-run.
+            DrawRectangle(0, 0, g.vw, g.vh, Fade(UiCol::GUTTER, 0.60f * B.resTransition));
+
+            if (victory) {
+                const int rewardRows = std::min(6, (int)B.rewards.size());
+                const bool showLevels = (B.levelCount > 0);
+                float mh = 74.0f + (float)rewardRows * 11.0f + (showLevels ? 22.0f : 0.0f);
+                float mw = 226.0f;
+                float mx = floorf(g.vw * 0.5f - mw * 0.5f);
+                float my = floorf(g.vh * 0.5f - mh * 0.5f - 8.0f);
+                // The window eases in a beat after the scrim, off the same clock.
+                float pop = std::max(0.0f, std::min(1.0f, (B.resTransition * RES_FADE_IN - 0.06f) / 0.16f));
+                drawWindowLaced({ mx, my + (1.0f - pop) * 6.0f, mw, mh }, false);
+
+                // title beat
+                if (B.resStage >= RES_TITLE) {
+                    const char* title = B.kingKilled ? "CROWN RECLAIMED!"
+                                      : B.isBoss     ? "BOSS DEFEATED!"
+                                                     : "VICTORY!";
+                    drawTextCentered(title, g.vw * 0.5f, my + 13, UiCol::GILD_LT, 8);
+                    DrawLine((int)(mx + 30), (int)(my + 25), (int)(mx + mw - 30), (int)(my + 25),
+                             Color{ 150, 112, 58, 160 });
+                }
+                // reward beat: counters roll, lines stamp in one by one
+                if (B.resStage >= RES_REWARDS) {
+                    char rew[96];
+                    if (victory) {
+                        snprintf(rew, sizeof(rew), "+%d XP", (int)B.xpShown);
+                        drawText(rew, mx + 16, my + 32, UiCol::POSITIVE, 8);
+                        snprintf(rew, sizeof(rew), "+%d Gil", (int)B.gilShown);
+                        Vector2 gsz = measureText(rew, 8);
+                        drawText(rew, mx + mw - 16 - gsz.x, my + 32, UiCol::GILD_LT, 8);
+                    }
+                    for (int i = 0; i < rewardRows; i++) {
+                        float rowT = B.resT - 0.10f - 0.16f * (float)i;
+                        if (B.resStage == RES_REWARDS && rowT < 0.0f) continue;
+                        drawTextCentered(fitText(B.rewards[i], mw - 22.0f).c_str(), g.vw * 0.5f,
+                                         my + 48 + i * 11, UiCol::CREAM, 8);
+                    }
+                }
+                // level beat: a proper flourish, not a buried line of text
+                if (B.resStage >= RES_LEVELS && showLevels) {
+                    float ly = my + 52 + rewardRows * 11;
+                    DrawLine((int)(mx + 30), (int)(ly - 3), (int)(mx + mw - 30), (int)(ly - 3),
+                             Color{ 150, 112, 58, 160 });
+                    const int joined = partyCount();
+                    int shown = (B.resStage > RES_LEVELS) ? B.levelCount : std::max(1, B.resLevelShown);
+                    if (B.resRushed) shown = B.levelCount;
+                    for (int i = 0; i < joined && i < shown; ++i) {
+                        const Hero& h = g.party[i];
+                        char line[64];
+                        snprintf(line, sizeof(line), "%s  Lv.%d!", heroDisplayName(h), h.level);
+                        drawTextCentered(line, g.vw * 0.5f, ly + 4 + i * 11,
+                                         i == 0 ? UiCol::GILD_LT : UiCol::CREAM, 8);
+                    }
+                }
+                if (B.resReady) {
+                    float blink = 0.55f + 0.45f * sinf(g.totalTime * 6.0f);
+                    drawTextCentered("PRESS SPACE", g.vw * 0.5f, my + mh - 14,
+                                     Fade(UiCol::GILD_LT, blink), 8);
+                }
+            } else {
+                float mw = 160.0f, mh = 54.0f;
+                float mx = floorf(g.vw * 0.5f - mw * 0.5f);
+                float my = floorf(g.vh * 0.5f - mh * 0.5f - 8.0f);
+                drawWindowLaced({ mx, my, mw, mh }, false);
+                drawTextCentered("ESCAPED!", g.vw * 0.5f, my + 18, UiCol::CREAM_HI, 8);
+                if (B.resReady) {
+                    float blink = 0.55f + 0.45f * sinf(g.totalTime * 6.0f);
+                    drawTextCentered("PRESS SPACE", g.vw * 0.5f, my + mh - 14,
+                                     Fade(UiCol::GILD_LT, blink), 8);
+                }
             }
-        } else {
-            drawTextCentered("ESCAPED!", g.vw * 0.5f, my + 24, UiCol::CREAM_HI, 8);
         }
+    }
+    // Departure curtain: black over the arena before the mode changes.
+    if (B.exitState != EXIT_NONE) {
+        DrawRectangle(0, 0, g.vw, g.vh, Fade(BLACK, std::min(1.0f, g.fade)));
     }
     drawToast();
 }

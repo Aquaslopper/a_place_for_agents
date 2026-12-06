@@ -1456,6 +1456,11 @@ bool loadAllAssets() {
     a.fxPoof = loadTex(d, "fx/poof.png");
     a.fxFireball = loadTex(d, "fx/fireball.png");
 
+    // PVFX Foundry battle effects (CC0). Optional at runtime: a missing sheet
+    // simply means that effect falls back to the legacy fx sprites.
+    for (int i = 0; i < FXPV_COUNT; ++i)
+        a.fxPvfx[i] = loadTex(d, FX_PVFX[i].path, false);
+
     // --- fonts (1:1 pixel-snapped Departure Mono v1.500 bitmap atlas, rebuilt via fontTools)
     a.fontAtlas = loadTex(d, "fonts/departure_mono_snes.png", false);
     if (a.fontAtlas.id) {
