@@ -137,21 +137,23 @@ void addBox(MeshBuilder& mb, float x0, float y0, float z0, float x1, float y1, f
     mb.quad({ x0, y1, z0 }, { x1, y1, z0 }, { x1, y1, z1 }, { x0, y1, z1 },
             { tu0, tv0 }, { tu1, tv0 }, { tu1, tv1 }, { tu0, tv1 },
             C(shTop), C(shTop), C(shTop), C(shTop));
+    // Side faces: vertices run CW as seen from outside, so quad()'s emitted
+    // triangles come out CCW (front-facing) — raylib culls back faces.
     // South (+Z, camera side): bottom edge samples the wall rect's bottom.
-    mb.quad({ x0, y0, z1 }, { x1, y0, z1 }, { x1, y1, z1 }, { x0, y1, z1 },
-            { su0, svB }, { su1, svB }, { su1, svT }, { su0, svT },
+    mb.quad({ x0, y0, z1 }, { x0, y1, z1 }, { x1, y1, z1 }, { x1, y0, z1 },
+            { su0, svB }, { su0, svT }, { su1, svT }, { su1, svB },
             C(shSouth), C(shSouth), C(shSouth), C(shSouth));
     // North (-Z)
-    mb.quad({ x1, y0, z0 }, { x0, y0, z0 }, { x0, y1, z0 }, { x1, y1, z0 },
-            { su0, svB }, { su1, svB }, { su1, svT }, { su0, svT },
+    mb.quad({ x1, y0, z0 }, { x1, y1, z0 }, { x0, y1, z0 }, { x0, y0, z0 },
+            { su0, svB }, { su0, svT }, { su1, svT }, { su1, svB },
             C(shNorth), C(shNorth), C(shNorth), C(shNorth));
     // East (+X)
-    mb.quad({ x1, y0, z1 }, { x1, y0, z0 }, { x1, y1, z0 }, { x1, y1, z1 },
-            { su0, svB }, { su1, svB }, { su1, svT }, { su0, svT },
+    mb.quad({ x1, y0, z1 }, { x1, y1, z1 }, { x1, y1, z0 }, { x1, y0, z0 },
+            { su0, svB }, { su0, svT }, { su1, svT }, { su1, svB },
             C(shEast), C(shEast), C(shEast), C(shEast));
     // West (-X)
-    mb.quad({ x0, y0, z0 }, { x0, y0, z1 }, { x0, y1, z1 }, { x0, y1, z0 },
-            { su0, svB }, { su1, svB }, { su1, svT }, { su0, svT },
+    mb.quad({ x0, y0, z0 }, { x0, y1, z0 }, { x0, y1, z1 }, { x0, y0, z1 },
+            { su0, svB }, { su0, svT }, { su1, svT }, { su1, svB },
             C(shWest), C(shWest), C(shWest), C(shWest));
 }
 
