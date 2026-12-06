@@ -1894,11 +1894,6 @@ void townDraw() {
     }
 
     // Soft warm golden doorway welcome glow pools (subtle evening hearth warmth)
-    for (const auto& b : t.buildings) {
-        float dx = ((float)b.doorTx + 0.5f) * TILE - camXi;
-        float dy = ((float)b.doorTy + 0.3f) * TILE - camYi;
-    }
-
     // 2. Y-Sorted Buildings, Flora/Props, Chests, NPCs & Hero
     struct DrawItem {
         float sortY;
@@ -2073,13 +2068,6 @@ void townDraw() {
                     DrawRectangle((int)cx - 5 + phase * 2, (int)fy + syOff, 2, 1, Color{ 235, 252, 255, 235 });
                 if (phase == 1 || phase == 3)
                     DrawRectangle((int)cx + 4 - phase, (int)fy + syOff - 2, 2, 1, Color{ 235, 252, 255, 225 });
-            }
-            if (p.kind == apfa::TP_TORCH) {
-                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.6f + (float)p.tx);
-            } else if (p.kind == apfa::TP_GATE_POST) {
-                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 2.8f + (float)(p.tx + p.ty));
-            } else if (p.kind == apfa::TP_CAMPFIRE) {
-                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 6.2f + (float)p.tx);
             }
         } else if (it.kind == 2) {
             const auto& c = t.chests[it.idx];

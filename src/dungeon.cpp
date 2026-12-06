@@ -2882,7 +2882,6 @@ void dungeonDraw() {
         float sx = D.F.downTx * TILE - camX, sy = D.F.downTy * TILE - camY;
         DrawTexturePro(g.assets.stairDown, { 0, 0, (float)g.assets.stairDown.width, (float)g.assets.stairDown.height },
                        { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
-        float pulse = 0.5f + 0.5f * sinf(g.totalTime * 3.0f);
     }
 
     // --- click flash
@@ -2922,11 +2921,6 @@ void dungeonDraw() {
                 if (!t || t->id == 0) continue;
                 texFootLocal(*t, cx, fy);
             }
-            if (p.tex == DP_TORCH || p.tex == DP_LANTERN) {
-                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.0f + p.x);
-            } else if (p.tex == DP_CRYSTAL) {
-                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 3.4f + p.y);
-            }
         } else if (it.kind == 1) {
             const DunChest& c = D.F.chests[it.idx];
             bool opened = g.openedChests.count(c.id) > 0;
@@ -2935,9 +2929,6 @@ void dungeonDraw() {
             float fy = (c.ty + 1.0f) * TILE - camY;
             DrawEllipse((int)cx, (int)fy - 1, 6.0f, 2.5f, Fade(BLACK, 0.28f));
             texFootLocal(t, cx, fy, opened ? WHITE : Color{ 255, 242, 204, 255 });
-            if (!opened) {
-                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.0f + (float)c.tx);
-            }
         } else if (it.kind == 2) {
             const DunMob& m = D.F.mobs[it.idx];
             const float sc = enemyDungeonScale(m.kind, false);
@@ -3006,46 +2997,8 @@ void dungeonDraw() {
         }
     }
 
-    // --- 6. Crisp SNES atmospheric tint + warm flickering torchlight & lava glows (never muddy!)
+    // --- 6. Crisp SNES atmospheric tint (never muddy!)
     DrawRectangle(0, 0, g.vw, g.vh, Fade(vis.fog, 0.11f));
-    BeginBlendMode(BLEND_ADDITIVE);
-    for (auto& sc : D.F.sconces) {
-        if (!cellOpen(sc.first, sc.second + 1)) continue;
-        if (useSnes && (surfAt(sc.first, sc.second) != DS_WALL_L || surfAt(sc.first, sc.second - 1) != DS_WALL_U)) continue;
-        float cx = (sc.first + 0.5f) * TILE - camX;
-        float cy = (sc.second + 0.3f) * TILE - camY;
-        if (cx < -44 || cx > g.vw + 44 || cy < -44 || cy > g.vh + 44) continue;
-        float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.2f + (float)(sc.first * 7 + sc.second));
-        Color glow = (D.theme == TH_FROST) ? Color{ 140, 210, 255, 255 } : vis.torchGlow;
-    }
-    for (auto& p : D.F.props) {
-        if (p.tex != DP_TORCH && p.tex != DP_LANTERN && p.tex != DP_CANDLE && p.tex != DP_CRYSTAL) continue;
-        float cx = p.x * TILE - camX;
-        float cy = (p.y - 0.1f) * TILE - camY;
-        if (cx < -44 || cx > g.vw + 44 || cy < -44 || cy > g.vh + 44) continue;
-        float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.5f + p.x * 3.0f);
-        Color glow = (p.tex == DP_CRYSTAL) ? Color{ 140, 210, 255, 255 } : vis.torchGlow;
-    }
-    if (useSnes && ba.hazardKind == 1) {
-        // Warm molten shimmer radiating softly above visible lava pools
-        for (int ty = y0; ty <= y1; ty += 2) {
-            for (int tx = x0; tx <= x1; tx += 2) {
-                if (surfAt(tx, ty) != DS_HAZARD) continue;
-                float cx = (tx + 0.5f) * TILE - camX;
-                float cy = (ty + 0.5f) * TILE - camY;
-            }
-        }
-    }
-    {
-        // Party's gentle personal lantern halo
-        float cx = D.px * TILE - camX;
-        float cy = (D.py + 0.05f) * TILE - camY;
-    }
-    if (D.F.downTx >= 0) {
-        float cx = (D.F.downTx + 0.5f) * TILE - camX;
-        float cy = (D.F.downTy + 0.5f) * TILE - camY;
-    }
-    EndBlendMode();
 
     // No HUD furniture on the dungeon screen: only the transient toast.
     if (g.mode == MODE_DUNGEON) drawToast();

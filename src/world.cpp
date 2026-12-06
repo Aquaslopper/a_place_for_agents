@@ -489,9 +489,6 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 if ((rmask & 10) == 10 && (tx & 1) == 0)
                     DrawRectangle((int)dx + 3, (int)dy + 7, 8, 2, Color{ 244, 198, 96, 190 });
 
-                // Warm sodium streetlamp glow at corners and milestone intervals
-                if (isCorner || (((tx * 7 + ty * 13) & 15) == 0)) {
-                }
             }
         }
     }
@@ -540,14 +537,6 @@ void worldDrawOverworld() {
                            { floorf(cx - (float)tex->width * 0.5f), floorf(fy - (float)tex->height),
                              (float)tex->width, (float)tex->height },
                            { 0, 0 }, 0.0f, Color{ 238, 242, 250, 255 });
-
-            bool questGlint = (s.isLocketSite && !g.locketFound) ||
-                              (s.isTowerSite && !g.towerChestOpened) ||
-                              (s.isBossCastle && !g.bossDefeated) ||
-                              (s.tideIslandIdx >= 0 && !(g.tideMask & (1 << s.tideIslandIdx)));
-            if (questGlint) {
-                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.0f + (float)s.tx);
-            }
 
             float pdx = g.px - ((float)s.tx + 0.5f);
             float pdy = g.py - ((float)s.ty + 0.5f);
