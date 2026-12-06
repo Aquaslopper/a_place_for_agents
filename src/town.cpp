@@ -5,6 +5,7 @@
 // Walking through any building doorway enters MODE_ROOM (and returns to the
 // exact town doorstep). Walking out any open town gate returns to MODE_OVERWORLD.
 #include "town.hpp"
+#include "town3d.hpp"
 #include "game.hpp"
 #include "overworld_gen.hpp"
 #include "town_gen.hpp"
@@ -925,6 +926,16 @@ const char* townCurrentName() {
     return sTown.active ? sTown.def.name.c_str() : "Elmswick";
 }
 
+int townNpcSnapshots(TownNpcSnapshot* out, int capacity) {
+    if (!out || capacity <= 0) return 0;
+    int n = std::min(capacity, (int)sTown.npcs.size());
+    for (int i = 0; i < n; ++i) {
+        const auto& s = sTown.npcs[i];
+        out[i] = TownNpcSnapshot{ s.x, s.y, s.facing, s.sideFlip, s.moving, s.animT, s.npcSprite, s.heroKlassSprite };
+    }
+    return n;
+}
+
 int townDangerTier() {
     return sTown.active ? sTown.def.dangerTier : 1;
 }
@@ -1174,13 +1185,17 @@ void townUpdate(float dt) {
         else pushToast("Save failed.");
     }
 
+    // PSX 3D town prototype view (presentation only; simulation unchanged)
+    if (IsKeyPressed(KEY_F3)) town3dToggle();
+
     // Interact button (Space / Enter)
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
         if (tryTownInteract()) return;
     }
 
     // Left-click to walk / click-to-use: path there, then resolve on arrival
-    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) townClickMove();
+    // (disabled in the 3D view: screen-space mouse picking is not mapped there)
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) && !town3dActive()) townClickMove();
     if (townResolveArrivals()) return;
 
     // Player movement — keyboard, or the queued click-to-move path

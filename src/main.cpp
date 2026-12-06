@@ -4,6 +4,7 @@
 #include "world.hpp"
 #include "battle.hpp"
 #include "cinema.hpp"
+#include "town3d.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -234,7 +235,8 @@ int main() {
                 drawCinemaOverlay();
                 break;
             case MODE_TOWN:
-                townDraw();
+                if (town3dActive()) town3dDraw();
+                else townDraw();
                 drawHUD();
                 drawCinemaOverlay();
                 break;
@@ -249,14 +251,14 @@ int main() {
             case MODE_DIALOG:
                 if (g.dialogReturn == MODE_ROOM) roomDraw();
                 else if (g.dialogReturn == MODE_DUNGEON) dungeonDraw();
-                else if (g.dialogReturn == MODE_TOWN) { townDraw(); drawHUD(); }
+                else if (g.dialogReturn == MODE_TOWN) { if (town3dActive()) town3dDraw(); else townDraw(); drawHUD(); }
                 else { drawWorld(); drawHUD(); }
                 drawDialogBox();
                 break;
             case MODE_MENU:
                 if (g.menuReturn == MODE_ROOM) roomDraw();
                 else if (g.menuReturn == MODE_DUNGEON) dungeonDraw();
-                else if (g.menuReturn == MODE_TOWN) { townDraw(); }
+                else if (g.menuReturn == MODE_TOWN) { if (town3dActive()) town3dDraw(); else townDraw(); }
                 else { drawWorld(); }
                 drawMenuScreen();
                 break;
