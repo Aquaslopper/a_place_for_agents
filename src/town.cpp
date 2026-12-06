@@ -9,6 +9,7 @@
 #include "mode7.hpp"
 #include "overworld_gen.hpp"
 #include "town_gen.hpp"
+#include "town_render_layout.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1719,11 +1720,7 @@ void townDraw() {
         return k == apfa::TT_LEDGE ? 3 : 0;
     };
     auto columnBase = [&](int x, int y) {
-        const int kind = columnKind(apfa::townTileAt(t, x, y));
-        if (kind) {
-            while (y + 1 < t.h && columnKind(apfa::townTileAt(t, x, y + 1)) == kind) ++y;
-        }
-        return y + 1;
+        return apfa::townWallBaseRow(t, x, y);
     };
     auto drawTileUpright = [&](int x, int y) {
         const auto tk = apfa::townTileAt(t, x, y);

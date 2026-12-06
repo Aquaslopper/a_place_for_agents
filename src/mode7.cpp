@@ -6,7 +6,14 @@ Mode7GroundPass::Mode7GroundPass(const Mode7View& view) {
     rlDrawRenderBatchActive();
     savedProjection_ = rlGetMatrixProjection();
     // raymath's multiplication order applies the left matrix first.
-    rlSetMatrixProjection(MatrixMultiply(view.groundMatrix(), savedProjection_));
+    Matrix projection = MatrixMultiply(view.groundMatrix(), savedProjection_);
+    // Raylib gives 2D batches a synthetic Z near -1. Perspective changes W,
+    // not that Z: below the centre W < 1, so the old matrix put the floor
+    // beyond the far clip plane (Z > W), even with depth testing disabled.
+    // This is a painter-ordered 2D floor, not a depth-buffered 3D scene. Keep
+    // clip-space Z at zero for ALL vertices, including after a batch flush.
+    projection.m2 = projection.m6 = projection.m10 = projection.m14 = 0.0f;
+    rlSetMatrixProjection(projection);
 }
 
 Mode7GroundPass::~Mode7GroundPass() {
