@@ -27,6 +27,7 @@
 #include "town_gen.hpp"
 #include "overworld_gen.hpp"
 #include "raymath.h"
+#include "rlgl.h"   // rlDisableDepthMask / rlEnableDepthMask for sprite passes
 
 #include <algorithm>
 #include <cmath>
@@ -52,10 +53,13 @@ void main() {
     fragColor = vertexColor;
     vec4 pos = mvp * vec4(vertexPosition, 1.0);
     // PSX vertex snap: quantize clip-space XY to a coarse grid so triangles
-    // wobble/jitter exactly like the original hardware.
-    pos.xy /= pos.w;
-    pos.xy = floor(pos.xy * vec2(160.0, 140.0)) / vec2(160.0, 140.0);
-    pos.xy *= pos.w;
+    // wobble/jitter exactly like the original hardware. Guard w: vertices at
+    // or behind the eye plane have w<=0 and would produce NaN positions.
+    if (pos.w > 0.0001) {
+        pos.xy /= pos.w;
+        pos.xy = floor(pos.xy * vec2(160.0, 140.0)) / vec2(160.0, 140.0);
+        pos.xy *= pos.w;
+    }
     gl_Position = pos;
 }
 )GLSL";
@@ -87,7 +91,9 @@ void ensureShader() {
 Texture2D sDarkTex{};
 void ensureDarkTex() {
     if (sDarkTex.id != 0) return;
-    Image img = GenImageColor(1, 1, Color{ 26, 28, 34, 255 });
+    // Alpha ~0.34 matches the 2D renderer's AO (Fade(Color{14,24,34}, 0.34f)).
+    // Fully opaque dark quads read as solid black rectangles, not shadows.
+    Image img = GenImageColor(1, 1, Color{ 14, 24, 34, 87 });
     sDarkTex = LoadTextureFromImage(img);
     UnloadImage(img);
     SetTextureFilter(sDarkTex, TEXTURE_FILTER_POINT);
@@ -124,9 +130,14 @@ void addGroundQuad(MeshBuilder& mb, float x0, float z0, float x1, float z1, Colo
 
 // Axis-aligned box with a roof UV rect on top and a wall UV rect on the four
 // sides, plus baked per-face shading (PSX flat shading).
+// `southUV` is an optional separate UV rect for the camera-facing (+Z) wall;
+// leaving its width at 0 makes it fall back to `sideUV`. The 2D art has the
+// plinth/step at the bottom and the door in the middle, so only that one face
+// should carry the sprite's full-height wall band.
 void addBox(MeshBuilder& mb, float x0, float y0, float z0, float x1, float y1, float z1,
             Rectangle topUV, Rectangle sideUV,
-            float shTop, float shSouth, float shNorth, float shEast, float shWest) {
+            float shTop, float shSouth, float shNorth, float shEast, float shWest,
+            Rectangle southUV = Rectangle{ -1.0f, 0.0f, 0.0f, 0.0f }) {
     auto C = [](float s) {
         unsigned char v = (unsigned char)(s * 255.0f);
         return Color{ v, v, v, 255 };
@@ -140,8 +151,11 @@ void addBox(MeshBuilder& mb, float x0, float y0, float z0, float x1, float y1, f
     // Side faces: vertices run CW as seen from outside, so quad()'s emitted
     // triangles come out CCW (front-facing) — raylib culls back faces.
     // South (+Z, camera side): bottom edge samples the wall rect's bottom.
+    const Rectangle& sUV = (southUV.width > 0.0f) ? southUV : sideUV;
+    float sf0 = sUV.x, sf1 = sUV.x + sUV.width;
+    float sfT = sUV.y, sfB = sUV.y + sUV.height;
     mb.quad({ x0, y0, z1 }, { x0, y1, z1 }, { x1, y1, z1 }, { x1, y0, z1 },
-            { su0, svB }, { su0, svT }, { su1, svT }, { su1, svB },
+            { sf0, sfB }, { sf0, sfT }, { sf1, sfT }, { sf1, sfB },
             C(shSouth), C(shSouth), C(shSouth), C(shSouth));
     // North (-Z)
     mb.quad({ x1, y0, z0 }, { x1, y1, z0 }, { x0, y1, z0 }, { x0, y0, z0 },
@@ -174,7 +188,7 @@ struct Town3DCache {
 
 Town3DCache sCache;
 
-GpuMesh makeMesh(MeshBuilder& b, Texture2D& tex) {
+GpuMesh makeMesh(MeshBuilder& b, Texture2D& tex, bool useCutoutShader = true) {
     GpuMesh out{};
     if (b.empty() || tex.id == 0) return out;
     Mesh m{};
@@ -191,7 +205,7 @@ GpuMesh makeMesh(MeshBuilder& b, Texture2D& tex) {
     UploadMesh(&m, false);
     Material mat = LoadMaterialDefault();
     mat.maps[MATERIAL_MAP_DIFFUSE].texture = tex;
-    if (sPsnxShader.id != 0) mat.shader = sPsnxShader;
+    if (useCutoutShader && sPsnxShader.id != 0) mat.shader = sPsnxShader;
     out.mesh = m;
     out.mat = mat;
     out.valid = true;
@@ -199,16 +213,26 @@ GpuMesh makeMesh(MeshBuilder& b, Texture2D& tex) {
 }
 
 void unloadCache() {
+    // WARNING: do NOT UnloadMaterial() here. raylib's UnloadMaterial() calls
+    // rlUnloadTexture() on every map texture (rmodels.c) and UnloadShader() on
+    // custom shaders. These materials deliberately point at the *shared* game
+    // textures (house[0..4], shop, cobble, grassTile, ...) loaded once by
+    // core.cpp, and at one shared shader. Freeing them here deletes the 2D
+    // renderer's own textures and frees sPsnxShader.locs once per material
+    // (double free). Release only the per-mesh GPU objects; free the tiny
+    // MaterialMap arrays with MemFree().
     for (auto& kv : sCache.byTex) {
         if (kv.second.valid) {
             UnloadMesh(kv.second.mesh);
-            UnloadMaterial(kv.second.mat);
+            if (kv.second.mat.maps) MemFree(kv.second.mat.maps);
+            kv.second.mat.maps = nullptr;
         }
     }
     sCache.byTex.clear();
     if (sCache.dark.valid) {
         UnloadMesh(sCache.dark.mesh);
-        UnloadMaterial(sCache.dark.mat);
+        if (sCache.dark.mat.maps) MemFree(sCache.dark.mat.maps);
+        sCache.dark.mat.maps = nullptr;
     }
     sCache.dark.valid = false;
     sCache.seed = 0;
@@ -367,10 +391,16 @@ bool ensureCache(const apfa::TownDef& t) {
         float front = b.ty + 1.0f; // south face sits on the building's bottom edge
         float x0 = cx - bw * 0.5f, x1 = cx + bw * 0.5f;
         float z1 = front, z0 = front - depth;
-        const float roofFrac = 0.42f; // top 42% of the sprite is the roof
+        // The sprite's bottom band is the plinth/shadow, not wall: start the
+        // wall just above it so the door is not squashed into the ground.
+        const float roofFrac = 0.42f;   // top 42% of the sprite is the roof
+        const float plinthFrac = 0.10f; // bottom 10% is ground shadow/step
+        const float wallY0 = roofFrac;
+        const float wallH   = 1.0f - roofFrac - plinthFrac;
         addBox(B(tex), x0, 0.0f, z0, x1, bh, z1,
-               { 0, 0, 1, roofFrac }, { 0, roofFrac, 1, 1.0f - roofFrac },
-               1.0f, 0.94f, 0.66f, 0.80f, 0.80f);
+               { 0, 0, 1, roofFrac }, { 0, wallY0, 1, wallH },
+               1.0f, 0.94f, 0.66f, 0.80f, 0.80f,
+               { 0, wallY0, 1, wallH + plinthFrac }); // south face: full band incl. step
         addGroundQuad(dark, x0 - 0.35f, z0 - 0.35f, x1 + 0.35f, z1 + 0.35f, WHITE, 0.03f);
     }
 
@@ -402,8 +432,10 @@ bool ensureCache(const apfa::TownDef& t) {
         if (kv.first && kv.first->id != 0 && !kv.second.empty())
             sCache.byTex[kv.first] = makeMesh(kv.second, *kv.first);
     }
+    // AO quads are semi-transparent, so they must use a material that blends.
+    // kPsnxFrag discards texels with alpha < 0.5, which would delete them.
     if (!dark.empty() && sDarkTex.id != 0)
-        sCache.dark = makeMesh(dark, sDarkTex);
+        sCache.dark = makeMesh(dark, sDarkTex, /*useCutoutShader=*/false);
 
     sCache.seed = t.townSeed;
     sCache.w = t.w;
@@ -531,7 +563,20 @@ void town3dDraw() {
     for (auto& kv : sCache.byTex) {
         if (kv.second.valid) DrawMesh(kv.second.mesh, kv.second.mat, ident);
     }
-    if (sCache.dark.valid) DrawMesh(sCache.dark.mesh, sCache.dark.mat, ident);
+    if (sCache.dark.valid) {
+        // Semi-transparent shadows must not occlude what is behind them.
+        rlDisableDepthMask();
+        DrawMesh(sCache.dark.mesh, sCache.dark.mat, ident);
+        rlEnableDepthMask();
+    }
+    // Billboard sprites use raylib's default 2D shader, which has NO alpha
+    // discard (unlike kPsnxFrag above), so their transparent texels would write
+    // depth if this were a mesh pass. It is not: DrawBillboardRec() goes
+    // through rlgl's immediate-mode batch, which is only flushed by
+    // EndMode3D() -> rlDrawRenderBatchActive(). Everything is drawn first and
+    // tested against the depth buffer afterwards, so disabling the depth mask
+    // here would have no effect. Prerequisite for a fix: force
+    // rlDrawRenderBatchActive() *before* changing any state here.
     drawPropsBillboards(t);
     drawChestsBillboards(t);
     drawNpcsBillboards();
