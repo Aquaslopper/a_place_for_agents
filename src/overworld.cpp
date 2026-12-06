@@ -1,6 +1,7 @@
 // overworld.cpp — Lufia II-style miniature overworld movement, ship sailing,
 // site entry, step-based encounters, world map toggle, and camera tracking.
 #include "game.hpp"
+#include "mode7.hpp"
 #include "world.hpp"
 #include "overworld_gen.hpp"
 #include "battle.hpp"
@@ -32,8 +33,13 @@ static void overworldClickMove() {
     if (g.hotButtons > 0) return;
     Vector2 m = getVirtualMouse();
     if (m.x < 0 || m.y < 0 || m.x >= (float)g.vw || m.y >= (float)g.vh) return;
-    int tx = (int)floorf((m.x + g.camX) / TILE);
-    int ty = (int)floorf((m.y + g.camY) / TILE);
+    const Mode7View view(g.vw, g.vh);
+    const Vector2 flat = view.unproject(m);
+    const float shakeX = g.shakeT > 0 ? sinf(g.totalTime * 60.0f) * g.shakeMag : 0.0f;
+    const float shakeY = g.shakeT > 0 ? cosf(g.totalTime * 47.0f) * g.shakeMag : 0.0f;
+    int tx = (int)floorf((flat.x + roundf(g.camX - shakeX)) / TILE);
+    int ty = (int)floorf((flat.y + roundf(g.camY - shakeY)) / TILE);
+    worldPickSite(m, tx, ty);
     int sx = (int)floorf(g.px), sy = (int)floorf(g.py);
     if (tx == sx && ty == sy) {
         worldEnterSiteAt(sx, sy);

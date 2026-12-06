@@ -1,5 +1,6 @@
 // render.cpp — world presentation, HUD, toasts, dialog box, title/intro/gameover screens
 #include "game.hpp"
+#include "mode7.hpp"
 #include "world.hpp"
 #include "overworld_gen.hpp"
 #include "town.hpp"
@@ -36,8 +37,10 @@ void updateClouds(float dt) {
 void drawClickFlash() {
     if (g.clickFlashT <= 0.0f) return;
     float a = g.clickFlashT / 0.4f;
-    float cx = g.clickFlashX * TILE - g.camX;
-    float cy = g.clickFlashY * TILE - g.camY;
+    const Mode7View view(g.vw, g.vh);
+    Mode7GroundPass ground(view);
+    float cx = g.clickFlashX * TILE - roundf(g.camX);
+    float cy = g.clickFlashY * TILE - roundf(g.camY);
     DrawRing({ cx, cy }, 4 + (1 - a) * 6, 6 + (1 - a) * 6, 0, 360, 20,
                Fade(Color{ 255, 240, 180, 255 }, a));
 }
@@ -45,8 +48,10 @@ void drawClickFlash() {
 void drawBlockedPulse(float wx, float wy) {
     if (g.blockedFx <= 0.0f) return;
     if (wx < 0.0f) { wx = g.px; wy = g.py; }
-    float cx = wx * TILE - g.camX;
-    float cy = wy * TILE - g.camY;
+    const Mode7View view(g.vw, g.vh);
+    Mode7GroundPass ground(view);
+    float cx = wx * TILE - roundf(g.camX);
+    float cy = wy * TILE - roundf(g.camY);
     DrawRing({ cx, cy }, 10, 12, 0, 360, 16,
               Fade(Color{ 255, 120, 120, 255 }, g.blockedFx * 0.5f));
 }
