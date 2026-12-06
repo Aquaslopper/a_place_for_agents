@@ -1182,6 +1182,14 @@ bool loadAllAssets() {
     for (int i=0; i<BI_COUNT; ++i)
         a.battlefield[i] = loadTex(d,(std::string("backdrops/")+scenes[i]+".png").c_str());
     a.castleBattlefield = loadTex(d,"backdrops/castle_field.png");
+    // Static baked dungeon/sea backdrops (optional: battle falls back to the
+    // biome/castle backdrops above if a file is absent from an old asset pack).
+    a.seaBattlefield = loadTex(d,"backdrops/sea.png", false);
+    a.townBattlefield = loadTex(d,"backdrops/town.png", false);
+    const char* dunScenes[TH_COUNT] = {"mossy", "rooted", "amber", "mire", "heath", "frost",
+                                       "sunscorch", "crypt", "crystal", "sanctum", "volcano", "mine"};
+    for (int i = 0; i < TH_COUNT; ++i)
+        a.dungeonBattlefield[i] = loadTex(d,(std::string("backdrops/dungeon_")+dunScenes[i]+".png").c_str(), false);
 
     // --- props
     a.reeds = loadTex(d,"sprites/reeds.png");

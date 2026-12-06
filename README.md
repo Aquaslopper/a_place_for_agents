@@ -32,7 +32,12 @@ Headless verification of overworld generation, town layouts, save serialization,
 ```bash
 python3 tools/verify_world.py
 python3 tools/link_check.py
+python3 tools/check_backdrops.py   # battle backdrops: clean static PNGs + single-blit draw
 ```
+
+Battle backdrops are plain static 272x168 SNES images blitted once per frame.
+The dungeon/sea variants are baked offline (stdlib only, deterministic) by
+`python3 tools/gen_battle_backdrops.py` — never redrawn procedurally at runtime.
 
 ## Credits
 
