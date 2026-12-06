@@ -31,7 +31,7 @@ W, H = 272, 168
 
 REQUIRED = [
     "meadow.png", "forest.png", "amber.png", "fen.png", "heath.png",
-    "frost.png", "dunes.png", "castle_field.png", "sea.png",
+    "frost.png", "dunes.png", "castle_field.png", "sea.png", "town.png",
     "dungeon_mossy.png", "dungeon_rooted.png", "dungeon_amber.png",
     "dungeon_mire.png", "dungeon_heath.png", "dungeon_frost.png",
     "dungeon_sunscorch.png", "dungeon_crypt.png", "dungeon_crystal.png",
@@ -105,6 +105,18 @@ def check_battle_code():
     if len(body.splitlines()) > 45:
         failures.append(f"battle.cpp: drawBattleBackdrop is {len(body.splitlines())} lines; "
                         "backdrops must stay a simple static blit")
+    # Every battle context must select a static PNG through this one blit:
+    # sea / dungeon themes / town / boss castle / biome fields.
+    for tok in ("seaBattlefield", "dungeonBattlefield", "townBattlefield",
+                "castleBattlefield", "battlefield["):
+        if tok not in body:
+            failures.append(f"battle.cpp: drawBattleBackdrop no longer selects {tok} "
+                            "(a battle background is bypassing the static blit)")
+    # No gradient-drawn background layers anywhere in the battle screen.
+    code_only = "\n".join(line.split("//", 1)[0] for line in src.splitlines())
+    if "DrawRectangleGradient" in code_only:
+        failures.append("battle.cpp: DrawRectangleGradient found; battle backgrounds "
+                        "must be static PNGs, not per-frame gradient draws")
 
 
 def main():

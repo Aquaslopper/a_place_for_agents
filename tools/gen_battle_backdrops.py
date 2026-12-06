@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake the dungeon + sea battle backdrops into plain static PNGs.
+"""Bake the dungeon + sea + town battle backdrops into plain static PNGs.
 
 The game used to *procedurally redraw* these backgrounds every frame in
 src/battle.cpp (hundreds of tile/rectangle draws, per-tile hashing and sinf
@@ -319,9 +319,87 @@ def sea_backdrop():
     return cv
 
 
+def town_backdrop():
+    """Town-square battle backdrop (town battles previously reused meadow.png)."""
+    rng = random.Random(777)
+    cv = Canvas()
+    # Day sky in flat bands, pixel clouds, sun.
+    for y, c in [(0, (92, 168, 232)), (12, (110, 184, 240)), (24, (134, 202, 248))]:
+        cv.rect(0, y, W, 12, c)
+    cv.rect(0, 36, W, 12, (160, 216, 252))
+    for cx, cy in [(30, 12), (146, 8), (208, 16)]:
+        for dx, dy, w, h in [(0, 0, 26, 6), (6, -3, 14, 4), (3, 5, 20, 3)]:
+            cv.rect(cx + dx, cy + dy, w, h, (248, 252, 255))
+    for dy in range(-6, 7):
+        for dx in range(-6, 7):
+            if dx * dx + dy * dy <= 36:
+                cv.set(246 + dx, 13 + dy, (255, 232, 120))
+    cv.rect(0, 42, W, 8, (96, 84, 76))  # distant roofline
+    # Three house fronts with pitched roofs, windows and doors.
+    houses = [(6, 86, (232, 214, 178), (168, 52, 40), True),
+              (98, 76, (214, 196, 168), (96, 72, 52), True),
+              (182, 86, (238, 222, 190), (52, 96, 128), False)]
+    for hx, hw, wallc, roofc, timber in houses:
+        base_y = 94
+        cv.rect(hx, 54, hw, base_y - 54, wallc)
+        cx = hx + hw // 2
+        for i in range(20):  # pitched roof widening downward
+            half = 4 + i * 2
+            cv.rect(cx - half, 34 + i, half * 2, 1, roofc)
+        cv.rect(cx - 2, 27, 5, 8, shade(wallc, 0.8))  # chimney
+        if timber:
+            cv.rect(hx + 2, 54, 3, base_y - 54, (96, 72, 52))
+            cv.rect(hx + hw - 5, 54, 3, base_y - 54, (96, 72, 52))
+            cv.rect(hx, 68, hw, 3, (96, 72, 52))
+        for wx in (hx + 10, hx + hw - 20):  # windows
+            cv.rect(wx, 62, 10, 12, (52, 64, 84))
+            cv.rect(wx, 62, 10, 2, (200, 220, 240))
+            cv.rect(wx + 4, 62, 2, 12, (200, 220, 240))
+        cv.rect(cx - 6, base_y - 20, 12, 20, (110, 76, 46))  # door
+        cv.rect(cx - 6, base_y - 20, 12, 2, (140, 100, 62))
+        cv.rect(cx + 3, base_y - 10, 2, 2, (230, 200, 110))
+    # Cobblestone square: perspective rows of stones over dark gaps.
+    y, row = 94, 0
+    while y < H:
+        rh = min([6, 8, 10, 14, 18, 24, 40][min(row, 6)], H - y)
+        cv.rect(0, y, W, rh, (72, 66, 60))
+        sw = 14 + row * 3
+        x = -((row * 7) % sw)
+        while x < W:
+            c = shade((150, 142, 128), rng.uniform(0.82, 1.12))
+            cv.rect(max(x + 1, 0), y + 1, min(x + sw - 1, W) - max(x + 1, 0), rh - 2, c)
+            x += sw
+        y += rh
+        row += 1
+    cv.speckle(rng, 160, 94, H, [(120, 112, 100), (178, 170, 152)], size=2)
+    # Market stall in the right foreground: striped awning, posts, crates.
+    sx = 196
+    for i in range(6):
+        half = 14 + i * 3
+        stripe = (192, 60, 48) if (i % 2 == 0) else (240, 236, 224)
+        cv.rect(sx + 34 - half, 114 + i, half * 2, 1, stripe)
+    cv.rect(sx + 4, 120, 3, 34, (110, 76, 46))
+    cv.rect(sx + 60, 120, 3, 34, (110, 76, 46))
+    cv.rect(sx, 148, 68, 5, (128, 92, 56))
+    cv.rect(sx + 6, 153, 12, 12, (160, 116, 70))
+    cv.rect(sx + 22, 153, 12, 12, (144, 102, 60))
+    cv.rect(sx + 44, 153, 12, 12, (160, 116, 70))
+    # Lamppost (left foreground) and barrels.
+    cv.rect(22, 112, 3, 40, (40, 44, 52))
+    cv.rect(18, 104, 11, 9, (250, 230, 150))
+    cv.rect(17, 102, 13, 3, (40, 44, 52))
+    cv.rect(17, 113, 13, 2, (40, 44, 52))
+    for bx in (44, 58):
+        cv.rect(bx, 140, 12, 14, (128, 92, 56))
+        cv.rect(bx, 145, 12, 2, (70, 50, 32))
+        cv.rect(bx, 150, 12, 2, (70, 50, 32))
+    return cv
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     write_png(OUT / "sea.png", sea_backdrop())
+    write_png(OUT / "town.png", town_backdrop())
     for name, seed, wall, floor, band, prop, extra in THEMES:
         write_png(OUT / f"dungeon_{name}.png",
                   dungeon_backdrop(name, seed, wall, floor, band, prop, extra))

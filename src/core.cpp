@@ -1185,6 +1185,7 @@ bool loadAllAssets() {
     // Static baked dungeon/sea backdrops (optional: battle falls back to the
     // biome/castle backdrops above if a file is absent from an old asset pack).
     a.seaBattlefield = loadTex(d,"backdrops/sea.png", false);
+    a.townBattlefield = loadTex(d,"backdrops/town.png", false);
     const char* dunScenes[TH_COUNT] = {"mossy", "rooted", "amber", "mire", "heath", "frost",
                                        "sunscorch", "crypt", "crystal", "sanctum", "volcano", "mine"};
     for (int i = 0; i < TH_COUNT; ++i)

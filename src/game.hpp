@@ -423,7 +423,7 @@ struct Assets {
     Texture2D battlefield[BI_COUNT]{}, castleBattlefield{};
     // Static baked battle backdrops (tools/gen_battle_backdrops.py); plain
     // 272x168 images blitted once per frame -- never redrawn procedurally.
-    Texture2D seaBattlefield{};
+    Texture2D seaBattlefield{}, townBattlefield{};
     Texture2D dungeonBattlefield[TH_COUNT]{};
     Texture2D monsterSheet[MS_COUNT]{};      // 6 native 288x256 RGBA OpenRTP CharSet sheets
     Texture2D monsterHueTex[EN_COUNT]{};     // runtime 72x128 HSV-shifted caches (only when hue/sat/val != 0)

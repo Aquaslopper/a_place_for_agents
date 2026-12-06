@@ -1674,9 +1674,10 @@ static Texture2D* fxTex(FxKind k) {
 
 static void drawBattleBackdrop(float sx, float sy) {
     // Battle backgrounds are plain static SNES images (272x168), blitted once
-    // per frame -- nothing is procedurally redrawn here. The dungeon and sea
-    // variants are baked offline into assets/backdrops/dungeon_*.png and
-    // sea.png by tools/gen_battle_backdrops.py; guard: tools/check_backdrops.py
+    // per frame -- nothing is procedurally redrawn here. Every variant (the
+    // seven biome + castle backdrops, dungeon_*.png, sea.png, town.png) is a
+    // plain PNG; dungeon/sea/town are baked offline by
+    // tools/gen_battle_backdrops.py; guard: tools/check_backdrops.py
     int stageH = (int)btTrayY() + 2;
     Texture2D tex{};
     if (B.isSeaBattle) {
@@ -1684,6 +1685,8 @@ static void drawBattleBackdrop(float sx, float sy) {
     } else if (g.battleReturn == MODE_DUNGEON && dungeonActive()) {
         int th = std::max(0, std::min((int)TH_COUNT - 1, dungeonTheme()));
         tex = g.assets.dungeonBattlefield[th];
+    } else if (!B.isBoss && g.battleReturn == MODE_TOWN) {
+        tex = g.assets.townBattlefield;
     }
     if (!tex.id)  // missing-variant fallback: biome / boss courtyard backdrop
         tex = B.isBoss ? g.assets.castleBattlefield : g.assets.battlefield[B.backdropBiome];
