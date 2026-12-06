@@ -1,8 +1,8 @@
-// floortilt.hpp — a slight 3/4 tilt for the floor texture only.
+// floortilt.hpp — a 3/4 tilt for the floor texture only.
 //
-// The floor shrinks gently from 100% at the row the hero stands on to 80% at
-// the top edge of the view (a 20% taper).  There is no horizon: rows above the
-// hero just tighten up a little, nothing is drawn to a vanishing point.
+// The floor shrinks from 100% at the row the hero stands on to 60% at the top
+// edge of the view (a 40% taper).  There is no horizon: rows above the hero
+// just tighten up, nothing is drawn to a vanishing point.
 // Everything that stands on the floor is left alone, so sprites, walls, props
 // and labels keep standing straight up.
 #pragma once
@@ -14,7 +14,7 @@
 struct FloorTilt {
     float vw = 256.0f;
     float vh = 224.0f;
-    float taper = 0.20f;     // 20% smaller at the top edge
+    float taper = 0.40f;     // 40% smaller at the top edge
     float anchor = 120.0f;   // row the hero stands on: no tilt at or below it
 
     // Horizontal scale of the floor at screen row y.
