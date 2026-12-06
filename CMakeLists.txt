@@ -11,6 +11,25 @@ find_package(Threads REQUIRED)
 
 
 # ---------------------------------------------------------------- raylib
+# On Linux, raylib's bundled GLFW needs X11/GL dev headers at build time.
+# Fail early with the exact remedy (same apt line as CI) instead of a
+# cryptic GLFW error deep in the build — and never "fix" this by
+# downloading X11/raylib bundles from third-party sites; raylib itself
+# is fetched from GitHub by FetchContent below. See AGENTS.md.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_path(APFA_X11_INCLUDE_DIR X11/Xlib.h)
+    if (NOT APFA_X11_INCLUDE_DIR)
+        message(FATAL_ERROR
+            "Linux build needs X11/GL development headers, which were not found.\n"
+            "Install them with:\n"
+            "  sudo apt-get install -y libgl1-mesa-dev libx11-dev libxrandr-dev "
+            "libxinerama-dev libxcursor-dev libxi-dev libasound2-dev libudev-dev\n"
+            "(see .github/workflows/build.yml). In a restricted sandbox without "
+            "apt access, verify with a syntax-only compile instead of linking "
+            "— see AGENTS.md.")
+    endif()
+endif()
+
 include(FetchContent)
 FetchContent_Declare(
     raylib
