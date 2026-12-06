@@ -15,9 +15,9 @@
 //     original sprite sheets and frames.
 //   * Cars: flat ground quads (their sprites are top-down).
 //   * Camera: perspective, slightly tilted top-down follow cam.
-//   * PSX shader: clip-space vertex snapping (the classic wobble), distance
-//     fog, and alpha-test cutout for sprites. The game already renders into
-//     a 256x224 point-filtered target, which sells the low-res look.
+//   * PSX shader: clip-space vertex snapping (the classic wobble) and
+//     alpha-test cutout for sprites. The game already renders into a
+//     256x224 point-filtered target, which sells the low-res look.
 //
 // Click-to-move is disabled while 3D is active (mouse picking is not mapped
 // yet); keyboard movement works exactly as in 2D.
@@ -37,7 +37,7 @@
 namespace {
 
 // ================================================================ PSX shader
-// Vertex snap wobble + distance fog + alpha cutout. Vertices are baked in
+// Vertex snap wobble + alpha cutout. Vertices are baked in
 // world space, so only the standard `mvp` uniform is needed.
 const char* kPsnxVert = R"GLSL(
 #version 330
@@ -46,13 +46,11 @@ in vec2 vertexTexCoord;
 in vec4 vertexColor;
 out vec2 fragTexCoord;
 out vec4 fragColor;
-out float fragDepth;
 uniform mat4 mvp;
 void main() {
     fragTexCoord = vertexTexCoord;
     fragColor = vertexColor;
     vec4 pos = mvp * vec4(vertexPosition, 1.0);
-    fragDepth = pos.w;
     // PSX vertex snap: quantize clip-space XY to a coarse grid so triangles
     // wobble/jitter exactly like the original hardware.
     pos.xy /= pos.w;
@@ -66,18 +64,13 @@ const char* kPsnxFrag = R"GLSL(
 #version 330
 in vec2 fragTexCoord;
 in vec4 fragColor;
-in float fragDepth;
 out vec4 finalColor;
 uniform sampler2D texture0;
 uniform vec4 colDiffuse;
-uniform vec3 fogColor;
-uniform vec2 fogRange;
 void main() {
     vec4 texel = texture(texture0, fragTexCoord);
     if (texel.a < 0.5) discard;
-    vec4 col = texel * colDiffuse * fragColor;
-    float f = clamp((fragDepth - fogRange.x) / (fogRange.y - fogRange.x), 0.0, 1.0);
-    finalColor = vec4(mix(col.rgb, fogColor, f), col.a);
+    finalColor = texel * colDiffuse * fragColor;
 }
 )GLSL";
 
@@ -88,13 +81,6 @@ void ensureShader() {
     if (sPsnxTried) return;
     sPsnxTried = true;
     sPsnxShader = LoadShaderFromMemory(kPsnxVert, kPsnxFrag);
-    if (sPsnxShader.id == 0) return; // fall back to the default shader
-    int fogColorLoc = GetShaderLocation(sPsnxShader, "fogColor");
-    int fogRangeLoc = GetShaderLocation(sPsnxShader, "fogRange");
-    Vector3 fogCol{ 0.55f, 0.68f, 0.80f };
-    Vector2 fogRng{ 14.0f, 34.0f };
-    if (fogColorLoc >= 0) SetShaderValue(sPsnxShader, fogColorLoc, &fogCol, SHADER_UNIFORM_VEC3);
-    if (fogRangeLoc >= 0) SetShaderValue(sPsnxShader, fogRangeLoc, &fogRng, SHADER_UNIFORM_VEC2);
 }
 
 // 1x1 dark texture for baked ambient-occlusion quads under buildings/props.

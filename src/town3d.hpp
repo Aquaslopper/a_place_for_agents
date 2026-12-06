@@ -4,7 +4,7 @@
 // textures and character sprites as the 2D renderer: textured ground quads,
 // extruded building boxes (roof texture on top, wall texture on the sides),
 // billboarded props/NPCs/hero, a slightly tilted follow camera, and a custom
-// shader with PSX vertex-snap wobble + distance fog. All game logic, movement
+// shader with PSX vertex-snap wobble. All game logic, movement
 // and collision stay untouched — this is presentation only.
 #pragma once
 
