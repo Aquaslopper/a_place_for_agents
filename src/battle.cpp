@@ -1673,311 +1673,33 @@ static Texture2D* fxTex(FxKind k) {
 }
 
 static void drawBattleBackdrop(float sx, float sy) {
+    // Battle backgrounds are plain static SNES images (272x168), blitted once
+    // per frame -- nothing is procedurally redrawn here. The dungeon and sea
+    // variants are baked offline into assets/backdrops/dungeon_*.png and
+    // sea.png by tools/gen_battle_backdrops.py; guard: tools/check_backdrops.py
     int stageH = (int)btTrayY() + 2;
-    if (g.battleReturn == MODE_DUNGEON && dungeonActive()) {
-        // Lufia II-style 3-band dungeon chamber panorama composed from authentic
-        // OpenRTP materials, themed water/lava/rail mid-bands, pillars, crystals & braziers.
-        int th = std::max(0, std::min((int)TH_COUNT - 1, dungeonTheme()));
-        const Color floorTints[TH_COUNT] = {
-            {158,180,142,255}, {172,152,128,255}, {208,176,132,255},
-            {126,168,148,255}, {166,170,174,255}, {154,188,224,255},
-            {218,178,134,255}, {166,164,184,255},
-            {168,154,232,255}, {228,214,182,255}, {172,102, 92,255},
-            {186,162,130,255}
-        };
-        const Color wallTints[TH_COUNT] = {
-            {106,126, 98,255}, {116,102, 86,255}, {148,118, 86,255},
-            { 84,116,104,255}, {114,118,128,255}, {102,136,178,255},
-            {158,122, 88,255}, {108,108,128,255},
-            {108, 98,166,255}, {176,162,132,255}, {112, 62, 58,255},
-            {124,106, 84,255}
-        };
-        bool masonry = (th == TH_CRYPT || th == TH_SANCTUM || th == TH_HEATH);
-        bool hasCave = g.assets.caveRock[0].id && g.assets.caveFloor[0].id;
-        int ox = (int)floorf(sx);
-        int oy = (int)floorf(sy);
-        int wallH = 60;
-        bool hasLava  = (th == TH_VOLCANO || th == TH_SUNSCORCH);
-        bool hasWater = (th == TH_CRYSTAL || th == TH_MIRE || th == TH_MOSSY || th == TH_FROST);
-        bool hasRail  = (th == TH_MINE);
-        int bandH = (hasLava || hasWater) ? 14 : (hasRail ? 10 : 0);
-        int floorY = wallH + bandH;
-
-        ClearBackground(Color{ 14, 14, 22, 255 });
-
-        // 1. Back wall tiles
-        for (int y = -4; y < wallH; y += TILE) {
-            for (int x = -TILE; x < g.vw + TILE; x += TILE) {
-                unsigned variant = hash2i(x / TILE + 3, y / TILE + 7, (uint32_t)th * 971u + 0x217u) % 4u;
-                Texture2D tex = (!masonry && hasCave) ? g.assets.caveRock[variant] : g.assets.dunWall[th];
-                if (!tex.id) continue;
-                int dh = std::min((int)TILE, wallH - y);
-                float srcH = (float)tex.height * ((float)dh / (float)TILE);
-                DrawTexturePro(tex, { 0, 0, (float)tex.width, srcH },
-                               { (float)(x + ox), (float)(y + oy), (float)TILE, (float)dh },
-                               { 0, 0 }, 0.0f, wallTints[th]);
-            }
-        }
-        // Dark vaulted ceiling overhang shadow + masonry cornice ledge
-        DrawRectangleGradientV(0, 0, g.vw, 22, Color{ 6, 6, 12, 220 }, Color{ 6, 6, 12, 0 });
-        DrawRectangle(0, wallH - 3 + oy, g.vw, 3, Color{ 10, 10, 18, 175 });
-        DrawRectangle(0, wallH - 4 + oy, g.vw, 1, Fade(floorTints[th], 0.35f));
-
-        // 2. Signature mid-wall environmental band (lava trench / crystal water / minecart track)
-        if (hasLava) {
-            int ly = wallH + oy;
-            bool fiery = (th == TH_VOLCANO);
-            Color deep = fiery ? Color{ 128, 22, 12, 255 } : Color{ 148, 54, 16, 255 };
-            Color mid  = fiery ? Color{ 222, 74, 18, 255 } : Color{ 218, 114, 34, 255 };
-            Color hot  = fiery ? Color{ 255, 206, 78, 255 } : Color{ 255, 218, 112, 255 };
-            DrawRectangle(0, ly, g.vw, bandH, deep);
-            float flow = g.totalTime * 12.0f;
-            for (int r = 0; r < bandH; r += 2) {
-                for (int x = -16; x < g.vw + 16; x += 18) {
-                    int rx = x + (int)fmodf(flow * (r % 4 == 0 ? 1.0f : -0.6f) + r * 7.0f, 18.0f);
-                    DrawRectangle(rx, ly + r, 11, 2, (r == 6 || r == 8) ? hot : mid);
-                }
-            }
-            // Fiery rim glow reflecting up onto the back wall
-            DrawRectangleGradientV(0, ly - 16, g.vw, 16, BLANK, Color{ 255, 92, 24, 64 });
-            DrawRectangle(0, ly, g.vw, 2, Color{ 24, 10, 10, 210 });
-            // Rugged rocky bank lip
-            for (int x = 0; x < g.vw; x += 6) {
-                int h = 2 + (hash2i(x, th, 91u) & 1);
-                DrawRectangle(x, ly + bandH - h, 6, h, Color{ 34, 20, 20, 255 });
-            }
-        } else if (hasWater) {
-            int wy = wallH + oy;
-            Color deep = (th == TH_CRYSTAL) ? Color{ 28, 48, 118, 255 }
-                       : (th == TH_FROST)   ? Color{ 34, 78, 134, 255 }
-                       : (th == TH_MIRE)    ? Color{ 22, 56, 48, 255 }
-                                            : Color{ 26, 68, 92, 255 };
-            Color shmr = (th == TH_CRYSTAL) ? Color{ 126, 178, 255, 210 }
-                       : (th == TH_FROST)   ? Color{ 194, 234, 255, 220 }
-                       : (th == TH_MIRE)    ? Color{ 104, 168, 134, 180 }
-                                            : Color{ 124, 198, 224, 195 };
-            DrawRectangle(0, wy, g.vw, bandH, deep);
-            float wave = g.totalTime * 8.0f;
-            for (int r = 2; r < bandH - 2; r += 3) {
-                for (int x = -12; x < g.vw + 12; x += 24) {
-                    int rx = x + (int)fmodf(wave + r * 9.0f, 24.0f);
-                    DrawRectangle(rx, wy + r, 8 + (r & 3), 1, shmr);
-                }
-            }
-            DrawRectangle(0, wy, g.vw, 2, Color{ 8, 14, 24, 195 });
-            DrawRectangle(0, wy + bandH - 2, g.vw, 2, Color{ 12, 22, 32, 185 });
-        }
-
-        // 3. Textured combat floor with subtle perspective darkening near back wall & edges
-        for (int y = floorY; y < stageH + TILE; y += TILE) {
-            for (int x = -TILE; x < g.vw + TILE; x += TILE) {
-                unsigned variant = hash2i(x / TILE + 5, y / TILE + 11, (uint32_t)th * 577u + 0x511u) % 4u;
-                Texture2D tex = (!masonry && hasCave) ? g.assets.caveFloor[variant] : g.assets.dunFloor[th];
-                if (!tex.id) continue;
-                DrawTexturePro(tex, { 0, 0, (float)tex.width, (float)tex.height },
-                               { (float)(x + ox), (float)(y + oy), (float)TILE, (float)TILE },
-                               { 0, 0 }, 0.0f, floorTints[th]);
-            }
-        }
-        if (hasRail) {
-            int ry = wallH + oy;
-            DrawRectangle(0, ry, g.vw, bandH, Color{ 44, 34, 28, 255 });
-            for (int x = (ox & 7) - 8; x < g.vw + 8; x += 8)
-                DrawRectangle(x, ry + 1, 3, bandH - 2, Color{ 96, 68, 44, 255 });
-            DrawRectangle(0, ry + 2, g.vw, 2, Color{ 176, 186, 202, 255 });
-            DrawRectangle(0, ry + bandH - 4, g.vw, 2, Color{ 176, 186, 202, 255 });
-            DrawRectangle(0, ry, g.vw, 1, Color{ 18, 14, 12, 220 });
-        }
-        // Soft ground contact shadow along wall/trench lip
-        DrawRectangleGradientV(0, floorY + oy, g.vw, 14, Color{ 6, 8, 14, 155 }, BLANK);
-        // Subtle vignette framing bottom/top
-        DrawRectangleGradientV(0, stageH - 18, g.vw, 18, BLANK, Color{ 4, 6, 12, 110 });
-
-        // 4. Themed architectural props against back wall (pillars, arch, statues, crystals, timber)
-        auto drawProp = [&](const Texture2D& t, int cx, int by, float sc, Color tint) {
-            if (!t.id) return;
-            float dw = roundf((float)t.width * sc);
-            float dh = roundf((float)t.height * sc);
-            DrawTexturePro(t, { 0, 0, (float)t.width, (float)t.height },
-                           { floorf(cx - dw * 0.5f + ox), floorf(by - dh + oy), dw, dh },
-                           { 0, 0 }, 0.0f, tint);
-        };
-        if (th == TH_SANCTUM || th == TH_CRYPT || th == TH_HEATH) {
-            if (g.assets.ruinArch.id) drawProp(g.assets.ruinArch, g.vw / 2, wallH + 2, 1.0f, floorTints[th]);
-            if (th == TH_SANCTUM && g.assets.statue.id) {
-                drawProp(g.assets.statue, g.vw / 2, wallH + 1, 0.85f, Color{ 246, 236, 208, 255 });
-            }
-            for (int px : { 24, 78, g.vw - 78, g.vw - 24 }) {
-                drawProp(g.assets.pillar, px, wallH + 3, 1.0f, floorTints[th]);
-            }
-            // Crimson velvet banners in Sanctum
-            if (th == TH_SANCTUM) {
-                for (int bx : { 50, g.vw - 50 }) {
-                    DrawRectangle(bx - 5 + ox, 12 + oy, 10, 26, Color{ 138, 26, 38, 255 });
-                    DrawRectangleLinesEx({ (float)(bx - 5 + ox), (float)(12 + oy), 10, 26 }, 1.0f, Color{ 226, 186, 92, 255 });
-                    DrawRectangle(bx - 1 + ox, 18 + oy, 2, 14, Color{ 242, 212, 122, 255 });
-                }
-            }
-            // Iron cell bars in Crypt
-            if (th == TH_CRYPT) {
-                for (int ax : { 50, g.vw - 50 }) {
-                    DrawRectangle(ax - 9 + ox, 18 + oy, 18, 26, Color{ 10, 10, 18, 230 });
-                    for (int bx = -6; bx <= 6; bx += 4)
-                        DrawRectangle(ax + bx + ox, 18 + oy, 2, 26, Color{ 118, 126, 144, 255 });
-                    DrawRectangleLinesEx({ (float)(ax - 9 + ox), (float)(18 + oy), 18, 26 }, 1.0f, Color{ 78, 82, 98, 255 });
-                }
-            }
-        } else if (th == TH_CRYSTAL || th == TH_FROST) {
-            Color cTint = (th == TH_CRYSTAL) ? Color{ 208, 168, 255, 255 } : Color{ 176, 232, 255, 255 };
-            for (int cx : { 22, 92, g.vw - 88, g.vw - 22 }) {
-                drawProp(g.assets.crystal.id ? g.assets.crystal : g.assets.rock[0], cx, wallH + 2, 0.95f, cTint);
-            }
-            if (g.assets.crystalCluster.id) {
-                drawProp(g.assets.crystalCluster, g.vw / 2, wallH + 2, 0.9f, cTint);
-            }
-        } else if (th == TH_MINE) {
-            // Heavy timber support beams along mine back wall
-            for (int bx : { 22, 86, g.vw - 86, g.vw - 22 }) {
-                DrawRectangle(bx - 4 + ox, 0, 8, wallH + oy, Color{ 98, 66, 38, 255 });
-                DrawRectangle(bx - 4 + ox, 0, 2, wallH + oy, Color{ 138, 98, 58, 255 });
-                DrawRectangle(bx + 2 + ox, 0, 2, wallH + oy, Color{ 56, 36, 20, 255 });
-            }
-            DrawRectangle(0, 10 + oy, g.vw, 6, Color{ 84, 56, 32, 255 });
-            DrawRectangle(0, 10 + oy, g.vw, 1, Color{ 132, 94, 54, 255 });
-        } else {
-            // Natural cavern boulders & hanging moss/vines
-            for (int i = 0; i < 4; i++) {
-                int rx = (i == 0) ? 20 : (i == 1 ? 104 : (i == 2 ? g.vw - 102 : g.vw - 22));
-                drawProp(g.assets.rock[i % 3], rx, wallH + 2, 0.85f, floorTints[th]);
-            }
-            if (th == TH_MOSSY || th == TH_ROOTED || th == TH_MIRE) {
-                Color vc = (th == TH_ROOTED) ? Color{ 88, 66, 44, 220 } : Color{ 44, 104, 56, 220 };
-                for (int vx = 14; vx < g.vw; vx += 29) {
-                    int vh = 14 + (int)(hash2i(vx, th, 73u) % 22u);
-                    DrawRectangle(vx + ox, 0, 2, vh, vc);
-                    DrawRectangle(vx + 2 + ox, 4, 1, vh - 6, Fade(vc, 0.7f));
-                }
-            }
-        }
-
-        // 5. Animated warm torches / glowing crystal sconces
-        if (g.assets.torch.id) {
-            const int t0 = (th == TH_SANCTUM || th == TH_CRYPT) ? 100 : 38;
-            for (int x : { t0, g.vw - t0 }) {
-                DrawTexturePro(g.assets.torch, { 0, 0, (float)g.assets.torch.width, (float)g.assets.torch.height },
-                               { (float)(x - 8 + ox), (float)(26 + oy), 16.0f, 20.0f }, { 0, 0 }, 0.0f, WHITE);
-            }
-        }
-        return;
-    }
-
-    // Open-Sea Battle Stage (16-bit twilight ocean + moonlit swells + launch deck)
+    Texture2D tex{};
     if (B.isSeaBattle) {
-        int ox = (int)floorf(sx);
-        int oy = (int)floorf(sy);
-        const int horizonY = 58 + oy;
-
-        // 1. Deep twilight sky gradient
-        DrawRectangleGradientV(0, 0, g.vw, std::max(1, horizonY),
-                               Color{ 10, 18, 46, 255 }, Color{ 28, 56, 108, 255 });
-        DrawRectangle(0, horizonY - 4, g.vw, 4, Color{ 56, 98, 152, 160 });
-
-        // 2. Twinkling pixel stars + bright crescent-glow moon
-        for (int i = 0; i < 26; ++i) {
-            int stx = (int)(hash2i(i, 11, 0x5ea1u) % (uint32_t)g.vw);
-            int sty = 4 + (int)(hash2i(i, 29, 0x5ea2u) % 44u);
-            float tw = 0.55f + 0.45f * sinf(g.totalTime * 2.4f + (float)i * 1.7f);
-            DrawRectangle(stx + ox / 2, sty + oy / 2, 1, 1, Fade(Color{ 225, 240, 255, 255 }, tw));
-        }
-        int moonX = 112 + ox / 2;
-        int moonY = 24 + oy / 2;
-        DrawCircle(moonX, moonY, 8.0f, Color{ 244, 248, 255, 255 });
-        DrawCircle(moonX + 3, moonY - 2, 7.0f, Color{ 18, 36, 74, 255 });
-
-        // 3. Distant shadowed sea-stack islands along horizon
-        DrawTriangle({ (float)(14 + ox), (float)horizonY },
-                     { (float)(56 + ox), (float)horizonY },
-                     { (float)(34 + ox), (float)(horizonY - 12) }, Color{ 16, 30, 62, 255 });
-        DrawTriangle({ (float)(166 + ox), (float)horizonY },
-                     { (float)(220 + ox), (float)horizonY },
-                     { (float)(190 + ox), (float)(horizonY - 9) }, Color{ 14, 28, 58, 255 });
-
-        // 4. Deep ocean surface + shimmering moonlight path
-        DrawRectangleGradientV(0, horizonY, g.vw, stageH - horizonY + 8,
-                               Color{ 16, 48, 96, 255 }, Color{ 8, 26, 58, 255 });
-        for (int row = 0; row < 12; ++row) {
-            int wy = horizonY + 3 + row * 8;
-            if (wy >= stageH) break;
-            float sway = sinf(g.totalTime * 2.6f + row * 0.75f) * (3.0f + row * 0.4f);
-            int shimmerW = 10 + row * 2;
-            DrawRectangle((int)(moonX - shimmerW / 2 + sway), wy, shimmerW, 2,
-                          Fade(Color{ 195, 232, 255, 255 }, 0.32f - row * 0.018f));
-        }
-
-        // 5. Layered animated pixel wave crests across the sea
-        for (int band = 0; band < 7; ++band) {
-            int wy = horizonY + 8 + band * 14;
-            if (wy >= stageH) break;
-            Color crest = (band % 2 == 0) ? Color{ 68, 138, 198, 255 } : Color{ 44, 102, 162, 255 };
-            float shift = fmodf(g.totalTime * (12.0f + band * 3.5f), 28.0f);
-            for (int x = -28; x < g.vw + 28; x += 28) {
-                int wx = x + (int)shift + ox;
-                DrawRectangle(wx, wy, 14, 2, crest);
-                DrawRectangle(wx + 3, wy - 1, 8, 1, Color{ 158, 214, 248, 200 });
-            }
-        }
-
-        // 6. Launch boat wooden deck on the right half for the party
-        int deckBob = (int)roundf(sinf(g.totalTime * 2.8f) * 1.5f);
-        int deckLeft = 148 + ox;
-        int deckTop = 78 + oy + deckBob;
-        int deckH = stageH - deckTop + 6;
-        // Hull shadow in the water
-        DrawRectangle(deckLeft - 6, deckTop + 10, g.vw - deckLeft + 14, deckH, Fade(Color{ 4, 12, 30, 255 }, 0.55f));
-        // Outer blue-painted gunwale rail
-        DrawRectangle(deckLeft - 3, deckTop - 3, g.vw - deckLeft + 12, 6, Color{ 38, 76, 132, 255 });
-        DrawRectangle(deckLeft - 3, deckTop - 3, g.vw - deckLeft + 12, 2, Color{ 126, 178, 230, 255 });
-        // Warm timber deck planking
-        DrawRectangle(deckLeft, deckTop + 3, g.vw - deckLeft + 10, deckH, Color{ 102, 70, 44, 255 });
-        for (int py = deckTop + 9; py < stageH + 4; py += 9) {
-            DrawRectangle(deckLeft, py, g.vw - deckLeft + 10, 1, Color{ 68, 44, 26, 255 });
-            DrawRectangle(deckLeft, py + 1, g.vw - deckLeft + 10, 1, Color{ 126, 90, 58, 180 });
-        }
-        // Bow vertical hull trim & cleats
-        DrawRectangle(deckLeft - 3, deckTop - 3, 4, deckH + 4, Color{ 46, 86, 144, 255 });
-        DrawRectangle(deckLeft + 1, deckTop + 3, 2, deckH, Color{ 74, 48, 30, 255 });
-        // White wake foam lapping against the hull edge
-        for (int fy = deckTop + 6; fy < stageH; fy += 12) {
-            int foff = (int)(sinf(g.totalTime * 4.0f + fy * 0.25f) * 2.0f);
-            DrawRectangle(deckLeft - 7 + foff, fy, 4, 2, Color{ 205, 236, 255, 210 });
-        }
-
-        DrawRectangleGradientV(0, 0, g.vw, 24, Color{ 6, 10, 24, 86 }, BLANK);
-        DrawRectangleGradientV(0, stageH - 12, g.vw, 12, BLANK, Color{ 6, 8, 18, 72 });
-        return;
+        tex = g.assets.seaBattlefield;
+    } else if (g.battleReturn == MODE_DUNGEON && dungeonActive()) {
+        int th = std::max(0, std::min((int)TH_COUNT - 1, dungeonTheme()));
+        tex = g.assets.dungeonBattlefield[th];
     }
-
-    // Overworld / Boss Courtyard native 272x168 1:1 SNES pixel backdrop
-    Texture2D tex = B.isBoss ? g.assets.castleBattlefield : g.assets.battlefield[B.backdropBiome];
+    if (!tex.id)  // missing-variant fallback: biome / boss courtyard backdrop
+        tex = B.isBoss ? g.assets.castleBattlefield : g.assets.battlefield[B.backdropBiome];
     if (!tex.id) { ClearBackground(Color{ 30, 40, 70, 255 }); return; }
+    Rectangle dst;
     if (tex.width == 272 && tex.height == 168) {
         // Exact 1.0f integer pixel density with 8px horizontal / 4px vertical shake bleed
-        float dx = floorf(-8.0f + sx);
-        float dy = floorf(-4.0f + sy);
-        DrawTexturePro(tex, { 0, 0, (float)tex.width, (float)tex.height },
-                       { dx, dy, (float)tex.width, (float)tex.height }, { 0, 0 }, 0.0f, WHITE);
+        dst = { floorf(-8.0f + sx), floorf(-4.0f + sy), (float)tex.width, (float)tex.height };
     } else {
         float scale = std::max(((float)g.vw + 12.0f) / (float)tex.width,
                                ((float)stageH + 10.0f) / (float)tex.height);
         float dw = roundf((float)tex.width * scale);
         float dh = roundf((float)tex.height * scale);
-        DrawTexturePro(tex, { 0, 0, (float)tex.width, (float)tex.height },
-                       { floorf(((float)g.vw - dw) * 0.5f + sx), floorf(((float)stageH - dh) * 0.35f + sy), dw, dh },
-                       { 0, 0 }, 0.0f, WHITE);
+        dst = { floorf(((float)g.vw - dw) * 0.5f + sx), floorf(((float)stageH - dh) * 0.35f + sy), dw, dh };
     }
-    // Very gentle top edge vignette solely to keep action banners readable without dulling the sky
-    DrawRectangleGradientV(0, 0, g.vw, 24, Color{ 6, 10, 24, 86 }, BLANK);
-    DrawRectangleGradientV(0, stageH - 12, g.vw, 12, BLANK, Color{ 6, 8, 18, 72 });
+    DrawTexturePro(tex, { 0, 0, (float)tex.width, (float)tex.height }, dst, { 0, 0 }, 0.0f, WHITE);
 }
 
 static std::string weaknessTag(int weakMask) {

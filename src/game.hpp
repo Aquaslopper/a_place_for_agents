@@ -421,6 +421,10 @@ struct Assets {
     Texture2D npc[NS_KIND_COUNT]{};
     Texture2D face[32]{};          // portraits addressed by index
     Texture2D battlefield[BI_COUNT]{}, castleBattlefield{};
+    // Static baked battle backdrops (tools/gen_battle_backdrops.py); plain
+    // 272x168 images blitted once per frame -- never redrawn procedurally.
+    Texture2D seaBattlefield{};
+    Texture2D dungeonBattlefield[TH_COUNT]{};
     Texture2D monsterSheet[MS_COUNT]{};      // 6 native 288x256 RGBA OpenRTP CharSet sheets
     Texture2D monsterHueTex[EN_COUNT]{};     // runtime 72x128 HSV-shifted caches (only when hue/sat/val != 0)
     uint8_t   monsterPadBot[MS_COUNT][8][4]{}; // auto-measured transparent bottom px per (sheet, cell, dir)
