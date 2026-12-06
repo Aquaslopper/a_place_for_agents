@@ -130,11 +130,21 @@ struct BattleState {
     int   levelCount = 0;
     int   resLevelShown = 0;
     float victoryHold = 0.0f;    // arena stays clean this long after the deaths
+    float resTransition = 0.0f;  // 0..1 opacity of the whole result overlay
     BattleExit exitState = EXIT_NONE;
     float exitT = 0.0f;
 };
 
 static BattleState B;
+
+// The result overlay fades in once and stays opaque: it dims the arena, then the
+// window pops a beat later. Stage deadlines are absolute positions on that clock.
+static constexpr float RES_FADE_IN = 0.22f;
+static constexpr float TITLE_AT    = 0.30f;
+static constexpr float REWARDS_AT  = 0.52f;
+static constexpr float LEVELS_AT   = 0.74f;
+static constexpr float DONE_AT     = 0.99f;
+
 MusicCue battleMusicCue() {
     if (B.phase == BP_VICTORY) return MUS_VICTORY;
     if (B.phase == BP_DEFEAT) return MUS_GAMEOVER;
@@ -1229,30 +1239,29 @@ static void updateResult(float dt) {
             B.victoryHold = std::max(0.0f, B.victoryHold - dt);
             return;
         }
+        B.resTransition = std::min(1.0f, B.resT / RES_FADE_IN);
         // Rolling counters, SNES style.
         B.xpShown = std::min((float)B.xpGain, B.xpShown + dt * std::max(24.0f, (float)B.xpGain / 0.55f));
         B.gilShown = std::min((float)B.gilGain, B.gilShown + dt * std::max(18.0f, (float)B.gilGain / 0.55f));
         if (B.resStage == RES_NONE) {
             B.resStage = RES_TITLE;
-            B.resT = 0.0f;
+            B.resT = 0.0f;      // clock starts with the window, once
             playSoundIf(g.assets.chime);
         } else if (pressed && !B.resReady) {
             B.resRushed = true;
         }
         const bool rush = B.resRushed;
-        if (B.resStage == RES_TITLE && (B.resT > (rush ? 0.05f : 0.30f))) {
-            B.resStage = RES_REWARDS;
-            B.resT = 0.0f;
+        // Stage deadlines are absolute positions on the window clock.
+        if (B.resStage == RES_TITLE && (B.resT > (rush ? 0.05f : TITLE_AT))) {
+            B.resStage = RES_REWARDS;   // resT keeps running; the fades need a fixed origin
         } else if (B.resStage == RES_REWARDS &&
-                   (B.resT > (rush ? 0.05f : 0.22f + 0.16f * (float)B.rewards.size()))) {
-            B.resStage = RES_LEVELS;
-            B.resT = 0.0f;
+                   (B.resT > (rush ? 0.05f : REWARDS_AT + 0.16f * (float)B.rewards.size()))) {
+            B.resStage = RES_LEVELS;   // resT keeps running; the fades need a fixed origin
             if (B.levelCount > 0) playSoundIf(g.assets.levelup);
         } else if (B.resStage == RES_LEVELS &&
-                   (B.resT > (rush ? 0.05f : 0.22f + 0.20f * (float)B.levelCount))) {
-            B.resStage = RES_DONE;
-            B.resT = 0.0f;
-        } else if (B.resStage == RES_DONE && B.resT > (rush ? 0.05f : 0.25f)) {
+                   (B.resT > (rush ? 0.05f : LEVELS_AT + 0.20f * (float)B.levelCount))) {
+            B.resStage = RES_DONE;   // resT keeps running; the fades need a fixed origin
+        } else if (B.resStage == RES_DONE && B.resT > (rush ? 0.05f : DONE_AT)) {
             B.resReady = true;
         }
         if (B.resRushed) {   // snap the counters so the rushed window is honest
@@ -1260,8 +1269,8 @@ static void updateResult(float dt) {
             B.gilShown = (float)B.gilGain;
             B.resLevelShown = B.levelCount;
         } else {
-            B.resLevelShown = std::max(0, std::min(B.levelCount,
-                (int)((B.resT - 0.15f) / 0.20f) + (B.resStage > RES_LEVELS ? B.levelCount : 0)));
+            B.resLevelShown = (B.resStage > RES_LEVELS) ? B.levelCount
+                : std::max(0, std::min(B.levelCount, (int)((B.resT - LEVELS_AT) / 0.20f) + 1));
         }
         if (B.resReady && pressed) startExit(EXIT_CURTAIN);
         return;
@@ -1271,6 +1280,7 @@ static void updateResult(float dt) {
     if (B.phase == BP_FLED) {
         if (B.victoryHold > 0.0f) { B.victoryHold = std::max(0.0f, B.victoryHold - dt); return; }
         if (B.resStage == RES_NONE) { B.resStage = RES_TITLE; B.resT = 0.0f; }
+        B.resTransition = std::min(1.0f, B.resT / RES_FADE_IN);
         if (B.resT > 0.45f) B.resReady = true;
         if (B.resReady && (pressed || B.resT > 2.4f)) startExit(EXIT_CURTAIN);
         return;
@@ -2402,9 +2412,8 @@ void battleDraw() {
         const bool victory = (B.phase == BP_VICTORY);
         const bool curtain = (B.victoryHold > 0.0f) || (B.resStage == RES_NONE);
         if (!curtain) {
-            // Dim in as the title stamps, rather than slamming a scrim down.
-            float dim = std::min(1.0f, B.resT / 0.22f);
-            DrawRectangle(0, 0, g.vw, g.vh, Fade(UiCol::GUTTER, 0.60f * dim));
+            // Dim in once, fast, and stay dim: the scrim must never re-run.
+            DrawRectangle(0, 0, g.vw, g.vh, Fade(UiCol::GUTTER, 0.60f * B.resTransition));
 
             if (victory) {
                 const int rewardRows = std::min(6, (int)B.rewards.size());
@@ -2413,7 +2422,8 @@ void battleDraw() {
                 float mw = 226.0f;
                 float mx = floorf(g.vw * 0.5f - mw * 0.5f);
                 float my = floorf(g.vh * 0.5f - mh * 0.5f - 8.0f);
-                float pop = std::min(1.0f, B.resT / 0.16f);   // window eases in
+                // The window eases in a beat after the scrim, off the same clock.
+                float pop = std::max(0.0f, std::min(1.0f, (B.resTransition * RES_FADE_IN - 0.06f) / 0.16f));
                 drawWindowLaced({ mx, my + (1.0f - pop) * 6.0f, mw, mh }, false);
 
                 // title beat
