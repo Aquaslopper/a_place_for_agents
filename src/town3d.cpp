@@ -95,7 +95,8 @@ void ensureDarkTex() {
 
 // ================================================================ mesh builder
 struct MeshBuilder {
-    std::vector<float> verts, uvs, cols;
+    std::vector<float> verts, uvs;
+    std::vector<unsigned char> cols; // raylib Mesh.colors is RGBA bytes, 4 per vertex
     std::vector<unsigned short> idx;
     bool empty() const { return verts.empty(); }
 
@@ -106,10 +107,10 @@ struct MeshBuilder {
         unsigned base = (unsigned)(verts.size() / 3);
         verts.insert(verts.end(), { a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z });
         uvs.insert(uvs.end(), { ta.x, ta.y, tb.x, tb.y, tc.x, tc.y, td.x, td.y });
-        cols.insert(cols.end(), { ca.r / 255.0f, ca.g / 255.0f, ca.b / 255.0f, ca.a / 255.0f,
-                                  cb.r / 255.0f, cb.g / 255.0f, cb.b / 255.0f, cb.a / 255.0f,
-                                  cc.r / 255.0f, cc.g / 255.0f, cc.b / 255.0f, cc.a / 255.0f,
-                                  cd.r / 255.0f, cd.g / 255.0f, cd.b / 255.0f, cd.a / 255.0f });
+        cols.insert(cols.end(), { ca.r, ca.g, ca.b, ca.a,
+                                  cb.r, cb.g, cb.b, cb.a,
+                                  cc.r, cc.g, cc.b, cc.a,
+                                  cd.r, cd.g, cd.b, cd.a });
         idx.insert(idx.end(), { (unsigned short)base, (unsigned short)(base + 2), (unsigned short)(base + 1),
                                 (unsigned short)base, (unsigned short)(base + 3), (unsigned short)(base + 2) });
     }
