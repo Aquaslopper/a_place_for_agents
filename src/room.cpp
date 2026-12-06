@@ -1451,17 +1451,10 @@ void roomDraw() {
         float sw = d.cw * 16.0f, sh = d.ch * 16.0f;
         DrawTexturePro(sheet, { d.col * 16.0f, d.row * 16.0f, sw, sh },
                        { dx, dy, sw, sh }, { 0, 0 }, 0.0f, WHITE);
-        if (d.torchGlow) {
-            float p = 0.85f + 0.15f * sinf(g.totalTime * 6.5f + d.tx * 2.1f);
-            DrawCircleGradient((int)(dx + sw * 0.5f), (int)(dy + sh * 0.45f), 26.0f * p,
-                               Fade(Color{ 255, 178, 72, 255 }, 0.22f), BLANK);
-        }
         if (d.coolGlow) {
             // Soft daylight / stained-glass light pool spilling onto the floor below the window!
             Color lc = (d.col == 24 && d.row == 4) ? Color{ 195, 210, 255, 255 } : Color{ 255, 246, 204, 255 };
             DrawRectangle((int)dx + 1, (int)(dy + sh + 16), (int)sw - 2, 18, Fade(lc, 0.14f));
-            DrawCircleGradient((int)(dx + sw * 0.5f), (int)(dy + sh * 0.5f), 20.0f,
-                               Fade(lc, 0.14f), BLANK);
         }
     }
 
@@ -1510,17 +1503,6 @@ void roomDraw() {
                 // Animated flickering hearth fire straight from Interior.png (col 4, rows 4..7)!
                 DrawTexturePro(sheet, { 4 * 16.0f, (4 + fireFrame) * 16.0f, 16.0f, 16.0f },
                                { dx + 16.0f, dy + 31.0f, 16.0f, 14.0f }, { 0, 0 }, 0.0f, WHITE);
-                float fl = 0.84f + 0.10f * sinf(g.totalTime * 7.2f) + 0.06f * sinf(g.totalTime * 13.0f);
-                DrawCircleGradient((int)cx, (int)(fy - 8), 46.0f * fl,
-                                   Fade(Color{ 255, 148, 52, 255 }, 0.24f), BLANK);
-            } else if (sr.glowFire) {
-                float fl = 0.84f + 0.16f * sinf(g.totalTime * 8.1f + p.x);
-                DrawCircleGradient((int)cx, (int)(fy - 8), 32.0f * fl,
-                                   Fade(Color{ 255, 122, 42, 255 }, 0.26f), BLANK);
-            } else if (sr.glowWarm) {
-                float fl = 0.88f + 0.12f * sinf(g.totalTime * 5.8f + p.x * 1.7f);
-                DrawCircleGradient((int)cx, (int)(fy - sh * 0.55f), 20.0f * fl,
-                                   Fade(Color{ 255, 198, 96, 255 }, 0.18f), BLANK);
             }
         } else if (it.type == 1) {
             Texture2D& s = g.assets.npc[std::max(0, std::min(NS_KIND_COUNT - 1, g.roomNpcSprite))];

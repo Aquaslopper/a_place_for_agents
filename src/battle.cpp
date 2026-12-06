@@ -39,7 +39,6 @@ struct BattleFx {
     bool kill = false;            // foe was finished off by this hit
     uint8_t rank = 0;             // ElemRank, for WEAK!/RESIST tags
     Color tint = WHITE;
-    Color glow = BLANK;           // additive halo behind the effect
 };
 
 // A whole action's worth of effects, played on one clock while the ATB waits.
@@ -324,9 +323,6 @@ static void queueFx(const BattleFx& e) {
     B.beat.items.push_back(e);
     if (!e.hitDone) B.beat.pending++;
 }
-
-// Splash a small glow behind an effect.
-static void withGlow(BattleFx& e, Color glow) { e.glow = glow; }
 
 // Legacy pop used by the plain "X attacks!" paths: still has a real beat, so a
 // basic attack reads as wind-up -> impact rather than a number appearing.
@@ -764,7 +760,6 @@ static void runEnemyTurn(int fi) {
         e.heroIdx = ti; e.dmg = dmg; e.crit = crit; e.poison = poison;
         e.hitDone = false; e.impactT = 0.20f;
         e.flip = true;
-        withGlow(e, crit ? Color{ 255, 226, 150, 255 } : Color{ 210, 200, 255, 255 });
         queueFx(e);
         beginBeat();
         return;
@@ -780,7 +775,6 @@ static void runEnemyTurn(int fi) {
             spawnFloater("GUARD", foeScreenX(f), foeScreenY(f) - 24, Color{ 150, 210, 255, 255 });
             BattleFx e = makeSheetFx(FXPV_HOLY_BARRIER_BLOCK, foeScreenX(f), foeScreenY(f) - 12,
                                      0.0f, 0.6f);
-            withGlow(e, Color{ 150, 210, 255, 255 });
             queueFx(e);
             playSoundIf(g.assets.cursor);
             beginBeat();
@@ -794,7 +788,6 @@ static void runEnemyTurn(int fi) {
             spawnFloater("POWER UP!", foeScreenX(f), foeScreenY(f) - 26, Color{ 255, 212, 92, 255 });
             BattleFx e = makeSheetFx(FXPV_STATUS_POWER_UP_AURA, foeScreenX(f), foeScreenY(f) + 2,
                                      0.0f, 0.7f);
-            withGlow(e, Color{ 255, 212, 92, 255 });
             queueFx(e);
             playSoundIf(g.assets.spell);
             beginBeat();
@@ -840,7 +833,6 @@ static void runEnemyTurn(int fi) {
                          Color{ 140, 255, 165, 255 });
             BattleFx e = makeSheetFx(FXPV_HOLY_HOLY_HEAL, foeScreenX(ally), foeScreenY(ally) + 2,
                                      0.05f, 0.75f);
-            withGlow(e, Color{ 140, 255, 165, 255 });
             queueFx(e);
             playSoundIf(g.assets.heal);
             beginBeat();
@@ -866,7 +858,6 @@ static void runEnemyTurn(int fi) {
                 e.heroIdx = ti; e.dmg = dmg; e.crit = crit;
                 e.hitDone = false; e.impactT = 0.20f;
                 e.flip = true;
-                withGlow(e, Color{ 226, 200, 255, 255 });
                 queueFx(e);
             }
             beginBeat();
@@ -889,7 +880,6 @@ static void runEnemyTurn(int fi) {
             // on each hero (staggered when it hits the whole party).
             BattleFx windup = makeSheetFx(FXPV_STATUS_POWER_UP_AURA, foeScreenX(f), foeScreenY(f) + 2,
                                           0.0f, 0.6f);
-            withGlow(windup, schoolGlowColor(act->school));
             queueFx(windup);
 
             FxPvfx sheet = enemyPvfx(*act);
@@ -918,7 +908,6 @@ static void runEnemyTurn(int fi) {
                 e.hitDone = false;
                 e.impactT = 0.16f;
                 e.flip = !isPhys;      // magic sheets are authored left-facing
-                withGlow(e, schoolGlowColor(act->school));
                 queueFx(e);
                 return dmg;
             };
@@ -996,7 +985,6 @@ static void executeHeroAttack(int hi, int fi) {
                              crit ? 1.0f : 0.85f);
     e.foeIdx = fi; e.dmg = dmg; e.crit = crit; e.rank = (uint8_t)rank;
     e.hitDone = false; e.impactT = 0.19f;
-    withGlow(e, crit ? Color{ 255, 226, 150, 255 } : Color{ 230, 230, 240, 255 });
     queueFx(e);
     beginBeat();
 }
@@ -1015,12 +1003,10 @@ static void executeHeroSpellOnFoe(int hi, const SpellDef& sp, int fi) {
 
     const bool physical = (sp.school == SCH_PHYS);
     FxPvfx sheet = spellPvfx(sp);
-    Color glow = schoolGlowColor(sp.school == SCH_NONE ? SCH_PHYS : sp.school);
 
     // Wind-up at the caster: the school's colour gathers before anything flies.
     BattleFx windup = makeSheetFx(FXPV_HOLY_BARRIER_BLOCK, heroX(hi), heroY(hi) - 12, 0.0f, 0.55f);
     windup.flip = true;
-    withGlow(windup, glow);
     queueFx(windup);
 
     // Top-tier spells punch the screen: a white flash and a shove on impact.
@@ -1053,7 +1039,6 @@ static void executeHeroSpellOnFoe(int hi, const SpellDef& sp, int fi) {
                                  castStart + stagger * order++, physical ? 0.95f : 1.0f);
         e.foeIdx = i; e.dmg = dmg; e.crit = crit; e.rank = (uint8_t)rank;
         e.hitDone = false; e.impactT = 0.15f;
-        withGlow(e, glow);
         queueFx(e);
     }
     if (B.beat.items.size() <= 1) {   // no living target resolved
@@ -1086,11 +1071,9 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
         setBanner(std::string(heroDisplayName(h)) + " revives " + heroDisplayName(t) + "!", 1.4f);
         BattleFx st = makeSheetFx(FXPV_HOLY_BARRIER_BLOCK, heroX(hi), heroY(hi) - 12, 0.0f, 0.55f);
         st.flip = true;
-        withGlow(st, Color{ 255, 236, 150, 255 });
         queueFx(st);
         BattleFx e = makeSheetFx(FXPV_HOLY_RESURRECT, heroX(targetHero), heroY(targetHero) + 2,
                                  0.26f, 0.9f);
-        withGlow(e, Color{ 255, 236, 150, 255 });
         queueFx(e);
         beginBeat();
         return;
@@ -1101,7 +1084,6 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
     FxPvfx sheet = spellPvfx(sp);
     BattleFx windup = makeSheetFx(FXPV_HOLY_BARRIER_BLOCK, heroX(hi), heroY(hi) - 12, 0.0f, 0.55f);
     windup.flip = true;
-    withGlow(windup, Color{ 255, 236, 150, 255 });
     queueFx(windup);
 
     int order = 0;
@@ -1112,7 +1094,6 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
             spawnFloater("+" + std::to_string(amt), heroX(i), heroY(i) - 20, Color{ 110, 255, 140, 255 });
             BattleFx e = makeSheetFx(i == hi ? FXPV_HOLY_REGEN_AURA : sheet,
                                      heroX(i), heroY(i) + 2, 0.24f + 0.09f * order++, 0.8f);
-            withGlow(e, Color{ 255, 236, 150, 255 });
             queueFx(e);
         }
         setBanner(std::string(heroDisplayName(h)) + " casts " + sp.name + "!", 1.4f);
@@ -1125,7 +1106,6 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
                          Color{ 110, 255, 140, 255 });
         }
         BattleFx e = makeSheetFx(sheet, heroX(targetHero), heroY(targetHero) + 2, 0.24f, 0.85f);
-        withGlow(e, Color{ 255, 236, 150, 255 });
         queueFx(e);
         setBanner(std::string(heroDisplayName(h)) + " casts " + sp.name + " on " + heroDisplayName(t) + "!", 1.3f);
     }
@@ -1171,7 +1151,6 @@ static void executeHeroItem(int hi, int id, int targetHero) {
                                         : (id == IT_ETHER || id == IT_HIETHER || id == IT_MAGIC_DROP
                                            ? FXPV_HOLY_SHIELD_BUBBLE : FXPV_UI_TREASURE_GLINT),
                                  heroX(targetHero), heroY(targetHero) + 1, 0.06f, 0.85f);
-        withGlow(e, revive ? Color{ 255, 236, 150, 255 } : Color{ 150, 240, 200, 255 });
         queueFx(e);
         beginBeat();
     } else {
@@ -1883,14 +1862,8 @@ static void drawBattleBackdrop(float sx, float sy) {
 
         // 5. Animated warm torches / glowing crystal sconces
         if (g.assets.torch.id) {
-            Color glowCol = (th == TH_CRYSTAL) ? Color{ 156, 132, 255, 255 }
-                          : (th == TH_FROST)   ? Color{ 118, 208, 255, 255 }
-                          : (th == TH_MIRE)    ? Color{ 122, 236, 168, 255 }
-                                               : Color{ 255, 174, 72, 255 };
             const int t0 = (th == TH_SANCTUM || th == TH_CRYPT) ? 100 : 38;
             for (int x : { t0, g.vw - t0 }) {
-                float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.2f + (float)x * 0.3f);
-                DrawCircleGradient(x + ox, 34 + oy, 30.0f + pulse * 6.0f, Fade(glowCol, 0.28f), BLANK);
                 DrawTexturePro(g.assets.torch, { 0, 0, (float)g.assets.torch.width, (float)g.assets.torch.height },
                                { (float)(x - 8 + ox), (float)(26 + oy), 16.0f, 20.0f }, { 0, 0 }, 0.0f, WHITE);
             }
@@ -1918,7 +1891,6 @@ static void drawBattleBackdrop(float sx, float sy) {
         }
         int moonX = 112 + ox / 2;
         int moonY = 24 + oy / 2;
-        DrawCircleGradient(moonX, moonY, 22.0f, Fade(Color{ 180, 220, 255, 255 }, 0.28f), BLANK);
         DrawCircle(moonX, moonY, 8.0f, Color{ 244, 248, 255, 255 });
         DrawCircle(moonX + 3, moonY - 2, 7.0f, Color{ 18, 36, 74, 255 });
 
@@ -1994,15 +1966,6 @@ static void drawBattleBackdrop(float sx, float sy) {
         float dy = floorf(-4.0f + sy);
         DrawTexturePro(tex, { 0, 0, (float)tex.width, (float)tex.height },
                        { dx, dy, (float)tex.width, (float)tex.height }, { 0, 0 }, 0.0f, WHITE);
-        // Subtle animated brazier pulse on boss castle courtyard
-        if (B.isBoss) {
-            float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.8f);
-            for (int bx : { 18, 68, 188, 238 }) {
-                int by = (bx == 18 || bx == 238) ? 54 : 52;
-                DrawCircleGradient(bx + (int)sx, by + (int)sy, 14.0f + pulse * 4.0f,
-                                   Fade(Color{ 255, 192, 92, 255 }, 0.22f + pulse * 0.08f), BLANK);
-            }
-        }
     } else {
         float scale = std::max(((float)g.vw + 12.0f) / (float)tex.width,
                                ((float)stageH + 10.0f) / (float)tex.height);
@@ -2146,15 +2109,6 @@ void battleDraw() {
             a = std::min(fadeIn, std::max(0.0f, std::min(1.0f, left / 0.16f + 0.35f)));
         }
         if (a <= 0.01f) return;
-        if (e.glow.a > 0 && !e.legacy) {
-            Texture2D& gtex = g.assets.fxPvfx[e.pvfx];
-            if (gtex.id) {
-                float rad = 14.0f + 10.0f * (e.sx > 1.0f ? e.sx : 1.0f);
-                float pulse = 0.55f + 0.45f * sinf(age * 22.0f);
-                DrawCircleGradient((int)e.x, (int)e.y, rad,
-                                   Fade(e.glow, 0.20f * a * pulse), BLANK);
-            }
-        }
         if (e.legacy) {
             Texture2D* t = fxTex(e.kind);
             if (!t || t->id == 0) return;
