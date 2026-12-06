@@ -3,6 +3,7 @@
 // A stable BSP backbone holds stairs, encounters and treasure. Natural caverns
 // grow an irregular, connected rock envelope around it after placement; crypts
 // retain their masonry. Both layers are deterministic for (seed, site, floor).
+#include "floortilt.hpp"
 #include "game.hpp"
 #include "world.hpp"
 #include "overworld_gen.hpp"
@@ -2499,6 +2500,7 @@ static void drawDunRm2k(const Texture2D& tex, float ox, float oy,
                         bool hN, bool hE, bool hS, bool hW,
                         bool hNW, bool hNE, bool hSW, bool hSE,
                         Color tint = WHITE) {
+    static const FloorTilt ft;   // slight 20% floor tilt, no horizon
     for (int qy = 0; qy < 2; ++qy) {
         for (int qx = 0; qx < 2; ++qx) {
             bool hs = (qx == 0) ? hW : hE;
@@ -2521,9 +2523,8 @@ static void drawDunRm2k(const Texture2D& tex, float ox, float oy,
                 ux = 16.0f + qx * 8.0f;
                 uy = 32.0f + qy * 8.0f;
             }
-            DrawTexturePro(tex, { ox + ux, oy + uy, 8.0f, 8.0f },
-                           { sx + qx * 8.0f, sy + qy * 8.0f, 8.0f, 8.0f },
-                           { 0, 0 }, 0.0f, tint);
+            drawTiltFloorTile(ft, tex, { ox + ux, oy + uy, 8.0f, 8.0f },
+                              sx + qx * 8.0f, sy + qy * 8.0f, 8.0f, tint);
         }
     }
 }

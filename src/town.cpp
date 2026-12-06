@@ -8,6 +8,7 @@
 #include "game.hpp"
 #include "overworld_gen.hpp"
 #include "town_gen.hpp"
+#include "floortilt.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1386,6 +1387,7 @@ static void drawRm2kAuto(const Texture2D& tex, float sx, float sy,
                          bool hN, bool hE, bool hS, bool hW,
                          bool hNW, bool hNE, bool hSW, bool hSE,
                          Color tint) {
+    static const FloorTilt ft;   // slight 20% floor tilt, no horizon
     for (int qy = 0; qy < 2; ++qy) {
         for (int qx = 0; qx < 2; ++qx) {
             bool hs = (qx == 0) ? hW : hE;
@@ -1408,9 +1410,8 @@ static void drawRm2kAuto(const Texture2D& tex, float sx, float sy,
                 ux = 16.0f + qx * 8.0f;
                 uy = 32.0f + qy * 8.0f;
             }
-            DrawTexturePro(tex, { ux, uy, 8.0f, 8.0f },
-                           { sx + qx * 8.0f, sy + qy * 8.0f, 8.0f, 8.0f },
-                           { 0, 0 }, 0.0f, tint);
+            drawTiltFloorTile(ft, tex, { ux, uy, 8.0f, 8.0f },
+                              sx + qx * 8.0f, sy + qy * 8.0f, 8.0f, tint);
         }
     }
 }
@@ -1448,6 +1449,7 @@ void townDraw() {
         if (ty >= t.h)  return (tx >= 0 && tx < t.w && apfa::townTileAt(t, tx, t.h - 1) == apfa::TT_GATE_FLOOR) ? apfa::TT_GATE_FLOOR : apfa::TT_GRASS;
         return apfa::townTileAt(t, tx, ty);
     };
+    static const FloorTilt floorTilt;   // slight 20% floor tilt, no horizon
     auto isCobbleGroup = [](apfa::TownTileKind k) {
         return k == apfa::TT_COBBLE || k == apfa::TT_GATE_FLOOR;
     };
@@ -1592,7 +1594,7 @@ void townDraw() {
                         break;
                 }
                 if (tex && tex->id != 0)
-                    DrawTexturePro(*tex, src, { sx, sy, 16, 16 }, { 0, 0 }, 0.0f, tint);
+                    drawTiltFloorTile(floorTilt, *tex, src, sx, sy, 16.0f, tint);
                 else
                     DrawRectangle((int)sx, (int)sy, 16, 16, Color{ 52, 94, 48, 255 });
             }
@@ -1688,6 +1690,21 @@ void townDraw() {
             // Warm terracotta-brick matching castle_royal.png (or cool slate on blue-roof cities!)
             if (tk == apfa::TT_CASTLE_WALL) {
                 int ix = (int)sx, iy = (int)sy;
+                // A north-south rampart is a side face, not a front elevation:
+                // it is seen at an angle, so squash the art to 55% about the
+                // edge the player is looking at instead of painting the full
+                // front courses across it.
+                const bool southOpen = apfa::townCellWalkable(t, x, y + 1);
+                const bool westOpen  = apfa::townCellWalkable(t, x - 1, y);
+                const bool eastOpen  = apfa::townCellWalkable(t, x + 1, y);
+                const bool flank = !southOpen && (westOpen != eastOpen);
+                if (flank) {
+                    const float edge = westOpen ? (float)ix : (float)(ix + 16);
+                    rlPushMatrix();
+                    rlTranslatef(edge, 0.0f, 0.0f);
+                    rlScalef(0.55f, 1.0f, 1.0f);
+                    rlTranslatef(-edge, 0.0f, 0.0f);
+                }
                 bool warmStone = t.isStartTown || t.roofPalette == 0 || t.roofPalette == 4;
                 Color ink    = Color{ 24, 15, 11, 255 };
                 Color capHi  = warmStone ? Color{ 216, 176, 138, 255 } : Color{ 194, 208, 226, 255 };
@@ -1729,6 +1746,7 @@ void townDraw() {
                         DrawRectangle(ix + 3 + (int)(th & 7u), iy + 11, 2, 2, Color{ 82, 162, 66, 255 });
                     }
                 }
+                if (flank) rlPopMatrix();
             }
             // Crisp ground drop shadow immediately south of castle walls!
             if (tk != apfa::TT_CASTLE_WALL && tk != apfa::TT_WATERFALL && tk != apfa::TT_STAIRS &&
