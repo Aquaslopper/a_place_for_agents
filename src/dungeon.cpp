@@ -4,6 +4,7 @@
 // grow an irregular, connected rock envelope around it after placement; crypts
 // retain their masonry. Both layers are deterministic for (seed, site, floor).
 #include "game.hpp"
+#include "mode7.hpp"
 #include "world.hpp"
 #include "overworld_gen.hpp"
 #include "battle.hpp"
@@ -2280,13 +2281,22 @@ static void dungeonClickMove() {
     Vector2 m = getVirtualMouse();
     if (m.x < 0 || m.x >= g.vw || m.y < 0 || m.y >= g.vh) return;
     if (!IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) return;
-    float wx = (m.x + D.camX) / TILE;
-    float wy = (m.y + D.camY) / TILE;
+    const Mode7View view(g.vw, g.vh);
+    const Vector2 flat = view.unproject(m);
+    const float shakeX = g.shakeT > 0 ? sinf(g.totalTime * 60.0f) * g.shakeMag : 0.0f;
+    const float shakeY = g.shakeT > 0 ? cosf(g.totalTime * 47.0f) * g.shakeMag : 0.0f;
+    const float camX = roundf(D.camX - shakeX), camY = roundf(D.camY - shakeY);
+    float wx = (flat.x + camX) / TILE;
+    float wy = (flat.y + camY) / TILE;
     int tx = (int)floorf(wx), ty = (int)floorf(wy);
     // Clicking a chest walks up to it, then opens it.
     for (size_t i = 0; i < D.F.chests.size(); i++) {
         const DunChest& c = D.F.chests[i];
-        if (c.tx == tx && c.ty == ty) {
+        const Vector2 foot{ (c.tx + 0.5f) * TILE - camX, (c.ty + 1.0f) * TILE - camY };
+        const Texture2D& tex = g.openedChests.count(c.id) ? g.assets.chestOpen : g.assets.chestClosed;
+        const Rectangle hit = view.billboardRect(
+            { foot.x - tex.width * 0.5f, foot.y - tex.height, (float)tex.width, (float)tex.height }, foot);
+        if ((c.tx == tx && c.ty == ty) || CheckCollisionPointRec(m, hit)) {
             D.path.clear();
             D.pendingInteract = false; D.pendingKind = 0;
             float dx = c.tx + 0.5f - D.px, dy = c.ty + 0.5f - D.py;
@@ -2315,7 +2325,9 @@ static void dungeonClickMove() {
     // Clicking a rune stone walks over and wakes it (the SPACE action).
     for (size_t i = 0; i < D.F.runes.size(); i++) {
         int rx = D.F.runes[i].first, ry = D.F.runes[i].second;
-        if (rx != tx || ry != ty) continue;
+        const Vector2 foot{ (rx + 0.5f) * TILE - camX, (ry + 0.85f) * TILE - camY };
+        const Rectangle hit = view.billboardRect({ foot.x - 8, foot.y - 26, 16, 26 }, foot);
+        if ((rx != tx || ry != ty) && !CheckCollisionPointRec(m, hit)) continue;
         int sx = (int)floorf(D.px), sy = (int)floorf(D.py);
         float dx = rx + 0.5f - D.px, dy = ry + 0.5f - D.py;
         if (dx * dx + dy * dy <= 1.4f * 1.4f) { dungeonInteract(false, 0, 2); return; }
@@ -2653,17 +2665,21 @@ void dungeonDraw() {
     // Pure crisp SNES void black matching our harmonized 47-mask ceiling rim caps
     ClearBackground(Color{ 8, 9, 13, 255 });
 
-    int x0 = (int)floorf(camX / TILE) - 1;
-    int y0 = (int)floorf(camY / TILE) - 2;
-    int x1 = x0 + g.vw / TILE + 3;
-    int y1 = y0 + g.vh / TILE + 4;
+    const Mode7View view(g.vw, g.vh);
+    const Rectangle bounds = view.groundBounds();
+    int x0 = (int)floorf((camX + bounds.x) / TILE) - 2;
+    int y0 = (int)floorf((camY + bounds.y) / TILE) - 2;
+    int x1 = (int)ceilf((camX + bounds.x + bounds.width) / TILE) + 2;
+    int y1 = (int)ceilf((camY + bounds.y + bounds.height) / TILE) + 4;
 
     const Texture2D& sheet = g.assets.snesDungeon;
     const bool useSnes = (sheet.id != 0 && D.F.surf.size() == D.F.tiles.size());
     const DunBiomeAtlas ba = biomeAtlasFor(D.theme);
     const int waterFrame = (int)(g.totalTime * 3.2f) % 3;
 
-    // --- 1. Ground, recessed subterranean water/lava/chasm, 2-row north walls & 47-mask ceiling rims
+    // --- 1. Floor only: tiles, moss, carpets, rails, water/lava/chasm, inlays.
+    {
+    Mode7GroundPass ground(view);
     for (int ty = y0; ty <= y1; ty++) {
         for (int tx = x0; tx <= x1; tx++) {
             float sx = tx * TILE - camX, sy = ty * TILE - camY;
@@ -2800,7 +2816,61 @@ void dungeonDraw() {
                                 isH(tx - 1, ty - 1), isH(tx + 1, ty - 1),
                                 isH(tx - 1, ty + 1), isH(tx + 1, ty + 1), WHITE);
                 }
-            } else if (s == DS_WALL_U || s == DS_WALL_L) {
+            }
+        }
+    }
+
+    // --- 3. Glowing arcane magic circles underneath unawakened/lit rune stones!
+    if (useSnes && !guardianCleared()) {
+        for (size_t i = 0; i < D.F.runes.size(); ++i) {
+            float rx = (D.F.runes[i].first + 0.5f) * TILE - camX;
+            float ry = (D.F.runes[i].second + 0.5f) * TILE - camY;
+            bool lit = (D.runeMask & (1 << (int)i)) != 0;
+            Color rc = lit ? Color{ 255, 224, 128, 215 } : Color{ 138, 194, 255, 185 };
+            DrawTexturePro(sheet, { 21 * 16.0f, 14 * 16.0f, 48.0f, 32.0f },
+                           { floorf(rx - 24.0f), floorf(ry - 16.0f), 48.0f, 32.0f },
+                           { 0, 0 }, 0.0f, rc);
+        }
+    }
+
+    // --- 4. Stair decals (with carved stone entrance framing)
+    if (g.assets.stairUp.id) {
+        float sx = D.F.entryTx * TILE - camX, sy = D.F.entryTy * TILE - camY;
+        DrawTexturePro(g.assets.stairUp, { 0, 0, (float)g.assets.stairUp.width, (float)g.assets.stairUp.height },
+                       { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
+    }
+    if (D.F.downTx >= 0 && g.assets.stairDown.id) {
+        float sx = D.F.downTx * TILE - camX, sy = D.F.downTy * TILE - camY;
+        DrawTexturePro(g.assets.stairDown, { 0, 0, (float)g.assets.stairDown.width, (float)g.assets.stairDown.height },
+                       { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
+    }
+
+    // --- click flash
+    if (D.clickFlashT > 0) {
+        float sx = D.clickFlashX * TILE - camX, sy = D.clickFlashY * TILE - camY;
+        DrawRectangleLines((int)(sx - 6), (int)(sy - 6), 12, 12,
+                           Fade(Color{ 255, 232, 150, 255 }, D.clickFlashT));
+    }
+
+    } // restore the ordinary upright projection before architecture/actors
+
+    // --- 2. Upright wall columns. Upper/lower rows, trim and sconces share
+    // their floor contact rather than independently tilting each wall tile.
+    if (useSnes) {
+        for (int ty = y0; ty <= y1; ++ty) {
+            for (int tx = x0; tx <= x1; ++tx) {
+                if (!inBounds(tx, ty) || cellOpen(tx, ty) || surfAt(tx, ty) == DS_HAZARD) continue;
+                const uint8_t s = surfAt(tx, ty);
+                const uint32_t th = hash2i(tx, ty, D.seed ^ (uint32_t)D.floor * 1877u);
+                const float sx = tx * TILE - camX, sy = ty * TILE - camY;
+                int base = ty + 1;
+                for (int yy = ty + 1; yy <= ty + 2; ++yy) {
+                    const uint8_t below = surfAt(tx, yy);
+                    if (below != DS_WALL_U && below != DS_WALL_L) break;
+                    base = yy + 1;
+                }
+                Mode7Billboard upright(view, sx + TILE * 0.5f, base * TILE - camY);
+            if (s == DS_WALL_U || s == DS_WALL_L) {
                 // TRUE 2-row (32px) perspective vertical north wall face!
                 int wc = ba.wallCol + (std::abs(tx) % 3);
                 int wr = ba.wallRow + ((s == DS_WALL_L) ? 1 : 0);
@@ -2839,6 +2909,7 @@ void dungeonDraw() {
                                 ba.rimTint);
                 }
             }
+            }
         }
     }
 
@@ -2849,7 +2920,7 @@ void dungeonDraw() {
         if (surfAt(sc.first, sc.second) != DS_WALL_L || surfAt(sc.first, sc.second - 1) != DS_WALL_U) continue;
         float sx = sc.first * TILE - camX;
         float sy = sc.second * TILE - camY;
-        if (sx < -24 || sx > g.vw + 24 || sy < -24 || sy > g.vh + 24) continue;
+        Mode7Billboard upright(view, sx + TILE * 0.5f, sy + TILE);
         if (D.theme == TH_FROST) {
             DrawTexturePro(sheet, { 28 * 16.0f, 3 * 16.0f, 16.0f, 16.0f },
                            { sx, sy - 6.0f, 16.0f, 16.0f }, { 0, 0 }, 0.0f, Color{ 195, 232, 255, 255 });
@@ -2857,38 +2928,6 @@ void dungeonDraw() {
             DrawTexturePro(sheet, { 24 * 16.0f, 8 * 16.0f, 16.0f, 16.0f },
                            { sx, sy - 6.0f, 16.0f, 16.0f }, { 0, 0 }, 0.0f, WHITE);
         }
-    }
-
-    // --- 3. Glowing arcane magic circles underneath unawakened/lit rune stones!
-    if (useSnes && !guardianCleared()) {
-        for (size_t i = 0; i < D.F.runes.size(); ++i) {
-            float rx = (D.F.runes[i].first + 0.5f) * TILE - camX;
-            float ry = (D.F.runes[i].second + 0.5f) * TILE - camY;
-            bool lit = (D.runeMask & (1 << (int)i)) != 0;
-            Color rc = lit ? Color{ 255, 224, 128, 215 } : Color{ 138, 194, 255, 185 };
-            DrawTexturePro(sheet, { 21 * 16.0f, 14 * 16.0f, 48.0f, 32.0f },
-                           { floorf(rx - 24.0f), floorf(ry - 16.0f), 48.0f, 32.0f },
-                           { 0, 0 }, 0.0f, rc);
-        }
-    }
-
-    // --- 4. Stair decals (with carved stone entrance framing)
-    if (g.assets.stairUp.id) {
-        float sx = D.F.entryTx * TILE - camX, sy = D.F.entryTy * TILE - camY;
-        DrawTexturePro(g.assets.stairUp, { 0, 0, (float)g.assets.stairUp.width, (float)g.assets.stairUp.height },
-                       { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
-    }
-    if (D.F.downTx >= 0 && g.assets.stairDown.id) {
-        float sx = D.F.downTx * TILE - camX, sy = D.F.downTy * TILE - camY;
-        DrawTexturePro(g.assets.stairDown, { 0, 0, (float)g.assets.stairDown.width, (float)g.assets.stairDown.height },
-                       { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
-    }
-
-    // --- click flash
-    if (D.clickFlashT > 0) {
-        float sx = D.clickFlashX * TILE - camX, sy = D.clickFlashY * TILE - camY;
-        DrawRectangleLines((int)(sx - 6), (int)(sy - 6), 12, 12,
-                           Fade(Color{ 255, 232, 150, 255 }, D.clickFlashT));
     }
 
     // --- 5. Y-sorted actors & CC0 SNES props
@@ -2915,7 +2954,7 @@ void dungeonDraw() {
             const DunProp& p = D.F.props[it.idx];
             float cx = p.x * TILE - camX;
             float fy = (p.y + 0.45f) * TILE - camY;
-            if (cx < -48 || cx > g.vw + 48 || fy < -48 || fy > g.vh + 48) continue;
+            Mode7Billboard upright(view, cx, fy);
             if (!useSnes || !drawSnesDungeonProp(sheet, p, cx, fy, D.theme)) {
                 Texture2D* t = dunPropTexture(p.tex);
                 if (!t || t->id == 0) continue;
@@ -2927,6 +2966,7 @@ void dungeonDraw() {
             Texture2D& t = opened ? g.assets.chestOpen : g.assets.chestClosed;
             float cx = (c.tx + 0.5f) * TILE - camX;
             float fy = (c.ty + 1.0f) * TILE - camY;
+            Mode7Billboard upright(view, cx, fy);
             DrawEllipse((int)cx, (int)fy - 1, 6.0f, 2.5f, Fade(BLACK, 0.28f));
             texFootLocal(t, cx, fy, opened ? WHITE : Color{ 255, 242, 204, 255 });
         } else if (it.kind == 2) {
@@ -2937,6 +2977,7 @@ void dungeonDraw() {
             float bob = flying ? (-2.6f + sinf(ph * 3.4f) * 1.3f) : 0.0f;
             float sx = floorf(m.x * TILE) - camX;
             float sy = floorf((m.y + 0.35f) * TILE) - camY;
+            Mode7Billboard upright(view, sx, sy);
             float shRx = std::max(5.5f, 24.0f * sc * 0.32f);
             DrawEllipse((int)sx, (int)sy - 1, shRx, 2.5f, Fade(BLACK, flying ? 0.26f : 0.38f));
             float animHz = flying ? 5.2f : (m.moving ? 4.2f : 2.0f);
@@ -2951,6 +2992,7 @@ void dungeonDraw() {
             const auto& rune = D.F.runes[it.idx];
             float sx = (rune.first + 0.5f) * TILE - camX;
             float sy = (rune.second + 0.85f) * TILE - camY;
+            Mode7Billboard upright(view, sx, sy);
             bool lit = (D.runeMask & (1 << it.idx)) != 0;
             if (useSnes) {
                 // snes_dungeon.png tile (29,3,1x2) has 6px transparent bottom padding.
@@ -2969,6 +3011,7 @@ void dungeonDraw() {
             float bob = flying ? (-3.0f + sinf(g.totalTime * 3.2f) * 1.4f) : 0.0f;
             float sx = (D.F.vaultTx + 0.5f) * TILE - camX;
             float sy = (D.F.vaultTy + 0.85f) * TILE - camY;
+            Mode7Billboard upright(view, sx, sy);
             float dx = D.px - D.F.vaultTx - 0.5f, dy = D.py - D.F.vaultTy - 0.5f;
             int gDir = 2; // default south facing
             if (dx * dx + dy * dy < 36.0f) {
@@ -2990,6 +3033,7 @@ void dungeonDraw() {
             int frame = D.moving ? (1 + ((int)(D.animT * 7.0f) & 1)) : 0;
             float cx = D.px * TILE - camX;
             float fy = (D.py + 0.35f) * TILE - camY;
+            Mode7Billboard upright(view, cx, fy);
             DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.30f));
             drawHeroWalkSprite(g.party[0], row, frame,
                                { floorf(cx - 12.0f), floorf(fy - 32.0f), 24.0f, 32.0f },

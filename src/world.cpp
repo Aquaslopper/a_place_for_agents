@@ -4,6 +4,7 @@
 #include "overworld_gen.hpp"
 #include "town.hpp"
 #include "battle.hpp"
+#include "mode7.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -300,7 +301,7 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
     uint32_t seed = activeSeed();
     int waterFrame = ((int)(g.totalTime * 2.4f)) & 3;
 
-    // Pass 1: Autotiled SNES Ocean, Rounded Coastlines, Biome Overlays, Forests, Mountains, Roads
+    // Floor only: ocean, coastlines, biome textures, bridges and roads
     const float camXi = floorf(g.camX + 0.5f);
     const float camYi = floorf(g.camY + 0.5f);
     for (int ty = y0; ty <= y1; ++ty) {
@@ -380,39 +381,18 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 if ((vh % 5u) == 0u) drawAtlasCell((int)(vh & 7u), 12, dx, dy);
             }
 
-            // Forests, Swamp, Mountain Ranges
-            if (cell.kind == apfa::OWT_FOREST_LEAF || cell.kind == apfa::OWT_FOREST_PINE ||
-                cell.kind == apfa::OWT_FOREST_SNOW) {
-                auto isF = [](apfa::OwTileKind k) {
-                    return k == apfa::OWT_FOREST_LEAF || k == apfa::OWT_FOREST_PINE || k == apfa::OWT_FOREST_SNOW;
-                };
-                int fmask = 0;
-                if (isF(kN)) fmask |= 1;
-                if (isF(kE)) fmask |= 2;
-                if (isF(kS)) fmask |= 4;
-                if (isF(kW)) fmask |= 8;
-                int row = (cell.kind == apfa::OWT_FOREST_LEAF) ? 6
-                        : (cell.kind == apfa::OWT_FOREST_PINE ? 7 : 8);
-                drawAtlasCell(fmask, row, dx, dy);
-            } else if (cell.kind == apfa::OWT_SWAMP) {
+            // Flat swamp texture stays on the plane. Trees and mountain
+            // silhouettes are rendered later as upright, foot-anchored tiles.
+            if (cell.kind == apfa::OWT_SWAMP) {
                 int sm = 0;
                 if (kN == apfa::OWT_SWAMP) sm |= 1;
                 if (kE == apfa::OWT_SWAMP) sm |= 2;
                 if (kS == apfa::OWT_SWAMP) sm |= 4;
                 if (kW == apfa::OWT_SWAMP) sm |= 8;
                 drawAtlasCell(sm, 13, dx, dy);
-            } else if (cell.kind == apfa::OWT_MOUNTAIN || cell.kind == apfa::OWT_MOUNTAIN_SNOW) {
-                int mm = 0;
-                if (apfa::owIsMountain(kN)) mm |= 1;
-                if (apfa::owIsMountain(kE)) mm |= 2;
-                if (apfa::owIsMountain(kS)) mm |= 4;
-                if (apfa::owIsMountain(kW)) mm |= 8;
-                drawAtlasCell(mm, (cell.kind == apfa::OWT_MOUNTAIN_SNOW) ? 10 : 9, dx, dy);
             } else if (cell.kind == apfa::OWT_SAND && !cell.hasRoad && lmask == 15) {
                 uint32_t h = apfa::owHash2(tx, ty, seed ^ 0xCA07u);
-                if ((h % 19u) == 0u) drawAtlasCell(13, 0, dx, dy);
-                else if ((h % 29u) == 0u) drawAtlasCell(14, 0, dx, dy);
-                else if ((h % 5u) == 0u) {
+                if ((h % 19u) != 0u && (h % 29u) != 0u && (h % 5u) == 0u) {
                     // Subtle wind-swept dune ripple & sandstone speck to break up tile repetition
                     int ox = 2 + (int)((h >> 4) % 6u);
                     int oy = 3 + (int)((h >> 8) % 9u);
@@ -441,10 +421,6 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
                 drawAtlasCell(8, 0, dx, dy);
             } else if (cell.kind == apfa::OWT_BRIDGE_V) {
                 drawAtlasCell(9, 0, dx, dy);
-            } else if (cell.kind == apfa::OWT_PASS_V) {
-                drawAtlasCell(10, 0, dx, dy);
-            } else if (cell.kind == apfa::OWT_PASS_H) {
-                drawAtlasCell(11, 0, dx, dy);
             }
 
             // Highway roads: asphalt, apex kerbs, centerline dashes, and soft corner lamp glow
@@ -494,14 +470,52 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
     }
 }
 
+static int owUprightAtlasCell(int tx, int ty, int& row) {
+    const auto cell = apfa::owSampleTile(activeSeed(), tx, ty);
+    auto isForest = [](apfa::OwTileKind k) {
+        return k == apfa::OWT_FOREST_LEAF || k == apfa::OWT_FOREST_PINE || k == apfa::OWT_FOREST_SNOW;
+    };
+    if (isForest(cell.kind) || apfa::owIsMountain(cell.kind)) {
+        if (cell.hasRoad) return -1; // leave the highway clear of upright silhouettes
+        const bool forest = isForest(cell.kind);
+        int mask = 0;
+        const int dx[4] = { 0, 1, 0, -1 }, dy[4] = { -1, 0, 1, 0 };
+        for (int i = 0; i < 4; ++i) {
+            const auto k = apfa::owSampleTile(activeSeed(), tx + dx[i], ty + dy[i]).kind;
+            if (forest ? isForest(k) : apfa::owIsMountain(k)) mask |= 1 << i;
+        }
+        row = forest ? (cell.kind == apfa::OWT_FOREST_LEAF ? 6 : (cell.kind == apfa::OWT_FOREST_PINE ? 7 : 8))
+                     : (cell.kind == apfa::OWT_MOUNTAIN_SNOW ? 10 : 9);
+        return mask;
+    }
+    row = 0;
+    if (cell.kind == apfa::OWT_PASS_V) return 10;
+    if (cell.kind == apfa::OWT_PASS_H) return 11;
+    if (cell.kind == apfa::OWT_SAND && !cell.hasRoad) {
+        const int dx[4] = { 0, 1, 0, -1 }, dy[4] = { -1, 0, 1, 0 };
+        for (int i = 0; i < 4; ++i)
+            if (!apfa::owIsLand(apfa::owSampleTile(activeSeed(), tx + dx[i], ty + dy[i]).kind)) return -1;
+        const uint32_t h = apfa::owHash2(tx, ty, activeSeed() ^ 0xCA07u);
+        if (h % 19u == 0u) return 13;
+        if (h % 29u == 0u) return 14;
+    }
+    return -1;
+}
+
 void worldDrawOverworld() {
     ClearBackground(Color{ 4, 6, 14, 255 });
 
-    int x0 = (int)floorf(g.camX / TILE) - 2;
-    int y0 = (int)floorf(g.camY / TILE) - 2;
-    int x1 = (int)ceilf((g.camX + (float)g.vw) / TILE) + 2;
-    int y1 = (int)ceilf((g.camY + (float)g.vh) / TILE) + 2;
-    worldDrawGroundTiles(x0, y0, x1, y1);
+    const Mode7View view(g.vw, g.vh);
+    const Rectangle bounds = view.groundBounds();
+    const float camXi = roundf(g.camX), camYi = roundf(g.camY);
+    int x0 = (int)floorf((camXi + bounds.x) / TILE) - 2;
+    int y0 = (int)floorf((camYi + bounds.y) / TILE) - 2;
+    int x1 = (int)ceilf((camXi + bounds.x + bounds.width) / TILE) + 2;
+    int y1 = (int)ceilf((camYi + bounds.y + bounds.height) / TILE) + 4;
+    {
+        Mode7GroundPass ground(view);
+        worldDrawGroundTiles(x0, y0, x1, y1);
+    }
 
     // Pass 2: Y-Sorted Miniature Site Icons + The Machine / Ferry
     // Cached variant: never builds a continent mid-frame; an icon that misses
@@ -514,23 +528,34 @@ void worldDrawOverworld() {
     list.reserve(sites.size() + 1);
     for (int i = 0; i < (int)sites.size(); ++i)
         list.push_back({ (float)(sites[i].ty + 1) * TILE, 0, i });
+    struct TerrainSprite { int tx, ty, col, row; };
+    std::vector<TerrainSprite> terrain;
+    for (int ty = y0; ty <= y1; ++ty) {
+        for (int tx = x0; tx <= x1; ++tx) {
+            int row = 0, col = owUprightAtlasCell(tx, ty, row);
+            if (col < 0) continue;
+            list.push_back({ (float)(ty + 1) * TILE, 2, (int)terrain.size() });
+            terrain.push_back({ tx, ty, col, row });
+        }
+    }
     list.push_back({ (g.py + 0.35f) * TILE, 1, 0 });
 
     std::stable_sort(list.begin(), list.end(),
                      [](const OwDraw& a, const OwDraw& b) { return a.sortY < b.sortY; });
 
-    // Use the exact same pixel-snapped camera as worldDrawGroundTiles so site icons
-    // never drift or float ±1px relative to ground tiles while moving.
-    const float camXi = floorf(g.camX + 0.5f);
-    const float camYi = floorf(g.camY + 0.5f);
-
     for (const auto& it : list) {
-        if (it.kind == 0) {
+        if (it.kind == 2) {
+            const auto& t = terrain[it.idx];
+            const float x = t.tx * TILE - camXi, y = t.ty * TILE - camYi;
+            Mode7Billboard upright(view, x + TILE * 0.5f, y + TILE);
+            drawAtlasCell(t.col, t.row, x, y);
+        } else if (it.kind == 0) {
             const auto& s = sites[it.idx];
             Texture2D* tex = siteIconTexture(s);
             if (!tex || tex->id == 0) continue;
             float cx = ((float)s.tx + 0.5f) * TILE - camXi;
             float fy = (float)((s.ty + 1) * TILE) - camYi;
+            Mode7Billboard upright(view, cx, fy);
             // Warm sodium flood pool under paddock/checkpoint sites at night
             DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.42f, 2.5f, Fade(BLACK, 0.34f));
             DrawTexturePro(*tex, { 0, 0, (float)tex->width, (float)tex->height },
@@ -549,6 +574,7 @@ void worldDrawOverworld() {
         } else {
             float cx = floorf(g.px * TILE) - camXi;
             float fy = floorf((g.py + 0.35f) * TILE) - camYi;
+            Mode7Billboard upright(view, cx, fy);
             if (g.onShip && g.assets.boat.id != 0) {
                 float bob = sinf(g.totalTime * 3.4f) * 1.4f;
                 DrawEllipse((int)cx, (int)(fy + 1), 9.0f, 3.5f, Fade(Color{ 180, 225, 255, 255 }, 0.40f));
@@ -608,6 +634,34 @@ void worldDrawOverworld() {
     if (g.travelMap) {
         worldDrawOverviewMap();
     }
+}
+
+// A site is an upright icon, so clicking its roof must not pick the patch
+// of floor behind it. The ground inverse remains the fallback for walking.
+bool worldPickSite(Vector2 screen, int& tx, int& ty) {
+    const Mode7View view(g.vw, g.vh);
+    const Rectangle bounds = view.groundBounds();
+    const float shakeX = g.shakeT > 0 ? sinf(g.totalTime * 60.0f) * g.shakeMag : 0.0f;
+    const float shakeY = g.shakeT > 0 ? cosf(g.totalTime * 47.0f) * g.shakeMag : 0.0f;
+    const float camX = roundf(g.camX - shakeX), camY = roundf(g.camY - shakeY);
+    std::vector<apfa::OwSiteInfo> sites;
+    apfa::owSitesInRectCached(activeSeed(),
+        (int)floorf((camX + bounds.x) / TILE) - 4,
+        (int)floorf((camY + bounds.y) / TILE) - 4,
+        (int)ceilf((camX + bounds.x + bounds.width) / TILE) + 4,
+        (int)ceilf((camY + bounds.y + bounds.height) / TILE) + 6, sites);
+    int front = INT_MIN;
+    for (const auto& site : sites) {
+        Texture2D* tex = siteIconTexture(site);
+        if (!tex || !tex->id) continue;
+        const Vector2 foot{ (site.tx + 0.5f) * TILE - camX, (site.ty + 1.0f) * TILE - camY };
+        const Rectangle hit = view.billboardRect(
+            { foot.x - tex->width * 0.5f, foot.y - tex->height, (float)tex->width, (float)tex->height }, foot);
+        if (CheckCollisionPointRec(screen, hit) && site.ty > front) {
+            tx = site.tx; ty = site.ty; front = site.ty;
+        }
+    }
+    return front != INT_MIN;
 }
 
 void worldDrawOverviewMap() {

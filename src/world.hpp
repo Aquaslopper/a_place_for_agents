@@ -120,6 +120,7 @@ bool worldEnterSiteAt(int tx, int ty);
 void worldReturnToOverworld();
 void worldDrawGroundTiles(int x0, int y0, int x1, int y1);
 void worldDrawOverworld();
+bool worldPickSite(Vector2 screen, int& tx, int& ty);
 void worldDrawOverviewMap();
 const char* worldSitePrompt(int tx, int ty);
 

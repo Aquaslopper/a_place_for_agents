@@ -35,6 +35,7 @@ add_executable(aplaceforagents WIN32
     src/cinema.cpp
     src/overworld.cpp
     src/render.cpp
+    src/mode7.cpp
     src/dialog.cpp
     src/party_create.cpp
     src/room.cpp

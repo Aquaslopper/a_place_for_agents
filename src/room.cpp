@@ -1,6 +1,7 @@
 // room.cpp — authentic SNES building interiors (Lufia II-style non-rectangular
 // floor plans, 2-row perspective walls, 47-mask ceiling rims & CC0 OpenRTP furniture)
 #include "game.hpp"
+#include "mode7.hpp"
 #include "world.hpp"
 #include "overworld_gen.hpp"
 #include <algorithm>
@@ -1320,11 +1321,17 @@ void roomUpdate(float dt) {
 
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
         Vector2 m = getVirtualMouse();
+        if (m.x < 0 || m.y < 0 || m.x >= g.vw || m.y >= g.vh) return;
         float ox, oy; roomOrigin(r, ox, oy);
-        float rx = (m.x - ox) / TILE;
-        float ry = (m.y - oy) / TILE;
+        const Mode7View view(g.vw, g.vh);
+        const Vector2 ground = view.unproject(m);
+        float rx = (ground.x - ox) / TILE;
+        float ry = (ground.y - oy) / TILE;
+        const Vector2 keeperFoot{ ox + r.npcX * TILE, oy + (r.npcY + 0.35f) * TILE };
+        const Rectangle keeper = view.billboardRect(
+            { keeperFoot.x - 12, keeperFoot.y - 32, 24, 32 }, keeperFoot);
 
-        if (fabsf(rx - r.npcX) < 1.5f && ry >= r.npcY - 1.2f && ry <= r.npcY + 2.6f) {
+        if (CheckCollisionPointRec(m, keeper)) {
             float dx = g.roomPx - r.npcX, dy = g.roomPy - r.npcY;
             if (dx * dx + dy * dy < 3.4f * 3.4f) {
                 talkToKeeper();
@@ -1359,11 +1366,13 @@ void roomDraw() {
     // Classic SNES pure dark void backdrop matching harmonized 47-mask ceiling rims
     ClearBackground(Color{ 8, 9, 13, 255 });
     const Room& r = g.room;
+    const Mode7View view(g.vw, g.vh);
     const Texture2D& sheet = g.assets.snesInterior;
     float ox, oy;
     roomOrigin(r, ox, oy);
 
     if (sheet.id == 0 || sPlan.w != r.w || sPlan.h != r.h) {
+        Mode7GroundPass ground(view);
         DrawRectangle((int)ox, (int)oy, r.w * TILE, r.h * TILE, Color{ 98, 72, 48, 255 });
         return;
     }
@@ -1372,32 +1381,27 @@ void roomDraw() {
         return planCell(sPlan, x, y) == IC_VOID;
     };
 
-    // 1. Floor tiles, 2-row perspective vertical walls & 47-mask beveled ceiling rim!
-    const float rimOx = sPlan.stoneRim ? (9 * 16.0f) : (6 * 16.0f);
-    const float rimOy = 12 * 16.0f;
+    // A wall column's upper/lower tiles and its ceiling lip share ONE foot.
+    // Projecting each tile separately would pull the wall apart at the seams.
+    auto wallBase = [&](int x, int y) {
+        int base = y + 1;
+        for (int yy = y + 1; yy <= y + 2; ++yy) {
+            const uint8_t c = planCell(sPlan, x, yy);
+            if (c != IC_WALL_U && c != IC_WALL_L) break;
+            base = yy + 1;
+        }
+        return base;
+    };
+
+    // 1. Only floor textures, rugs, stairs, inlays and light pools are tilted.
+    {
+    Mode7GroundPass ground(view);
     for (int y = 0; y < sPlan.h; ++y) {
         for (int x = 0; x < sPlan.w; ++x) {
             float sx = ox + x * TILE;
             float sy = oy + y * TILE;
             uint8_t c = planCell(sPlan, x, y);
-            if (c == IC_VOID) {
-                // Only draw beveled ceiling rim where adjacent to room interior (walls or floor)
-                bool adj = false;
-                for (int dy = -1; dy <= 1 && !adj; ++dy)
-                    for (int dx = -1; dx <= 1 && !adj; ++dx)
-                        if ((dx || dy) && planCell(sPlan, x + dx, y + dy) != IC_VOID) adj = true;
-                if (adj) {
-                    drawRm2kSub(sheet, rimOx, rimOy, sx, sy,
-                                isVoid(x, y - 1), isVoid(x + 1, y), isVoid(x, y + 1), isVoid(x - 1, y),
-                                isVoid(x - 1, y - 1), isVoid(x + 1, y - 1),
-                                isVoid(x - 1, y + 1), isVoid(x + 1, y + 1),
-                                Color{ 210, 212, 224, 255 });
-                }
-            } else if (c == IC_WALL_U) {
-                drawWallFaceTile(sheet, sPlan.wallStyle, x, true, sx, sy);
-            } else if (c == IC_WALL_L) {
-                drawWallFaceTile(sheet, sPlan.wallStyle, x, false, sx, sy);
-            } else {
+            if (c >= IC_FLOOR) {
                 IntFloorStyle fs = (c == IC_FLOOR_ALT) ? sPlan.floorAlt : sPlan.floorPrimary;
                 drawFloorTile(sheet, fs, x, y, sx, sy);
                 // Soft ambient-occlusion shadow where vertical walls or side borders meet the floor
@@ -1443,19 +1447,56 @@ void roomDraw() {
         DrawRectangle((int)(ex - 16), (int)(ey + 2), 32, 3, Color{ 238, 206, 134, 150 });
     }
 
+    for (const auto& d : sPlan.decals) {
+        if (!d.coolGlow) continue;
+        const float dx = ox + d.tx * TILE, dy = oy + d.ty * TILE;
+        const Color lc = (d.col == 24 && d.row == 4) ? Color{ 195, 210, 255, 255 } : Color{ 255, 246, 204, 255 };
+        DrawRectangle((int)dx + 1, (int)(dy + d.ch * TILE + 16), d.cw * TILE - 2, 18, Fade(lc, 0.14f));
+    }
+    } // floor projection restored before any upright art
+
+    // 2. Existing wall faces and ceiling trim remain upright.
+    const float rimOx = sPlan.stoneRim ? (9 * 16.0f) : (6 * 16.0f);
+    const float rimOy = 12 * 16.0f;
+    for (int y = 0; y < sPlan.h; ++y) {
+        for (int x = 0; x < sPlan.w; ++x) {
+            const uint8_t c = planCell(sPlan, x, y);
+            if (c >= IC_FLOOR) continue;
+            const float sx = ox + x * TILE, sy = oy + y * TILE;
+            Mode7Billboard upright(view, sx + TILE * 0.5f, oy + wallBase(x, y) * TILE);
+            if (c == IC_VOID) {
+                // Only draw beveled ceiling rim where adjacent to room interior (walls or floor)
+                bool adj = false;
+                for (int dy = -1; dy <= 1 && !adj; ++dy)
+                    for (int dx = -1; dx <= 1 && !adj; ++dx)
+                        if ((dx || dy) && planCell(sPlan, x + dx, y + dy) != IC_VOID) adj = true;
+                if (adj) {
+                    drawRm2kSub(sheet, rimOx, rimOy, sx, sy,
+                                isVoid(x, y - 1), isVoid(x + 1, y), isVoid(x, y + 1), isVoid(x - 1, y),
+                                isVoid(x - 1, y - 1), isVoid(x + 1, y - 1),
+                                isVoid(x - 1, y + 1), isVoid(x + 1, y + 1),
+                                Color{ 210, 212, 224, 255 });
+                }
+            } else if (c == IC_WALL_U) {
+                drawWallFaceTile(sheet, sPlan.wallStyle, x, true, sx, sy);
+            } else if (c == IC_WALL_L) {
+                drawWallFaceTile(sheet, sPlan.wallStyle, x, false, sx, sy);
+            }
+        }
+    }
+
     // 3. Wall-mounted decals (windows, stained glass, drapes, paintings, torches, mounted weapons)
     int fireFrame = (int)(g.totalTime * 7.5f) & 3;
     for (const auto& d : sPlan.decals) {
         float dx = floorf(ox + d.tx * TILE);
         float dy = floorf(oy + d.ty * TILE);
         float sw = d.cw * 16.0f, sh = d.ch * 16.0f;
+        const int wallX = (int)floorf(d.tx + d.cw * 0.5f);
+        const int wallY = (int)floorf(d.ty);
+        Mode7Billboard upright(view, dx + sw * 0.5f, oy + wallBase(wallX, wallY) * TILE);
         DrawTexturePro(sheet, { d.col * 16.0f, d.row * 16.0f, sw, sh },
                        { dx, dy, sw, sh }, { 0, 0 }, 0.0f, WHITE);
-        if (d.coolGlow) {
-            // Soft daylight / stained-glass light pool spilling onto the floor below the window!
-            Color lc = (d.col == 24 && d.row == 4) ? Color{ 195, 210, 255, 255 } : Color{ 255, 246, 204, 255 };
-            DrawRectangle((int)dx + 1, (int)(dy + sh + 16), (int)sw - 2, 18, Fade(lc, 0.14f));
-        }
+
     }
 
     // 4. Y-sorted furniture props, keeper NPC & player hero
@@ -1481,6 +1522,22 @@ void roomDraw() {
             const RoomProp& p = r.props[it.idx];
             float cx = ox + p.x * TILE;
             float fy = oy + (p.y + 0.45f) * TILE;
+            // Tabletop items use the supporting furniture's foot, so they do
+            // not slide off the table when its depth scale changes.
+            Vector2 foot{ cx, fy };
+            if (spriteRectFor(p.tex).tabletop) {
+                float best = 1e9f;
+                for (const auto& support : r.props) {
+                    if (!support.solid || spriteRectFor(support.tex).tabletop) continue;
+                    const float dx = fabsf(p.x - support.x), dy = support.y - p.y;
+                    if (dx > support.w * 0.5f + 0.25f || dy < 0 || dy > 0.8f) continue;
+                    if (dy + dx * 0.1f < best) {
+                        best = dy + dx * 0.1f;
+                        foot = { ox + support.x * TILE, oy + (support.y + 0.45f) * TILE };
+                    }
+                }
+            }
+            Mode7Billboard upright(view, foot.x, foot.y);
             if (p.tex == SP_ANVIL_ASSET && g.assets.forgeAnvil.id) {
                 Texture2D& t = g.assets.forgeAnvil;
                 DrawEllipse((int)cx, (int)fy - 1, t.width * 0.36f, 2.5f, Fade(BLACK, 0.28f));
@@ -1509,6 +1566,7 @@ void roomDraw() {
             if (s.id == 0) continue;
             float cx = ox + r.npcX * TILE;
             float fy = oy + (r.npcY + 0.35f) * TILE;
+            Mode7Billboard upright(view, cx, fy);
             DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.28f));
             DrawTexturePro(s, { 0, 0, 24, 32 },
                            { floorf(cx - 12.0f), floorf(fy - 32.0f), 24, 32 },
@@ -1518,6 +1576,7 @@ void roomDraw() {
             int frame = g.roomMoving ? (1 + ((int)(g.roomAnimT * 7.0f) & 1)) : 0;
             float cx = ox + g.roomPx * TILE;
             float fy = oy + (g.roomPy + 0.35f) * TILE;
+            Mode7Billboard upright(view, cx, fy);
             DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.30f));
             drawHeroWalkSprite(g.party[0], row, frame,
                                { floorf(cx - 12.0f), floorf(fy - 32.0f), 24.0f, 32.0f },
