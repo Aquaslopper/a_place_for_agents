@@ -23,6 +23,7 @@ cmake --build build -j
 | World Map | `M` |
 | Quick Save | `F5` |
 | CRT Filter Toggle | `F2` |
+| PSX 3D Town View (prototype) | `F3` |
 | Music / SFX Mute | `F9` / `F10` |
 
 

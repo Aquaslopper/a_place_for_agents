@@ -29,6 +29,7 @@ add_executable(aplaceforagents WIN32
     src/overworld_gen.cpp
     src/town_gen.cpp
     src/town.cpp
+    src/town3d.cpp
     src/world.cpp
     src/field.cpp
     src/atlas.cpp
