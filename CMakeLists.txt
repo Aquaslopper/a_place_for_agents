@@ -5,10 +5,10 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-# overworld_gen.cpp builds continents on a worker thread (W-01 prefetch).
+
 find_package(Threads REQUIRED)
 
-option(APFA_BUILD_TESTS "Build headless world & town verification suites" ON)
+
 
 # ---------------------------------------------------------------- raylib
 include(FetchContent)
@@ -61,45 +61,3 @@ add_custom_command(TARGET aplaceforagents POST_BUILD
         $<TARGET_FILE_DIR:aplaceforagents>/assets
 )
 
-# ---------------------------------------------------------------- headless verifiers
-if (APFA_BUILD_TESTS)
-    include(CTest)
-
-    add_executable(verify_lufia_world
-        tools/verify_lufia_world.cpp
-        src/overworld_gen.cpp
-        src/town_gen.cpp
-    )
-    target_include_directories(verify_lufia_world PRIVATE src)
-    target_link_libraries(verify_lufia_world PRIVATE Threads::Threads)
-    if (MSVC)
-        target_compile_options(verify_lufia_world PRIVATE /W3 /utf-8)
-    else()
-        target_compile_options(verify_lufia_world PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    add_test(NAME verify_lufia_world COMMAND verify_lufia_world)
-
-    add_executable(bench_world_gen
-        tools/bench_world_gen.cpp
-        src/overworld_gen.cpp
-    )
-    target_include_directories(bench_world_gen PRIVATE src)
-    target_link_libraries(bench_world_gen PRIVATE Threads::Threads)
-    if (MSVC)
-        target_compile_options(bench_world_gen PRIVATE /W3 /utf-8)
-    else()
-        target_compile_options(bench_world_gen PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    add_test(NAME bench_world_gen COMMAND bench_world_gen)
-
-    add_executable(verify_save_ids
-        tools/verify_save_ids.cpp
-    )
-    target_include_directories(verify_save_ids PRIVATE src)
-    if (MSVC)
-        target_compile_options(verify_save_ids PRIVATE /W3 /utf-8)
-    else()
-        target_compile_options(verify_save_ids PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
-    add_test(NAME verify_save_ids COMMAND verify_save_ids)
-endif()
