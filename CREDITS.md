@@ -7,5 +7,6 @@ Third-party libraries and open-licensed assets used in this project:
 - **LPC / OpenGameArt sprite foundations** — CC-BY-SA 3.0 / CC0 (town/building sprites, UI frames, supplemental props)
 - **Kenney Racing Pack / RPG Audio** — CC0 1.0 Universal (track props and sound effects, https://kenney.nl/)
 - **Departure Mono** — SIL Open Font License 1.1 (pixel font atlas)
+- **PVFX Foundry 1.0** — CC0 1.0 Universal, sprite sheets and metadata by Pixel VFX Studio (https://nerijs.itch.io/pvfx-foundry, mirror: https://github.com/wsk-builds/pvfx-foundry). The battle spell and impact sheets live in `assets/fx/pvfx/`; see `CREDITS.md` and `LICENSE.txt` there. Attribution appreciated, not required.
 
 All generated soundtrack cues (`assets/audio/drift_*.wav`) and custom pixel sprites (including the Ridge Racer GT car liveries in `assets/sprites/car_*.png` and `assets/sprites/title_car_*.png`) are original to this repository.

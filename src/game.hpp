@@ -16,6 +16,7 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <algorithm>
+#include "battle_fx.hpp"
 
 constexpr int RENDER_VW = 256;  // native SNES framebuffer width
 constexpr int RENDER_VH = 224;  // native SNES framebuffer height (shown 4:3)
@@ -434,6 +435,8 @@ struct Assets {
     Texture2D gameoverPlate{}, night{};
     // fx
     Texture2D fxSlash{}, fxSpark{}, fxSparkle{}, fxImpact{}, fxPoof{}, fxFireball{};
+    // PVFX Foundry battle sheets (CC0) — indexed by FxPvfx in battle_fx.hpp
+    Texture2D fxPvfx[FXPV_COUNT]{};
     // Native 1:1 disassembled Departure Mono bitmap atlas (16x8 grid of 7x11px cells, SIL OFL 1.1)
     Texture2D fontAtlas{};
     Font fontFallback{};
