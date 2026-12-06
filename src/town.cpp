@@ -1897,7 +1897,6 @@ void townDraw() {
     for (const auto& b : t.buildings) {
         float dx = ((float)b.doorTx + 0.5f) * TILE - camXi;
         float dy = ((float)b.doorTy + 0.3f) * TILE - camYi;
-        DrawCircleGradient((int)dx, (int)dy, 20.0f, Fade(Color{ 255, 204, 112, 255 }, 0.16f), BLANK);
     }
 
     // 2. Y-Sorted Buildings, Flora/Props, Chests, NPCs & Hero
@@ -2077,16 +2076,10 @@ void townDraw() {
             }
             if (p.kind == apfa::TP_TORCH) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.6f + (float)p.tx);
-                DrawCircleGradient((int)cx, (int)(fy - 10), 22.0f + pulse * 5.0f,
-                                   Fade(Color{ 255, 190, 82, 255 }, 0.24f), BLANK);
             } else if (p.kind == apfa::TP_GATE_POST) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 2.8f + (float)(p.tx + p.ty));
-                DrawCircleGradient((int)cx, (int)(fy - 19), 18.0f + pulse * 3.0f,
-                                   Fade(Color{ 255, 214, 120, 255 }, 0.22f), BLANK);
             } else if (p.kind == apfa::TP_CAMPFIRE) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 6.2f + (float)p.tx);
-                DrawCircleGradient((int)cx, (int)(fy - 6), 24.0f + pulse * 6.0f,
-                                   Fade(Color{ 255, 162, 68, 255 }, 0.28f), BLANK);
             }
         } else if (it.kind == 2) {
             const auto& c = t.chests[it.idx];

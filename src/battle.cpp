@@ -1890,7 +1890,6 @@ static void drawBattleBackdrop(float sx, float sy) {
             const int t0 = (th == TH_SANCTUM || th == TH_CRYPT) ? 100 : 38;
             for (int x : { t0, g.vw - t0 }) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.2f + (float)x * 0.3f);
-                DrawCircleGradient(x + ox, 34 + oy, 30.0f + pulse * 6.0f, Fade(glowCol, 0.28f), BLANK);
                 DrawTexturePro(g.assets.torch, { 0, 0, (float)g.assets.torch.width, (float)g.assets.torch.height },
                                { (float)(x - 8 + ox), (float)(26 + oy), 16.0f, 20.0f }, { 0, 0 }, 0.0f, WHITE);
             }
@@ -1918,7 +1917,6 @@ static void drawBattleBackdrop(float sx, float sy) {
         }
         int moonX = 112 + ox / 2;
         int moonY = 24 + oy / 2;
-        DrawCircleGradient(moonX, moonY, 22.0f, Fade(Color{ 180, 220, 255, 255 }, 0.28f), BLANK);
         DrawCircle(moonX, moonY, 8.0f, Color{ 244, 248, 255, 255 });
         DrawCircle(moonX + 3, moonY - 2, 7.0f, Color{ 18, 36, 74, 255 });
 
@@ -1999,8 +1997,6 @@ static void drawBattleBackdrop(float sx, float sy) {
             float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.8f);
             for (int bx : { 18, 68, 188, 238 }) {
                 int by = (bx == 18 || bx == 238) ? 54 : 52;
-                DrawCircleGradient(bx + (int)sx, by + (int)sy, 14.0f + pulse * 4.0f,
-                                   Fade(Color{ 255, 192, 92, 255 }, 0.22f + pulse * 0.08f), BLANK);
             }
         }
     } else {
@@ -2151,8 +2147,6 @@ void battleDraw() {
             if (gtex.id) {
                 float rad = 14.0f + 10.0f * (e.sx > 1.0f ? e.sx : 1.0f);
                 float pulse = 0.55f + 0.45f * sinf(age * 22.0f);
-                DrawCircleGradient((int)e.x, (int)e.y, rad,
-                                   Fade(e.glow, 0.20f * a * pulse), BLANK);
             }
         }
         if (e.legacy) {

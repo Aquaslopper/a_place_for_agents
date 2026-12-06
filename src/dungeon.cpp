@@ -2883,8 +2883,6 @@ void dungeonDraw() {
         DrawTexturePro(g.assets.stairDown, { 0, 0, (float)g.assets.stairDown.width, (float)g.assets.stairDown.height },
                        { sx, sy, TILE, TILE }, { 0, 0 }, 0.0f, WHITE);
         float pulse = 0.5f + 0.5f * sinf(g.totalTime * 3.0f);
-        DrawCircleGradient((int)(sx + 8), (int)(sy + 8), 16 + pulse * 4,
-                           Fade(Color{ 120, 175, 255, 255 }, 0.26f), BLANK);
     }
 
     // --- click flash
@@ -2926,12 +2924,8 @@ void dungeonDraw() {
             }
             if (p.tex == DP_TORCH || p.tex == DP_LANTERN) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.0f + p.x);
-                DrawCircleGradient((int)cx, (int)(fy - 18), 22 + pulse * 5,
-                                   Fade(Color{ 255, 172, 64, 255 }, 0.22f), BLANK);
             } else if (p.tex == DP_CRYSTAL) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 3.4f + p.y);
-                DrawCircleGradient((int)cx, (int)(fy - 14), 20 + pulse * 4,
-                                   Fade(Color{ 120, 200, 255, 255 }, 0.20f), BLANK);
             }
         } else if (it.kind == 1) {
             const DunChest& c = D.F.chests[it.idx];
@@ -2943,8 +2937,6 @@ void dungeonDraw() {
             texFootLocal(t, cx, fy, opened ? WHITE : Color{ 255, 242, 204, 255 });
             if (!opened) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.0f + (float)c.tx);
-                DrawCircleGradient((int)cx, (int)(fy - 8), 14 + pulse * 3,
-                                   Fade(Color{ 255, 224, 126, 255 }, 0.24f), BLANK);
             }
         } else if (it.kind == 2) {
             const DunMob& m = D.F.mobs[it.idx];
@@ -2969,8 +2961,6 @@ void dungeonDraw() {
             float sx = (rune.first + 0.5f) * TILE - camX;
             float sy = (rune.second + 0.85f) * TILE - camY;
             bool lit = (D.runeMask & (1 << it.idx)) != 0;
-            DrawCircleGradient((int)sx, (int)(sy - 10), 22,
-                               Fade(lit ? Color{255, 222, 128, 255} : Color{120, 190, 255, 255}, 0.36f), BLANK);
             if (useSnes) {
                 // snes_dungeon.png tile (29,3,1x2) has 6px transparent bottom padding.
                 DrawTexturePro(sheet, { 29 * 16.0f, 3 * 16.0f, 16.0f, 32.0f },
@@ -2988,8 +2978,6 @@ void dungeonDraw() {
             float bob = flying ? (-3.0f + sinf(g.totalTime * 3.2f) * 1.4f) : 0.0f;
             float sx = (D.F.vaultTx + 0.5f) * TILE - camX;
             float sy = (D.F.vaultTy + 0.85f) * TILE - camY;
-            DrawCircleGradient((int)sx, (int)(sy - 14), 28,
-                               Fade(Color{224, 96, 108, 255}, 0.30f), BLANK);
             float dx = D.px - D.F.vaultTx - 0.5f, dy = D.py - D.F.vaultTy - 0.5f;
             int gDir = 2; // default south facing
             if (dx * dx + dy * dy < 36.0f) {
@@ -3029,7 +3017,6 @@ void dungeonDraw() {
         if (cx < -44 || cx > g.vw + 44 || cy < -44 || cy > g.vh + 44) continue;
         float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.2f + (float)(sc.first * 7 + sc.second));
         Color glow = (D.theme == TH_FROST) ? Color{ 140, 210, 255, 255 } : vis.torchGlow;
-        DrawCircleGradient((int)cx, (int)cy, 34 + pulse * 7, Fade(glow, 0.26f), BLANK);
     }
     for (auto& p : D.F.props) {
         if (p.tex != DP_TORCH && p.tex != DP_LANTERN && p.tex != DP_CANDLE && p.tex != DP_CRYSTAL) continue;
@@ -3038,7 +3025,6 @@ void dungeonDraw() {
         if (cx < -44 || cx > g.vw + 44 || cy < -44 || cy > g.vh + 44) continue;
         float pulse = 0.5f + 0.5f * sinf(g.totalTime * 5.5f + p.x * 3.0f);
         Color glow = (p.tex == DP_CRYSTAL) ? Color{ 140, 210, 255, 255 } : vis.torchGlow;
-        DrawCircleGradient((int)cx, (int)cy, 28 + pulse * 6, Fade(glow, 0.24f), BLANK);
     }
     if (useSnes && ba.hazardKind == 1) {
         // Warm molten shimmer radiating softly above visible lava pools
@@ -3047,7 +3033,6 @@ void dungeonDraw() {
                 if (surfAt(tx, ty) != DS_HAZARD) continue;
                 float cx = (tx + 0.5f) * TILE - camX;
                 float cy = (ty + 0.5f) * TILE - camY;
-                DrawCircleGradient((int)cx, (int)cy, 26, Fade(Color{ 255, 118, 38, 255 }, 0.14f), BLANK);
             }
         }
     }
@@ -3055,12 +3040,10 @@ void dungeonDraw() {
         // Party's gentle personal lantern halo
         float cx = D.px * TILE - camX;
         float cy = (D.py + 0.05f) * TILE - camY;
-        DrawCircleGradient((int)cx, (int)cy, 62, Fade(vis.torchGlow, 0.10f), BLANK);
     }
     if (D.F.downTx >= 0) {
         float cx = (D.F.downTx + 0.5f) * TILE - camX;
         float cy = (D.F.downTy + 0.5f) * TILE - camY;
-        DrawCircleGradient((int)cx, (int)cy, 26, Fade(Color{ 110, 175, 255, 255 }, 0.18f), BLANK);
     }
     EndBlendMode();
 

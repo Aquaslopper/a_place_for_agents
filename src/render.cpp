@@ -179,7 +179,6 @@ void drawTitleScreen() {
     }
 
     // Sodium horizon glow & twinkling stars above the mountain peaks
-    DrawCircleGradient(g.vw / 2, g.vh - 30, 110.0f, Fade(Color{ 255, 162, 54, 255 }, 0.16f), BLANK);
     for (int i = 0; i < 18; i++) {
         float sx = hashf(i, 3, 0x77aaU) * g.vw;
         float sy = hashf(i, 7, 0x99bbU) * (g.vh * 0.46f);
@@ -227,7 +226,6 @@ void drawTitleScreen() {
     float roadY = (float)g.vh - 34.0f;
     // Sodium streetlamps & highway gantry anchored cleanly along the far shoulder
     for (int lx = 26; lx < g.vw; lx += 68) {
-        DrawCircleGradient(lx + 3, (int)roadY - 22, 24.0f, Fade(Color{ 255, 186, 80, 255 }, 0.24f), BLANK);
         if (g.assets.titleLamp.id)
             DrawTexturePro(g.assets.titleLamp,
                            { 0, 0, (float)g.assets.titleLamp.width, (float)g.assets.titleLamp.height },
@@ -259,9 +257,6 @@ void drawTitleScreen() {
         bool alt = ((x / 8) & 1) != 0;
         DrawRectangle(x, (int)roadY + 20, 8, 2, alt ? Color{ 236, 234, 226, 255 } : Color{ 208, 46, 42, 255 });
     }
-    for (int lx = 29; lx < g.vw; lx += 68)
-        DrawCircleGradient(lx, (int)roadY + 10, 26.0f, Fade(Color{ 255, 178, 72, 255 }, 0.20f), BLANK);
-
     // Native 1:1 CC0 side-view pixel-art Ridge Racer sports cars streaking across both lanes!
     {
         const float speeds[3]  = { 48.0f, 62.0f, 54.0f };
@@ -277,8 +272,6 @@ void drawTitleScreen() {
             float cw = (float)ct.width;
             float ch = (float)ct.height;
             // Subtle warm headlight beam & twin crimson taillight streaks
-            DrawCircleGradient((int)(cx + cw + 12.0f), (int)(cy + ch - 4.0f),
-                               16.0f, Fade(Color{ 255, 240, 180, 255 }, 0.26f), BLANK);
             DrawRectangle((int)(cx - 12.0f), (int)(cy + ch - 6.0f), 12, 2,
                           Fade(Color{ 255, 48, 38, 255 }, 0.52f));
             DrawEllipse((int)(cx + cw * 0.5f), (int)(cy + ch), cw * 0.46f, 2.0f,

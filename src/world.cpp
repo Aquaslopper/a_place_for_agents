@@ -491,8 +491,6 @@ void worldDrawGroundTiles(int x0, int y0, int x1, int y1) {
 
                 // Warm sodium streetlamp glow at corners and milestone intervals
                 if (isCorner || (((tx * 7 + ty * 13) & 15) == 0)) {
-                    DrawCircleGradient((int)(dx + 8.0f), (int)(dy + 8.0f), 19.0f,
-                                       Fade(Color{ 255, 184, 78, 255 }, isCorner ? 0.24f : 0.14f), BLANK);
                 }
             }
         }
@@ -537,8 +535,6 @@ void worldDrawOverworld() {
             float cx = ((float)s.tx + 0.5f) * TILE - camXi;
             float fy = (float)((s.ty + 1) * TILE) - camYi;
             // Warm sodium flood pool under paddock/checkpoint sites at night
-            DrawCircleGradient((int)cx, (int)(fy - 6.0f), 18.0f,
-                               Fade(Color{ 255, 174, 76, 255 }, 0.24f), BLANK);
             DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.42f, 2.5f, Fade(BLACK, 0.34f));
             DrawTexturePro(*tex, { 0, 0, (float)tex->width, (float)tex->height },
                            { floorf(cx - (float)tex->width * 0.5f), floorf(fy - (float)tex->height),
@@ -551,8 +547,6 @@ void worldDrawOverworld() {
                               (s.tideIslandIdx >= 0 && !(g.tideMask & (1 << s.tideIslandIdx)));
             if (questGlint) {
                 float pulse = 0.5f + 0.5f * sinf(g.totalTime * 4.0f + (float)s.tx);
-                DrawCircleGradient((int)cx, (int)(fy - (float)tex->height * 0.5f), 12.0f + pulse * 4.0f,
-                                   Fade(Color{ 255, 224, 110, 255 }, 0.28f + pulse * 0.12f), BLANK);
             }
 
             float pdx = g.px - ((float)s.tx + 0.5f);
@@ -598,13 +592,7 @@ void worldDrawOverworld() {
                                 : (g.sideFlip ? 270.0f : 90.0f);
                     float carY = floorf(fy - 5.0f);
                     // Soft layered radial headlight pools cutting ahead (no flat giant triangle!)
-                    DrawCircleGradient((int)(cx + dirX * 16.0f), (int)(carY + dirY * 16.0f),
-                                       16.0f, Fade(Color{ 255, 240, 180, 255 }, 0.28f), BLANK);
-                    DrawCircleGradient((int)(cx + dirX * 28.0f), (int)(carY + dirY * 28.0f),
-                                       22.0f, Fade(Color{ 255, 232, 165, 255 }, 0.14f), BLANK);
                     // Crisp crimson taillight glow behind
-                    DrawCircleGradient((int)(cx - dirX * 11.0f), (int)(carY - dirY * 11.0f),
-                                       8.0f, Fade(Color{ 255, 48, 38, 255 }, 0.38f), BLANK);
 
                     float dw = 14.0f, dh = 24.0f;
                     DrawEllipse((int)cx, (int)carY + 2, 7.5f, 3.5f, Fade(BLACK, 0.48f));
