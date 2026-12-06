@@ -83,3 +83,50 @@ link is not evidence the code is broken.
 - `reference/` is design reference imagery only — never ship it, never
   build against it. Runtime assets live in `assets/` and are copied next
   to the binary by CMake.
+
+## Working from a screenshot (read before diagnosing any visual bug)
+
+This project is a pixel-art game and a real sandbox usually cannot render
+it. Most visual bugs therefore reach you **only** as an image from the user,
+and the failure mode below has already happened more than once:
+
+> The user sends a 1:1 before/after screenshot. The agent splits it into two
+> separate crops, inspects each alone, then answers from a **theory it built
+> earlier** instead of from the picture. It reports projection matrices and
+> "inside-out" geometry, none of which is what the user asked about, and
+> ships a fix for a cause nobody observed.
+
+Rules, in order:
+
+1. **Describe before you diagnose.** In plain words, say what the image
+   shows: what is bent, torn, repeated, missing, offset, or wrong-sized.
+   Only after that may you name a cause. If you cannot describe it
+   concretely, say "I can see there is a problem but I cannot yet say what
+   it is" — do not substitute analysis for description.
+2. **Never decompose a comparison.** A side-by-side is a *single* piece of
+   evidence. Keep both panels visible together; crop to inspect detail
+   only *after* you have named the difference.
+3. **No fix without an observed cause.** If you cannot point at the pixels
+   that prove the cause, you are guessing. Say so and ask.
+4. **State your uncertainty.** "This is a guess" must be said out loud. A
+   confident wrong answer costs the user a build cycle and their trust.
+5. **One hypothesis at a time**, with the observation that would disprove
+   it. Long confident analyses are not work.
+
+### About the 3D town (`src/town3d.cpp`)
+
+The 2D buildings are **single fake-3/4 elevation sprites**: roof and wall
+are drawn together, in one projection, as one picture. They are **not** a
+texture atlas and cannot be cut into "roof on top, walls on the sides".
+Doing so produces a cardboard box with a picture glued on, which is exactly
+the bug the user reported ("a tower falls back as if all building textures
+were simply put on a cube", with large gaps at every wall corner).
+
+If 3D buildings are revisited, the options are:
+
+- keep buildings as **camera-facing billboards** in front of extruded
+  ground (what the art actually supports), or
+- author **separate top-face and side-face art**, the way the ground
+  stonework already does with `TT_WALL_TOP` / `TT_WALL_FACE` tiles.
+
+Do not "fix" this with UV tweaks. The source art has no top-down roof.
