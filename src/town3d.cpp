@@ -128,6 +128,59 @@ void addGroundQuad(MeshBuilder& mb, float x0, float z0, float x1, float z1, Colo
             { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, c, c, c, c);
 }
 
+// ====================================================== 2D autotiler, ported
+// The 2D ground pass does NOT draw one plain tile per cell. `drawRm2kAuto()`
+// in town.cpp slices a 48x64 RM2k autotile sheet into 2x2 quarter-tiles (8x8)
+// and selects each quarter's UV from which of the 8 neighbours share the same
+// tile group. That selection is what draws the curbs, borders and corner
+// blending that make the 2D town read as laid stone.
+//
+// The 3D view originally ignored all of this: it mapped every tile kind to a
+// single flat 16x16 texture ("autotile variants are flattened to their base
+// floor texture in 3D"). Result: the 3D ground was a different picture from
+// the 2D ground even though it pointed at the same asset files.
+//
+// These helpers reproduce drawRm2kAuto()'s UV table exactly, so the 3D ground
+// is the 2D map. Keep the numbers in sync with src/town.cpp:1400.
+struct AutoQuarter { float x, y; };   // UV origin inside the sheet, in pixels
+
+AutoQuarter rm2kQuarterUV(bool hs, bool vs, bool ds, int qx, int qy) {
+    float ux, uy;
+    if (!hs && !vs) {
+        ux = qx ? 40.0f : 0.0f;
+        uy = qy ? 56.0f : 16.0f;
+    } else if (!hs && vs) {
+        ux = qx ? 40.0f : 0.0f;
+        uy = 32.0f + qy * 8.0f;
+    } else if (hs && !vs) {
+        ux = 16.0f + qx * 8.0f;
+        uy = qy ? 56.0f : 16.0f;
+    } else if (!ds) {
+        ux = 32.0f + qx * 8.0f;
+        uy = qy * 8.0f;
+    } else {
+        ux = 16.0f + qx * 8.0f;
+        uy = 32.0f + qy * 8.0f;
+    }
+    return AutoQuarter{ ux, uy };
+}
+
+// One 8x8 quarter-tile, laid flat on the ground plane at tile (x,y).
+// (qx,qy) is which quarter of the 16x16 tile cell it occupies; q is the UV
+// origin of that quarter's 8x8 block inside the autotile sheet (in pixels).
+// Quad order matches addGroundQuad() so the winding faces +Y.
+void addGroundQuarterQuad(MeshBuilder& mb, int x, int y, Texture2D& tex,
+                          AutoQuarter q, int qx, int qy, Color tint) {
+    if (tex.id == 0) return;
+    const float u0 = q.x / tex.width,  u1 = (q.x + 8.0f) / tex.width;
+    const float v0 = q.y / tex.height, v1 = (q.y + 8.0f) / tex.height;
+    const float x0 = (float)x + (float)qx * 0.5f, x1 = x0 + 0.5f;
+    const float z0 = (float)y + (float)qy * 0.5f, z1 = z0 + 0.5f;
+    mb.quad({ x0, 0.0f, z0 }, { x1, 0.0f, z0 }, { x1, 0.0f, z1 }, { x0, 0.0f, z1 },
+            { u0, v0 }, { u1, v0 }, { u1, v1 }, { u0, v1 },
+            tint, tint, tint, tint);
+}
+
 // Axis-aligned box with a roof UV rect on top and a wall UV rect on the four
 // sides, plus baked per-face shading (PSX flat shading).
 // `southUV` is an optional separate UV rect for the camera-facing (+Z) wall;
@@ -241,38 +294,22 @@ void unloadCache() {
     sCache.built = false;
 }
 
-// ================================================================ texture picks
-// Same tile texture the 2D renderer uses for each ground tile (autotile
-// variants are flattened to their base floor texture in 3D).
-Texture2D* groundTextureFor(const apfa::TownDef& t, apfa::TownTileKind tk, uint32_t th) {
-    switch (tk) {
-        case apfa::TT_GRASS:
-            if (t.climate == apfa::OWC_SAND) return &g.assets.sandFloor;
-            if (t.climate == apfa::OWC_SNOW) return &g.assets.snowFloor;
-            { uint32_t r = th % 12u;
-              return (r == 0) ? &g.assets.grassTile[3]
-                   : (r <= 2) ? &g.assets.grassTile[2]
-                   : (r <= 4) ? &g.assets.grassTile[1] : &g.assets.grassTile[0]; }
-        case apfa::TT_GRASS_DARK:
-            if (t.climate == apfa::OWC_SAND) return &g.assets.sandFloor;
-            if (t.climate == apfa::OWC_SNOW) return &g.assets.tundraFloor;
-            return &g.assets.grassDarkTile;
-        case apfa::TT_ROAD: return &g.assets.dirtFloor;
-        case apfa::TT_COBBLE:
-        case apfa::TT_GATE_FLOOR: return &g.assets.cobbleFloor;
-        case apfa::TT_COURT: return &g.assets.flagstoneFloor;
-        case apfa::TT_SOIL: return &g.assets.soilTile;
-        case apfa::TT_WATER: return &g.assets.waterTile;
-        case apfa::TT_BRIDGE: return &g.assets.bridge;
-        case apfa::TT_WALL_TOP:
-        case apfa::TT_WALL_FACE:
-            if (t.climate == apfa::OWC_SAND) return &g.assets.sandFloor;
-            if (t.climate == apfa::OWC_SNOW)
-                return (tk == apfa::TT_WALL_TOP) ? &g.assets.tundraFloor : &g.assets.snowFloor;
-            return (t.borderStyle == 0 || t.borderStyle == 4 || tk == apfa::TT_WALL_TOP)
-                       ? &g.assets.grassDarkTile : &g.assets.grassTile[th & 1u];
-        default: return &g.assets.cobbleFloor; // LEDGE / STAIRS / CASTLE_* base
-    }
+// ======================================================== 2D tile-group rules
+// Verbatim from townDraw() in src/town.cpp: a tile belongs to an autotile
+// group if its kind matches, so a cobble plaza shares one autotile surface and
+// gets curbs only where it meets grass/water. Keep in sync with town.cpp:1477.
+bool isCobbleGroup(apfa::TownTileKind k) {
+    return k == apfa::TT_COBBLE || k == apfa::TT_GATE_FLOOR;
+}
+bool isDirtGroup(apfa::TownTileKind k) {
+    return k == apfa::TT_ROAD || k == apfa::TT_COBBLE || k == apfa::TT_COURT ||
+           k == apfa::TT_GATE_FLOOR || k == apfa::TT_CASTLE_ARCH;
+}
+bool isCourtGroup(apfa::TownTileKind k) {
+    return k == apfa::TT_COURT || k == apfa::TT_CASTLE_ARCH;
+}
+bool isTallGrass(apfa::TownTileKind k) {
+    return k == apfa::TT_GRASS_DARK;
 }
 
 // Same building sprite the 2D renderer draws for each building kind.
@@ -351,20 +388,117 @@ bool ensureCache(const apfa::TownDef& t) {
     MeshBuilder dark;
     auto B = [&](Texture2D* tex) -> MeshBuilder& { return builders[tex]; };
 
-    // ---- ground tiles + extruded stonework
+    // ---- GROUND: the 2D map, tile for tile -------------------------------
+    // This is a port of the ground pass in townDraw() (src/town.cpp:1480+),
+    // not a reimplementation. Same autotile sheets, same 47-mask neighbour
+    // rules, same fallback table, same tints. If the 2D ground changes, this
+    // must change with it.
+    auto sampleAt = [&](int tx, int ty) -> apfa::TownTileKind {
+        // Open cardinal exit roads (TT_GATE_FLOOR) flow off the map edge
+        // without an artificial curb cap — same rule as town.cpp.
+        if (tx < 0)    return (ty >= 0 && ty < t.h && apfa::townTileAt(t, 0, ty) == apfa::TT_GATE_FLOOR) ? apfa::TT_GATE_FLOOR : apfa::TT_GRASS;
+        if (tx >= t.w) return (ty >= 0 && ty < t.h && apfa::townTileAt(t, t.w - 1, ty) == apfa::TT_GATE_FLOOR) ? apfa::TT_GATE_FLOOR : apfa::TT_GRASS;
+        if (ty < 0)    return (tx >= 0 && tx < t.w && apfa::townTileAt(t, tx, 0) == apfa::TT_GATE_FLOOR) ? apfa::TT_GATE_FLOOR : apfa::TT_GRASS;
+        if (ty >= t.h) return (tx >= 0 && tx < t.w && apfa::townTileAt(t, tx, t.h - 1) == apfa::TT_GATE_FLOOR) ? apfa::TT_GATE_FLOOR : apfa::TT_GRASS;
+        return apfa::townTileAt(t, tx, ty);
+    };
+
+    const Color gndTint { 226, 232, 238, 255 };
+    const Color edgeTint{ 204, 214, 212, 255 };
+
+    // Lay one RM2k autotile cell: 2x2 quarter-tiles chosen by neighbour mask.
+    auto autoTile = [&](Texture2D& sheet, int x, int y, auto group, Color tint) {
+        if (sheet.id == 0) return false;
+        bool hN = group(sampleAt(x, y - 1)), hE = group(sampleAt(x + 1, y));
+        bool hS = group(sampleAt(x, y + 1)), hW = group(sampleAt(x - 1, y));
+        bool hNW = group(sampleAt(x - 1, y - 1)), hNE = group(sampleAt(x + 1, y - 1));
+        bool hSW = group(sampleAt(x - 1, y + 1)), hSE = group(sampleAt(x + 1, y + 1));
+        MeshBuilder& mb = B(&sheet);
+        for (int qy = 0; qy < 2; ++qy) {
+            for (int qx = 0; qx < 2; ++qx) {
+                bool hs = (qx == 0) ? hW : hE;
+                bool vs = (qy == 0) ? hN : hS;
+                bool ds = (qx == 0) ? ((qy == 0) ? hNW : hSW) : ((qy == 0) ? hNE : hSE);
+                addGroundQuarterQuad(mb, x, y, sheet, rm2kQuarterUV(hs, vs, ds, qx, qy), qx, qy, tint);
+            }
+        }
+        return true;
+    };
+
     for (int y = 0; y < t.h; ++y) {
         for (int x = 0; x < t.w; ++x) {
             apfa::TownTileKind tk = apfa::townTileAt(t, x, y);
             uint32_t th = apfa::owHash2(x, y, t.townSeed ^ 0x5EED16u);
-            Texture2D* tex = groundTextureFor(t, tk, th);
-            if (tex && tex->id != 0) {
-                Color c = WHITE;
-                if (tk == apfa::TT_GRASS && t.climate != apfa::OWC_SAND && t.climate != apfa::OWC_SNOW) {
-                    int v = 240 + (int)(th % 11u); // subtle per-tile brightness variation
-                    c = Color{ (unsigned char)v, (unsigned char)v, (unsigned char)v, 255 };
-                }
-                addGroundQuad(B(tex), (float)x, (float)y, (float)x + 1.0f, (float)y + 1.0f, c, 0.0f);
+
+            bool isGreenClimate = (t.climate != apfa::OWC_SAND && t.climate != apfa::OWC_SNOW);
+            bool drewAuto = false;
+            if (isGreenClimate) {
+                if (tk == apfa::TT_GRASS_DARK)      drewAuto = autoTile(g.assets.autoTallgrass, x, y, isTallGrass,  gndTint);
+                else if (tk == apfa::TT_ROAD)       drewAuto = autoTile(g.assets.autoDirt,      x, y, isDirtGroup,  gndTint);
+                else if (isCobbleGroup(tk))         drewAuto = autoTile(g.assets.autoCobble,    x, y, isCobbleGroup, gndTint);
+                else if (tk == apfa::TT_COURT)      drewAuto = autoTile(g.assets.autoFlagstone, x, y, isCourtGroup,  gndTint);
+            } else {
+                if (isCobbleGroup(tk))
+                    drewAuto = autoTile(g.assets.autoCobble, x, y, isCobbleGroup,
+                                        t.climate == apfa::OWC_SNOW ? Color{ 226, 234, 248, 255 }
+                                                                    : Color{ 238, 228, 206, 255 });
+                else if (tk == apfa::TT_COURT)
+                    drewAuto = autoTile(g.assets.autoFlagstone, x, y, isCourtGroup, gndTint);
             }
+
+            if (!drewAuto) {
+                // Plain 16x16 fallback — same texture table as town.cpp.
+                Texture2D* tex = &g.assets.grassTile[0];
+                Color tint = gndTint;
+                switch (tk) {
+                    case apfa::TT_GRASS:
+                        if (t.climate == apfa::OWC_SAND) tex = &g.assets.sandFloor;
+                        else if (t.climate == apfa::OWC_SNOW) tex = &g.assets.snowFloor;
+                        else {
+                            uint32_t r = th % 12u;
+                            tex = (r == 0) ? &g.assets.grassTile[3]
+                                : (r <= 2) ? &g.assets.grassTile[2]
+                                : (r <= 4) ? &g.assets.grassTile[1]
+                                           : &g.assets.grassTile[0];
+                        }
+                        break;
+                    case apfa::TT_GRASS_DARK:
+                        tex = (t.climate == apfa::OWC_SAND) ? &g.assets.sandFloor
+                            : (t.climate == apfa::OWC_SNOW ? &g.assets.tundraFloor : &g.assets.grassDarkTile);
+                        break;
+                    case apfa::TT_ROAD:  tex = &g.assets.dirtFloor; break;
+                    case apfa::TT_COBBLE:
+                    case apfa::TT_GATE_FLOOR: tex = &g.assets.cobbleFloor; break;
+                    case apfa::TT_COURT:      tex = &g.assets.flagstoneFloor; break;
+                    case apfa::TT_SOIL:       tex = &g.assets.soilTile; break;
+                    case apfa::TT_WATER:      tex = &g.assets.waterTile; tint = Color{ 210, 224, 248, 255 }; break;
+                    case apfa::TT_BRIDGE:     tex = &g.assets.bridge;    tint = Color{ 230, 230, 236, 255 }; break;
+                    case apfa::TT_WALL_TOP:
+                    case apfa::TT_WALL_FACE:
+                        if (t.climate == apfa::OWC_SAND) {
+                            tex = &g.assets.sandFloor; tint = Color{ 218, 208, 184, 255 };
+                        } else if (t.climate == apfa::OWC_SNOW) {
+                            tex = (tk == apfa::TT_WALL_TOP) ? &g.assets.tundraFloor : &g.assets.snowFloor;
+                            tint = Color{ 214, 226, 242, 255 };
+                        } else {
+                            tex = (t.borderStyle == 0 || t.borderStyle == 4 || tk == apfa::TT_WALL_TOP)
+                                ? &g.assets.grassDarkTile : &g.assets.grassTile[th & 1u];
+                            tint = (tk == apfa::TT_WALL_TOP) ? Color{ 182, 198, 186, 255 } : edgeTint;
+                        }
+                        break;
+                    case apfa::TT_LEDGE:
+                    case apfa::TT_STAIRS:
+                    case apfa::TT_CASTLE_WALL:
+                    case apfa::TT_CASTLE_ROOF:
+                    case apfa::TT_WATERFALL:
+                    case apfa::TT_CASTLE_ARCH: tex = &g.assets.cobbleFloor; break;
+                }
+                if (tex && tex->id != 0)
+                    addGroundQuad(B(tex), (float)x, (float)y, (float)x + 1.0f, (float)y + 1.0f, tint, 0.0f);
+            }
+
+            // Extruded stonework stays: it is added *height*, not a different
+            // texture, and sits on top of the 2D ground we just laid.
             float wallH = 0.0f;
             if (tk == apfa::TT_LEDGE) wallH = 0.55f;
             else if (tk == apfa::TT_CASTLE_WALL || tk == apfa::TT_CASTLE_ROOF) wallH = 0.85f;
