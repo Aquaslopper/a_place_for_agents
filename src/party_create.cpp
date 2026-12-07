@@ -736,17 +736,13 @@ void drawPartyBuilderScreen() {
                              UiCol::POSITIVE, 8);
         }
 
-        // Info strip: starting skill + combat row for inspected class
+        // Info strip: starting skill for inspected class
         int shownK = (S.hoverKlass >= 0) ? S.hoverKlass : h.klass;
         SpellList sl = spellsFor(shownK, 1);
         const char* sk = (sl.count > 0 && sl.spells) ? sl.spells[0].name : "Attack";
-        const char* rowTag = (klassSpec(shownK).row == 0) ? "FRONT" : "BACK";
         drawPixelPanel(kClassInfo, Color{ 32, 20, 14, 255 }, UiCol::BRONZE);
         drawText(fitText(sk, 96.0f).c_str(), kClassInfo.x + 5.0f, kClassInfo.y + 2.0f,
                  UiCol::CREAM_HI, 8);
-        float rw = measureText(rowTag, 8).x;
-        drawText(rowTag, kClassInfo.x + kClassInfo.width - rw - 4.0f, kClassInfo.y + 2.0f,
-                 UiCol::GILD_LT, 8);
     } else if (S.tab == BTAB_FACE) {
         for (int i = 0; i < 16; ++i) {
             int pIdx = S.facePage * 16 + i;

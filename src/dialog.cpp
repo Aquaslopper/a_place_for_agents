@@ -827,17 +827,10 @@ void menuUpdate(float dt) {
         if (!heroJoined(g.menuIndex)) g.menuIndex = 0;
         if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.menuIndex = nextJoinedHero(g.menuIndex, -1); playSoundIf(g.assets.cursor); }
         if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.menuIndex = nextJoinedHero(g.menuIndex, 1); playSoundIf(g.assets.cursor); }
-        if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) {
-            if (heroJoined(g.menuIndex)) {
-                g.party[g.menuIndex].row = 1 - g.party[g.menuIndex].row;
-                playSoundIf(g.assets.confirm);
-            }
-        }
         if (clicked) {
             for (int i = 0; i < 3; i++) {
                 if (heroJoined(i) && CheckCollisionPointRec(m, partyCardRect(i))) {
                     g.menuIndex = i;
-                    g.party[i].row = 1 - g.party[i].row;
                     playSoundIf(g.assets.confirm);
                     break;
                 }
@@ -1010,7 +1003,8 @@ void menuUpdate(float dt) {
 
     // ---- Page 4: Options & Save/Load
     if (g.menuPage == 4) {
-        const int NOPT = 9;
+        const int NOPT = 8;
+        g.optionsIndex = std::max(0, std::min(NOPT - 1, g.optionsIndex));
         if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.optionsIndex = (g.optionsIndex + NOPT - 1) % NOPT; playSoundIf(g.assets.cursor); }
         if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.optionsIndex = (g.optionsIndex + 1) % NOPT; playSoundIf(g.assets.cursor); }
         auto act = [&](int idx) {
@@ -1030,21 +1024,18 @@ void menuUpdate(float dt) {
                 g.musicOn = !g.musicOn;
                 playSoundIf(g.assets.confirm);
             } else if (idx == 3) {
-                g.waitBattle = !g.waitBattle;
-                playSoundIf(g.assets.confirm);
-            } else if (idx == 4) {
                 toggleFullscreenClean();
                 playSoundIf(g.assets.confirm);
-            } else if (idx == 5) {
+            } else if (idx == 4) {
                 g.crtOn = !g.crtOn;
                 playSoundIf(g.assets.confirm);
-            } else if (idx == 6) {
+            } else if (idx == 5) {
                 gShowControlsModal = true;
                 playSoundIf(g.assets.confirm);
-            } else if (idx == 7) {
+            } else if (idx == 6) {
                 g.audition = playingCue() == MUS_NONE ? MUS_VILLAGE : playingCue();
                 g.menuPage = 7; playSoundIf(g.assets.confirm);
-            } else if (idx == 8) {
+            } else if (idx == 7) {
                 returnToTitle();
             }
         };
@@ -1327,9 +1318,10 @@ void drawMenuScreen() {
         char buf[96];
         snprintf(buf, sizeof(buf), "%s - %s", heroDisplayName(h), klassName(h.klass));
         drawText(fitText(buf, 96.0f).c_str(), hdr.x + 41, hdr.y + 3, UiCol::CREAM_HI, 8);
-        const char* rowLbl = (h.row == 0) ? "FRONT" : "BACK";
-        float rw = measureText(rowLbl, 8).x;
-        drawText(rowLbl, hdr.x + hdr.width - rw - 4, hdr.y + 3, UiCol::CREAM, 8);
+        char slotLabel[16];
+        snprintf(slotLabel, sizeof(slotLabel), "SLOT %d", g.equipHero + 1);
+        float rw = measureText(slotLabel, 8).x;
+        drawText(slotLabel, hdr.x + hdr.width - rw - 4, hdr.y + 3, UiCol::CREAM, 8);
 
         snprintf(buf, sizeof(buf), "Lv.%d", h.level);
         drawText(buf, hdr.x + 41, hdr.y + 12, UiCol::GILD_LT, 8);
@@ -1450,9 +1442,10 @@ void drawMenuScreen() {
             char line[96];
             snprintf(line, sizeof(line), "%s", heroDisplayName(h));
             drawText(fitText(line, card.width - 88.0f).c_str(), card.x + 43, card.y + 6, sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
-            const char* rowLabel = (h.row == 0) ? "FRONT" : "BACK";
-            float rw = measureText(rowLabel, 8).x;
-            drawText(rowLabel, card.x + card.width - rw - 8, card.y + 6, UiCol::CREAM, 8);
+            char slotLabel[16];
+            snprintf(slotLabel, sizeof(slotLabel), "SLOT %d", i + 1);
+            float rw = measureText(slotLabel, 8).x;
+            drawText(slotLabel, card.x + card.width - rw - 8, card.y + 6, UiCol::CREAM, 8);
             snprintf(line, sizeof(line), "Lv.%d", h.level);
             drawText(line, card.x + 43, card.y + 16, UiCol::CREAM, 8);
             if (h.ko) drawText("K.O.", card.x + card.width - 34, card.y + 16, UiCol::DANGER, 8);
@@ -1705,25 +1698,24 @@ void drawMenuScreen() {
     // ---- Page 4: Options & Save/Load
     else if (g.menuPage == 4) {
         drawText("OPTIONS & SAVE", MENU_IN_X, 11, UiCol::GILD_LT, 8);
-        const char* rows[9] = {
+        const char* rows[8] = {
             "Save Adventure",
             g.saveExists ? "Load Adventure" : "Load Save (none)",
             g.musicOn ? "Music: ON" : "Music: OFF",
-            g.waitBattle ? "ATB: WAIT" : "ATB: ACTIVE",
             "Fullscreen",
             g.crtOn ? "CRT: ON" : "CRT: OFF",
             "Controls & Tips",
             "Sound Room",
             "Return to Title",
         };
-        for (int i = 0; i < 9; i++) {
+        for (int i = 0; i < 8; i++) {
             Rectangle r = optionRowRect(i);
             bool sel = (i == g.optionsIndex);
             bool hov = CheckCollisionPointRec(vm, r);
             if (hov) g.hotButtons++;
             drawPixelPanel(r, (sel || hov) ? UiCol::SADDLE : Color{ 44, 28, 19, 235 },
                               (sel || hov) ? UiCol::GILD   : UiCol::BRONZE);
-            Color c = (i == 8) ? UiCol::DANGER
+            Color c = (i == 7) ? UiCol::DANGER
                                : ((sel || hov) ? UiCol::CREAM_HI : UiCol::CREAM);
             drawText(rows[i], r.x + 12, r.y + 5, c, 8);
             if (sel) drawCursor(r.x + 3, r.y + 5);
@@ -1738,11 +1730,11 @@ void drawMenuScreen() {
                 "WASD / Arrows: walk",
                 "M: travel map",
                 "ESC / TAB: pause menu",
-                "In battle: click commands",
+                "Click hero: combat commands",
                 "F11 / Alt+Enter: fullscreen",
-                "Party menu: swap FRONT/BACK",
+                "Bump enemy: basic attack",
                 "Guide Mara gives crew tips.",
-                "Hit WEAK! tags for 1.5x dmg.",
+                "WEAK! means extra damage.",
             };
             for (int i = 0; i < 10; i++)
                 drawText(help[i], 14, 30 + i * 15, UiCol::CREAM, 8);
