@@ -28,7 +28,7 @@ static const ItemDef ITEMS[IT_COUNT] = {
     { "Antidote",     "Cures poison (or restores 20 HP).",     20,  IK_CONSUMABLE, 20,   ICON_FOOD,     true,  KM_ANY },
     { "Remedy",       "Cures poison and restores 40 HP.",      70,  IK_CONSUMABLE, 40,   ICON_REMEDY,   true,  KM_ANY },
     { "Phoenix Down", "Revives a fallen hero at half HP.",     80,  IK_CONSUMABLE, 1,    ICON_FEATHER,  true,  KM_ANY },
-    { "Smoke Bomb",   "Escape any battle unscathed.",          45,  IK_CONSUMABLE, 0,    ICON_BOMB,     true,  KM_ANY },
+    { "Bomb",         "Blast enemies near a target. 40 damage.",45, IK_CONSUMABLE, 40,    ICON_BOMB,     true,  KM_ANY },
 
     // weapons — knightly steel (10..16)
     { "Bronze Sword", "A serviceable blade. ATK +5",          140,  IK_WEAPON,  5, ICON_SWORD0, true,  KM_ANY,    5, 0, 0, 0 },
@@ -84,7 +84,7 @@ static const ItemDef ITEMS[IT_COUNT] = {
     // consumables (+4)
     { "Herb Tea",     "Warm brew. Restores 110 HP.",           32,  IK_CONSUMABLE, 110,  ICON_FOOD,     true, KM_ANY },
     { "Magic Drop",   "Crystallized mana. Restores 60 MP.",    75,  IK_CONSUMABLE, 60,   ICON_GEM,      true, KM_ANY },
-    { "Turbo Tonic",  "Restores 140 HP & 40 MP.",             145,  IK_CONSUMABLE, 140,  ICON_POTION,   true, KM_ANY },
+    { "Turbo Tonic",  "Heals HP/MP; grants 1 free action in combat.", 145,  IK_CONSUMABLE, 140,  ICON_POTION,   true, KM_ANY },
     { "Star Elixir",  "Revives an ally with full HP & MP.",   520,  IK_CONSUMABLE, 9999, ICON_STAR,     true, KM_ANY },
 
     // weapons (+12)
@@ -358,10 +358,10 @@ static const SpellDef SPELLS[KLASS_COUNT][6] = {
     // Mage
     { { "Fire",         8, 34, false, false, SCH_FIRE,  1, 1 },
       { "Spark",        5, 24, false, false, SCH_STORM, 2, 2 },
+      { "Speed",        8,  0, true,  false, SCH_NONE,  3, 4 },
       { "Frost",       12, 46, false, false, SCH_STORM, 4, 2 },
       { "Firaga",      22, 74, false, false, SCH_FIRE,  7, 1 },
-      { "Stormcall",   28, 62, false, true,  SCH_STORM, 11, 2 },
-      { "", 0, 0, false, false, SCH_NONE, 99, 0 } },
+      { "Stormcall",   28, 62, false, true,  SCH_STORM, 11, 2 } },
     // Cleric
     { { "Heal",         6, 62, true,  false, SCH_HOLY,  1, 4 },
       { "Cure All",    16, 48, true,  true,  SCH_HOLY,  3, 4 },
@@ -2787,6 +2787,7 @@ bool loadGame() {
         h.ko = b.heroes[i].ko != 0 || h.hp == 0;
         h.row = (b.heroes[i].row != 0) ? 1 : 0;
         h.poisoned = b.heroes[i].poisoned != 0;
+        h.speedActions = 0;
         if (hasCustomParty) {
             setHeroName(h, customMeta[i].name[0] ? customMeta[i].name : heroName(h.klass));
             h.portrait = customMeta[i].portrait;

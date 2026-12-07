@@ -2089,7 +2089,7 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
         } else {
             char noP[220];
             snprintf(noP, sizeof(noP),
-                "Wait, where's %s? Still in Elmswick square? Swing by too -- meanwhile hit enemy WEAK! tags for 1.5x damage!",
+                "Wait, where's %s? Still in Elmswick square? Swing by too -- meanwhile use skills against enemy weaknesses!",
                 heroDisplayName(g.party[2]));
             iris.push_back({ FACE_HERO_BASE + 1, h1, noP });
         }
@@ -2104,7 +2104,7 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
         const char* sk1 = (sl1.count > 0 && sl1.spells) ? sl1.spells[0].name : "Attack";
         char line1[220];
         snprintf(line1, sizeof(line1),
-            "Hollow Tunnel -- my %s is ready! Watch enemy WEAK! tags: Fire vs Slimes, Holy vs Imps, Storm vs Bats.",
+            "Hollow Tunnel -- my %s is ready! Watch enemy WEAK! tags: try Fire vs Slimes and Holy vs Imps.",
             sk1);
         brief.push_back({ FACE_HERO_BASE + 1, heroDisplayName(g.party[1]), line1 });
         brief.push_back({ FACE_HERO_BASE + 2, heroDisplayName(g.party[2]),

@@ -214,7 +214,7 @@ void snapChain(int leadTx, int leadTy) {
     }
 }
 
-void resolveRound(bool requireAction = false);
+void resolveRound(bool requireAction = false, int actionHero = 0);
 
 // ---------------------------------------------------------------- bookkeeping
 void killFoe(int idx);
@@ -316,6 +316,7 @@ void applyHeroDamage(int slot, int dmg, bool crit, bool canPoison) {
     if (h.hp <= 0) {
         h.ko = true;
         h.poisoned = false;
+        h.speedActions = 0;
         spawnFloater("K.O.", x, y - 0.7f, Color{ 255, 80, 80, 255 });
     } else if (canPoison && !h.poisoned && GetRandomValue(0, 99) < 22) {
         h.poisoned = true;
@@ -405,6 +406,13 @@ int heroHealSpell(int slot, const SpellDef& sp, int targetHero) {
     Hero& h = g.party[slot];
     if (h.mp < sp.cost) return 0;
     h.mp -= sp.cost;
+    if (strcmp(sp.name, "Speed") == 0) {
+        g.party[targetHero].speedActions = 2;
+        spawnFloater("SPEED!", C.vis[targetHero].x, C.vis[targetHero].y - 0.9f,
+                     Color{ 150, 220, 255, 255 });
+        logAction(std::string(heroDisplayName(h)) + " casts Speed on " + heroDisplayName(g.party[targetHero]) + "!");
+        return 1;
+    }
     if (strcmp(sp.name, "Revive") == 0) {
         Hero& t = g.party[targetHero];
         if (!t.ko) return 0;
@@ -451,7 +459,11 @@ int heroHealSpell(int slot, const SpellDef& sp, int targetHero) {
 int heroUseItem(int slot, int itemId, int targetHero) {
     Hero& t = g.party[targetHero];
     bool wasPoisoned = t.poisoned;
-    if (!applyConsumable(itemId, targetHero)) return 0;
+    bool applied = applyConsumable(itemId, targetHero);
+    if (!applied && itemId == IT_TURBO_TONIC && !t.ko)
+        applied = takeItem(itemId, 1);
+    if (!applied) return 0;
+    if (itemId == IT_TURBO_TONIC) t.speedActions = 2;
     int pvfx = FXPV_UI_TREASURE_GLINT;
     const char* tag = "+";
     if (itemId == IT_PHOENIX || itemId == IT_STAR_ELIXIR) { pvfx = FXPV_HOLY_RESURRECT; tag = "REVIVE!"; }
@@ -795,6 +807,22 @@ bool executeHeroAction(int slot) {
         int id = C.orderItem[slot];
         int ti = C.orderTarget[slot];
         if (ti < 0 || ti >= 3 || !heroJoined(ti)) ti = slot;
+        if (id == IT_SMOKE_BOMB) {
+            int fi = C.orderTarget[slot];
+            if (fi < 0 || fi >= (int)C.foes.size() || !C.foes[fi].alive ||
+                !spellTileReach(slot, C.foes[fi].tx, C.foes[fi].ty)) return false;
+            if (!takeItem(id, 1)) return false;
+            int tx = C.foes[fi].tx, ty = C.foes[fi].ty;
+            spawnSheet(FXPV_EXPLOSIONS_SMALL_EXPLOSION, tx + 0.5f, ty + 0.5f);
+            for (int i = 0; i < (int)C.foes.size(); ++i) {
+                auto& f = C.foes[i];
+                if (f.alive && std::abs(f.tx - tx) <= 1 && std::abs(f.ty - ty) <= 1 &&
+                    visible(tx, ty, f.tx, f.ty))
+                    applyFoeDamage(i, itemDef(id).power, false, ER_C, foeDrawX(f), foeDrawY(f));
+            }
+            logAction(std::string(heroDisplayName(h)) + " throws a Bomb!");
+            return true;
+        }
         if (id >= 0 && id < IT_COUNT && heroUseItem(slot, id, ti)) return true;
         logAction("Item has no effect.");
         return false;
@@ -821,8 +849,19 @@ void sinkDeadHeroes() {
 }
 
 // Resolve a player action or step, followed by one turn for each active enemy.
-void resolveRound(bool requireAction) {
-    if (!C.session || C.defeatT >= 0.0f) return;
+void resolveRound(bool requireAction, int actionHero) {
+    if (!C.session || C.defeatT >= 0.0f || actionHero < 0 || actionHero >= 3) return;
+    int speedBefore = g.party[actionHero].speedActions;
+    bool refreshSpeed = false;
+    if (requireAction && C.orderTarget[actionHero] == actionHero) {
+        int cmd = C.orderCmd[actionHero];
+        if (cmd == 3 && C.orderItem[actionHero] == IT_TURBO_TONIC) refreshSpeed = true;
+        if (cmd == 2) {
+            SpellList sl = spellsFor(g.party[actionHero].klass, g.party[actionHero].level);
+            int si = C.orderSpell[actionHero];
+            refreshSpeed = si >= 0 && si < sl.count && strcmp(sl.spells[si].name, "Speed") == 0;
+        }
+    }
     std::vector<bool> defending;
     if (requireAction) {
         defending.reserve(C.foes.size());
@@ -844,6 +883,7 @@ void resolveRound(bool requireAction) {
         C.phase = DUN_TURN_PLAYER;
         return;
     }
+    const bool freeAction = advanceSpeedBuff(speedBefore, g.party[actionHero].speedActions, refreshSpeed);
     // Poison ticks at the end of the party's half, as in the old battle.
     for (int i = 0; i < 3; ++i) {
         if (!heroJoined(i) || g.party[i].ko || !g.party[i].poisoned) continue;
@@ -863,7 +903,7 @@ void resolveRound(bool requireAction) {
     // range/Line-of-Sight of a party tile, otherwise one greedy step toward
     // the caterpillar (asleep mobs beyond the awake bubble skip pathfinding).
     C.phase = DUN_TURN_ENEMIES;
-    for (int i = 0; i < (int)C.foes.size(); ++i) {
+    for (int i = 0; !freeAction && i < (int)C.foes.size(); ++i) {
         if (!C.foes[i].alive) continue;
         enemyStep(i);
         if (C.defeatT >= 0.0f) break;
@@ -1206,6 +1246,8 @@ void duncombatDrawHero(int slot, float camX, float camY) {
                            { floorf(cx - 12.0f), floorf(fy - 32.0f), 24.0f, 32.0f },
                            C.face[slot].row == 2 && C.face[slot].flip, tint);
     }
+    if (!h.ko && h.speedActions > 0)
+        drawWorldLabel("SPD", cx, fy - 41.0f, Color{ 150, 220, 255, 255 }, 8);
 }
 
 int duncombatFoeCount() { return (int)C.foes.size(); }
@@ -1309,7 +1351,8 @@ void duncombatDrawOverlay(float camX, float camY) {
         SpellList sl = spellsFor(g.party[C.menuHero].klass, g.party[C.menuHero].level);
         int si = C.menuStage == 1 ? C.subCursor : C.pendingSpell;
         bool showSpell = C.menuRow == DUN_CMD_SKILL && si >= 0 && si < sl.count && !sl.spells[si].ally;
-        if (showAttack || showSpell) {
+        bool showBomb = C.menuRow == DUN_CMD_ITEM && C.menuStage == 2 && C.pendingItem == IT_SMOKE_BOMB;
+        if (showAttack || showSpell || showBomb) {
             int slot = C.menuHero, range = showAttack ? heroReach(slot) : 5;
             int hx = C.trail[slot].tx, hy = C.trail[slot].ty;
             for (int dy = -range; dy <= range; ++dy) for (int dx = -range; dx <= range; ++dx) {
@@ -1484,7 +1527,7 @@ void commitOrder(int hero, int cmd, int spell, int item, int target) {
     C.orderItem[hero] = item;
     C.orderTarget[hero] = target;
     closeMenu();
-    resolveRound(true);
+    resolveRound(true, hero);
 }
 
 void beginTargeting(int hero) {
@@ -1526,6 +1569,18 @@ void beginTargeting(int hero) {
         std::vector<int> items = battleItems();
         if (C.subCursor < 0 || C.subCursor >= (int)items.size()) { C.menuStage = 0; return; }
         C.pendingItem = items[C.subCursor];
+        if (C.pendingItem == IT_SMOKE_BOMB) {
+            int best = -1, bestD = 1 << 30;
+            for (int i = 0; i < (int)C.foes.size(); ++i) {
+                const auto& f = C.foes[i];
+                int d = manhattan(C.trail[hero].tx, C.trail[hero].ty, f.tx, f.ty);
+                if (f.alive && spellTileReach(hero, f.tx, f.ty) && d < bestD) { best = i; bestD = d; }
+            }
+            if (best < 0) { logAction("No enemy in range."); C.menuStage = 1; return; }
+            C.targetCursor = best;
+            playSoundIf(g.assets.confirm);
+            return;
+        }
         C.targetAllies = true;
         C.targetCursor = hero;
         playSoundIf(g.assets.confirm);
@@ -1565,7 +1620,8 @@ void confirmTarget(int hero) {
     }
     int fi = C.targetCursor;
     if (fi < 0 || fi >= (int)C.foes.size() || !C.foes[fi].alive) return;
-    if (C.pendingSpell >= 0) commitOrder(hero, 2, C.pendingSpell, -1, fi);
+    if (C.pendingItem == IT_SMOKE_BOMB) commitOrder(hero, 3, -1, C.pendingItem, fi);
+    else if (C.pendingSpell >= 0) commitOrder(hero, 2, C.pendingSpell, -1, fi);
     else commitOrder(hero, 1, -1, -1, fi);
 }
 
@@ -1585,6 +1641,8 @@ void duncombatMenuInput(float dt) {
     if (back) {
         if (C.menuStage == 0) { duncombatCloseMenu(); return; }
         C.menuStage = (C.menuStage == 2 && (C.pendingSpell >= 0 || C.pendingItem >= 0)) ? 1 : 0;
+        C.pendingSpell = -1;
+        C.pendingItem = -1;
         playSoundIf(g.assets.cancel);
         return;
     }
@@ -1609,7 +1667,7 @@ void duncombatMenuInput(float dt) {
                         g.party[0] = mid; g.party[1] = rear; g.party[2] = lead;
                         logAction(std::string("Rotation: ") + heroDisplayName(g.party[0]) + " takes the lead!");
                         duncombatCloseMenu();
-                        resolveRound();
+                        resolveRound(false, (hero + 2) % 3);
                         return;
                     }
                     if (C.menuRow == DUN_CMD_SKILL) {
@@ -1695,7 +1753,8 @@ void duncombatMenuInput(float dt) {
     for (int i = 0; i < (int)C.foes.size(); ++i) {
         if (!C.foes[i].alive) continue;
         bool reachable = viaSpell ? foeInSpellReach(C.menuHero, i, sl.spells[C.pendingSpell])
-                                  : foeInMeleeReach(C.menuHero, i);
+                         : C.pendingItem == IT_SMOKE_BOMB ? spellTileReach(C.menuHero, C.foes[i].tx, C.foes[i].ty)
+                         : foeInMeleeReach(C.menuHero, i);
         if (reachable) targets.push_back(i);
     }
     if (targets.empty()) { closeMenu(); return; }

@@ -291,12 +291,10 @@ static void talkToTownNpc(LiveTownNpc& n) {
             std::string castleDir = compassDir(castle.tx, castle.ty);
 
             // Inspect the player's actual custom 3-hero build!
-            int frontCnt = 0, healerCnt = 0, magicCnt = 0;
+            int healerCnt = 0;
             for (int i = 0; i < 3; ++i) {
                 int k = g.party[i].klass;
-                if (g.party[i].row == 0) ++frontCnt;
                 if (k == KLASS_CLERIC || k == KLASS_PALADIN || k == KLASS_RANGER) ++healerCnt;
-                if (k == KLASS_MAGE || k == KLASS_CLERIC) ++magicCnt;
             }
 
             if (!(g.tutorialMask & TUT_MENTOR)) {
@@ -312,19 +310,14 @@ static void talkToTownNpc(LiveTownNpc& n) {
                 if (healerCnt == 0) {
                     lines.push_back({ FACE_RANGER, "Guide Mara",
                         "Gutsy build with no healer class! Keep Potions stocked at Mira's shop -- I'll pack 2 bonus Potions for you right now." });
-                } else if (frontCnt == 3) {
-                    lines.push_back({ FACE_RANGER, "Guide Mara",
-                        "All three in the FRONT row! Hard-hitting squad -- open Menu (ESC) -> Party anytime to move a hero BACK for -30% physical damage." });
-                } else if (frontCnt == 0) {
-                    lines.push_back({ FACE_RANGER, "Guide Mara",
-                        "Full BACK-row squad! You'll take lighter physical hits; lean on skills, or move your toughest hero FRONT in Menu -> Party." });
-                } else if (frontCnt >= 1 && healerCnt >= 1 && magicCnt >= 1) {
-                    lines.push_back({ FACE_RANGER, "Guide Mara",
-                        "Classic balanced Wizardry formation -- frontline guard, arcane punch, and healing! Toggle rows anytime in Menu -> Party." });
                 } else {
                     lines.push_back({ FACE_RANGER, "Guide Mara",
-                        "Sharp custom lineup! Remember: BACK-row heroes take -30% physical damage, and Menu -> Equip shows gear each class can wear." });
+                        "A healer is handy! Use Menu -> Equip to check gear, and click a hero to choose their skills." });
                 }
+                lines.push_back({ FACE_RANGER, "Guide Mara",
+                    "Your crew follows in three slots. Click a hero and choose ROTATE to change who leads." });
+                lines.push_back({ FACE_RANGER, "Guide Mara",
+                    "Bump an enemy for a basic attack. Each tile you cross or action you take gives enemies a turn." });
 
                 char guide[220];
                 std::snprintf(guide, sizeof(guide),
@@ -346,7 +339,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
                 SpellList sl0 = spellsFor(g.party[0].klass, g.party[0].level);
                 const char* sk0 = (sl0.count > 0 && sl0.spells) ? sl0.spells[0].name : "Attack";
                 std::snprintf(sparLine, sizeof(sparLine),
-                    "Ready to test %s's %s and the rest of the crew? Watch the ATB bars and try SKILL on enemy WEAK! tags!",
+                    "Ready to test %s's %s and the crew? Click a hero for SKILL, then pick a target on the map!",
                     heroDisplayName(g.party[0]), sk0);
                 lines.push_back({ FACE_RANGER, "Guide Mara", sparLine });
                 lines.push_back({ FACE_RANGER, "Guide Mara",
@@ -358,9 +351,11 @@ static void talkToTownNpc(LiveTownNpc& n) {
 
             // Always-available concise refresher once kit & spar are done
             lines.push_back({ FACE_RANGER, "Guide Mara",
-                "Controls: WASD / Arrows / Click to move, SPACE to talk, Right-Click or ESC for Menu (Party rows, Equip, Quests & Save)." });
+                "Move with WASD, arrows or a click. Bump a foe to attack, or click a hero for Attack, Skill, Item and Rotate." });
             lines.push_back({ FACE_RANGER, "Guide Mara",
-                "Combat: SPD fills ATB gauges faster. BACK row cuts physical hits by 30%. Elemental spells hit WEAK! foes for 1.5x damage." });
+                "Each tile or action gives enemies a turn. Target highlights show reach; walls can block spells and bows." });
+            lines.push_back({ FACE_RANGER, "Guide Mara",
+                "Try elemental skills on WEAK! foes. A Hunter Bow reaches 3 tiles; an Elven Bow reaches 4." });
             char nav[220];
             std::snprintf(nav, sizeof(nav),
                 "Outside the gates, press [M] for the Travel Map. Hollow Tunnel lies %s; Elm Works Garage waits %s.",
@@ -377,7 +372,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
             lines.push_back({ FACE_CLERIC, "Pip",
                 "Heard someone swiped the Crown of the Works! No way am I letting you solo Route 765 without a pit medic." });
             lines.push_back({ FACE_CLERIC, "Pip",
-                "Tuck me in the BACK row if fights get spicy (Menu -> Party), and I'll keep us patched up with Heal!" });
+                "Click me for Heal when fights get spicy, and I'll keep us patched up!" });
             if (!heroJoined(1)) {
                 char buf[220];
                 std::snprintf(buf, sizeof(buf),
@@ -1012,11 +1007,11 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
             auto rollCallForKlass = [](const Hero& h) -> const char* {
                 switch (h.klass) {
                     case KLASS_KNIGHT:  return "I'll hold the FRONT line with Power Slash -- swords, axes, and heavy plate are my specialty.";
-                    case KLASS_MAGE:    return "Keep me in the BACK row! My Fire spell melts Slimes and WEAK! foes fast.";
-                    case KLASS_CLERIC:  return "I've got the BACK row covered. Count on Heal whenever a fight gets rough!";
-                    case KLASS_ROGUE:   return "Fastest turns on Route 765! I'll open from the FRONT with Backstab.";
-                    case KLASS_PALADIN: return "I'll anchor the FRONT behind my shield -- Shield Bash guards me and staggers foes!";
-                    case KLASS_RANGER:  return "Covering from the BACK row with Power Shot -- quick turns and steady ranged damage.";
+                    case KLASS_MAGE:    return "My Fire spell can hit Slimes and other WEAK! foes from a distance.";
+                    case KLASS_CLERIC:  return "Count on Heal whenever a fight gets rough!";
+                    case KLASS_ROGUE:   return "I'll strike hard with Backstab when trouble finds us.";
+                    case KLASS_PALADIN: return "I'll bring my shield and Shield Bash to the fight!";
+                    case KLASS_RANGER:  return "I can help from a distance with Power Shot and a bow!";
                     default:            return "Ready for whatever waits past the paddock gates!";
                 }
             };
@@ -1029,7 +1024,7 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
             intro.push_back({ FACE_HERO_BASE + 1, heroDisplayName(g.party[1]),
                               rollCallForKlass(g.party[1]) });
             intro.push_back({ FACE_HERO_BASE + 2, heroDisplayName(g.party[2]),
-                "Quick check: WASD / Arrows / Click moves, SPACE talks, and Right-Click or ESC opens Menu (rows, gear & Save)." });
+                "WASD, arrows or a click moves; SPACE talks. Right-click or ESC opens the menu for gear and saves." });
             intro.push_back({ FACE_HERO_BASE + 0, lead,
                 "Talk to Guide Mara (GUIDE!) right ahead for a build check, supply kit & optional warm-up spar -- then see Chief Rowan!" });
         } else {

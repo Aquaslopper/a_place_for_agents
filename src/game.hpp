@@ -161,6 +161,7 @@ struct Hero {
     bool ko = false;
     int row = 0;                       // 0 front, 1 back
     bool poisoned = false;
+    int speedActions = 0;              // temporary Speed buff, not saved
     char name[16]{};                   // custom player name (empty -> default heroName(klass))
     int portrait = 2;                  // 0..31 in party_faces.png
     int sprite = 2;                    // 0..31 in party_walks.png
@@ -609,7 +610,7 @@ enum TutorialBit : uint8_t {
     TUT_MENTOR    = 1u << 1, // Guide Mara build analysis & starter kit in Elmswick square
     TUT_SPAR      = 1u << 2, // Guide Mara optional one-time paddock warm-up spar
     TUT_OVERWORLD = 1u << 3, // First exit onto Route 765 (highway car, [M] map, compass)
-    TUT_BATTLE    = 1u << 4, // First battle ATB / SKILL / WEAK! banner tip
+    TUT_BATTLE    = 1u << 4, // First combat tip
     TUT_DUNGEON   = 1u << 5, // First Hollow Tunnel briefing (+2 Ether, runes & WEAK! tags)
     TUT_ALL       = 0x3Fu
 };

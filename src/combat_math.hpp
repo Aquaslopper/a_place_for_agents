@@ -21,3 +21,10 @@ int   spellPvfx(const SpellDef& sp);          // FxPvfx, as int to keep this hea
 int   enemyPvfx(const EnemyActionDef& act);   // FxPvfx
 Color schoolGlowColor(int school);
 std::string weaknessTag(int weakMask);        // "WK:FIR/HLY" style foe tag
+
+// A refreshed buff starts anew after this action; only an already-active buff
+// can make the current action free. Call after a successful action.
+inline bool advanceSpeedBuff(int before, int& remaining, bool refreshed) {
+    if (before > 0 && !refreshed) --remaining;
+    return before == 2;
+}
