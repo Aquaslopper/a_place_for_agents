@@ -5,6 +5,7 @@
 #include "overworld_gen.hpp"
 #include "battle.hpp"
 #include "cinema.hpp"
+#include "dungeon_combat.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -97,6 +98,66 @@ static bool canMoveToOw(float x, float y, bool& wouldBoardShip, bool& wouldDisem
     }
 }
 
+// ---------------------------------------------------------------- on-map combat
+// The overworld answers the combat grid from the procedural atlas; the whole
+// map is one continuous floor, so any sampled land/sea tile is standable.
+bool dunFieldOwCell(void* ctx, int tx, int ty) {
+    (void)ctx;
+    auto cell = apfa::owSampleTile(g.worldSeed, tx, ty);
+    if (g.onShip) return apfa::owIsSailable(cell.kind) || apfa::owIsWalkableOnFoot(cell.kind);
+    return apfa::owIsWalkableOnFoot(cell.kind);
+}
+bool dunFieldOwLos(void* ctx, int x0, int y0, int x1, int y1) {
+    (void)ctx; (void)x0; (void)y0; (void)x1; (void)y1;
+    return true;   // open sky over the plate: nothing occludes a fight
+}
+
+DunFieldView overworldCombatField() {
+    DunFieldView f;
+    f.cellFn = dunFieldOwCell;
+    f.losFn = dunFieldOwLos;
+    f.minX = INT_MIN / 4; f.minY = INT_MIN / 4;
+    f.maxX = INT_MAX / 4; f.maxY = INT_MAX / 4;
+    return f;
+}
+
+static void overworldStartCombat(const std::vector<EnemyKind>& group, int zoneLv, bool sea) {
+    DunFieldView f = overworldCombatField();
+    int tx = (int)floorf(g.px), ty = (int)floorf(g.py);
+    (void)sea;
+    duncombatEnter(f, tx, ty, zoneLv, false);
+    g.owReturnX = g.px;
+    g.owReturnY = g.py;
+    duncombatBeginEncounter(group, zoneLv, false, GUARDIAN_NONE, 0, tx, ty - 1);
+    g.encounterGrace = 3.5f;
+}
+
+static bool overworldCombatUpdate(float dt) {
+    if (!duncombatSession()) return false;
+    duncombatSetCam(g.camX, g.camY);
+    duncombatUpdate(dt);
+    if (!duncombatSession()) return false;   // fight resolved and handed the map back
+    if (!duncombatBusy()) {
+        // A dungeon-owned session can never surface here; leave defensively.
+        duncombatLeave();
+        apfa::owPrefetchAround(g.worldSeed, (int)floorf(g.px), (int)floorf(g.py));
+        return false;
+    }
+    g.moving = false;
+    g.px = (float)duncombatLeaderTx() + 0.5f;
+    g.py = (float)duncombatLeaderTy() + 0.5f;
+    duncombatHandleInput(dt);
+    if (!cinemaOwnsCamera()) {
+        float targetX = g.px * TILE - (float)g.vw * 0.5f;
+        float targetY = g.py * TILE - (float)g.vh * 0.5f;
+        float k = std::min(1.0f, dt * 11.0f);
+        g.camX += (targetX - g.camX) * k;
+        g.camY += (targetY - g.camY) * k;
+        duncombatSetCam(g.camX, g.camY);
+    }
+    return true;
+}
+
 void overworldUpdate(float dt) {
     // Warm the neighbourhood on the worker thread while the player walks,
     // so crossing a continent border (or entering a town near one) finds
@@ -105,6 +166,8 @@ void overworldUpdate(float dt) {
                            (int)floorf(g.px), (int)floorf(g.py));
     g.totalTime += dt;
     g.runTime += dt;
+    // A seamless on-map encounter owns the field until it resolves.
+    if (overworldCombatUpdate(dt)) return;
     if (g.owSiteDebounce > 0.0f) g.owSiteDebounce -= dt;
     if (g.blockedFx > 0.0f) g.blockedFx -= dt;
     if (g.clickFlashT > 0.0f) g.clickFlashT = std::max(0.0f, g.clickFlashT - dt);
@@ -303,10 +366,7 @@ void overworldUpdate(float dt) {
                                            : rollBiomeEnemy(curTx, curTy, zoneLv);
                     auto group = atSea ? buildSeaEncounterGroup(lead, curTx, curTy, zoneLv)
                                        : buildEncounterGroup(lead, curTx, curTy, zoneLv);
-                    g.battleReturn = MODE_OVERWORLD;
-                    g.owReturnX = g.px;
-                    g.owReturnY = g.py;
-                    battleStart(group, zoneLv, 0, false);
+                    overworldStartCombat(group, zoneLv, atSea);
                     return;
                 }
             }

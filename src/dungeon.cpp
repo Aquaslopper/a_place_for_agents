@@ -4,9 +4,11 @@
 // grow an irregular, connected rock envelope around it after placement; crypts
 // retain their masonry. Both layers are deterministic for (seed, site, floor).
 #include "game.hpp"
+#include "dungeon_combat.hpp"
 #include "world.hpp"
 #include "overworld_gen.hpp"
 #include "battle.hpp"
+#include "battle_fx.hpp"
 #include <cstdio>
 
 namespace {
@@ -94,7 +96,6 @@ struct Dungeon {
     int facing = 0; bool sideFlip = false;
     float animT = 0; bool moving = false;
     float stepDist = 0; int stepCounter = 0;
-    float encounterGrace = 0;
     float camX = 0, camY = 0;
     std::vector<std::pair<int, int>> path;
     bool pendingInteract = false;
@@ -124,6 +125,20 @@ struct Rng {
 inline int dIdx(int x, int y, int w) { return y * w + x; }
 bool inBounds(int tx, int ty) { return tx >= 0 && ty >= 0 && tx < D.F.w && ty < D.F.h; }
 bool cellOpen(int tx, int ty) { return inBounds(tx, ty) && D.F.tiles[dIdx(tx, ty, D.F.w)] == DT_FLOOR; }
+
+// The dungeon's own answer to the combat grid. Shared by the steady-state sync
+// below and by dialogue-started fights, so both get the same floor.
+// (Re)build the combat grid for the floor currently being played.
+static void dungeonSyncCombatField() {
+    if (!D.active) { duncombatLeave(); return; }
+    int tx = (int)floorf(D.px), ty = (int)floorf(D.py);
+    // The chain trails behind the direction the party last walked.
+    duncombatEnter(dungeonCombatField(), tx, ty, D.zoneBase + D.floor,
+                   D.facing == 2 ? (D.sideFlip ? 1 : -1) : 0,
+                   D.facing == 0 ? -1 : (D.facing == 1 ? 1 : 0), true);
+    dungeonFeedCombatFoes(D.zoneBase + D.floor);
+}
+
 bool cellOpenIn(const DunFloor& f, int tx, int ty) {
     return tx >= 0 && ty >= 0 && tx < f.w && ty < f.h &&
            f.tiles[dIdx(tx, ty, f.w)] == DT_FLOOR;
@@ -1843,7 +1858,6 @@ void generateFloor() {
         }
     }
 
-    D.encounterGrace = 2.0f;
 }
 
 bool guardianCleared() {
@@ -1859,39 +1873,6 @@ bool guardianCleared() {
 bool runesLit() {
     int required = (1 << (int)D.F.runes.size()) - 1;
     return (D.runeMask & required) == required;
-}
-
-// ================================================================ pathfinding
-bool dunFindPath(int sx, int sy, int tx, int ty, std::vector<std::pair<int, int>>& out) {
-    out.clear();
-    if (!cellOpen(tx, ty) || !cellOpen(sx, sy) || dunBlocked(tx + 0.5f, ty + 0.5f, 0.28f)) return false;
-    int w = D.F.w, h = D.F.h;
-    std::vector<int> prev((size_t)w * h, -1);
-    std::vector<int> queue;
-    int start = dIdx(sx, sy, w), goal = dIdx(tx, ty, w);
-    queue.push_back(start);
-    prev[start] = start;
-    const int dirs[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
-    for (size_t qi = 0; qi < queue.size() && prev[goal] < 0; qi++) {
-        int idx = queue[qi];
-        int x = idx % w, y = idx / w;
-        for (auto& d : dirs) {
-            int nx = x + d[0], ny = y + d[1];
-            if (!cellOpen(nx, ny) || dunBlocked(nx + 0.5f, ny + 0.5f, 0.28f)) continue;
-            int nidx = dIdx(nx, ny, w);
-            if (prev[nidx] >= 0) continue;
-            prev[nidx] = idx;
-            queue.push_back(nidx);
-        }
-    }
-    if (prev[goal] < 0) return false;
-    int idx = goal;
-    while (idx != start) {
-        out.push_back({ idx % w, idx / w });
-        idx = prev[idx];
-    }
-    std::reverse(out.begin(), out.end());
-    return !out.empty();
 }
 
 // ================================================================ transitions
@@ -1921,7 +1902,7 @@ static void centerDungeonCamera() {
     float mapW = (float)(D.F.w * TILE);
     float mapH = (float)(D.F.h * TILE);
     float targetX = D.px * TILE - (float)g.vw * 0.5f;
-    float targetY = D.py * TILE - (float)g.vh * 0.5f;
+    float targetY = D.py * TILE - (float)g.vh * 0.5f + 14.0f;   // headroom above the leader
     if (mapW <= (float)g.vw) D.camX = floorf((mapW - (float)g.vw) * 0.5f);
     else D.camX = std::max(0.0f, std::min(mapW - (float)g.vw, targetX));
     if (mapH <= (float)g.vh) D.camY = floorf((mapH - (float)g.vh) * 0.5f);
@@ -1942,10 +1923,61 @@ void generateAndEnterFloor(bool fromBelow = false) {
     D.pendingInteract = false; D.pendingKind = 0;
     D.clickFlashT = 0;
     D.stepDist = 0;
+    // A new floor restarts the caterpillar on its entry tile (and clears any
+    // stale encounter state from the floor above / below).
+    dungeonSyncCombatField();
     centerDungeonCamera();
 }
 
 } // namespace
+
+// ---- combat-grid hooks handed to dungeon_combat.cpp -------------------------
+// The dungeon's own answer to the combat grid. Shared by the steady-state sync
+// and by dialogue-started fights, so both get the same floor.
+bool dunFieldDunCell(void* ctx, int tx, int ty) {
+    (void)ctx;
+    if (!D.active) return false;
+    if (!cellOpen(tx, ty)) return false;
+    for (const auto& p : D.F.props) {
+        if (!p.solid) continue;
+        if (fabsf(p.x - (tx + 0.5f)) < p.w * 0.45f && fabsf(p.y - (ty + 0.5f)) < p.h * 0.42f)
+            return false;
+    }
+    for (const auto& c : D.F.chests) if (c.tx == tx && c.ty == ty) return false;
+    for (const auto& r : D.F.runes) if (r.first == tx && r.second == ty) return false;
+    if (D.F.vaultTx >= 0 && tx == D.F.vaultTx && ty == D.F.vaultTy) return false;
+    if (tx == D.F.downTx && ty == D.F.downTy) return false;
+    return true;
+}
+bool dunFieldDunLos(void* ctx, int x0, int y0, int x1, int y1) {
+    (void)ctx;
+    int dx = std::abs(x1 - x0), dy = std::abs(y1 - y0);
+    int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    int err = dx - dy, x = x0, y = y0;
+    while (true) {
+        if (!cellOpen(x, y)) return false;
+        if (x == x1 && y == y1) return true;
+        int e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x += sx; }
+        if (e2 < dx) { err += dx; y += sy; }
+    }
+}
+
+DunFieldView dungeonCombatField() {
+    DunFieldView f;
+    f.cellFn = dunFieldDunCell;
+    f.losFn = dunFieldDunLos;
+    f.ctx = nullptr;
+    f.minX = 1; f.minY = 1; f.maxX = D.F.w - 2; f.maxY = D.F.h - 2;
+    return f;
+}
+
+// The floor's roaming residents become the live combat actors, anchored on the
+// exact tiles generateFloor() gave them.
+void dungeonFeedCombatFoes(int zoneLevel) {
+    for (const auto& m : D.F.mobs)
+        duncombatSpawnFoe(m.id, m.kind, (int)floorf(m.x), (int)floorf(m.y), zoneLevel);
+}
 
 // ================================================================ public API
 bool dungeonActive() { return D.active; }
@@ -2061,17 +2093,18 @@ void exitDungeon() {
     g.mode = MODE_OVERWORLD;
     g.fade = 1.0f; g.fadeDir = -1;
     g.encounterGrace = 3.5f;
+    duncombatLeave();
     overworldSnapCamera();
     playSoundIf(g.assets.door);
 }
 
 void dungeonResetRuntime() {
     D = Dungeon{};
+    duncombatLeave();
 }
 
 void dungeonAfterBattle() {
     D.stepDist = 0.0f;
-    D.encounterGrace = 4.0f;
 }
 
 void dungeonLeaveToOverworld() { exitDungeon(); }
@@ -2128,6 +2161,11 @@ static void dungeonInteract(bool silent, uint64_t chestId = 0, int pendingKind =
             return;
         }
     }
+    // Every interaction is a turn action: chests, runes and stairs only resolve
+    // while the leader is idle on his own tile with no fight running.
+    // Every interaction is a turn action: chests, runes and stairs only resolve
+    // while the leader is idle on his own tile with no fight running.
+    if (duncombatBusy()) return;
     // 1. chests (skipped entirely for rune/stair arrivals)
     const bool scanChests = (pendingKind == 0);
     for (const auto& c : D.F.chests) {
@@ -2144,8 +2182,12 @@ static void dungeonInteract(bool silent, uint64_t chestId = 0, int pendingKind =
             }
             GuardianReward reward = D.startCavern ? GUARDIAN_WAYSTONE
                                   : (D.frontierCavern ? GUARDIAN_FRONTIER : GUARDIAN_NONE);
-            D.path.clear(); D.pendingInteract = false; D.pendingKind = 0;
-            battleStart({D.guardian}, D.zoneBase + D.floor, D.F.guardianId, true, reward);
+            D.pendingInteract = false; D.pendingKind = 0;
+            // The guardian now fights on-map, beside its vault, on the same grid.
+            // Reuse the floor's live session so the chain keeps its exact tiles.
+            if (!duncombatSession()) dungeonSyncCombatField();
+            duncombatBeginBoss(D.guardian, D.zoneBase + D.floor, reward, D.F.guardianId,
+                               D.F.vaultTx, D.F.vaultTy);
             g.encounterGrace = 3.5f;
             return;
         }
@@ -2229,142 +2271,20 @@ static void updateDungeonCamera(float dt) {
     centerDungeonCamera();
 }
 
-static void dungeonStartBattle(EnemyKind primary, uint64_t monsterId = 0) {
+// Random step-ambush: a small group joins the floor's roster on the leader's
+// tile ring. The roaming residents stay exactly where they are.
+static void dungeonStartAmbush(EnemyKind primary) {
     Rng rng(hash2i(D.stepCounter, g.defeatedCount, D.seed ^ 0xBAD1u));
     std::vector<EnemyKind> group;
     group.push_back(primary);
     int zl = D.zoneBase + D.floor;
     if (zl >= 3 && rng.chance(55)) group.push_back(pickDungeonEnemy(rng, zl));
     if (zl >= 6 && rng.chance(35)) group.push_back(pickDungeonEnemy(rng, zl));
-    battleStart(group, zl, monsterId);
-    D.encounterGrace = 3.0f;
+    int stx = (int)floorf(D.px), sty = (int)floorf(D.py);
+    if (!duncombatSession()) dungeonSyncCombatField();
+    duncombatBeginEncounter(group, zl, false, GUARDIAN_NONE, 0, stx, sty + 1);
     g.encounterGrace = 3.0f;
-    D.path.clear();
     D.pendingInteract = false; D.pendingKind = 0;
-}
-
-static void dungeonStepPath(float dt) {
-    if (D.path.empty()) { D.moving = false; return; }
-    auto [tx, ty] = D.path.front();
-    float cx = tx + 0.5f, cy = ty + 0.5f;
-    float dx = cx - D.px, dy = cy - D.py;
-    float dist = sqrtf(dx * dx + dy * dy);
-    float speed = (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) ? 7.2f : 4.4f;
-    float stepLen = speed * dt;
-    if (fabsf(dx) > fabsf(dy) && dist > 0.01f) {
-        D.facing = 2; D.sideFlip = dx < 0;
-    } else if (dist > 0.01f) {
-        D.facing = dy > 0 ? 0 : 1;
-    }
-    if ((dist <= stepLen || dist < 0.001f) && !dunBlocked(cx, cy, 0.28f)) {
-        D.px = cx; D.py = cy;
-        D.path.erase(D.path.begin());
-        D.animT += dt; D.moving = true;
-        return;
-    }
-    float nx = D.px + dx / dist * stepLen;
-    float ny = D.py + dy / dist * stepLen;
-    if (!dunBlocked(nx, ny, 0.28f)) {
-        D.px = nx; D.py = ny;
-        D.moving = true;
-        D.animT += dt;
-    } else {
-        D.path.clear();
-        D.moving = false;
-        pulseBlocked();
-    }
-}
-
-static void dungeonClickMove() {
-    if (g.hotButtons > 0) return;
-    Vector2 m = getVirtualMouse();
-    if (m.x < 0 || m.x >= g.vw || m.y < 0 || m.y >= g.vh) return;
-    if (!IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) return;
-    float wx = (m.x + D.camX) / TILE;
-    float wy = (m.y + D.camY) / TILE;
-    int tx = (int)floorf(wx), ty = (int)floorf(wy);
-    // Clicking a chest walks up to it, then opens it.
-    for (size_t i = 0; i < D.F.chests.size(); i++) {
-        const DunChest& c = D.F.chests[i];
-        if (c.tx == tx && c.ty == ty) {
-            D.path.clear();
-            D.pendingInteract = false; D.pendingKind = 0;
-            float dx = c.tx + 0.5f - D.px, dy = c.ty + 0.5f - D.py;
-            if (dx * dx + dy * dy <= 1.7f * 1.7f) {
-                dungeonInteract(true, c.id);
-                return;
-            }
-            // Try every approach and take the shortest reachable one, rather
-            // than picking the first floor cell (which may contain furniture).
-            const int dirs[4][2] = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
-            for (const auto& dir : dirs) {
-                std::vector<std::pair<int, int>> path;
-                if (dunFindPath((int)floorf(D.px), (int)floorf(D.py),
-                                c.tx + dir[0], c.ty + dir[1], path) &&
-                    (D.path.empty() || path.size() < D.path.size())) D.path = std::move(path);
-            }
-            if (!D.path.empty()) {
-                D.pendingInteract = true;
-                D.pendingChestId = c.id;
-                D.clickFlashT = 0.35f;
-                D.clickFlashX = c.tx + 0.5f; D.clickFlashY = c.ty + 0.5f;
-            } else pulseBlocked();
-            return;
-        }
-    }
-    // Clicking a rune stone walks over and wakes it (the SPACE action).
-    for (size_t i = 0; i < D.F.runes.size(); i++) {
-        int rx = D.F.runes[i].first, ry = D.F.runes[i].second;
-        if (rx != tx || ry != ty) continue;
-        int sx = (int)floorf(D.px), sy = (int)floorf(D.py);
-        float dx = rx + 0.5f - D.px, dy = ry + 0.5f - D.py;
-        if (dx * dx + dy * dy <= 1.4f * 1.4f) { dungeonInteract(false, 0, 2); return; }
-        std::vector<std::pair<int, int>> p;
-        bool ok = dunFindPath(sx, sy, rx, ry, p);
-        if (!ok) {
-            const int dirs[4][2] = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
-            std::vector<std::pair<int, int>> best;
-            for (const auto& dir : dirs) {
-                std::vector<std::pair<int, int>> cand;
-                if (dunFindPath(sx, sy, rx + dir[0], ry + dir[1], cand) &&
-                    (best.empty() || cand.size() < best.size())) best = std::move(cand);
-            }
-            p = std::move(best);
-            ok = !p.empty();
-        }
-        if (ok) {
-            D.path = std::move(p);
-            D.pendingInteract = false; D.pendingChestId = 0; D.pendingKind = 2;
-            D.clickFlashT = 0.35f;
-            D.clickFlashX = rx + 0.5f; D.clickFlashY = ry + 0.5f;
-        } else pulseBlocked();
-        return;
-    }
-    // Clicking a staircase walks onto it and takes it.
-    bool stairTile = (D.F.downTx >= 0 && tx == D.F.downTx && ty == D.F.downTy) ||
-                     (tx == D.F.entryTx && ty == D.F.entryTy);
-    if (stairTile) {
-        int sx = (int)floorf(D.px), sy = (int)floorf(D.py);
-        if (sx == tx && sy == ty) { dungeonInteract(false, 0, 3); return; }   // already on it
-        std::vector<std::pair<int, int>> p;
-        if (dunFindPath(sx, sy, tx, ty, p) && !p.empty()) {
-            D.path = std::move(p);
-            D.pendingInteract = false; D.pendingChestId = 0; D.pendingKind = 3;
-            D.clickFlashT = 0.4f;
-            D.clickFlashX = tx + 0.5f; D.clickFlashY = ty + 0.5f;
-        } else pulseBlocked();
-        return;
-    }
-    std::vector<std::pair<int, int>> p;
-    if (tx == (int)floorf(D.px) && ty == (int)floorf(D.py)) return;   // clicked own cell
-    if (dunFindPath((int)floorf(D.px), (int)floorf(D.py), tx, ty, p)) {
-        D.path = p;
-        D.pendingInteract = false; D.pendingKind = 0;
-        D.clickFlashT = 0.4f;
-        D.clickFlashX = tx + 0.5f; D.clickFlashY = ty + 0.5f;
-    } else {
-        pulseBlocked();
-    }
 }
 
 void dungeonUpdate(float dt) {
@@ -2373,109 +2293,23 @@ void dungeonUpdate(float dt) {
     if (g.clickFlashT > 0) g.clickFlashT = std::max(0.0f, g.clickFlashT - dt);
     if (g.blockedFx > 0) g.blockedFx = std::max(0.0f, g.blockedFx - dt * 2.0f);
     if (g.shakeT > 0) g.shakeT = std::max(0.0f, g.shakeT - dt);
-    if (!D.active) return;
+    if (!D.active) { duncombatLeave(); return; }
     g.encounterGrace = std::max(0.0f, g.encounterGrace - dt);
     D.clickFlashT = std::max(0.0f, D.clickFlashT - dt);
     D.F.mobs.erase(std::remove_if(D.F.mobs.begin(), D.F.mobs.end(),
         [](const DunMob& m) { return g.defeatedMonsters.count(m.id) != 0; }), D.F.mobs.end());
 
-    int kx = 0, ky = 0;
-    if (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)) kx -= 1;
-    if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) kx += 1;
-    if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) ky -= 1;
-    if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) ky += 1;
+    // ---- seamless tile combat owns the floor, every frame of every floor
+    if (!duncombatSession()) dungeonSyncCombatField();
 
-    D.moving = false;
-    if (kx != 0 || ky != 0) {
-        D.path.clear();
-        D.pendingInteract = false; D.pendingKind = 0;
-        if (kx != 0 && ky != 0) kx = 0;              // cardinal only, like the SNES
-        if (kx < 0) { D.facing = 2; D.sideFlip = true; }
-        else if (kx > 0) { D.facing = 2; D.sideFlip = false; }
-        else if (ky < 0) D.facing = 1;
-        else D.facing = 0;
-        float speed = (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) ? 7.2f : 4.4f;
-        float prevX = D.px, prevY = D.py;
-        if (kx != 0) {
-            float nx = D.px + kx * speed * dt;
-            if (!dunBlocked(nx, D.py, 0.28f)) D.px = nx;
-        } else {
-            float ny = D.py + ky * speed * dt;
-            if (!dunBlocked(D.px, ny, 0.28f)) D.py = ny;
-        }
-        if (fabsf(D.px - prevX) + fabsf(D.py - prevY) > 0.0001f) {
-            D.moving = true;
-            D.animT += dt;
-        } else {
-            pulseBlocked();
-        }
-    } else if (!D.path.empty()) {
-        dungeonStepPath(dt);
-        if (D.path.empty() && D.pendingInteract) {
-            D.pendingInteract = false; D.pendingKind = 0;
-            dungeonInteract(true, D.pendingChestId);
-            return; // interaction can replace the floor or enter a dialogue
-        }
-        if (D.path.empty() && D.pendingKind != 0) {
-            int kind = D.pendingKind;
-            D.pendingKind = 0;
-            dungeonInteract(false, 0, kind);
-            return;   // descending stairs loads the next floor
-        }
-    }
-
-    revealDungeon();
-
-    // wandering residents
-    for (auto& m : D.F.mobs) {
-        float ph = m.phase + g.totalTime;
-        float cx = m.ax + sinf(ph * 0.7f) * 0.65f;
-        float cy = m.ay + cosf(ph * 0.9f) * 0.45f;
-        if (!dunBlocked(cx, cy, 0.28f)) {
-            float vx = cx - m.x;
-            float vy = cy - m.y;
-            m.x = cx; m.y = cy;
-            m.moving = (vx * vx + vy * vy > 1e-7f);
-            if (m.moving) {
-                // OpenRTP CharSet rows: 0=Up, 1=Right, 2=Down, 3=Left
-                if (fabsf(vx) > fabsf(vy)) m.dir = (vx >= 0.0f) ? 1 : 3;
-                else                       m.dir = (vy >= 0.0f) ? 2 : 0;
-            }
-        } else {
-            m.x = m.ax; m.y = m.ay;
-            m.moving = false;
-            m.dir = 2;
-        }
-        if (g.encounterGrace > 0.0f) continue;
-        float dx = D.px - m.x, dy = D.py - m.y;
-        if (dx * dx + dy * dy < 0.72f * 0.72f) {
-            dungeonStartBattle(m.kind, m.id);
-            return;
-        }
-    }
-
-    // step encounters (light random pressure alongside visible roaming mobs)
-    if (D.moving) {
-        D.stepDist += dt * 4.4f;
-        if (D.encounterGrace > 0) D.encounterGrace = std::max(0.0f, D.encounterGrace - dt);
-        else if (g.encounterGrace <= 0 && D.stepDist >= 9.0f) {
-            D.stepDist -= 9.0f;
-            D.stepCounter++;
-            int zl = D.zoneBase + D.floor * 2;
-            float chance = std::min(0.08f, 0.035f + 0.003f * (float)zl);
-            float roll = hashf(D.stepCounter * 17, (int)(D.px + D.py) * 19 + g.defeatedCount * 7,
-                               D.seed ^ 0x3ec1u);
-            if (roll < chance) {
-                Rng rng(D.seed ^ (uint32_t)D.stepCounter * 2654435761u);
-                dungeonStartBattle(pickDungeonEnemy(rng, zl));
-                return;
-            }
-        }
-    } else {
-        D.stepDist = std::max(0.0f, D.stepDist - dt * 2.0f);
-    }
-
-    if (g.mode != MODE_DUNGEON) return;
+    // Hand the map's own camera to the combat core so mouse picking matches
+    // exactly what the dungeon just drew (the two cameras are not shared).
+    duncombatSetCam(D.camX, D.camY);
+    duncombatUpdate(dt);
+    // The caterpillar's head is the dungeon anchor: camera, interaction range
+    // and reveal all read the leader's tile.
+    D.px = (float)duncombatLeaderTx() + 0.5f;
+    D.py = (float)duncombatLeaderTy() + 0.5f;
     updateDungeonCamera(dt);
 
     if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) ||
@@ -2484,13 +2318,35 @@ void dungeonUpdate(float dt) {
         return;
     }
 
+    // Turn-based stepping: WASD / arrows / click move the chain by one tile.
+    int leadBefore = duncombatLeaderTx() * 4096 + duncombatLeaderTy();
+    duncombatHandleInput(dt);
+    if (g.mode != MODE_DUNGEON) return;   // a menu may have opened
+    int leadAfter = duncombatLeaderTx() * 4096 + duncombatLeaderTy();
+
+    // D.px/D.py are still the anchor for reveal + interaction ranges, so keep
+    // them on the chain head (written above every frame).
+    // Step-ambush: one hidden roll per newly walked tile (never on a floor's
+    // first tile, never while a fight owns the round).
+    if (leadAfter != leadBefore) {
+        D.stepCounter++;                 // every new tile advances the dice
+        int zl = D.zoneBase + D.floor;
+        float chance = std::min(0.08f, 0.035f + 0.003f * (float)zl);
+        float roll = hashf(D.stepCounter * 17,
+                           duncombatLeaderTx() * 19 + duncombatLeaderTy() * 7 + g.defeatedCount * 7,
+                           D.seed ^ 0x3ec1u);
+        if (roll < chance) {
+            Rng rng(D.seed ^ (uint32_t)D.stepCounter * 2654435761u);
+            dungeonStartAmbush(pickDungeonEnemy(rng, zl));
+            return;
+        }
+    }
+
     if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_E) || IsKeyPressed(KEY_ENTER)) {
-        D.path.clear();
-        D.pendingInteract = false; D.pendingKind = 0;
         dungeonInteract(false);
         return;
     }
-    dungeonClickMove();
+    revealDungeon();
 }
 
 // 47-mask RM2K 8x8 quadrant autotile renderer operating on any 48x64 sub-block
@@ -2899,14 +2755,21 @@ void dungeonDraw() {
         list.push_back({ D.F.props[i].y * TILE, 0, i });
     for (int i = 0; i < (int)D.F.chests.size(); i++)
         list.push_back({ (D.F.chests[i].ty + 1.0f) * TILE, 1, i });
-    for (int i = 0; i < (int)D.F.mobs.size(); i++)
-        list.push_back({ (D.F.mobs[i].y + 0.35f) * TILE, 2, i });
     if (!guardianCleared()) {
         for (int i = 0; i < (int)D.F.runes.size(); ++i)
             list.push_back({ (D.F.runes[i].second + 0.8f) * TILE, 4, i });
-        list.push_back({ (D.F.vaultTy + 0.85f) * TILE, 5, 0 });
+        // While the guardian fight is live it is drawn from the combat roster
+        // (with its HP pip and hit flashes), not as a static vault sentinel.
+        if (!duncombatBossOnField())
+            list.push_back({ (D.F.vaultTy + 0.85f) * TILE, 5, 0 });
     }
-    list.push_back({ (D.py + 0.35f) * TILE, 3, 0 });
+    // The caterpillar and the floor's monsters are the combat roster's actors.
+    for (int slot = 0; slot < 3; ++slot) {
+        if (!heroJoined(slot)) continue;
+        list.push_back({ duncombatHeroSortY(slot), 6, slot });
+    }
+    for (int i = 0; i < duncombatFoeCount(); ++i)
+        list.push_back({ duncombatFoeSortY(i), 7, i });
     std::stable_sort(list.begin(), list.end(),
                      [](const Item& a, const Item& b) { return a.footY < b.footY; });
 
@@ -2929,24 +2792,6 @@ void dungeonDraw() {
             float fy = (c.ty + 1.0f) * TILE - camY;
             DrawEllipse((int)cx, (int)fy - 1, 6.0f, 2.5f, Fade(BLACK, 0.28f));
             texFootLocal(t, cx, fy, opened ? WHITE : Color{ 255, 242, 204, 255 });
-        } else if (it.kind == 2) {
-            const DunMob& m = D.F.mobs[it.idx];
-            const float sc = enemyDungeonScale(m.kind, false);
-            const bool flying = enemyIsFlying(m.kind);
-            float ph = m.phase + g.totalTime;
-            float bob = flying ? (-2.6f + sinf(ph * 3.4f) * 1.3f) : 0.0f;
-            float sx = floorf(m.x * TILE) - camX;
-            float sy = floorf((m.y + 0.35f) * TILE) - camY;
-            float shRx = std::max(5.5f, 24.0f * sc * 0.32f);
-            DrawEllipse((int)sx, (int)sy - 1, shRx, 2.5f, Fade(BLACK, flying ? 0.26f : 0.38f));
-            float animHz = flying ? 5.2f : (m.moving ? 4.2f : 2.0f);
-            int animStep = (int)floorf(ph * animHz);
-            drawMonsterSprite(m.kind, m.dir, animStep, sx, sy + bob, sc, WHITE);
-            float visH = (float)enemyVisualHeight(m.kind, m.dir) * sc;
-            float dx = D.px - m.x, dy = D.py - m.y;
-            if (dx * dx + dy * dy < 9.0f && fmodf(g.totalTime * 2.0f, 1.0f) < 0.6f)
-                drawWorldLabel("!", sx, sy - visH + std::min(0.0f, bob) - 12.0f,
-                               Color{ 255, 110, 110, 255 }, 8);
         } else if (it.kind == 4) {
             const auto& rune = D.F.runes[it.idx];
             float sx = (rune.first + 0.5f) * TILE - camX;
@@ -2985,22 +2830,22 @@ void dungeonDraw() {
                                sy - visH + std::min(0.0f, bob) - 14.0f,
                                Color{255, 214, 152, 255}, 8);
             }
+        } else if (it.kind == 6) {
+            duncombatDrawHero(it.idx, camX, camY);
         } else {
-            int row = (D.facing == 0) ? 0 : (D.facing == 1 ? 1 : 2);
-            int frame = D.moving ? (1 + ((int)(D.animT * 7.0f) & 1)) : 0;
-            float cx = D.px * TILE - camX;
-            float fy = (D.py + 0.35f) * TILE - camY;
-            DrawEllipse((int)cx, (int)fy - 1, 5.5f, 2.5f, Fade(BLACK, 0.30f));
-            drawHeroWalkSprite(g.party[0], row, frame,
-                               { floorf(cx - 12.0f), floorf(fy - 32.0f), 24.0f, 32.0f },
-                               D.facing == 2 && D.sideFlip, WHITE);
+            duncombatDrawFoe(it.idx, camX, camY);
         }
     }
 
-    // --- 6. Crisp SNES atmospheric tint (never muddy!)
+    // --- 6. Seamless combat overlay: PVFX sheets, floaters, then the HUD
+    if (duncombatSession()) duncombatDrawOverlay(camX, camY);
+
+    // --- 7. Crisp SNES atmospheric tint (never muddy!)
     DrawRectangle(0, 0, g.vw, g.vh, Fade(vis.fog, 0.11f));
 
-    // No HUD furniture on the dungeon screen: only the transient toast.
+    if (duncombatSession()) duncombatDrawHud();
+
+    // No other HUD furniture on the dungeon screen: only the transient toast.
     if (g.mode == MODE_DUNGEON) drawToast();
 }
 

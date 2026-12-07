@@ -5,6 +5,7 @@
 // Walking through any building doorway enters MODE_ROOM (and returns to the
 // exact town doorstep). Walking out any open town gate returns to MODE_OVERWORLD.
 #include "town.hpp"
+#include "dungeon_combat.hpp"
 #include "game.hpp"
 #include "overworld_gen.hpp"
 #include "town_gen.hpp"
@@ -1151,6 +1152,55 @@ const char* townPrompt() {
     return nullptr;
 }
 
+// ================================================================ on-map combat
+// Towns answer the combat grid from the generated town layout: any walkable
+// town cell is standable, and buildings/gates are the only cover.
+bool dunFieldTownCell(void* ctx, int tx, int ty) {
+    (void)ctx;
+    if (!sTown.active) return false;
+    if (tx < 0 || ty < 0 || tx >= sTown.def.w || ty >= sTown.def.h) return false;
+    return apfa::townCellWalkable(sTown.def, tx, ty);
+}
+DunFieldView townCombatField() {
+    DunFieldView f;
+    f.cellFn = dunFieldTownCell;
+    f.minX = 1; f.minY = 1;
+    f.maxX = std::max(1, sTown.def.w - 2);
+    f.maxY = std::max(1, sTown.def.h - 2);
+    return f;
+}
+
+// A town fight runs from townUpdate before anything else, so the practice
+// spar and any future town encounter resolve without leaving MODE_TOWN.
+static bool townCombatUpdate(float dt) {
+    if (!duncombatSession()) return false;
+    duncombatSetCam(g.camX, g.camY);
+    duncombatUpdate(dt);
+    if (!duncombatSession()) return false;   // fight resolved and handed the map back
+    g.moving = false;
+    g.px = (float)duncombatLeaderTx() + 0.5f;
+    g.py = (float)duncombatLeaderTy() + 0.5f;
+    // The town camera normally eases toward g.px/g.py inside townUpdate; while
+    // a fight owns the frame we must keep it following the chain by hand.
+    {
+        float mapW = (float)(sTown.def.w * TILE);
+        float mapH = (float)(sTown.def.h * TILE);
+        float desiredX = (mapW <= (float)g.vw) ? floorf((mapW - (float)g.vw) * 0.5f)
+                       : std::max(0.0f, std::min(mapW - (float)g.vw, g.px * TILE - (float)g.vw * 0.5f));
+        float desiredY = (mapH <= (float)g.vh) ? floorf((mapH - (float)g.vh) * 0.5f)
+                       : std::max(0.0f, std::min(mapH - (float)g.vh, g.py * TILE - (float)g.vh * 0.5f));
+        float k = std::min(1.0f, dt * 11.0f);
+        g.camX += (desiredX - g.camX) * k;
+        g.camY += (desiredY - g.camY) * k;
+        if (fabsf(desiredX - g.camX) < 0.05f) g.camX = desiredX;
+        if (fabsf(desiredY - g.camY) < 0.05f) g.camY = desiredY;
+        duncombatSetCam(g.camX, g.camY);
+    }
+    duncombatHandleInput(dt);
+    if (!duncombatBusy()) return false;
+    return true;
+}
+
 void townUpdate(float dt) {
     if (!sTown.active) {
         townRebuildRuntime(g.currentTownOwTx, g.currentTownOwTy);
@@ -1158,6 +1208,7 @@ void townUpdate(float dt) {
 
     g.totalTime += dt;
     g.runTime += dt;
+    if (townCombatUpdate(dt)) return;   // an on-map fight owns the town
     if (sTown.gateDebounce > 0.0f) sTown.gateDebounce -= dt;
     if (sTown.doorDebounce > 0.0f) sTown.doorDebounce -= dt;
     if (g.interactT > 0.0f) g.interactT -= dt;
@@ -1911,7 +1962,17 @@ void townDraw() {
         items.push_back({ (float)(t.chests[i].ty + 1) * TILE, 2, i });
     for (int i = 0; i < (int)sTown.npcs.size(); ++i)
         items.push_back({ (sTown.npcs[i].y + 0.35f) * TILE, 3, i });
-    items.push_back({ (g.py + 0.35f) * TILE, 4, 0 });
+    const bool combatLive = duncombatSession();
+    if (combatLive) {
+        for (int slot = 0; slot < 3; ++slot) {
+            if (!heroJoined(slot)) continue;
+            items.push_back({ duncombatHeroSortY(slot), 5, slot });
+        }
+        for (int i = 0; i < duncombatFoeCount(); ++i)
+            items.push_back({ duncombatFoeSortY(i), 6, i });
+    } else {
+        items.push_back({ (g.py + 0.35f) * TILE, 4, 0 });
+    }
 
     std::stable_sort(items.begin(), items.end(),
                      [](const DrawItem& a, const DrawItem& b) { return a.sortY < b.sortY; });
@@ -2127,6 +2188,10 @@ void townDraw() {
                     drawWorldLabel(mbuf, cx, fy - 39.0f + bob, mc, 8);
                 }
             }
+        } else if (it.kind == 5) {
+            duncombatDrawHero(it.idx, camXi, camYi);
+        } else if (it.kind == 6) {
+            duncombatDrawFoe(it.idx, camXi, camYi);
         } else {
             int frame = g.moving ? (1 + ((int)(g.walkAnimT * 7.0f) & 1)) : 0;
             float cx = floorf(g.px * TILE) - camXi;
@@ -2141,4 +2206,7 @@ void townDraw() {
 
     drawClickFlash();
     drawBlockedPulse();
+
+    if (duncombatSession()) duncombatDrawOverlay(camXi, camYi);
 }
+
