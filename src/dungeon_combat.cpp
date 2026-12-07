@@ -302,6 +302,10 @@ void applyHeroDamage(int slot, int dmg, bool crit, bool canPoison) {
     if (slot < 0 || slot >= 3) return;
     Hero& h = g.party[slot];
     if (h.ko) return;
+    // Enemies strike every round now (was once per three hero turns), so
+    // their damage is cut to a third here — the single funnel for all
+    // enemy-to-hero hits (attack, skill, dual). Never below 1.
+    dmg = std::max(1, dmg / 3);
     h.hp = std::max(0, h.hp - dmg);
     char buf[32];
     snprintf(buf, sizeof(buf), "%d", dmg);
@@ -916,7 +920,9 @@ void duncombatSpawnFoe(uint64_t id, EnemyKind kind, int tx, int ty, int zoneLeve
     // The same native-tier scaling battleStart() used for a wandering mob.
     int nativeLv = enemyNativeLevel(d.tier);
     int delta = std::max(-3, std::min(12, std::max(1, zoneLevel) - nativeLv));
-    f.maxHp = std::max(12, (int)roundf(d.hp * std::max(0.75f, 1.0f + delta * 0.08f)));
+    // HP halved: enemies strike every round now (was once per three hero
+    // turns), so their pool is cut to 1/2 alongside the damage cut.
+    f.maxHp = std::max(12, (int)roundf(d.hp * std::max(0.75f, 1.0f + delta * 0.08f))) / 2;
     f.hp = f.maxHp;
     f.atk = std::max(4, (int)roundf(d.atk * std::max(0.78f, 1.0f + delta * 0.055f)));
     f.def = std::max(1, (int)roundf(d.def * std::max(0.78f, 1.0f + delta * 0.045f)));
@@ -984,7 +990,7 @@ bool duncombatBeginEncounter(const std::vector<EnemyKind>& kinds, int zoneLevel,
         f.id = (i == 0) ? fieldMonsterId : (uint64_t)(fieldMonsterId ^ (0x9e3779b97f4a7c15ull * (uint64_t)(i + 1)));
         f.boss = boss;
         f.bossKind = k;
-        f.maxHp = std::max(12, (int)roundf(d.hp * hpScale));
+        f.maxHp = std::max(12, (int)roundf(d.hp * hpScale)) / 2;   // HP halved (see spawnFoe)
         f.hp = f.maxHp;
         f.maxMp = std::max(0, (int)roundf(d.mp * (boss ? 1.35f : 1.0f)));
         f.mp = f.maxMp;
