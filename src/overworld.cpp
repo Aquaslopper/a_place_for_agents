@@ -121,19 +121,146 @@ DunFieldView overworldCombatField() {
     return f;
 }
 
-static void overworldStartCombat(const std::vector<EnemyKind>& group, int zoneLv, bool sea) {
-    DunFieldView f = overworldCombatField();
-    int tx = (int)floorf(g.px), ty = (int)floorf(g.py);
-    (void)sea;
-    duncombatEnter(f, tx, ty, zoneLv, false);
-    g.owReturnX = g.px;
-    g.owReturnY = g.py;
-    duncombatBeginEncounter(group, zoneLv, false, GUARDIAN_NONE, 0, tx, ty - 1);
-    g.encounterGrace = 3.5f;
+// ------------------------------------------------- roaming overworld mobs
+// A continuous LOCAL population only: mobs always spawn outside the player's
+// view (screen half-view is 8+2 tiles) and reach — 16..30 tiles out — sleep
+// outside the 8-tile awake bubble, wake and close in when the player comes
+// near, and bump into an on-map fight. A capped pool + far despawn means the
+// CPU never generates or draws a whole continent.
+namespace {
+struct OwRoamMob {
+    float x = 0.0f, y = 0.0f;   // tile-space centre
+    int   kind = EN_SLIME;
+    int   zoneLv = 1;
+    bool  alive = false;
+    float stepT = 0.0f;
+};
+constexpr int   OW_MOB_COUNT     = 10;
+constexpr float OW_MOB_SPAWN_MIN = 16.0f;   // beyond view (10) and reach (8)
+constexpr float OW_MOB_SPAWN_MAX = 30.0f;
+constexpr float OW_MOB_AWAKE     = 8.0f;    // same bubble as the dungeon rule
+constexpr float OW_MOB_DESPAWN   = 46.0f;
+OwRoamMob owMobs[OW_MOB_COUNT];
+int   owEngaged = -1;            // slot bound to the live bump fight
+float owSpawnT  = 0.0f;
+
+void trySpawnOwMob() {
+    int slot = -1;
+    for (int i = 0; i < OW_MOB_COUNT; ++i)
+        if (!owMobs[i].alive) { slot = i; break; }
+    if (slot < 0) return;
+    for (int t = 0; t < 14; ++t) {
+        float ang = (float)GetRandomValue(0, 6283) * 0.001f;
+        float rad = OW_MOB_SPAWN_MIN +
+                    (float)GetRandomValue(0, (int)((OW_MOB_SPAWN_MAX - OW_MOB_SPAWN_MIN) * 100.0f)) * 0.01f;
+        int tx = (int)floorf(g.px + cosf(ang) * rad);
+        int ty = (int)floorf(g.py + sinf(ang) * rad);
+        if (!owClickWalkable(false, tx, ty)) continue;      // land mobs only
+        apfa::OwSiteInfo site;
+        bool complete = true;
+        if (apfa::owNearestSiteCached(g.worldSeed, tx, ty, 4, site,
+                                      true, false, &complete) && complete)
+            continue;                                        // never at a settlement
+        int zone = std::max(1, apfa::owDangerTier(tx, ty) * 2 - 1);
+        OwRoamMob& m = owMobs[slot];
+        m.x = (float)tx + 0.5f;
+        m.y = (float)ty + 0.5f;
+        m.kind = (int)rollBiomeEnemy(tx, ty, zone);
+        m.zoneLv = zone;
+        m.alive = true;
+        m.stepT = 0.4f;
+        return;
+    }
+}
+} // namespace
+
+int overworldMobCount() { return OW_MOB_COUNT; }
+bool overworldMobAlive(int i) { return i >= 0 && i < OW_MOB_COUNT && owMobs[i].alive; }
+float overworldMobX(int i) { return (i >= 0 && i < OW_MOB_COUNT) ? owMobs[i].x : 0.0f; }
+float overworldMobY(int i) { return (i >= 0 && i < OW_MOB_COUNT) ? owMobs[i].y : 0.0f; }
+
+void overworldMobsUpdate(float dt) {
+    if (duncombatSession() || owEngaged >= 0) return;
+    // Far despawn + bump engagement.
+    for (int i = 0; i < OW_MOB_COUNT; ++i) {
+        OwRoamMob& m = owMobs[i];
+        if (!m.alive) continue;
+        float dx = m.x - g.px, dy = m.y - g.py;
+        float d2 = dx * dx + dy * dy;
+        if (d2 > OW_MOB_DESPAWN * OW_MOB_DESPAWN) { m.alive = false; continue; }
+        if (!g.onShip && d2 < 0.85f * 0.85f) {
+            // Bump: the fight happens right here on the overworld map.
+            int tx = (int)floorf(m.x), ty = (int)floorf(m.y);
+            auto group = buildEncounterGroup((EnemyKind)m.kind, tx, ty, m.zoneLv);
+            DunFieldView f = overworldCombatField();
+            duncombatEnter(f, (int)floorf(g.px), (int)floorf(g.py), m.zoneLv, false);
+            g.owReturnX = g.px;
+            g.owReturnY = g.py;
+            if (duncombatBeginEncounter(group, m.zoneLv, false, GUARDIAN_NONE, 0, tx, ty))
+                owEngaged = i;
+            return;
+        }
+    }
+    // Continuous flow: refill the pool — always outside view and reach.
+    owSpawnT -= dt;
+    if (owSpawnT <= 0.0f) {
+        owSpawnT = 0.4f;
+        int aliveN = 0;
+        for (int i = 0; i < OW_MOB_COUNT; ++i) if (owMobs[i].alive) ++aliveN;
+        if (aliveN < OW_MOB_COUNT) trySpawnOwMob();
+    }
+    // Awake bubble: inside 8 tiles (always visible on the open map) the mob
+    // closes in; outside it the mob sleeps — no pathing at all.
+    for (int i = 0; i < OW_MOB_COUNT; ++i) {
+        OwRoamMob& m = owMobs[i];
+        if (!m.alive) continue;
+        float dx = g.px - m.x, dy = g.py - m.y;
+        float d = sqrtf(dx * dx + dy * dy);
+        if (d > OW_MOB_AWAKE) continue;                 // asleep
+        m.stepT -= dt;
+        if (m.stepT > 0.0f) continue;
+        m.stepT = 0.38f;
+        int cx = (int)floorf(m.x), cy = (int)floorf(m.y);
+        int bx = cx, by = cy;
+        float best = d;
+        const int dirs[4][2] = { {0, 1}, {0, -1}, {1, 0}, {-1, 0} };
+        for (const auto& dir : dirs) {
+            int nx = cx + dir[0], ny = cy + dir[1];
+            if (!owClickWalkable(false, nx, ny)) continue;
+            float ndx = g.px - ((float)nx + 0.5f), ndy = g.py - ((float)ny + 0.5f);
+            float nd = sqrtf(ndx * ndx + ndy * ndy);
+            if (nd < best) { best = nd; bx = nx; by = ny; }
+        }
+        if (bx != cx || by != cy) { m.x = (float)bx + 0.5f; m.y = (float)by + 0.5f; }
+    }
+}
+
+void overworldDrawRoamMob(int idx, float camX, float camY) {
+    if (idx < 0 || idx >= OW_MOB_COUNT) return;
+    const OwRoamMob& m = owMobs[idx];
+    if (!m.alive) return;
+    float sx = floorf(m.x * TILE) - camX;
+    float sy = floorf((m.y + 0.35f) * TILE) - camY;
+    float sc = enemyDungeonScale(m.kind, false);
+    DrawEllipse((int)sx, (int)sy - 1, std::max(5.5f, 24.0f * sc * 0.32f), 2.5f, Fade(BLACK, 0.38f));
+    int animStep = (int)floorf(g.totalTime * 2.0f) + idx;
+    drawMonsterSprite(m.kind, 0, animStep, sx, sy, sc, WHITE);
+    float dx = g.px - m.x, dy = g.py - m.y;
+    if (dx * dx + dy * dy > OW_MOB_AWAKE * OW_MOB_AWAKE) {
+        drawTextCentered("Z z z", sx, sy - 24.0f * sc - 9.0f,
+                         Color{ 170, 205, 255, 235 }, 7);
+    }
 }
 
 static bool overworldCombatUpdate(float dt) {
-    if (!duncombatSession()) return false;
+    if (!duncombatSession()) {
+        // The bump fight is over: retire the mob that started it.
+        if (owEngaged >= 0) {
+            if (owEngaged < OW_MOB_COUNT) owMobs[owEngaged].alive = false;
+            owEngaged = -1;
+        }
+        return false;
+    }
     duncombatSetCam(g.camX, g.camY);
     duncombatUpdate(dt);
     if (!duncombatSession()) return false;   // fight resolved and handed the map back
@@ -162,6 +289,7 @@ void overworldUpdate(float dt) {
     g.runTime += dt;
     // A seamless on-map encounter owns the field until it resolves.
     if (overworldCombatUpdate(dt)) return;
+    overworldMobsUpdate(dt);
     if (g.owSiteDebounce > 0.0f) g.owSiteDebounce -= dt;
     if (g.blockedFx > 0.0f) g.blockedFx -= dt;
     if (g.clickFlashT > 0.0f) g.clickFlashT = std::max(0.0f, g.clickFlashT - dt);
@@ -218,7 +346,6 @@ void overworldUpdate(float dt) {
     if (kbInput && !g.walkQueue.empty()) clearWalkTargets();   // keyboard takes back control
 
     bool snapped = false;
-    float snapOldX = g.px, snapOldY = g.py;
     if (!g.walkQueue.empty()) {
         const auto& wp = g.walkQueue.front();
         float cx = wp.first + 0.5f, cy = wp.second + 0.5f;
@@ -254,8 +381,6 @@ void overworldUpdate(float dt) {
     }
 
     if (snapped || dx != 0.0f || dy != 0.0f) {
-        float oldX = snapped ? snapOldX : g.px;
-        float oldY = snapped ? snapOldY : g.py;
         bool moved = snapped;
 
         if (!snapped) {
@@ -297,7 +422,6 @@ void overworldUpdate(float dt) {
         g.moving = moved;
         if (moved) {
             g.walkAnimT += dt;
-            float dist = hypotf(g.px - oldX, g.py - oldY);
             int curTx = (int)floorf(g.px);
             int curTy = (int)floorf(g.py);
 
@@ -331,39 +455,6 @@ void overworldUpdate(float dt) {
                 }
             }
 
-            // Step-based wild encounters (never within 3 tiles of any settlement!)
-            if (g.encounterGrace > 0.0f) g.encounterGrace = std::max(0.0f, g.encounterGrace - dt);
-            apfa::OwSiteInfo nearTown;
-            bool sitesComplete = true;
-            bool safeNearTown = apfa::owNearestSiteCached(g.worldSeed,
-                                                          curTx, curTy, 3, nearTown,
-                                                          true, false, &sitesComplete);
-            // Incomplete answer (continent still generating): skip this frame's
-            // roll rather than blocking; the prefetch is already running.
-            if (sitesComplete && !safeNearTown && g.encounterGrace <= 0.0f) {
-                auto cell = apfa::owSampleTile(g.worldSeed, curTx, curTy);
-                bool atSea = g.onShip || apfa::owIsWater(cell.kind);
-                float rateMul = atSea ? 0.65f
-                              : (cell.hasRoad ? 0.45f
-                              : (cell.kind == apfa::OWT_FOREST_LEAF || cell.kind == apfa::OWT_FOREST_PINE ||
-                                 cell.kind == apfa::OWT_FOREST_SNOW || cell.kind == apfa::OWT_SWAMP ? 1.30f : 1.0f));
-                g.stepDist += dist * rateMul;
-                uint32_t eh = hash2i(g.stepCounter, g.defeatedCount, g.worldSeed ^ 0x91e3u);
-                float threshold = 26.0f + (float)(eh % 9u); // 26..34 land (~40..52 sea)
-                if (g.stepDist >= threshold) {
-                    g.stepDist = 0.0f;
-                    g.stepCounter++;
-                    g.encounterGrace = 3.5f;
-                    int tier = apfa::owDangerTier(curTx, curTy);
-                    int zoneLv = std::max(1, tier * 2 - 1);
-                    EnemyKind lead = atSea ? rollSeaEnemy(curTx, curTy, zoneLv)
-                                           : rollBiomeEnemy(curTx, curTy, zoneLv);
-                    auto group = atSea ? buildSeaEncounterGroup(lead, curTx, curTy, zoneLv)
-                                       : buildEncounterGroup(lead, curTx, curTy, zoneLv);
-                    overworldStartCombat(group, zoneLv, atSea);
-                    return;
-                }
-            }
         }
     } else {
         g.moving = false;

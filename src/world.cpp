@@ -525,6 +525,9 @@ void worldDrawOverworld() {
             list.push_back({ duncombatFoeSortY(i), 3, i });
     } else {
         list.push_back({ (g.py + 0.35f) * TILE, 1, 0 });
+        for (int i = 0; i < overworldMobCount(); ++i)
+            if (overworldMobAlive(i))
+                list.push_back({ (overworldMobY(i) + 0.35f) * TILE, 4, i });
     }
 
     std::stable_sort(list.begin(), list.end(),
@@ -561,6 +564,8 @@ void worldDrawOverworld() {
             duncombatDrawHero(it.idx, camXi, camYi);
         } else if (it.kind == 3) {
             duncombatDrawFoe(it.idx, camXi, camYi);
+        } else if (it.kind == 4) {
+            overworldDrawRoamMob(it.idx, camXi, camYi);
         } else {
             float cx = floorf(g.px * TILE) - camXi;
             float fy = floorf((g.py + 0.35f) * TILE) - camYi;

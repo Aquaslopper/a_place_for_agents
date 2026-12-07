@@ -333,7 +333,6 @@ static void applyHeroHit(BattleFx& e) {
     if (h.ko || e.dmg <= 0) return;
     h.hp = std::max(0, h.hp - e.dmg);
     B.heroHitT[e.heroIdx] = 0.28f;
-    B.screenShake = std::max(B.screenShake, e.crit ? 0.22f : 0.12f);
     char buf[32];
     snprintf(buf, sizeof(buf), "%d", e.dmg);
     spawnFloater(buf, heroX(e.heroIdx), heroY(e.heroIdx) - 18, Color{ 255, 110, 110, 255 });
@@ -932,7 +931,6 @@ static void executeHeroSpellOnFoe(int hi, const SpellDef& sp, int fi) {
     if (heavy) {
         B.flash = 0.55f;
         B.flashCol = schoolGlowColor(sp.school == SCH_NONE ? SCH_PHYS : sp.school);
-        B.screenShake = 0.16f;
     }
     const float stagger = 0.10f;
     int order = 0;

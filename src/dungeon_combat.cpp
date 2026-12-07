@@ -307,8 +307,6 @@ void applyHeroDamage(int slot, int dmg, bool crit, bool canPoison) {
     snprintf(buf, sizeof(buf), "%d", dmg);
     float x = C.vis[slot].x, y = C.vis[slot].y - 0.7f;
     spawnFloater(buf, x, y, Color{ 255, 110, 110, 255 }, crit ? 1.2f : 1.0f);
-    g.shakeT = std::max(g.shakeT, 0.16f);
-    g.shakeMag = std::max(g.shakeMag, crit ? 2.2f : 1.4f);
     playSoundIf(g.assets.hit);
     if (h.hp <= 0) {
         h.ko = true;
@@ -846,6 +844,7 @@ void resolveRound() {
         if (C.defeatT >= 0.0f) break;
     }
     sinkDeadHeroes();   // KO'd heroes sink to slot 3 before the next phase
+    checkOutcome();     // party wiped during the round → game-over curtain
     C.phase = DUN_TURN_PLAYER;
     C.leaderMoved = false;
 }
@@ -1669,18 +1668,10 @@ void duncombatHandleInput(float dt) {
     // player only drives the caterpillar at the top of a round.
     if (C.phase != DUN_TURN_PLAYER) return;
 
-    // Commands for any chain member live on the three bottom cards.
+    // The three bottom cards are drawn only while the menu is open, so they
+    // are only clickable then (inside duncombatMenuInput) — a closed menu must
+    // never treat a click on the world (a chest a few tiles ahead) as a hero.
     Vector2 m = getVirtualMouse();
-    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
-        for (int i = 0; i < 3; ++i) {
-            if (!heroAlive(i)) continue;
-            if (CheckCollisionPointRec(m, allyCardRect(i))) {
-                g.hotButtons++;
-                duncombatOpenHeroMenu(i);
-                return;
-            }
-        }
-    }
     // The dungeon slides its leader in real time (D.px/D.py) and fires its own
     // rounds; only town/overworld chain sessions use tile-step field input.
     if (C.persistent) return;
