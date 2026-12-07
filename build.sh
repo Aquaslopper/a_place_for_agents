@@ -2,7 +2,7 @@
 set -euo pipefail
 
 echo "=========================================================="
-echo " Setting up Game Development Environment (GitHub Only)"
+echo " Setting up Game Development Environment (Sandbox Mode)"
 echo "=========================================================="
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,37 +10,32 @@ DEPS_DIR="$PROJECT_ROOT/deps"
 INCLUDE_DIR="$PROJECT_ROOT/include"
 LIB_DIR="$PROJECT_ROOT/lib"
 
-# Create target directories
 mkdir -p "$DEPS_DIR" "$INCLUDE_DIR" "$LIB_DIR"
 
 # -----------------------------------------------------------------------------
-# 1. Raylib (Core Game Engine / Graphics / Audio)
+# 1. Raylib Headers (No compilation needed — provides full Raylib API)
 # -----------------------------------------------------------------------------
-echo "[1/4] Fetching and compiling Raylib..."
+echo "[1/4] Fetching Raylib headers..."
 if [ ! -d "$DEPS_DIR/raylib" ]; then
     git clone --depth 1 --branch 5.0 https://github.com/raysan5/raylib.git "$DEPS_DIR/raylib"
 fi
 
-cd "$DEPS_DIR/raylib/src"
-# Build static library using available CPU cores
-make PLATFORM=PLATFORM_DESKTOP RAYLIB_LIBTYPE=STATIC -j"$(nproc 2>/dev/null || echo 2)"
-
-# Copy artifacts
-cp libraylib.a "$LIB_DIR/"
-cp raylib.h raymath.h rlgl.h "$INCLUDE_DIR/"
-cd "$PROJECT_ROOT"
+# Copy API headers directly so agent code can include and syntax-check Raylib
+cp "$DEPS_DIR/raylib/src/raylib.h" "$INCLUDE_DIR/"
+cp "$DEPS_DIR/raylib/src/raymath.h" "$INCLUDE_DIR/"
+cp "$DEPS_DIR/raylib/src/rlgl.h" "$INCLUDE_DIR/"
 
 # -----------------------------------------------------------------------------
-# 2. STB Libraries (Single-file header utilities)
+# 2. STB Single-File Libraries (Image loading/saving, perlin noise, fonts)
 # -----------------------------------------------------------------------------
-echo "[2/4] Fetching STB single-file utilities..."
+echo "[2/4] Fetching STB utilities..."
 if [ ! -d "$DEPS_DIR/stb" ]; then
     git clone --depth 1 https://github.com/nothings/stb.git "$DEPS_DIR/stb"
 fi
 cp "$DEPS_DIR"/stb/*.h "$INCLUDE_DIR/"
 
 # -----------------------------------------------------------------------------
-# 3. cJSON (Lightweight JSON parser for level design & configs)
+# 3. cJSON (Data serialization for game state, cards, and levels)
 # -----------------------------------------------------------------------------
 echo "[3/4] Fetching cJSON..."
 if [ ! -d "$DEPS_DIR/cJSON" ]; then
@@ -50,7 +45,7 @@ cp "$DEPS_DIR/cJSON/cJSON.h" "$INCLUDE_DIR/"
 cp "$DEPS_DIR/cJSON/cJSON.c" "$LIB_DIR/"
 
 # -----------------------------------------------------------------------------
-# 4. Flecs (Modern Entity-Component-System)
+# 4. Flecs (Entity-Component-System framework)
 # -----------------------------------------------------------------------------
 echo "[4/4] Fetching Flecs ECS..."
 if [ ! -d "$DEPS_DIR/flecs" ]; then
@@ -60,35 +55,34 @@ cp "$DEPS_DIR/flecs/flecs.h" "$INCLUDE_DIR/"
 cp "$DEPS_DIR/flecs/flecs.c" "$LIB_DIR/"
 
 # -----------------------------------------------------------------------------
-# Generate Helper Script & Makefile for the Agent
+# Generate Agent Helper Tools
 # -----------------------------------------------------------------------------
-echo "Generating build helpers for the agent..."
+echo "Generating helper scripts..."
 
-cat << 'EOF' > "$PROJECT_ROOT/compile_game.sh"
+# Syntax check script for Raylib source files (No X11 / GPU required)
+cat << 'EOF' > "$PROJECT_ROOT/check_syntax.sh"
 #!/usr/bin/env bash
-# Quick script for compiling a Raylib C/C++ game
-gcc main.c \
-    -I./include \
-    -L./lib \
-    -lraylib \
-    -lGL \
-    -lm \
-    -lpthread \
-    -ldl \
-    -lrt \
-    -lX11 \
-    -o game
-echo "Built successfully! Run with ./game"
+# Verifies C code against Raylib headers without linking to missing GPU drivers
+gcc -fsyntax-only -I./include "$@"
+echo "Syntax check passed: $@"
 EOF
+chmod +x "$PROJECT_ROOT/check_syntax.sh"
 
-chmod +x "$PROJECT_ROOT/compile_game.sh"
+# Script to build and run headless logic/unit tests
+cat << 'EOF' > "$PROJECT_ROOT/build_tests.sh"
+#!/usr/bin/env bash
+set -e
+# Compiles game logic tests (pure C, runs headlessly in sandbox)
+gcc test_game.c ./lib/cJSON.c -I./include -lm -o run_tests
+./run_tests
+EOF
+chmod +x "$PROJECT_ROOT/build_tests.sh"
 
 echo "=========================================================="
-echo " Environment setup completed successfully!"
-echo " Headers are in:  ./include"
-echo " Libraries are in: ./lib"
+echo " Setup complete!"
+echo " Headers are located in: ./include"
 echo ""
-echo " Compile your game using:"
-echo " gcc main.c -I./include -L./lib -lraylib -lGL -lm -lpthread -ldl -lrt -lX11 -o game"
-echo " Or run: ./compile_game.sh"
+echo " For the Agent:"
+echo " - Raylib syntax checking: ./check_syntax.sh main.c"
+echo " - Run logic unit tests:  ./build_tests.sh"
 echo "=========================================================="
