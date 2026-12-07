@@ -39,7 +39,9 @@ add_executable(aplaceforagents WIN32
     src/party_create.cpp
     src/room.cpp
     src/battle.cpp
+    src/combat_math.cpp
     src/dungeon.cpp
+    src/dungeon_combat.cpp
 )
 target_include_directories(aplaceforagents PRIVATE src)
 target_link_libraries(aplaceforagents PRIVATE raylib Threads::Threads)
