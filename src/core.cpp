@@ -28,7 +28,7 @@ static const ItemDef ITEMS[IT_COUNT] = {
     { "Antidote",     "Cures poison (or restores 20 HP).",     20,  IK_CONSUMABLE, 20,   ICON_FOOD,     true,  KM_ANY },
     { "Remedy",       "Cures poison and restores 40 HP.",      70,  IK_CONSUMABLE, 40,   ICON_REMEDY,   true,  KM_ANY },
     { "Phoenix Down", "Revives a fallen hero at half HP.",     80,  IK_CONSUMABLE, 1,    ICON_FEATHER,  true,  KM_ANY },
-    { "Bomb",         "Blast enemies near a target. 40 damage.",45, IK_CONSUMABLE, 40,    ICON_BOMB,     true,  KM_ANY },
+    { "Bomb",         "Blast enemies near a target. 20 damage.",80, IK_CONSUMABLE, 20,    ICON_BOMB,     true,  KM_ANY },
 
     // weapons — knightly steel (10..16)
     { "Bronze Sword", "A serviceable blade. ATK +5",          140,  IK_WEAPON,  5, ICON_SWORD0, true,  KM_ANY,    5, 0, 0, 0 },
