@@ -937,7 +937,7 @@ void dungeonDraw();
 const char* dungeonPrompt();          // bottom interaction hint, or nullptr
 bool dungeonActive();                 // true while MODE_DUNGEON state is live
 void dungeonResetRuntime();
-void dungeonAfterBattle();            // reset step-ambush state upon returning from combat
+void dungeonAfterBattle();            // reset step counters after returning from combat
 void dungeonLeaveToOverworld();       // climb out (restores field position)
 int dungeonTheme();                   // TH_* or -1 when not in a dungeon
 const char* dungeonThemeName();       // e.g. "Mossy Warren" for HUD

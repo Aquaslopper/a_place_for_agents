@@ -525,10 +525,11 @@ void worldDrawOverworld() {
             list.push_back({ duncombatFoeSortY(i), 3, i });
     } else {
         list.push_back({ (g.py + 0.35f) * TILE, 1, 0 });
-        for (int i = 0; i < overworldMobCount(); ++i)
-            if (overworldMobAlive(i))
-                list.push_back({ (overworldMobY(i) + 0.35f) * TILE, 4, i });
     }
+    // Roaming mobs live on the map in every state — always pushed.
+    for (int i = 0; i < overworldMobCount(); ++i)
+        if (overworldMobAlive(i))
+            list.push_back({ (overworldMobY(i) + 0.35f) * TILE, 4, i });
 
     std::stable_sort(list.begin(), list.end(),
                      [](const OwDraw& a, const OwDraw& b) { return a.sortY < b.sortY; });

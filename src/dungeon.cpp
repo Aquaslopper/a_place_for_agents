@@ -1325,7 +1325,9 @@ void generateFloor() {
         if (mx == F.entryTx && my == F.entryTy) continue;
         if (mx == F.downTx && my == F.downTy) continue;
         int ddx = mx - F.entryTx, ddy = my - F.entryTy;
-        if (ddx * ddx + ddy * ddy < 36) continue;
+        // Never inside the entry screen: the view radius is ~8 tiles, so a
+        // resident must sit 10+ tiles out — always seen before it is reached.
+        if (ddx * ddx + ddy * ddy < 100) continue;
         bool onChest = false;
         for (auto& c : F.chests) if (c.tx == mx && c.ty == my) onChest = true;
         if (onChest) continue;
@@ -2299,22 +2301,6 @@ static void updateDungeonCamera(float dt) {
     centerDungeonCamera();
 }
 
-// Random step-ambush: a small group joins the floor's roster on the leader's
-// tile ring. The roaming residents stay exactly where they are.
-static void dungeonStartAmbush(EnemyKind primary) {
-    Rng rng(hash2i(D.stepCounter, g.defeatedCount, D.seed ^ 0xBAD1u));
-    std::vector<EnemyKind> group;
-    group.push_back(primary);
-    int zl = D.zoneBase + D.floor;
-    if (zl >= 3 && rng.chance(55)) group.push_back(pickDungeonEnemy(rng, zl));
-    if (zl >= 6 && rng.chance(35)) group.push_back(pickDungeonEnemy(rng, zl));
-    int stx = (int)floorf(D.px), sty = (int)floorf(D.py);
-    if (!duncombatSession()) dungeonSyncCombatField();
-    duncombatBeginEncounter(group, zl, false, GUARDIAN_NONE, 0, stx, sty + 1);
-    g.encounterGrace = 3.0f;
-    D.pendingInteract = false; D.pendingKind = 0;
-}
-
 static void dungeonStepPath(float dt) {
     if (D.path.empty()) { D.moving = false; return; }
     auto [tx, ty] = D.path.front();
@@ -2468,8 +2454,6 @@ void dungeonUpdate(float dt) {
         return;
     }
 
-    int leadBeforeX = duncombatLeaderTx(), leadBeforeY = duncombatLeaderTy();
-
     // ---- real-time float movement (D.px / D.py) — never discrete tile turns
     if (!duncombatMenuOpen()) {
         int kx = 0, ky = 0;
@@ -2534,21 +2518,6 @@ void dungeonUpdate(float dt) {
     // one player step — one full enemy step follows, in the same instant.
     duncombatSyncLeader(D.px, D.py, D.moving);
     if (g.mode != MODE_DUNGEON) return;
-
-    // Step-ambush: one hidden roll per newly walked tile.
-    if (duncombatLeaderTx() != leadBeforeX || duncombatLeaderTy() != leadBeforeY) {
-        D.stepCounter++;                 // every new tile advances the dice
-        int zl = D.zoneBase + D.floor;
-        float chance = std::min(0.08f, 0.035f + 0.003f * (float)zl);
-        float roll = hashf(D.stepCounter * 17,
-                           duncombatLeaderTx() * 19 + duncombatLeaderTy() * 7 + g.defeatedCount * 7,
-                           D.seed ^ 0x3ec1u);
-        if (roll < chance) {
-            Rng rng(D.seed ^ (uint32_t)D.stepCounter * 2654435761u);
-            dungeonStartAmbush(pickDungeonEnemy(rng, zl));
-            return;
-        }
-    }
 
     updateDungeonCamera(dt);
     duncombatSetCam(D.camX, D.camY);
