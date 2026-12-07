@@ -961,6 +961,11 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
     g.onShip = false;
     g.travelMap = false;
 
+    // The overworld's always-on combat session must not follow the player
+    // into town: townCombatUpdate() would otherwise own every frame and the
+    // town's own movement/input would never run (stuck-in-buildings).
+    duncombatLeave();
+
     apfa::owPrefetchAround(g.worldSeed, site.tx, site.ty);
     sTown.def = apfa::townGenerate(g.worldSeed, site);
     sTown.active = true;

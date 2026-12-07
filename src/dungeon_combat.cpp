@@ -1449,7 +1449,21 @@ void commitOrder(int hero, int cmd, int spell, int item, int target) {
     closeMenu();
     // The leader's committed command is the player's turn: the round resolves
     // immediately (follower orders fire, then every DunMob takes 1 turn).
-    if (wasLeader) resolveRound();
+    if (wasLeader) { resolveRound(); return; }
+    // Follower orders (slot 2 / slot 3) execute the instant the player clicks
+    // the target — same turn, no queue. The enemy half still waits for the
+    // leader's own action inside resolveRound().
+    C.phase = DUN_TURN_FOLLOWERS;
+    executeHeroAction(hero);
+    C.orderCmd[hero] = 0;
+    C.orderSpell[hero] = -1;
+    C.orderItem[hero] = -1;
+    C.orderTarget[hero] = -1;
+    if (C.defeatT < 0.0f) {
+        sinkDeadHeroes();
+        checkOutcome();
+    }
+    C.phase = DUN_TURN_PLAYER;
 }
 
 void beginTargeting(int hero) {
@@ -1889,9 +1903,6 @@ void duncombatDrawHud() {
         drawText(C.logLine.c_str(), 9, (float)g.vh - 18, UiCol::CREAM, 8);
     }
 
-    if (!C.banner.empty() && C.bannerT <= 0.0f && C.phase == DUN_TURN_PLAYER && !C.menuOpen) {
-        drawWorldLabel("YOUR TURN", (float)g.vw * 0.5f, 26.0f, Fade(UiCol::GILD_LT, 0.85f), 8);
-    }
 }
 
 // ================================================================ whole-map entry
