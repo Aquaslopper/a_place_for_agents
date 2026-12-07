@@ -875,6 +875,9 @@ void questAdvance(int id, int amount = 1);
 // overworld.cpp
 void overworldUpdate(float dt);
 void overworldSnapCamera();
+// Roaming overworld mob pool: spawned only outside the player's view/reach as
+// dungeon-combat roster entries; enemy turns run through resolveRound().
+void overworldMobsUpdate(float dt);
 void overworldInteract();
 void pulseBlocked();
 const char* interactionPrompt();
@@ -929,7 +932,7 @@ void dungeonDraw();
 const char* dungeonPrompt();          // bottom interaction hint, or nullptr
 bool dungeonActive();                 // true while MODE_DUNGEON state is live
 void dungeonResetRuntime();
-void dungeonAfterBattle();            // reset step-ambush state upon returning from combat
+void dungeonAfterBattle();            // reset step counters after returning from combat
 void dungeonLeaveToOverworld();       // climb out (restores field position)
 int dungeonTheme();                   // TH_* or -1 when not in a dungeon
 const char* dungeonThemeName();       // e.g. "Mossy Warren" for HUD

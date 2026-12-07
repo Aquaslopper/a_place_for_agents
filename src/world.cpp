@@ -1,6 +1,7 @@
 // world.cpp — unified unbounded Lufia II-style overworld runtime, site transitions,
 // SNES autotiled overworld renderer, and [M] parchment world map overview.
 #include "world.hpp"
+#include "dungeon_combat.hpp"
 #include "overworld_gen.hpp"
 #include "town.hpp"
 #include "battle.hpp"
@@ -511,10 +512,20 @@ void worldDrawOverworld() {
 
     struct OwDraw { float sortY; int kind; int idx; };
     std::vector<OwDraw> list;
-    list.reserve(sites.size() + 1);
+    list.reserve(sites.size() + 4);
     for (int i = 0; i < (int)sites.size(); ++i)
         list.push_back({ (float)(sites[i].ty + 1) * TILE, 0, i });
-    list.push_back({ (g.py + 0.35f) * TILE, 1, 0 });
+    const bool combatLive = duncombatSession();
+    if (combatLive) {
+        for (int slot = 0; slot < 3; ++slot) {
+            if (!heroJoined(slot)) continue;
+            list.push_back({ duncombatHeroSortY(slot), 2, slot });
+        }
+        for (int i = 0; i < duncombatFoeCount(); ++i)
+            list.push_back({ duncombatFoeSortY(i), 3, i });
+    } else {
+        list.push_back({ (g.py + 0.35f) * TILE, 1, 0 });
+    }
 
     std::stable_sort(list.begin(), list.end(),
                      [](const OwDraw& a, const OwDraw& b) { return a.sortY < b.sortY; });
@@ -546,6 +557,10 @@ void worldDrawOverworld() {
                                apfa::owIsSettlement(s.type) ? Color{ 255, 240, 175, 255 }
                                                             : Color{ 255, 195, 165, 255 }, 8);
             }
+        } else if (it.kind == 2) {
+            duncombatDrawHero(it.idx, camXi, camYi);
+        } else if (it.kind == 3) {
+            duncombatDrawFoe(it.idx, camXi, camYi);
         } else {
             float cx = floorf(g.px * TILE) - camXi;
             float fy = floorf((g.py + 0.35f) * TILE) - camYi;
@@ -603,6 +618,9 @@ void worldDrawOverworld() {
 
     drawClickFlash();
     drawBlockedPulse();
+
+    if (duncombatSession()) duncombatDrawOverlay(camXi, camYi);
+    duncombatDrawHud();
 
     // Pass 3: [M] Night Highway Navigation Map Overlay when toggled
     if (g.travelMap) {

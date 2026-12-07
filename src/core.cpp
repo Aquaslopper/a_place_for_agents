@@ -2162,8 +2162,7 @@ void pushToast(const std::string& msg) {
     g.toastT = 2.8f;
 }
 void shakeScreen(float mag, float t) {
-    g.shakeMag = mag;
-    g.shakeT = std::max(g.shakeT, t);
+    (void)mag; (void)t;   // camera shake removed — never shakes again
 }
 
 // ================================================================ inventory

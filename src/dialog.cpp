@@ -4,6 +4,7 @@
 #include "world.hpp"
 #include "overworld_gen.hpp"
 #include "battle.hpp"
+#include "dungeon_combat.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -154,7 +155,9 @@ void resolveDialogAction(DialogAction a) {
         case DLG_BOSS_SLIME_KING: {
             int zl = std::max(4, apfa::owDangerTier((int)floorf(g.px), (int)floorf(g.py)) * 2);
             std::vector<EnemyKind> group = { EN_SLIME_KING, EN_SLIME, EN_SLIME };
-            battleStart(group, zl, 0, true);
+            // The fight lands on the overworld plate the party is standing on.
+            g.mode = g.dialogReturn;
+            duncombatStartFieldEncounter(group, zl, true, GUARDIAN_NONE, 0, false);
             break;
         }
         case DLG_CROWN_REWARD:
@@ -216,7 +219,10 @@ void resolveDialogAction(DialogAction a) {
             if (!(g.tutorialMask & TUT_SPAR)) {
                 g.tutorialMask |= TUT_SPAR;
                 std::vector<EnemyKind> group = { EN_SLIME, EN_IMP };
-                battleStart(group, 1, 0, false);
+                // Practice bout on the town square tiles; the guide patches the
+                // crew up when it ends (see the combat module's spar handling).
+                g.mode = g.dialogReturn;
+                duncombatStartFieldEncounter(group, 1, false, GUARDIAN_NONE, 0, true);
             }
             break;
         case DLG_TUTORIAL_TUNNEL:
