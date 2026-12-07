@@ -140,7 +140,7 @@ struct OwRoamMob {
     int   zoneLv = 1;
     bool  alive = false;
 };
-constexpr int   OW_MOB_COUNT     = 10;
+constexpr int   OW_MOB_COUNT     = 24;
 constexpr float OW_MOB_SPAWN_MIN = 16.0f;   // beyond view (10) and reach (8)
 constexpr float OW_MOB_SPAWN_MAX = 30.0f;
 constexpr float OW_MOB_DESPAWN   = 46.0f;
@@ -238,7 +238,7 @@ void overworldUpdate(float dt) {
     }
     bool combatMenuHadInput = duncombatMenuOpen();
     overworldCombatUpdate(dt);
-    overworldMobsUpdate(dt);
+    if (!combatMenuHadInput && !duncombatMenuOpen()) overworldMobsUpdate(dt);
     // One party tile-cross = one enemy step (dungeon rule).
     duncombatSyncLeader(g.px, g.py, g.moving);
     if (g.owSiteDebounce > 0.0f) g.owSiteDebounce -= dt;

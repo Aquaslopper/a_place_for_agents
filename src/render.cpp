@@ -102,26 +102,28 @@ static std::vector<std::string> wrapToast(const std::string& text, float maxW, i
 }
 
 void drawToast() {
-    if (g.toastT <= 0 || g.toast.empty()) return;
-    float a = std::min(1.0f, g.toastT / 0.4f);
-    std::vector<std::string> lines = wrapToast(g.toast, (float)g.vw - 24.0f, 3);
-    float tw = 0.0f;
-    for (const std::string& l : lines) tw = std::max(tw, measureText(l.c_str(), 8).x);
-    float w = std::min((float)(g.vw - 12), tw + 18.0f);
-    float h = 9.0f + 10.0f * lines.size();
-    float x = floorf(g.vw * 0.5f - w * 0.5f);
     float y = 5.0f;
-    DrawRectangle((int)x + 2, (int)y + 2, (int)w, (int)h, Fade(UiCol::GUTTER, 0.55f * a));
-    DrawRectangle((int)x, (int)y, (int)w, (int)h, Fade(UiCol::CARD, 0.96f * a));
-    DrawRectangleLines((int)x, (int)y, (int)w, (int)h, Fade(UiCol::GUTTER, a));
-    DrawRectangleLines((int)x + 1, (int)y + 1, (int)w - 2, (int)h - 2, Fade(UiCol::GILD, 0.92f * a));
-    Color st = Fade(UiCol::GILD_LT, a);
-    DrawPixel((int)x + 1, (int)y + 1, st);
-    DrawPixel((int)(x + w) - 2, (int)y + 1, st);
-    DrawPixel((int)x + 1, (int)(y + h) - 2, st);
-    DrawPixel((int)(x + w) - 2, (int)(y + h) - 2, st);
-    for (size_t i = 0; i < lines.size(); ++i)
-        drawTextCentered(lines[i].c_str(), g.vw * 0.5f, y + 6.0f + 10.0f * i, Fade(WHITE, a), 8);
+    for (auto it = g.toasts.rbegin(); it != g.toasts.rend(); ++it) {
+        float a = std::min(1.0f, it->time / 0.4f);
+        std::vector<std::string> lines = wrapToast(it->text, (float)g.vw - 24.0f, 3);
+        float tw = 0.0f;
+        for (const std::string& l : lines) tw = std::max(tw, measureText(l.c_str(), 8).x);
+        float w = std::min((float)(g.vw - 12), tw + 18.0f);
+        float h = 9.0f + 10.0f * lines.size();
+        float x = floorf(g.vw * 0.5f - w * 0.5f);
+        DrawRectangle((int)x + 2, (int)y + 2, (int)w, (int)h, Fade(UiCol::GUTTER, 0.55f * a));
+        DrawRectangle((int)x, (int)y, (int)w, (int)h, Fade(UiCol::CARD, 0.96f * a));
+        DrawRectangleLines((int)x, (int)y, (int)w, (int)h, Fade(UiCol::GUTTER, a));
+        DrawRectangleLines((int)x + 1, (int)y + 1, (int)w - 2, (int)h - 2, Fade(UiCol::GILD, 0.92f * a));
+        Color st = Fade(UiCol::GILD_LT, a);
+        DrawPixel((int)x + 1, (int)y + 1, st);
+        DrawPixel((int)(x + w) - 2, (int)y + 1, st);
+        DrawPixel((int)x + 1, (int)(y + h) - 2, st);
+        DrawPixel((int)(x + w) - 2, (int)(y + h) - 2, st);
+        for (size_t i = 0; i < lines.size(); ++i)
+            drawTextCentered(lines[i].c_str(), g.vw * 0.5f, y + 6.0f + 10.0f * i, Fade(WHITE, a), 8);
+        y += h + 2.0f;
+    }
 }
 
 // ================================================================ dialog box

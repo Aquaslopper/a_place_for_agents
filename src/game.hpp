@@ -773,8 +773,9 @@ struct Game {
     float cloudX[6]{}, cloudY[6]{}, cloudScale[6]{};
 
     // toast
-    std::string toast;
-    float toastT = 0;
+    struct Toast { std::string text; float time; };
+    std::vector<Toast> toasts;
+    std::vector<std::string> eventLog;
 
     // intro
     float introT = 0;
@@ -790,6 +791,7 @@ Vector2 getVirtualMouse();
 Rectangle getPresentationRect();
 void toggleFullscreenClean();
 void pushToast(const std::string& msg);
+void appendEventLog(const std::string& msg);
 void shakeScreen(float mag, float t);
 void returnToTitle();
 

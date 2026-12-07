@@ -47,6 +47,7 @@ void setBanner(const std::string& s, float dur = 1.6f) {
 void logAction(const std::string& s) {
     C.logLine = s;
     C.logT = 2.0f;
+    appendEventLog(s);
 }
 
 void spawnFloater(const std::string& t, float x, float y, Color c, float scale = 1.0f) {
@@ -213,7 +214,7 @@ void snapChain(int leadTx, int leadTy) {
     }
 }
 
-void resolveRound();
+void resolveRound(bool requireAction = false);
 
 // ---------------------------------------------------------------- bookkeeping
 void killFoe(int idx);
@@ -329,26 +330,38 @@ void applyHeroDamage(int slot, int dmg, bool crit, bool canPoison) {
 float rankPhysMult(int slot)       { return (slot == 2) ? 0.50f : 1.0f; }
 float rankMagicMult(int slot)      { return (slot == 2) ? 1.25f : 1.0f; }
 
-int heroReach(int slot) { return slot == 0 ? 1 : (slot == 1 ? 2 : 3); }   // cardinal
+int heroReach(int slot) {
+    int weapon = g.party[slot].weapon;
+    if (weapon == IT_HUNTER_BOW) return 3;
+    if (weapon == IT_ELVEN_BOW) return 4;
+    return slot == 0 ? 1 : (slot == 1 ? 2 : 3);
+}
+bool physicalTileReach(int slot, int tx, int ty) {
+    int dx = tx - C.trail[slot].tx, dy = ty - C.trail[slot].ty;
+    if (dx != 0 && dy != 0) return false;
+    int d = std::abs(dx) + std::abs(dy);
+    if (d == 0 || d > heroReach(slot)) return false;
+    int weapon = g.party[slot].weapon;
+    return (weapon != IT_HUNTER_BOW && weapon != IT_ELVEN_BOW) ||
+           visible(C.trail[slot].tx, C.trail[slot].ty, tx, ty);
+}
+bool spellTileReach(int slot, int tx, int ty) {
+    int d = manhattan(C.trail[slot].tx, C.trail[slot].ty, tx, ty);
+    return d > 0 && d <= 5 && visible(C.trail[slot].tx, C.trail[slot].ty, tx, ty);
+}
 
 // Physical reach is cardinal-only; spells need line of sight within range 5.
 bool foeInMeleeReach(int slot, int foeIdx) {
     if (foeIdx < 0 || foeIdx >= (int)C.foes.size()) return false;
     const DunEnemyCombat& f = C.foes[foeIdx];
-    int dx = f.tx - C.trail[slot].tx, dy = f.ty - C.trail[slot].ty;
-    if (dx != 0 && dy != 0) return false;
-    int d = std::abs(dx) + std::abs(dy);
-    return d > 0 && d <= heroReach(slot);
+    return physicalTileReach(slot, f.tx, f.ty);
 }
 
 bool foeInSpellReach(int slot, int foeIdx, const SpellDef& sp) {
     (void)sp;   // SpellDef carries no range field; grid range is 5 + LoS (§4)
     if (foeIdx < 0 || foeIdx >= (int)C.foes.size()) return false;
     const DunEnemyCombat& f = C.foes[foeIdx];
-    int d = manhattan(C.trail[slot].tx, C.trail[slot].ty, f.tx, f.ty);
-    int range = 5;   // task §4: ranged/magic within 4–5 tiles + unobstructed LoS
-    if (d == 0 || d > range) return false;
-    return visible(C.trail[slot].tx, C.trail[slot].ty, f.tx, f.ty);
+    return spellTileReach(slot, f.tx, f.ty);
 }
 
 // Nearest foe the slot can actually strike, or -1.
@@ -700,11 +713,11 @@ void enemyStep(int fi) {
 }
 
 // ---------------------------------------------------------------- hero actions
-void executeHeroAction(int slot) {
-    if (!heroAlive(slot)) return;
+bool executeHeroAction(int slot) {
+    if (!heroAlive(slot)) return false;
     Hero& h = g.party[slot];
     int cmd = C.orderCmd[slot];
-    if (cmd == 0) { logAction(std::string(heroDisplayName(h)) + " waits."); return; }
+    if (cmd == 0) { logAction(std::string(heroDisplayName(h)) + " waits."); return false; }
 
     if (cmd == 1) {   // attack
         int fi = C.orderTarget[slot];
@@ -712,25 +725,24 @@ void executeHeroAction(int slot) {
             fi = nearestMeleeFoe(slot);
         if (fi < 0) {
             logAction(std::string(heroDisplayName(h)) + " has no enemy in reach.");
-            return;
+            return false;
         }
         faceToward(slot, C.foes[fi].tx - C.trail[slot].tx, C.foes[fi].ty - C.trail[slot].ty);
         heroHitFoe(slot, fi, nullptr);
         logAction(std::string(heroDisplayName(h)) + " attacks " +
                   enemyDef(C.foes[fi].kind).name + "!");
-        return;
+        return true;
     }
     if (cmd == 2) {   // skill
         SpellList sl = spellsFor(h.klass, h.level);
         int si = C.orderSpell[slot];
-        if (si < 0 || si >= sl.count) return;
+        if (si < 0 || si >= sl.count) return false;
         const SpellDef& sp = sl.spells[si];
-        if (h.mp < sp.cost) { logAction("Not enough MP!"); return; }
+        if (h.mp < sp.cost) { logAction("Not enough MP!"); return false; }
         if (sp.ally) {
             int ti = C.orderTarget[slot];
             if (ti < 0 || ti >= 3 || !heroJoined(ti)) ti = slot;
-            heroHealSpell(slot, sp, ti);
-            return;
+            return heroHealSpell(slot, sp, ti) > 0;
         }
         int fi = C.orderTarget[slot];
         if (fi < 0 || fi >= (int)C.foes.size() || !C.foes[fi].alive ||
@@ -745,7 +757,7 @@ void executeHeroAction(int slot) {
         }
         if (fi < 0) {
             logAction(std::string(sp.name) + ": no target in range.");
-            return;
+            return false;
         }
         h.mp = std::max(0, h.mp - sp.cost);
         faceToward(slot, C.foes[fi].tx - C.trail[slot].tx, C.foes[fi].ty - C.trail[slot].ty);
@@ -777,15 +789,17 @@ void executeHeroAction(int slot) {
             heroHitFoe(slot, fi, &sp);
         }
         logAction(std::string(heroDisplayName(h)) + " uses " + sp.name + "!");
-        return;
+        return true;
     }
     if (cmd == 3) {   // item
         int id = C.orderItem[slot];
         int ti = C.orderTarget[slot];
         if (ti < 0 || ti >= 3 || !heroJoined(ti)) ti = slot;
-        if (id >= 0 && id < IT_COUNT) heroUseItem(slot, id, ti);
-        return;
+        if (id >= 0 && id < IT_COUNT && heroUseItem(slot, id, ti)) return true;
+        logAction("Item has no effect.");
+        return false;
     }
+    return false;
 }
 
 // ---------------------------------------------------------------- auto turns
@@ -806,22 +820,29 @@ void sinkDeadHeroes() {
     for (int i = 0; i < nd; ++i) g.party[k++] = deadH[i];
 }
 
-// One full turn loop, resolved in a single instant: the leader has acted, so
-// the followers fire their queued manual orders, then every active DunMob on
-// the floor takes exactly 1 turn — the player's step and the enemies' step
-// happen together (task §2, "simultaneously").
-void resolveRound() {
+// Resolve a player action or step, followed by one turn for each active enemy.
+void resolveRound(bool requireAction) {
     if (!C.session || C.defeatT >= 0.0f) return;
+    std::vector<bool> defending;
+    if (requireAction) {
+        defending.reserve(C.foes.size());
+        for (const auto& f : C.foes) defending.push_back(f.defending);
+    }
     for (auto& f : C.foes) if (f.alive) f.defending = false;
 
-    // Follower phase: slots 2 & 3 (and a queued leader command) execute the
-    // player's manual orders from their current tiles.
+    // Execute the selected hero’s command before the enemy phase.
     C.phase = DUN_TURN_FOLLOWERS;
+    bool acted = false;
     for (int i = 0; i < 3; ++i) {
         if (!C.orderCmd[i]) continue;
-        executeHeroAction(i);
+        acted |= executeHeroAction(i);
         C.orderCmd[i] = 0;
         if (C.defeatT >= 0.0f) { C.phase = DUN_TURN_PLAYER; return; }
+    }
+    if (requireAction && !acted) {
+        for (size_t i = 0; i < defending.size(); ++i) C.foes[i].defending = defending[i];
+        C.phase = DUN_TURN_PLAYER;
+        return;
     }
     // Poison ticks at the end of the party's half, as in the old battle.
     for (int i = 0; i < 3; ++i) {
@@ -920,9 +941,7 @@ void duncombatSpawnFoe(uint64_t id, EnemyKind kind, int tx, int ty, int zoneLeve
     // The same native-tier scaling battleStart() used for a wandering mob.
     int nativeLv = enemyNativeLevel(d.tier);
     int delta = std::max(-3, std::min(12, std::max(1, zoneLevel) - nativeLv));
-    // HP halved: enemies strike every round now (was once per three hero
-    // turns), so their pool is cut to 1/2 alongside the damage cut.
-    f.maxHp = std::max(12, (int)roundf(d.hp * std::max(0.75f, 1.0f + delta * 0.08f))) / 2;
+    f.maxHp = std::max(6, (int)roundf(d.hp * std::max(0.75f, 1.0f + delta * 0.08f) * 0.75f));
     f.hp = f.maxHp;
     f.atk = std::max(4, (int)roundf(d.atk * std::max(0.78f, 1.0f + delta * 0.055f)));
     f.def = std::max(1, (int)roundf(d.def * std::max(0.78f, 1.0f + delta * 0.045f)));
@@ -990,7 +1009,7 @@ bool duncombatBeginEncounter(const std::vector<EnemyKind>& kinds, int zoneLevel,
         f.id = (i == 0) ? fieldMonsterId : (uint64_t)(fieldMonsterId ^ (0x9e3779b97f4a7c15ull * (uint64_t)(i + 1)));
         f.boss = boss;
         f.bossKind = k;
-        f.maxHp = std::max(12, (int)roundf(d.hp * hpScale)) / 2;   // HP halved (see spawnFoe)
+        f.maxHp = std::max(6, (int)roundf(d.hp * hpScale * 0.75f));
         f.hp = f.maxHp;
         f.maxMp = std::max(0, (int)roundf(d.mp * (boss ? 1.35f : 1.0f)));
         f.mp = f.maxMp;
@@ -1285,6 +1304,25 @@ static Texture2D* legacyFxTex(int kind) {
 }
 
 void duncombatDrawOverlay(float camX, float camY) {
+    if (C.menuOpen) {
+        bool showAttack = C.menuRow == DUN_CMD_ATTACK && C.menuStage != 1;
+        SpellList sl = spellsFor(g.party[C.menuHero].klass, g.party[C.menuHero].level);
+        int si = C.menuStage == 1 ? C.subCursor : C.pendingSpell;
+        bool showSpell = C.menuRow == DUN_CMD_SKILL && si >= 0 && si < sl.count && !sl.spells[si].ally;
+        if (showAttack || showSpell) {
+            int slot = C.menuHero, range = showAttack ? heroReach(slot) : 5;
+            int hx = C.trail[slot].tx, hy = C.trail[slot].ty;
+            for (int dy = -range; dy <= range; ++dy) for (int dx = -range; dx <= range; ++dx) {
+                int tx = hx + dx, ty = hy + dy;
+                if (!fieldOpen(tx, ty)) continue;
+                bool reach = showAttack ? physicalTileReach(slot, tx, ty) : spellTileReach(slot, tx, ty);
+                if (!reach) continue;
+                int x = (int)floorf(tx * TILE - camX), y = (int)floorf(ty * TILE - camY);
+                DrawRectangle(x, y, TILE, TILE, Color{85, 200, 240, 55});
+                DrawRectangleLines(x, y, TILE, TILE, Color{140, 225, 255, 150});
+            }
+        }
+    }
     // PVFX sheets, anchored on the foot tile (like every other world label).
     for (const auto& e : C.fx) {
         if (e.pvfx < 0 || e.pvfx >= FXPV_COUNT) continue;
@@ -1445,25 +1483,8 @@ void commitOrder(int hero, int cmd, int spell, int item, int target) {
     C.orderSpell[hero] = spell;
     C.orderItem[hero] = item;
     C.orderTarget[hero] = target;
-    bool wasLeader = (hero == 0);
     closeMenu();
-    // The leader's committed command is the player's turn: the round resolves
-    // immediately (follower orders fire, then every DunMob takes 1 turn).
-    if (wasLeader) { resolveRound(); return; }
-    // Follower orders (slot 2 / slot 3) execute the instant the player clicks
-    // the target — same turn, no queue. The enemy half still waits for the
-    // leader's own action inside resolveRound().
-    C.phase = DUN_TURN_FOLLOWERS;
-    executeHeroAction(hero);
-    C.orderCmd[hero] = 0;
-    C.orderSpell[hero] = -1;
-    C.orderItem[hero] = -1;
-    C.orderTarget[hero] = -1;
-    if (C.defeatT < 0.0f) {
-        sinkDeadHeroes();
-        checkOutcome();
-    }
-    C.phase = DUN_TURN_PLAYER;
+    resolveRound(true);
 }
 
 void beginTargeting(int hero) {
@@ -1667,7 +1688,7 @@ void duncombatMenuInput(float dt) {
         return;
     }
     // Cycle only through foes this command can actually reach (task §4):
-    // spells need range 5 + LoS, basic attacks need an adjacent orthogonal tile.
+    // Spells and physical attacks use the same reach checks as their overlays.
     std::vector<int> targets;
     const bool viaSpell = (C.menuRow == DUN_CMD_SKILL && C.pendingSpell >= 0 &&
                            C.pendingSpell < sl.count);
@@ -1683,16 +1704,18 @@ void duncombatMenuInput(float dt) {
     if (up || left) { C.targetCursor = targets[(cur + (int)targets.size() - 1) % (int)targets.size()]; playSoundIf(g.assets.cursor); }
     if (down || right) { C.targetCursor = targets[(cur + 1) % (int)targets.size()]; playSoundIf(g.assets.cursor); }
     if (clicked || ok) {
+        bool selected = ok;
         for (int i = 0; i < (int)C.foes.size(); ++i) {
-            if (!C.foes[i].alive) continue;
+            if (std::find(targets.begin(), targets.end(), i) == targets.end()) continue;
             float sx = (float)C.foes[i].tx * TILE - C.camX;
             float sy = (float)C.foes[i].ty * TILE - C.camY;
             if (clicked && CheckCollisionPointRec(m, { sx, sy, (float)TILE * 2.0f, (float)TILE * 2.0f })) {
                 C.targetCursor = i; g.hotButtons++;
+                selected = true;
                 break;
             }
         }
-        confirmTarget(hero);
+        if (selected) confirmTarget(hero);
     }
 }
 

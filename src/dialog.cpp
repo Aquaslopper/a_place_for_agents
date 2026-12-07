@@ -14,8 +14,8 @@ static inline float uiOy() { return floorf((g.vh - BASE_VH) * 0.5f); }
 
 // ---- 256x224 UI layout (SNES frame) --------------------------------------
 // Every clickable rectangle lives here so drawing and hit-testing cannot drift.
-constexpr int   MENU_TAB_COUNT = 6;
-constexpr int   kMenuTabPages[MENU_TAB_COUNT] = { 0, 8, 1, 2, 3, 4 };
+constexpr int   MENU_TAB_COUNT = 7;
+constexpr int   kMenuTabPages[MENU_TAB_COUNT] = { 0, 8, 1, 2, 3, 4, 9 };
 constexpr float MENU_TAB_X = 6.0f,  MENU_TAB_Y = 30.0f, MENU_TAB_W = 56.0f, MENU_TAB_H = 18.0f;
 constexpr float MENU_RETURN_X = 7.0f, MENU_RETURN_Y = 192.0f, MENU_RETURN_W = 54.0f, MENU_RETURN_H = 18.0f;
 constexpr float MENU_BODY_X = 67.0f, MENU_BODY_W = 186.0f;
@@ -26,6 +26,26 @@ static inline int menuTabSlotForPage(int page) {
     for (int i = 0; i < MENU_TAB_COUNT; ++i)
         if (kMenuTabPages[i] == page) return i;
     return 0;
+}
+static int logScroll = 0;
+static std::vector<std::string> menuLogLines() {
+    std::vector<std::string> lines;
+    for (auto it = g.eventLog.rbegin(); it != g.eventLog.rend(); ++it) {
+        std::string rest = *it;
+        while (!rest.empty()) {
+            size_t n = rest.size();
+            while (n > 1 && measureText(rest.substr(0, n).c_str(), 8).x > MENU_IN_W - 8) --n;
+            if (n < rest.size()) {
+                size_t space = rest.rfind(' ', n);
+                if (space != std::string::npos && space > 0) n = space;
+            }
+            lines.push_back(rest.substr(0, n));
+            rest.erase(0, n);
+            while (!rest.empty() && rest[0] == ' ') rest.erase(0, 1);
+        }
+        lines.push_back("");
+    }
+    return lines;
 }
 static inline Rectangle menuTabRect(int i) { return { MENU_TAB_X, MENU_TAB_Y + i * 20.0f, MENU_TAB_W, MENU_TAB_H }; }
 static inline Rectangle menuReturnRect() { return { MENU_RETURN_X, MENU_RETURN_Y, MENU_RETURN_W, MENU_RETURN_H }; }
@@ -769,6 +789,15 @@ void menuUpdate(float dt) {
         }
     }
 
+    if (g.menuPage == 9) {
+        int maxScroll = std::max(0, (int)menuLogLines().size() - 17);
+        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) --logScroll;
+        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) ++logScroll;
+        logScroll -= (int)GetMouseWheelMove() * 3;
+        logScroll = std::max(0, std::min(maxScroll, logScroll));
+        return;
+    }
+
     // ---- Page 8: Character Status & Level / XP sheet
     if (g.menuPage == 8) {
         if (!heroJoined(g.equipHero)) g.equipHero = 0;
@@ -1238,7 +1267,7 @@ void drawMenuScreen() {
     drawTextCentered("MENU", sideWin.x + sideWin.width * 0.5f, 13, UiCol::CREAM, 8);
 
     Vector2 vm = getVirtualMouse();
-    const char* tabs[MENU_TAB_COUNT] = { "Party", "Stat", "Items", "Equip", "Quest", "Opts" };
+    const char* tabs[MENU_TAB_COUNT] = { "Party", "Stat", "Items", "Equip", "Quest", "Opts", "Log" };
     for (int i = 0; i < MENU_TAB_COUNT; i++) {
         bool sel = (kMenuTabPages[i] == g.menuPage);
         Rectangle r = menuTabRect(i);
@@ -1253,16 +1282,25 @@ void drawMenuScreen() {
                          (sel || hov) ? UiCol::CREAM_HI : UiCol::CREAM, 8);
     }
     char gbuf[32]; snprintf(gbuf, sizeof(gbuf), "%d", g.gil);
-    drawText("Gil", 12, 159, UiCol::CREAM, 8);
-    drawText(gbuf, 12, 170, UiCol::CREAM, 8);
+    drawText("Gil", 8, 175, UiCol::CREAM, 8);
+    drawText(fitText(gbuf, 35).c_str(), 25, 175, UiCol::CREAM, 8);
     drawButton("Back", menuReturnRect(), 8);
 
     // Right shared ornate gold-braid panel
     const Rectangle bodyWin{ MENU_BODY_X, 3, MENU_BODY_W, 218 };
     drawWindow(bodyWin, true);
 
+    if (g.menuPage == 9) {
+        drawText("EVENT LOG", MENU_IN_X, 11, UiCol::GILD_LT, 8);
+        auto lines = menuLogLines();
+        logScroll = std::max(0, std::min(logScroll, std::max(0, (int)lines.size() - 17)));
+        if (lines.empty()) drawText("No events yet.", MENU_IN_X, 32, UiCol::MUTED, 8);
+        for (int row = 0; row < 17 && logScroll + row < (int)lines.size(); ++row)
+            drawText(lines[logScroll + row].c_str(), MENU_IN_X, 27 + row * 10, UiCol::CREAM, 8);
+        drawText("UP/DOWN OR WHEEL", MENU_IN_X, 205, UiCol::MUTED, 8);
+    }
     // ---- Page 8: Character Stat Sheet (level, XP to next level, stats, gear, skills)
-    if (g.menuPage == 8) {
+    else if (g.menuPage == 8) {
         if (!heroJoined(g.equipHero)) g.equipHero = 0;
         for (int i = 0; i < 3; i++) {
             Rectangle r = equipHeroRect(i);
