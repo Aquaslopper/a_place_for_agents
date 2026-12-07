@@ -1190,6 +1190,23 @@ void duncombatDrawHero(int slot, float camX, float camY) {
 }
 
 int duncombatFoeCount() { return (int)C.foes.size(); }
+
+bool duncombatFoeInfo(uint64_t id, bool* alive, int* tx, int* ty) {
+    for (int i = 0; i < (int)C.foes.size(); ++i) {
+        if (C.foes[i].id != id) continue;
+        if (alive) *alive = C.foes[i].alive;
+        if (tx) *tx = C.foes[i].tx;
+        if (ty) *ty = C.foes[i].ty;
+        return true;
+    }
+    return false;
+}
+
+void duncombatRemoveFoe(uint64_t id) {
+    C.foes.erase(std::remove_if(C.foes.begin(), C.foes.end(),
+                                [id](const DunEnemyCombat& f) { return f.id == id; }),
+                 C.foes.end());
+}
 float duncombatFoeSortY(int idx) {
     if (idx < 0 || idx >= (int)C.foes.size()) return 0.0f;
     const DunEnemyCombat& f = C.foes[idx];

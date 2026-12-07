@@ -127,25 +127,27 @@ DunFieldView overworldCombatField() {
 
 // ------------------------------------------------- roaming overworld mobs
 // A continuous LOCAL population only: mobs always spawn outside the player's
-// view (screen half-view is 8+2 tiles) and reach — 16..30 tiles out — sleep
-// outside the 8-tile awake bubble, wake and close in when the player comes
-// near, and bump into an on-map fight. A capped pool + far despawn means the
-// CPU never generates or draws a whole continent.
+// view (screen half-view is 8+2 tiles) and reach — 16..30 tiles out. Each
+// mob IS a dungeon-combat roster entry (same duncombatSpawnFoe feed), so the
+// dungeon rules apply unchanged: bump = Basic Attack, one round per party
+// tile-cross (enemy turns move/attack them), menu Attack targets them, and
+// kills pay out through killFoe(). A capped pool + far despawn means the CPU
+// never tracks a whole continent.
 namespace {
 struct OwRoamMob {
-    float x = 0.0f, y = 0.0f;   // tile-space centre
+    uint64_t id = 0;            // roster id (high prefix, never a dungeon id)
     int   kind = EN_SLIME;
     int   zoneLv = 1;
     bool  alive = false;
-    float stepT = 0.0f;
 };
 constexpr int   OW_MOB_COUNT     = 10;
 constexpr float OW_MOB_SPAWN_MIN = 16.0f;   // beyond view (10) and reach (8)
 constexpr float OW_MOB_SPAWN_MAX = 30.0f;
-constexpr float OW_MOB_AWAKE     = 8.0f;    // same bubble as the dungeon rule
 constexpr float OW_MOB_DESPAWN   = 46.0f;
+constexpr uint64_t OW_MOB_ID_BASE = 0x0E00000000000000ull;
 OwRoamMob owMobs[OW_MOB_COUNT];
-float owSpawnT  = 0.0f;
+float owSpawnT = 0.0f;
+uint64_t owMobSerial = 0;
 
 void trySpawnOwMob() {
     int slot = -1;
@@ -166,30 +168,17 @@ void trySpawnOwMob() {
             continue;                                        // never at a settlement
         int zone = std::max(1, apfa::owDangerTier(tx, ty) * 2 - 1);
         OwRoamMob& m = owMobs[slot];
-        m.x = (float)tx + 0.5f;
-        m.y = (float)ty + 0.5f;
+        m.id = OW_MOB_ID_BASE | (++owMobSerial);
         m.kind = (int)rollBiomeEnemy(tx, ty, zone);
         m.zoneLv = zone;
         m.alive = true;
-        m.stepT = 0.4f;
+        duncombatSpawnFoe(m.id, (EnemyKind)m.kind, tx, ty, zone); // off-view roster entry
         return;
     }
 }
 } // namespace
 
-int overworldMobCount() { return OW_MOB_COUNT; }
-bool overworldMobAlive(int i) { return i >= 0 && i < OW_MOB_COUNT && owMobs[i].alive; }
-float overworldMobX(int i) { return (i >= 0 && i < OW_MOB_COUNT) ? owMobs[i].x : 0.0f; }
-float overworldMobY(int i) { return (i >= 0 && i < OW_MOB_COUNT) ? owMobs[i].y : 0.0f; }
-
 void overworldMobsUpdate(float dt) {
-    // Far despawn only — enemies are simply on the map (no combat start).
-    for (int i = 0; i < OW_MOB_COUNT; ++i) {
-        OwRoamMob& m = owMobs[i];
-        if (!m.alive) continue;
-        float dx = m.x - g.px, dy = m.y - g.py;
-        if (dx * dx + dy * dy > OW_MOB_DESPAWN * OW_MOB_DESPAWN) m.alive = false;
-    }
     // Continuous flow: refill the pool — always outside view and reach.
     owSpawnT -= dt;
     if (owSpawnT <= 0.0f) {
@@ -198,51 +187,23 @@ void overworldMobsUpdate(float dt) {
         for (int i = 0; i < OW_MOB_COUNT; ++i) if (owMobs[i].alive) ++aliveN;
         if (aliveN < OW_MOB_COUNT) trySpawnOwMob();
     }
-    // Dungeon rule: enemies move ONLY when the party moves — one greedy step
-    // per party tile-cross. Standing still = nobody moves.
-    static bool haveTile = false;
-    static int lastTx = 0, lastTy = 0;
-    int ptx = (int)floorf(g.px), pty = (int)floorf(g.py);
-    if (haveTile && ptx == lastTx && pty == lastTy) return;
-    haveTile = true;
-    lastTx = ptx; lastTy = pty;
-    // Awake bubble: inside 8 tiles the mob takes its one step; outside it
-    // the mob sleeps — no pathing at all.
+    // Roster housekeeping: a missing or slain foe retires its mob entry
+    // (killFoe already paid the reward); anything far off the player is
+    // removed from the roster and despawns off-map.
     for (int i = 0; i < OW_MOB_COUNT; ++i) {
         OwRoamMob& m = owMobs[i];
         if (!m.alive) continue;
-        float dx = g.px - m.x, dy = g.py - m.y;
-        float d = sqrtf(dx * dx + dy * dy);
-        if (d > OW_MOB_AWAKE) continue;                 // asleep
-        int cx = (int)floorf(m.x), cy = (int)floorf(m.y);
-        int bx = cx, by = cy;
-        float best = d;
-        const int dirs[4][2] = { {0, 1}, {0, -1}, {1, 0}, {-1, 0} };
-        for (const auto& dir : dirs) {
-            int nx = cx + dir[0], ny = cy + dir[1];
-            if (!owClickWalkable(false, nx, ny)) continue;
-            float ndx = g.px - ((float)nx + 0.5f), ndy = g.py - ((float)ny + 0.5f);
-            float nd = sqrtf(ndx * ndx + ndy * ndy);
-            if (nd < best) { best = nd; bx = nx; by = ny; }
+        bool fAlive = false;
+        int ftx = 0, fty = 0;
+        if (!duncombatFoeInfo(m.id, &fAlive, &ftx, &fty) || !fAlive) {
+            m.alive = false;
+            continue;
         }
-        if (bx != cx || by != cy) { m.x = (float)bx + 0.5f; m.y = (float)by + 0.5f; }
-    }
-}
-
-void overworldDrawRoamMob(int idx, float camX, float camY) {
-    if (idx < 0 || idx >= OW_MOB_COUNT) return;
-    const OwRoamMob& m = owMobs[idx];
-    if (!m.alive) return;
-    float sx = floorf(m.x * TILE) - camX;
-    float sy = floorf((m.y + 0.35f) * TILE) - camY;
-    float sc = enemyDungeonScale(m.kind, false);
-    DrawEllipse((int)sx, (int)sy - 1, std::max(5.5f, 24.0f * sc * 0.32f), 2.5f, Fade(BLACK, 0.38f));
-    int animStep = (int)floorf(g.totalTime * 2.0f) + idx;
-    drawMonsterSprite(m.kind, 0, animStep, sx, sy, sc, WHITE);
-    float dx = g.px - m.x, dy = g.py - m.y;
-    if (dx * dx + dy * dy > OW_MOB_AWAKE * OW_MOB_AWAKE) {
-        drawTextCentered("Z z z", sx, sy - 24.0f * sc - 9.0f,
-                         Color{ 170, 205, 255, 235 }, 7);
+        float dx = (float)ftx + 0.5f - g.px, dy = (float)fty + 0.5f - g.py;
+        if (dx * dx + dy * dy > OW_MOB_DESPAWN * OW_MOB_DESPAWN) {
+            duncombatRemoveFoe(m.id);
+            m.alive = false;
+        }
     }
 }
 
@@ -328,11 +289,19 @@ void overworldUpdate(float dt) {
 
     bool kbInput = IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D) || IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A) ||
                    IsKeyDown(KEY_UP) || IsKeyDown(KEY_W) || IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
-    if (kbInput && !g.walkQueue.empty()) clearWalkTargets();   // keyboard takes back control
+    if (!duncombatMenuOpen() && kbInput && !g.walkQueue.empty()) clearWalkTargets(); // keyboard takes back control
 
     bool snapped = false;
-    if (!g.walkQueue.empty()) {
+    if (duncombatMenuOpen()) {
+        g.moving = false;               // the open menu owns the character (dungeon rule)
+    } else if (!g.walkQueue.empty()) {
         const auto& wp = g.walkQueue.front();
+        // Dungeon rule: a live enemy holds the next tile — bump attack and
+        // stop the path instead of stepping in.
+        if (duncombatTryBump(wp.first, wp.second)) {
+            g.walkQueue.erase(g.walkQueue.begin());
+            if (g.walkQueue.empty()) g.hasMoveTarget = false;
+        } else {
         float cx = wp.first + 0.5f, cy = wp.second + 0.5f;
         float ddx = cx - g.px, ddy = cy - g.py;
         float dist = hypotf(ddx, ddy);
@@ -358,6 +327,7 @@ void overworldUpdate(float dt) {
         } else {
             dx = ddx / dist; dy = ddy / dist;
         }
+        }
     } else {
         if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) dx += 1.0f;
         if (IsKeyDown(KEY_LEFT)  || IsKeyDown(KEY_A)) dx -= 1.0f;
@@ -365,7 +335,7 @@ void overworldUpdate(float dt) {
         if (IsKeyDown(KEY_UP)    || IsKeyDown(KEY_W)) dy -= 1.0f;
     }
 
-    if (snapped || dx != 0.0f || dy != 0.0f) {
+    if (!duncombatMenuOpen() && (snapped || dx != 0.0f || dy != 0.0f)) {
         bool moved = snapped;
 
         if (!snapped) {
@@ -383,13 +353,25 @@ void overworldUpdate(float dt) {
             bool wasOnShip = g.onShip;
             bool board = false, disembark = false;
 
-            // Try sliding on X and Y independently for crisp overworld navigation
-            if (dx != 0.0f && canMoveToOw(nx, g.py, board, disembark)) {
-                g.px = nx; moved = true;
+            // Try sliding on X and Y independently for crisp overworld
+            // navigation — never stepping onto a live enemy (dungeon rule:
+            // the tile holds a bump Basic Attack instead).
+            if (dx != 0.0f) {
+                int tx = (int)floorf(nx);
+                if (tx != (int)floorf(g.px) && duncombatTryBump(tx, (int)floorf(g.py))) {
+                    // bump fired (or cooling down) — never enter the tile
+                } else if (canMoveToOw(nx, g.py, board, disembark)) {
+                    g.px = nx; moved = true;
+                }
             }
             board = disembark = false;
-            if (dy != 0.0f && canMoveToOw(g.px, ny, board, disembark)) {
-                g.py = ny; moved = true;
+            if (dy != 0.0f) {
+                int ty = (int)floorf(ny);
+                if (ty != (int)floorf(g.py) && duncombatTryBump((int)floorf(g.px), ty)) {
+                    // bump fired (or cooling down) — never enter the tile
+                } else if (canMoveToOw(g.px, ny, board, disembark)) {
+                    g.py = ny; moved = true;
+                }
             }
             if (moved) {
                 auto endCell = apfa::owSampleTile(g.worldSeed,

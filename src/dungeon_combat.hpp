@@ -153,6 +153,9 @@ int  duncombatPartySlotAt(int tx, int ty);
 
 // ---- map entities -----------------------------------------------------------
 void duncombatSpawnFoe(uint64_t id, EnemyKind kind, int tx, int ty, int zoneLevel = 1);
+// Roster lookups by id for field feeds (overworld roamers reuse dungeon combat).
+bool duncombatFoeInfo(uint64_t id, bool* alive, int* tx, int* ty);
+void duncombatRemoveFoe(uint64_t id);
 bool duncombatBeginEncounter(const std::vector<EnemyKind>& kinds, int zoneLevel,
                              bool isBoss, GuardianReward reward, uint64_t fieldMonsterId,
                              int spawnTx, int spawnTy, bool spar = false);

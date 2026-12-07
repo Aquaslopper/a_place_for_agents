@@ -875,14 +875,9 @@ void questAdvance(int id, int amount = 1);
 // overworld.cpp
 void overworldUpdate(float dt);
 void overworldSnapCamera();
-// Roaming overworld mob pool: spawned only outside the player's view/reach,
-// asleep beyond the 8-tile bubble, drawn Y-sorted with the map.
-int overworldMobCount();
-bool overworldMobAlive(int i);
-float overworldMobX(int i);
-float overworldMobY(int i);
+// Roaming overworld mob pool: spawned only outside the player's view/reach as
+// dungeon-combat roster entries; enemy turns run through resolveRound().
 void overworldMobsUpdate(float dt);
-void overworldDrawRoamMob(int idx, float camX, float camY);
 void overworldInteract();
 void pulseBlocked();
 const char* interactionPrompt();
