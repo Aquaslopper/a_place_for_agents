@@ -31,10 +31,14 @@ static bool owClickWalkable(bool canSail, int tx, int ty) {
 // walks the hero onto it and the existing site auto-enter takes it from there.
 static void overworldClickMove() {
     if (g.hotButtons > 0) return;
+    if (duncombatMenuOpen()) return;   // the open menu owns the click
     Vector2 m = getVirtualMouse();
     if (m.x < 0 || m.y < 0 || m.x >= (float)g.vw || m.y >= (float)g.vh) return;
     int tx = (int)floorf((m.x + g.camX) / TILE);
     int ty = (int)floorf((m.y + g.camY) / TILE);
+    // Dungeon rule: clicking any of the three heroes opens that hero's menu.
+    int hslot = duncombatPartySlotAt(tx, ty);
+    if (hslot >= 0) { duncombatSelectHero(hslot); return; }
     int sx = (int)floorf(g.px), sy = (int)floorf(g.py);
     if (tx == sx && ty == sy) {
         worldEnterSiteAt(sx, sy);
@@ -141,7 +145,6 @@ constexpr float OW_MOB_SPAWN_MAX = 30.0f;
 constexpr float OW_MOB_AWAKE     = 8.0f;    // same bubble as the dungeon rule
 constexpr float OW_MOB_DESPAWN   = 46.0f;
 OwRoamMob owMobs[OW_MOB_COUNT];
-int   owEngaged = -1;            // slot bound to the live bump fight
 float owSpawnT  = 0.0f;
 
 void trySpawnOwMob() {
@@ -180,26 +183,12 @@ float overworldMobX(int i) { return (i >= 0 && i < OW_MOB_COUNT) ? owMobs[i].x :
 float overworldMobY(int i) { return (i >= 0 && i < OW_MOB_COUNT) ? owMobs[i].y : 0.0f; }
 
 void overworldMobsUpdate(float dt) {
-    if (duncombatSession() || owEngaged >= 0) return;
-    // Far despawn + bump engagement.
+    // Far despawn only — enemies are simply on the map (no combat start).
     for (int i = 0; i < OW_MOB_COUNT; ++i) {
         OwRoamMob& m = owMobs[i];
         if (!m.alive) continue;
         float dx = m.x - g.px, dy = m.y - g.py;
-        float d2 = dx * dx + dy * dy;
-        if (d2 > OW_MOB_DESPAWN * OW_MOB_DESPAWN) { m.alive = false; continue; }
-        if (!g.onShip && d2 < 0.85f * 0.85f) {
-            // Bump: the fight happens right here on the overworld map.
-            int tx = (int)floorf(m.x), ty = (int)floorf(m.y);
-            auto group = buildEncounterGroup((EnemyKind)m.kind, tx, ty, m.zoneLv);
-            DunFieldView f = overworldCombatField();
-            duncombatEnter(f, (int)floorf(g.px), (int)floorf(g.py), m.zoneLv, false);
-            g.owReturnX = g.px;
-            g.owReturnY = g.py;
-            if (duncombatBeginEncounter(group, m.zoneLv, false, GUARDIAN_NONE, 0, tx, ty))
-                owEngaged = i;
-            return;
-        }
+        if (dx * dx + dy * dy > OW_MOB_DESPAWN * OW_MOB_DESPAWN) m.alive = false;
     }
     // Continuous flow: refill the pool — always outside view and reach.
     owSpawnT -= dt;
@@ -209,17 +198,22 @@ void overworldMobsUpdate(float dt) {
         for (int i = 0; i < OW_MOB_COUNT; ++i) if (owMobs[i].alive) ++aliveN;
         if (aliveN < OW_MOB_COUNT) trySpawnOwMob();
     }
-    // Awake bubble: inside 8 tiles (always visible on the open map) the mob
-    // closes in; outside it the mob sleeps — no pathing at all.
+    // Dungeon rule: enemies move ONLY when the party moves — one greedy step
+    // per party tile-cross. Standing still = nobody moves.
+    static bool haveTile = false;
+    static int lastTx = 0, lastTy = 0;
+    int ptx = (int)floorf(g.px), pty = (int)floorf(g.py);
+    if (haveTile && ptx == lastTx && pty == lastTy) return;
+    haveTile = true;
+    lastTx = ptx; lastTy = pty;
+    // Awake bubble: inside 8 tiles the mob takes its one step; outside it
+    // the mob sleeps — no pathing at all.
     for (int i = 0; i < OW_MOB_COUNT; ++i) {
         OwRoamMob& m = owMobs[i];
         if (!m.alive) continue;
         float dx = g.px - m.x, dy = g.py - m.y;
         float d = sqrtf(dx * dx + dy * dy);
         if (d > OW_MOB_AWAKE) continue;                 // asleep
-        m.stepT -= dt;
-        if (m.stepT > 0.0f) continue;
-        m.stepT = 0.38f;
         int cx = (int)floorf(m.x), cy = (int)floorf(m.y);
         int bx = cx, by = cy;
         float best = d;
@@ -253,30 +247,11 @@ void overworldDrawRoamMob(int idx, float camX, float camY) {
 }
 
 static bool overworldCombatUpdate(float dt) {
-    if (!duncombatSession()) {
-        // The bump fight is over: retire the mob that started it.
-        if (owEngaged >= 0) {
-            if (owEngaged < OW_MOB_COUNT) owMobs[owEngaged].alive = false;
-            owEngaged = -1;
-        }
-        return false;
-    }
+    if (!duncombatSession()) return false;
     duncombatSetCam(g.camX, g.camY);
     duncombatUpdate(dt);
-    if (!duncombatSession()) return false;   // fight resolved and handed the map back
-    g.moving = false;
-    g.px = (float)duncombatLeaderTx() + 0.5f;
-    g.py = (float)duncombatLeaderTy() + 0.5f;
     duncombatHandleInput(dt);
-    if (!cinemaOwnsCamera()) {
-        float targetX = g.px * TILE - (float)g.vw * 0.5f;
-        float targetY = g.py * TILE - (float)g.vh * 0.5f;
-        float k = std::min(1.0f, dt * 11.0f);
-        g.camX += (targetX - g.camX) * k;
-        g.camY += (targetY - g.camY) * k;
-        duncombatSetCam(g.camX, g.camY);
-    }
-    return true;
+    return false;   // the overworld owns its movement (dungeon rules)
 }
 
 void overworldUpdate(float dt) {
@@ -287,9 +262,19 @@ void overworldUpdate(float dt) {
                            (int)floorf(g.px), (int)floorf(g.py));
     g.totalTime += dt;
     g.runTime += dt;
-    // A seamless on-map encounter owns the field until it resolves.
-    if (overworldCombatUpdate(dt)) return;
+    // Dungeon rules on the overworld: the chain state is always live
+    // (initialized exactly the way a dungeon floor enters it) — no fight
+    // start, enemies are simply on the map.
+    if (!duncombatSession()) {
+        int itx = (int)floorf(g.px), ity = (int)floorf(g.py);
+        duncombatEnter(overworldCombatField(), itx, ity,
+                       std::max(1, apfa::owDangerTier(itx, ity) * 2 - 1),
+                       0, 0, true);
+    }
+    overworldCombatUpdate(dt);
     overworldMobsUpdate(dt);
+    // One party tile-cross = one enemy step (dungeon rule).
+    duncombatSyncLeader(g.px, g.py, g.moving);
     if (g.owSiteDebounce > 0.0f) g.owSiteDebounce -= dt;
     if (g.blockedFx > 0.0f) g.blockedFx -= dt;
     if (g.clickFlashT > 0.0f) g.clickFlashT = std::max(0.0f, g.clickFlashT - dt);

@@ -625,6 +625,7 @@ void worldDrawOverworld() {
     drawBlockedPulse();
 
     if (duncombatSession()) duncombatDrawOverlay(camXi, camYi);
+    duncombatDrawHud();
 
     // Pass 3: [M] Night Highway Navigation Map Overlay when toggled
     if (g.travelMap) {
