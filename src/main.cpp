@@ -180,7 +180,9 @@ int main() {
 
         // Keep monotonic animation clock, region banner, and toasts alive in every mode
         gAnimTime += dt;
-        if (g.toastT > 0) g.toastT = std::max(0.0f, g.toastT - dt);
+        for (auto& toast : g.toasts) toast.time -= dt;
+        g.toasts.erase(std::remove_if(g.toasts.begin(), g.toasts.end(),
+            [](const Game::Toast& t) { return t.time <= 0.0f; }), g.toasts.end());
         if (g.regionBannerT > 0) g.regionBannerT = std::max(0.0f, g.regionBannerT - dt);
         bool selfTicks = (g.mode == MODE_OVERWORLD || g.mode == MODE_TOWN ||
                           g.mode == MODE_ROOM || g.mode == MODE_DUNGEON ||

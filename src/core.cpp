@@ -5,6 +5,7 @@
 #include "town.hpp"
 #include "atlas.hpp"
 #include "save_ids.hpp"
+#include "save_log.hpp"
 #include "cinema.hpp"
 #include <cstdio>
 #include <cstdlib>
@@ -2157,9 +2158,15 @@ void drawCursor(float x, float y, Color c) {
     DrawTriangle({ x, y }, { x, y + 8 }, { x + 7, y + 4 }, c);
 }
 
+void appendEventLog(const std::string& msg) {
+    if (msg.empty()) return;
+    g.eventLog.push_back(msg.substr(0, 255));
+    if (g.eventLog.size() > 64) g.eventLog.erase(g.eventLog.begin());
+}
 void pushToast(const std::string& msg) {
-    g.toast = msg;
-    g.toastT = 2.8f;
+    appendEventLog(msg);
+    g.toasts.push_back({msg, 2.8f});
+    if (g.toasts.size() > 3) g.toasts.erase(g.toasts.begin());
 }
 void shakeScreen(float mag, float t) {
     (void)mag; (void)t;   // camera shake removed — never shakes again
@@ -2534,10 +2541,12 @@ bool saveGame() {
     }
     pc.checksum = apfa::saveIdsChecksum((const uint8_t*)&pc, offsetof(PartyChunk, checksum));
 
-    std::vector<uint8_t> out(sizeof(b) + idBytes.size() + sizeof(pc));
+    apfa::SaveLogChunk lc = apfa::saveLogEncode(g.eventLog);
+    std::vector<uint8_t> out(sizeof(b) + idBytes.size() + sizeof(pc) + sizeof(lc));
     memcpy(out.data(), &b, sizeof(b));
     if (!idBytes.empty()) memcpy(out.data() + sizeof(b), idBytes.data(), idBytes.size());
     memcpy(out.data() + sizeof(b) + idBytes.size(), &pc, sizeof(pc));
+    memcpy(out.data() + sizeof(b) + idBytes.size() + sizeof(pc), &lc, sizeof(lc));
 
     bool ok = SaveFileData(saveFilePath().c_str(), out.data(), (int)out.size());
     if (ok) g.saveExists = true;
@@ -2560,6 +2569,7 @@ bool loadGame() {
     struct CustomHeroMeta { char name[16]{}; int portrait = -1; int sprite = -1; };
     CustomHeroMeta customMeta[3]{};
     bool hasCustomParty = false;
+    std::vector<std::string> loadedLog;
     auto tryReadPartyChunk = [&](const uint8_t* p, std::size_t rem) {
         struct PartyChunk {
             char magic[4];
@@ -2584,6 +2594,8 @@ bool loadGame() {
             customMeta[i].sprite   = ((pc.entries[i].sprite   % HERO_SPRITE_COUNT)   + HERO_SPRITE_COUNT)   % HERO_SPRITE_COUNT;
         }
         hasCustomParty = true;
+        if (rem > sizeof(PartyChunk))
+            apfa::saveLogDecode(p + sizeof(PartyChunk), rem - sizeof(PartyChunk), loadedLog);
     };
     auto readHeaderVersion = [&]() -> uint32_t {
         if (size < 8) return 0;
@@ -2746,6 +2758,8 @@ bool loadGame() {
         return false;
     }
 
+    g.eventLog = std::move(loadedLog);
+    g.toasts.clear();
     g.worldSeed = b.worldSeed;
     g.px = b.px; g.py = b.py;
     g.runTime = b.runTime;
@@ -2909,6 +2923,8 @@ bool loadGame() {
 }
 
 void newGameState(uint32_t seed) {
+    g.eventLog.clear();
+    g.toasts.clear();
     g.worldSeed = seed;
     townResetRuntime();
     dungeonResetRuntime();
