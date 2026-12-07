@@ -1197,7 +1197,7 @@ static bool townCombatUpdate(float dt) {
         duncombatSetCam(g.camX, g.camY);
     }
     duncombatHandleInput(dt);
-    if (!duncombatBusy()) return false;
+    if (!duncombatSession()) return false;   // the spar ended and handed town back
     return true;
 }
 

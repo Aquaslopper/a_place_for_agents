@@ -124,9 +124,7 @@ struct DunCombatState {
     float bannerT = 0.0f;
     float flash = 0.0f;
     Color flashCol = WHITE;
-    float beatT = 0.0f;                // pacing between automatic actions
-    int enemyCursor = 0;
-    std::vector<int> enemyOrder;
+    float bumpCd = 0.0f;               // cooldown between bump attacks
     float defeatT = -1.0f;             // party-wipe curtain (< 0 = not dying)
 
     // combat log line shown on the map HUD
@@ -143,7 +141,15 @@ void duncombatEnter(const DunFieldView& field, int leadTx, int leadTy, int zoneL
                     int leadDx = 0, int leadDy = 0, bool persistent = false);
 void duncombatLeave();
 bool duncombatSession();            // a map session is live (dungeon always)
-bool duncombatBusy();               // automatic phases are running
+bool duncombatMenuOpen();           // the old battle command menu is open
+void duncombatSelectHero(int heroIdx);   // clicking a hero opens their menu
+// Real-time float leader (D.px/D.py): syncs the chain head and fires one
+// round — followers then every DunMob — each time the leader crosses a tile.
+void duncombatSyncLeader(float px, float py, bool moving);
+// Walking into a tile held by a live foe: Basic Attack, no menu; blocks entry.
+bool duncombatTryBump(int tx, int ty);
+// Which caterpillar slot stands on (tx, ty), or -1.
+int  duncombatPartySlotAt(int tx, int ty);
 
 // ---- map entities -----------------------------------------------------------
 void duncombatSpawnFoe(uint64_t id, EnemyKind kind, int tx, int ty, int zoneLevel = 1);

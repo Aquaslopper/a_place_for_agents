@@ -21,8 +21,7 @@ void duncombatCloseMenu();
 namespace {
 
 constexpr float CHAIN_LERP  = 0.12f;   // sprite glide between tiles
-constexpr float TURN_BEAT   = 0.18f;   // pacing between automatic actions
-constexpr int   AWAKE_TILES  = 10;     // "awake bubble": no pathing beyond this
+constexpr int   AWAKE_TILES  = 8;      // awake = within 8 tiles AND visible (task note)
 
 DunCombatState C;
 
@@ -214,7 +213,7 @@ void snapChain(int leadTx, int leadTy) {
     }
 }
 
-void advanceAutoTurn();
+void resolveRound();
 
 // ---------------------------------------------------------------- bookkeeping
 void killFoe(int idx);
@@ -327,7 +326,6 @@ void applyHeroDamage(int slot, int dmg, bool crit, bool canPoison) {
 // Slot 3 (rearguard) half physical damage dealt, +25% magic/heal potency.
 float rankPhysMult(int slot)       { return (slot == 2) ? 0.50f : 1.0f; }
 float rankMagicMult(int slot)      { return (slot == 2) ? 1.25f : 1.0f; }
-float rankDefenseMult(int slot)    { return slot == 0 ? 1.0f : (slot == 1 ? 0.92f : 0.85f); }
 
 int heroReach(int slot) { return slot == 0 ? 1 : (slot == 1 ? 2 : 3); }   // cardinal
 
@@ -342,10 +340,11 @@ bool foeInMeleeReach(int slot, int foeIdx) {
 }
 
 bool foeInSpellReach(int slot, int foeIdx, const SpellDef& sp) {
+    (void)sp;   // SpellDef carries no range field; grid range is 5 + LoS (§4)
     if (foeIdx < 0 || foeIdx >= (int)C.foes.size()) return false;
     const DunEnemyCombat& f = C.foes[foeIdx];
     int d = manhattan(C.trail[slot].tx, C.trail[slot].ty, f.tx, f.ty);
-    int range = (sp.school == SCH_PHYS) ? 2 : 5;
+    int range = 5;   // task §4: ranged/magic within 4–5 tiles + unobstructed LoS
     if (d == 0 || d > range) return false;
     return visible(C.trail[slot].tx, C.trail[slot].ty, f.tx, f.ty);
 }
@@ -480,15 +479,6 @@ void checkOutcome() {
 }
 
 // ---------------------------------------------------------------- turn flow
-void beginEnemyPhase() {
-    C.phase = DUN_TURN_ENEMIES;
-    C.beatT = 0.45f;
-    C.enemyOrder.clear();
-    for (int i = 0; i < (int)C.foes.size(); ++i)
-        if (C.foes[i].alive) C.enemyOrder.push_back(i);
-    C.enemyCursor = 0;
-}
-
 void beginPlayerPhase() {
     C.phase = DUN_TURN_PLAYER;
     C.leaderMoved = false;
@@ -501,41 +491,6 @@ void beginPlayerPhase() {
         break;
     }
     C.menuHero = C.actingHero;
-}
-
-// End of the party's half of a round: poison ticks, orders clear, then the
-// monsters move if anyone is still standing; otherwise control returns.
-void finishFollowerPhase() {
-    if (C.defeatT >= 0.0f) return;
-    for (int i = 0; i < 3; ++i) {
-        if (!heroJoined(i) || g.party[i].ko || !g.party[i].poisoned) continue;
-        int pdmg = std::max(1, g.party[i].maxHp / 14);
-        g.party[i].hp = std::max(1, g.party[i].hp - pdmg);
-        spawnFloater("-" + std::to_string(pdmg) + " PSN", C.vis[i].x, C.vis[i].y - 1.0f,
-                     Color{ 195, 115, 255, 255 });
-    }
-    for (int i = 0; i < 3; ++i) {
-        C.orderCmd[i] = 0;
-        C.orderSpell[i] = -1;
-        C.orderItem[i] = -1;
-        C.orderTarget[i] = -1;
-    }
-    C.turn++;
-    for (auto& f : C.foes) if (f.alive) f.defending = false;
-    if (anyFoeAlive()) beginEnemyPhase();
-    else beginPlayerPhase();
-}
-
-// End of the monsters' half of a round.
-void finishEnemyPhase() {
-    if (C.defeatT >= 0.0f) return;
-    for (int i = 0; i < 3; ++i) {
-        C.orderCmd[i] = 0;
-        C.orderSpell[i] = -1;
-        C.orderItem[i] = -1;
-        C.orderTarget[i] = -1;
-    }
-    beginPlayerPhase();
 }
 
 void autoFaceLeader() {
@@ -648,7 +603,7 @@ void enemyStep(int fi) {
                     bool crit = false;
                     int dmg = physicalDamage((int)roundf(f.atk * chg), heroDef(g.party[ti]),
                                              false, false, crit, f.critChance);
-                    dmg = std::max(1, (int)roundf((float)dmg * 0.68f * rankDefenseMult(ti)));
+                    dmg = std::max(1, (int)roundf((float)dmg * 0.68f));
                     spawnSheet(hit == 0 ? FXPV_MELEE_SHADOW_CLAW : FXPV_IMPACTS_CRIT_HIT,
                                C.vis[ti].x, C.vis[ti].y - 0.2f, 0.75f, true);
                     applyHeroDamage(ti, dmg, crit, false);
@@ -679,7 +634,6 @@ void enemyStep(int fi) {
                         dmg = magicDamage(magStat, act->power, heroSpirit(g.party[ti]), 1.0f);
                         if (aoe) dmg = std::max(1, (int)roundf((float)dmg * 0.78f));
                     }
-                    dmg = std::max(1, (int)roundf((float)dmg * rankDefenseMult(ti)));
                     spawnSheet(pvfx, C.vis[ti].x, C.vis[ti].y - 0.1f, phys ? 0.75f : 0.9f, !phys);
                     applyHeroDamage(ti, dmg, crit, poison);
                     drained += std::max(4, dmg / 2);
@@ -698,7 +652,6 @@ void enemyStep(int fi) {
                 bool poison = act && (act->flags & EAF_POISON);
                 int dmg = physicalDamage((int)roundf(f.atk * chg), heroDef(g.party[slot]),
                                          false, false, crit, f.critChance);
-                dmg = std::max(1, (int)roundf((float)dmg * rankDefenseMult(slot)));
                 f.charged = false;
                 snprintf(b, sizeof(b), "%s strikes %s!", d.name, heroDisplayName(g.party[slot]));
                 setBanner(b, 1.1f);
@@ -779,7 +732,7 @@ void executeHeroAction(int slot) {
         }
         int fi = C.orderTarget[slot];
         if (fi < 0 || fi >= (int)C.foes.size() || !C.foes[fi].alive ||
-            (!sp.aoe && !foeInSpellReach(slot, fi, sp))) {
+            !foeInSpellReach(slot, fi, sp)) {   // AoE centers must be in reach too
             fi = -1;
             int bestD = 1 << 30;
             for (int i = 0; i < (int)C.foes.size(); ++i) {
@@ -834,85 +787,92 @@ void executeHeroAction(int slot) {
 }
 
 // ---------------------------------------------------------------- auto turns
-void advanceAutoTurn() {
-    if (C.defeatT >= 0.0f) return;
-    if (C.phase == DUN_TURN_FOLLOWERS) {
-        if (C.beatT > 0.0f) return;
-        for (int i = 1; i < 3; ++i) {
-            if (!heroAlive(i)) continue;
-            if (C.orderCmd[i] != 0) {
-                executeHeroAction(i);
-                C.orderCmd[i] = 0;
-                C.beatT = TURN_BEAT;
-                checkOutcome();
-                if (C.defeatT >= 0.0f) return;
-                if (i == 2) { finishFollowerPhase(); return; }
-                return;
-            }
-        }
-        // No orders left: roll straight into the enemy phase.
-        finishFollowerPhase();
-        return;
+// Task note: a KO'd hero sinks to slot 3 automatically — slot 2 goes to slot 1,
+// slot 3 goes to slot 2 (survivors shift forward, relative order preserved).
+void sinkDeadHeroes() {
+    int n = partyCount();
+    if (n < 2) return;
+    Hero aliveH[3], deadH[3];
+    int na = 0, nd = 0;
+    for (int i = 0; i < n; ++i) {
+        if (g.party[i].ko) deadH[nd++] = g.party[i];
+        else               aliveH[na++] = g.party[i];
     }
-    if (C.phase == DUN_TURN_ENEMIES) {
-        if (C.beatT > 0.0f) return;
-        while (C.enemyCursor < (int)C.enemyOrder.size()) {
-            int fi = C.enemyOrder[C.enemyCursor++];
-            if (fi < 0 || fi >= (int)C.foes.size() || !C.foes[fi].alive) continue;
-            // Sleeping residents far from the chain hold their ground; skipping
-            // them keeps a whole dark floor from costing any pathfinding.
-            if (!enemyAwake(C.foes[fi])) continue;
-            enemyStep(fi);
-            C.beatT = TURN_BEAT;
-            checkOutcome();
-            return;
-        }
-        if (C.defeatT < 0.0f) finishEnemyPhase();
-        return;
-    }
+    if (nd == 0) return;
+    int k = 0;
+    for (int i = 0; i < na; ++i) g.party[k++] = aliveH[i];
+    for (int i = 0; i < nd; ++i) g.party[k++] = deadH[i];
 }
 
-// Waiting ends the leader's turn without moving the chain.
-void doWait() {
-    if (C.phase != DUN_TURN_PLAYER || C.menuOpen || C.leaderMoved) return;
-    C.leaderMoved = true;
+// One full turn loop, resolved in a single instant: the leader has acted, so
+// the followers fire their queued manual orders, then every active DunMob on
+// the floor takes exactly 1 turn — the player's step and the enemies' step
+// happen together (task §2, "simultaneously").
+void resolveRound() {
+    if (!C.session || C.defeatT >= 0.0f) return;
+    for (auto& f : C.foes) if (f.alive) f.defending = false;
+
+    // Follower phase: slots 2 & 3 (and a queued leader command) execute the
+    // player's manual orders from their current tiles.
     C.phase = DUN_TURN_FOLLOWERS;
-    C.beatT = TURN_BEAT;
-    playSoundIf(g.assets.cursor);
+    for (int i = 0; i < 3; ++i) {
+        if (!C.orderCmd[i]) continue;
+        executeHeroAction(i);
+        C.orderCmd[i] = 0;
+        if (C.defeatT >= 0.0f) { C.phase = DUN_TURN_PLAYER; return; }
+    }
+    // Poison ticks at the end of the party's half, as in the old battle.
+    for (int i = 0; i < 3; ++i) {
+        if (!heroJoined(i) || g.party[i].ko || !g.party[i].poisoned) continue;
+        int pdmg = std::max(1, g.party[i].maxHp / 14);
+        g.party[i].hp = std::max(1, g.party[i].hp - pdmg);
+        spawnFloater("-" + std::to_string(pdmg) + " PSN", C.vis[i].x, C.vis[i].y - 1.0f,
+                     Color{ 195, 115, 255, 255 });
+    }
+    for (int i = 0; i < 3; ++i) {
+        C.orderSpell[i] = -1;
+        C.orderItem[i] = -1;
+        C.orderTarget[i] = -1;
+    }
+    C.turn++;
+
+    // Enemy phase: every active DunMob takes 1 turn — an action if it is in
+    // range/Line-of-Sight of a party tile, otherwise one greedy step toward
+    // the caterpillar (asleep mobs beyond the awake bubble skip pathfinding).
+    C.phase = DUN_TURN_ENEMIES;
+    for (int i = 0; i < (int)C.foes.size(); ++i) {
+        if (!C.foes[i].alive) continue;
+        enemyStep(i);
+        if (C.defeatT >= 0.0f) break;
+    }
+    sinkDeadHeroes();   // KO'd heroes sink to slot 3 before the next phase
+    C.phase = DUN_TURN_PLAYER;
+    C.leaderMoved = false;
 }
 
-// One leader step, the only player-driven movement on the field.
+// One leader step (town/overworld chain sessions): move or bump, then the
+// whole turn loop resolves in the same instant.
 int tryStep(int dx, int dy) {
     if (!C.session || C.phase != DUN_TURN_PLAYER) return 0;
-    // One action per round: a leader who already moved (or had a bump strike)
-    // waits for the round to come back around.
-    if (C.leaderMoved) return 0;
-    if (C.menuOpen) return 0;
-    if (!C.session || !heroAlive(0)) return 0;
+    if (C.menuOpen || C.defeatT >= 0.0f) return 0;
+    if (!heroAlive(0)) return 0;
     if (dx == 0 && dy == 0) return 0;
     int tx = C.trail[0].tx + dx, ty = C.trail[0].ty + dy;
     faceToward(0, dx, dy);
     int fi = enemyAt(tx, ty);
     if (fi >= 0 && std::abs(dx) + std::abs(dy) == 1) {
         // Bump attack: no menu, the strike is the move.
-        C.leaderMoved = true;
         setBanner(std::string(heroDisplayName(g.party[0])) + " attacks " +
                   enemyDef(C.foes[fi].kind).name + "!", 1.0f);
         heroHitFoe(0, fi, nullptr);
         checkOutcome();
-        if (C.defeatT < 0.0f) {
-            C.phase = DUN_TURN_FOLLOWERS;
-            C.beatT = TURN_BEAT;
-        }
+        if (C.defeatT < 0.0f) resolveRound();
         return 1;
     }
     if (!walkable(tx, ty) || enemyAt(tx, ty) >= 0) { pulseBlocked(); return 0; }
     moveChain(tx, ty);
-    C.leaderMoved = true;
     playSoundIf(g.assets.cursor);
-    // Stepping is the leader's turn: followers and enemies may now act.
-    C.phase = DUN_TURN_FOLLOWERS;
-    C.beatT = TURN_BEAT;
+    resolveRound();
     return 1;
 }
 
@@ -938,10 +898,6 @@ void duncombatLeave() {
 }
 
 bool duncombatSession() { return C.session; }
-bool duncombatBusy() {
-    return C.session && C.defeatT < 0.0f &&
-           (C.phase == DUN_TURN_FOLLOWERS || C.phase == DUN_TURN_ENEMIES);
-}
 
 void duncombatSpawnFoe(uint64_t id, EnemyKind kind, int tx, int ty, int zoneLevel) {
     DunEnemyCombat f;
@@ -1086,12 +1042,10 @@ bool duncombatBeginBoss(EnemyKind kind, int zoneLevel, GuardianReward reward,
 void duncombatOnFieldClick(int tx, int ty) {
     if (!C.session) return;
     if (C.phase != DUN_TURN_PLAYER || C.menuOpen || C.defeatT >= 0.0f) return;
-    // Clicking a hero opens that hero's action menu instead of walking. The
-    // leader's own tile is the "wait / pass turn" click (brief §2).
+    // Clicking any of the three heroes opens that hero's action menu (task §2).
     int slot = -1;
     if (partyAt(tx, ty, &slot)) {
-        if (slot == 0) doWait();
-        else duncombatSelectHero(slot);
+        duncombatSelectHero(slot);
         return;
     }
     stepToward(tx, ty);
@@ -1200,8 +1154,7 @@ void duncombatUpdate(float dt) {
         g.encounterGrace = 3.5f;
         return;
     }
-    if (C.beatT > 0.0f) C.beatT = std::max(0.0f, C.beatT - dt);
-    if (C.persistent) advanceAutoTurn();
+    if (C.bumpCd > 0.0f) C.bumpCd = std::max(0.0f, C.bumpCd - dt);
 }
 
 // ================================================================ drawing
@@ -1362,6 +1315,65 @@ bool duncombatBossOnField() {
 int duncombatLeaderTx() { return C.trail[0].tx; }
 int duncombatLeaderTy() { return C.trail[0].ty; }
 
+bool duncombatMenuOpen() { return C.menuOpen; }
+
+int duncombatPartySlotAt(int tx, int ty) {
+    int slot = -1;
+    if (partyAt(tx, ty, &slot)) return slot;
+    return -1;
+}
+
+// The leader slides at the map's own float position — the original D.px/D.py
+// presentation — while the two followers glide tile-to-tile behind him.
+// Crossing into a new tile is one player step: the chain shifts and one full
+// round resolves (followers, then every DunMob), so three clicked steps means
+// three enemy steps.
+void duncombatSyncLeader(float px, float py, bool moving) {
+    if (!C.session) return;
+    int tx = (int)floorf(px), ty = (int)floorf(py);
+    if (tx != C.trail[0].tx || ty != C.trail[0].ty) {
+        ChainTile old0 = C.trail[0], old1 = C.trail[1];
+        C.trail[0] = { tx, ty };
+        C.trail[1] = old0;
+        C.trail[2] = old1;
+        for (int i = 1; i < 3; ++i) {
+            C.vis[i].fromX = C.vis[i].x;
+            C.vis[i].fromY = C.vis[i].y;
+            C.vis[i].t = 0.0f;
+        }
+        int dx = tx - old0.tx, dy = ty - old0.ty;
+        for (int i = 0; i < 3; ++i) if (heroJoined(i)) faceToward(i, dx, dy);
+        C.lastStepDx = dx;
+        C.lastStepDy = dy;
+        resolveRound();
+    }
+    C.vis[0].x = px;
+    C.vis[0].y = py;
+    C.vis[0].fromX = px;
+    C.vis[0].fromY = py;
+    C.vis[0].t = moving ? 0.0f : CHAIN_LERP;   // t < LERP drives the walk frames
+}
+
+// Bump attack (task §2): walking into a tile held by a live DunMob executes a
+// Basic Attack with no menu. The foe's tile is never entered; a short cooldown
+// keeps holding-direction into a mob from striking every frame.
+bool duncombatTryBump(int tx, int ty) {
+    if (!C.session) return false;
+    int fi = enemyAt(tx, ty);
+    if (fi < 0) return false;
+    if (C.menuOpen || C.defeatT >= 0.0f) return true;
+    if (C.bumpCd <= 0.0f && C.phase == DUN_TURN_PLAYER && heroAlive(0)) {
+        C.bumpCd = 0.45f;
+        faceToward(0, tx - C.trail[0].tx, ty - C.trail[0].ty);
+        setBanner(std::string(heroDisplayName(g.party[0])) + " attacks " +
+                  enemyDef(C.foes[fi].kind).name + "!", 1.0f);
+        heroHitFoe(0, fi, nullptr);
+        checkOutcome();
+        if (C.defeatT < 0.0f) resolveRound();
+    }
+    return true;
+}
+
 // ================================================================ input
 namespace {
 
@@ -1378,14 +1390,18 @@ void stepToward(int tx, int ty) {
     tryStep(dx, dy);
 }
 
+// The old battle tray's exact geometry (battle.cpp cmdRect/subListRect/cardBox).
+float btTrayY() { return (float)g.vh - 76.0f; }
 Rectangle cmdRowRect(int i) {
-    return { 4.0f, (float)g.vh - 8.0f - 10.0f * (float)(DUN_CMD_ROWS - i), 46.0f, 10.0f };
+    return { 7.0f, btTrayY() + 8.0f + i * 12.0f, 68.0f, 12.0f };
 }
 Rectangle listRowRect(int i) {
-    return { 52.0f, (float)g.vh - 8.0f - 10.0f * (float)(6 - i), 132.0f, 10.0f };
+    return { 7.0f, btTrayY() - 86.0f + i * 16.0f, 168.0f, 15.0f };
 }
 Rectangle allyCardRect(int i) {
-    return { (float)g.vw - 84.0f, (float)g.vh - 8.0f - 10.0f * (float)(3 - i), 80.0f, 10.0f };
+    int vs = 0;
+    for (int k = 0; k < i; ++k) if (heroJoined(k)) ++vs;
+    return { 86.0f, btTrayY() + 8.0f + vs * 20.0f, 163.0f, 19.0f };
 }
 
 std::vector<int> battleItems() {
@@ -1409,11 +1425,9 @@ void commitOrder(int hero, int cmd, int spell, int item, int target) {
     C.orderTarget[hero] = target;
     bool wasLeader = (hero == 0);
     closeMenu();
-    if (wasLeader) {
-        C.leaderMoved = true;
-        C.phase = DUN_TURN_FOLLOWERS;
-        C.beatT = TURN_BEAT;
-    }
+    // The leader's committed command is the player's turn: the round resolves
+    // immediately (follower orders fire, then every DunMob takes 1 turn).
+    if (wasLeader) resolveRound();
 }
 
 void beginTargeting(int hero) {
@@ -1438,10 +1452,10 @@ void beginTargeting(int hero) {
                 return;
             }
         } else {
-            // Nearest living foe in reach gets the cursor.
+            // Nearest living foe WITHIN RANGE + LoS gets the cursor (task §4).
             int best = -1, bestD = 1 << 30;
             for (int i = 0; i < (int)C.foes.size(); ++i) {
-                if (!C.foes[i].alive) continue;
+                if (!C.foes[i].alive || !foeInSpellReach(hero, i, sp)) continue;
                 int d = manhattan(C.trail[hero].tx, C.trail[hero].ty, C.foes[i].tx, C.foes[i].ty);
                 if (d < bestD) { bestD = d; best = i; }
             }
@@ -1460,14 +1474,14 @@ void beginTargeting(int hero) {
         playSoundIf(g.assets.confirm);
         return;
     }
-    // plain attack
+    // plain attack: adjacent orthogonal tile only (task §4, range 1)
     int best = -1, bestD = 1 << 30;
     for (int i = 0; i < (int)C.foes.size(); ++i) {
-        if (!C.foes[i].alive) continue;
+        if (!C.foes[i].alive || !foeInMeleeReach(hero, i)) continue;
         int d = manhattan(C.trail[hero].tx, C.trail[hero].ty, C.foes[i].tx, C.foes[i].ty);
         if (d < bestD) { bestD = d; best = i; }
     }
-    if (best < 0) return;
+    if (best < 0) { C.menuStage = 0; return; }
     C.targetCursor = best;
     C.menuStage = 2;
     playSoundIf(g.assets.confirm);
@@ -1538,9 +1552,7 @@ void duncombatMenuInput(float dt) {
                         g.party[0] = mid; g.party[1] = rear; g.party[2] = lead;
                         logAction(std::string("Rotation: ") + heroDisplayName(g.party[0]) + " takes the lead!");
                         duncombatCloseMenu();
-                        C.leaderMoved = true;
-                        C.phase = DUN_TURN_FOLLOWERS;
-                        C.beatT = TURN_BEAT;
+                        resolveRound();
                         return;
                     }
                     if (C.menuRow == DUN_CMD_SKILL) {
@@ -1590,8 +1602,13 @@ void duncombatMenuInput(float dt) {
             beginTargeting(hero);
         };
         if (clicked) {
-            for (int i = 0; i < count && i < 6; ++i)
-                if (CheckCollisionPointRec(m, listRowRect(i))) { chooseRow(i); return; }
+            // Five visible rows above the tray, scrolled like the old battle.
+            int scroll = std::max(0, std::min(C.subCursor - 4, count - 5));
+            for (int row = 0; row < count && row < 5; ++row) {
+                int i = scroll + row;
+                if (i >= count) break;
+                if (CheckCollisionPointRec(m, listRowRect(row))) { chooseRow(i); return; }
+            }
         }
         if (ok) chooseRow(C.subCursor);
         return;
@@ -1613,8 +1630,17 @@ void duncombatMenuInput(float dt) {
         if (ok) confirmTarget(hero);
         return;
     }
+    // Cycle only through foes this command can actually reach (task §4):
+    // spells need range 5 + LoS, basic attacks need an adjacent orthogonal tile.
     std::vector<int> targets;
-    for (int i = 0; i < (int)C.foes.size(); ++i) if (C.foes[i].alive) targets.push_back(i);
+    const bool viaSpell = (C.menuRow == DUN_CMD_SKILL && C.pendingSpell >= 0 &&
+                           C.pendingSpell < sl.count);
+    for (int i = 0; i < (int)C.foes.size(); ++i) {
+        if (!C.foes[i].alive) continue;
+        bool reachable = viaSpell ? foeInSpellReach(C.menuHero, i, sl.spells[C.pendingSpell])
+                                  : foeInMeleeReach(C.menuHero, i);
+        if (reachable) targets.push_back(i);
+    }
     if (targets.empty()) { closeMenu(); return; }
     int cur = 0;
     for (int i = 0; i < (int)targets.size(); ++i) if (targets[i] == C.targetCursor) cur = i;
@@ -1655,6 +1681,9 @@ void duncombatHandleInput(float dt) {
             }
         }
     }
+    // The dungeon slides its leader in real time (D.px/D.py) and fires its own
+    // rounds; only town/overworld chain sessions use tile-step field input.
+    if (C.persistent) return;
     // Click a field tile to step one tile that way (or bump the enemy on it).
     if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) && g.hotButtons <= 0) {
         int tx = (int)floorf((m.x + C.camX) / TILE);
@@ -1692,31 +1721,6 @@ void drawFoePlate(const DunEnemyCombat& f, float x, float y, bool selected) {
 void duncombatDrawHud() {
     if (!C.session) return;
 
-    // The caterpillar's three member cards, bottom right — the same compact
-    // row the ATB battle uses for its party strip.
-    for (int i = 0; i < 3; ++i) {
-        if (!heroJoined(i)) continue;
-        Rectangle r = allyCardRect(i);
-        const Hero& h = g.party[i];
-        bool sel = C.targetAllies && C.menuStage == 2 && C.targetCursor == i;
-        drawPixelPanel(r, sel);
-        char line[96];
-        drawText(fitText(heroDisplayName(h), 46.0f).c_str(), r.x + 4, r.y + 1,
-                 h.ko ? UiCol::MUTED : UiCol::CREAM_HI, 8);
-        snprintf(line, sizeof(line), "%d", h.hp);
-        drawText(line, r.x + 50, r.y + 1, h.ko ? UiCol::DANGER : UiCol::CREAM, 8);
-        drawBar(r.x + 4, r.y + 9, r.width - 8, 2, (float)h.hp / std::max(1, h.maxHp),
-                h.ko ? UiCol::BAR_BACK : UiCol::HP_GREEN, UiCol::BAR_BACK);
-        if (C.phase == DUN_TURN_PLAYER && C.actingHero == i && !h.ko && !C.menuOpen) {
-            float blink = 0.55f + 0.45f * sinf(g.totalTime * 7.0f);
-            drawText(">", r.x - 6, r.y + 1, Fade(UiCol::GILD_LT, blink), 8);
-        }
-        // rank glyph: front / mid / rear
-        const char* rank = (i == 0) ? "F" : (i == 1 ? "M" : "R");
-        drawText(rank, r.x + r.width - 8, r.y + 1,
-                 i == 0 ? UiCol::GILD_LT : (i == 1 ? UiCol::CREAM : UiCol::MUTED), 8);
-    }
-
     // Combat banner: the compact turn/action ribbon, top centre.
     if (C.bannerT > 0.0f && !C.banner.empty()) {
         float bw = std::min((float)g.vw - 20.0f, measureText(C.banner.c_str(), 8).x + 24.0f);
@@ -1737,44 +1741,132 @@ void duncombatDrawHud() {
         }
     }
 
-    // Action menu: compact command column + whatever list is open beside it.
+    // The old battle command tray — identical windows, rows, icons, cursors
+    // and party cards as battle.cpp's battleDraw(). Drawn only while a
+    // character's menu is open (task §5).
     if (C.menuOpen) {
         const Hero& h = g.party[C.menuHero];
-        static const char* const kCmd[DUN_CMD_ROWS] = { "Attack", "Skill", "Item", "Rotate" };
-        for (int i = 0; i < (int)DUN_CMD_ROWS; ++i) {
+        float trayY = btTrayY();
+        DrawRectangle(0, (int)trayY - 2, g.vw, g.vh - ((int)trayY - 2), UiCol::GUTTER);
+        DrawLine(0, (int)trayY - 2, g.vw, (int)trayY - 2, Color{ 178, 132, 62, 230 });
+        DrawLine(0, (int)trayY - 1, g.vw, (int)trayY - 1, UiCol::MAHOGANY);
+
+        drawWindow({ 2, trayY + 1, 78, 74 }, false);
+        const char* cmds[4] = { "Attack", "Skill", "Item", "Rotate" };
+        const IconId cmdIcons[4] = { ICON_SWORD1, ICON_STAR, ICON_POTION, ICON_BOOTS };
+        for (int i = 0; i < 4; i++) {
+            Rectangle r = cmdRowRect(i);
             bool sel = (C.menuStage == 0 && C.menuRow == i);
-            drawPixelPanel(cmdRowRect(i), sel);
-            drawText(kCmd[i], cmdRowRect(i).x + 4, cmdRowRect(i).y + 1,
-                     sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
+            if (sel) drawPixelPanel(r, UiCol::SADDLE, UiCol::GILD);
+            Color c = sel ? UiCol::CREAM_HI : UiCol::CREAM;
+            if (sel) drawCursor(r.x + 2, r.y + 2, UiCol::GILD_LT);
+            Texture2D& ic = g.assets.icon[cmdIcons[i]];
+            if (ic.id) {
+                DrawTexturePro(ic, { 0, 0, (float)ic.width, (float)ic.height },
+                               { r.x + 11.0f, r.y + 2.0f, 8.0f, 8.0f }, { 0, 0 }, 0.0f, WHITE);
+            }
+            drawText(cmds[i], r.x + 21, r.y + 2, c, 8);
         }
+
+        // Skill / item sub-list pops above the tray, SNES style.
         if (C.menuStage == 1 && C.menuRow == DUN_CMD_SKILL) {
+            drawWindow({ 2, trayY - 92, 178, 88 }, true);
             SpellList sl = spellsFor(h.klass, h.level);
-            for (int i = 0; i < sl.count && i < 6; ++i) {
+            for (int i = 0; i < sl.count && i < 5; i++) {
+                Rectangle r = listRowRect(i);
                 bool sel = (C.subCursor == i);
-                bool afford = h.mp >= sl.spells[i].cost;
-                drawPixelPanel(listRowRect(i), sel);
-                char line[64];
-                snprintf(line, sizeof(line), "%s  %dMP", sl.spells[i].name, sl.spells[i].cost);
-                drawText(fitText(line, 100.0f).c_str(), listRowRect(i).x + 4, listRowRect(i).y + 1,
-                         !afford ? UiCol::DISABLED : (sel ? UiCol::CREAM_HI : UiCol::CREAM), 8);
+                if (sel) { drawPixelPanel(r, UiCol::SADDLE, UiCol::GILD); drawCursor(r.x + 2, r.y + 4); }
+                const SpellDef& sp = sl.spells[i];
+                bool ok = h.mp >= sp.cost;
+                drawText(fitText(sp.name, 96.0f).c_str(), r.x + 11, r.y + 4,
+                         ok ? (sel ? UiCol::CREAM_HI : UiCol::CREAM) : UiCol::DISABLED, 8);
+                const char* schLbl = sp.ally ? (sp.aoe ? "HEAL*" : "HEAL")
+                                   : (sp.school == SCH_FIRE  ? (sp.aoe ? "FIR*" : "FIR")
+                                   : (sp.school == SCH_STORM ? (sp.aoe ? "STM*" : "STM")
+                                   : (sp.school == SCH_HOLY  ? (sp.aoe ? "HLY*" : "HLY")
+                                                             : (sp.aoe ? "PHY*" : "PHY"))));
+                Color schCol = sp.ally ? UiCol::POSITIVE
+                             : (sp.school == SCH_FIRE  ? Color{ 248, 152, 92, 255 }
+                             : (sp.school == SCH_STORM ? UiCol::MP_TEXT
+                             : (sp.school == SCH_HOLY  ? UiCol::GILD_LT
+                                                       : UiCol::MUTED)));
+                drawText(schLbl, r.x + 108, r.y + 4, ok ? schCol : UiCol::DISABLED, 8);
+                char mp[16]; snprintf(mp, sizeof(mp), "%dM", sp.cost);
+                Vector2 sz = measureText(mp, 8);
+                drawText(mp, r.x + r.width - sz.x - 3, r.y + 4,
+                         ok ? UiCol::MP_TEXT : UiCol::DANGER, 8);
             }
         } else if (C.menuStage == 1 && C.menuRow == DUN_CMD_ITEM) {
+            drawWindow({ 2, trayY - 92, 178, 88 }, true);
             std::vector<int> items = battleItems();
-            for (int i = 0; i < (int)items.size() && i < 6; ++i) {
+            int n = (int)items.size();
+            int scroll = std::max(0, std::min(C.subCursor - 4, n - 5));
+            for (int row = 0; row < 5 && scroll + row < n; row++) {
+                int i = scroll + row;
+                Rectangle r = listRowRect(row);
                 bool sel = (C.subCursor == i);
-                drawPixelPanel(listRowRect(i), sel);
-                char line[64];
-                snprintf(line, sizeof(line), "%s x%d", itemDef(items[i]).name, g.inventory[items[i]]);
-                drawText(fitText(line, 108.0f).c_str(), listRowRect(i).x + 4, listRowRect(i).y + 1,
+                if (sel) { drawPixelPanel(r, UiCol::SADDLE, UiCol::GILD); drawCursor(r.x + 2, r.y + 4); }
+                const ItemDef& idf = itemDef(items[i]);
+                if (idf.icon >= 0 && idf.icon < ICON_COUNT && g.assets.icon[idf.icon].id) {
+                    Texture2D& ic = g.assets.icon[idf.icon];
+                    DrawTexturePro(ic, { 0, 0, (float)ic.width, (float)ic.height },
+                                   { r.x + 11.0f, r.y + 3.0f, 9.0f, 9.0f }, { 0, 0 }, 0.0f, WHITE);
+                }
+                drawText(fitText(idf.name, 114.0f).c_str(), r.x + 22, r.y + 4,
                          sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
+                char q[16]; snprintf(q, sizeof(q), "x%d", itemCount(items[i]));
+                Vector2 sz = measureText(q, 8);
+                drawText(q, r.x + r.width - sz.x - 3, r.y + 4, UiCol::GILD_LT, 8);
+            }
+            if (n > 5) {
+                char sc[24]; snprintf(sc, sizeof(sc), "%d/%d", C.subCursor + 1, n);
+                float sw = measureText(sc, 8).x;
+                drawText(sc, 172.0f - sw, trayY - 12.0f, UiCol::GILD_LT, 8);
             }
         }
-        // helper line under the menu
-        const char* hint = (C.menuStage == 2)
-                             ? (C.targetAllies ? "Target: party. SPACE confirm, ESC back."
-                                               : "Target: foe. SPACE confirm, ESC back.")
-                             : "SPACE select, ESC cancel.";
-        drawText(hint, 4.0f, (float)g.vh - 7.0f, UiCol::MUTED, 8);
+
+        // Party status window: the old battle's warm espresso gilded window
+        // with saddle-leather card glow — HP/MP only (no ATB on the field).
+        drawWindow({ 81, trayY + 1, 173, 74 }, true);
+        for (int i = 0; i < 3; i++) {
+            if (!heroJoined(i)) continue;
+            const Hero& hh = g.party[i];
+            Rectangle r = allyCardRect(i);
+            float y = r.y;
+            bool act = (C.menuHero == i);
+            bool allySel = (C.menuStage == 2 && C.targetAllies && C.targetCursor == i);
+            if (act || allySel) {
+                float glow = 0.72f + 0.28f * sinf(g.totalTime * 6.0f);
+                Color border = allySel ? UiCol::POSITIVE
+                                       : Color{ 244, (unsigned char)(192 + 30 * glow), 108, 255 };
+                drawPixelPanel(r, allySel ? Color{ 44, 78, 48, 240 } : UiCol::SADDLE, border);
+            } else if (i < 2 && heroJoined(i + 1)) {
+                DrawLine(87, (int)(y + 19), 247, (int)(y + 19), Color{ 82, 52, 32, 185 });
+            }
+            Color nc = hh.ko ? UiCol::DANGER
+                     : (hh.poisoned ? UiCol::POISON
+                                    : (act ? UiCol::GILD_LT : UiCol::CREAM));
+            drawText(fitText(heroDisplayName(hh), 41.0f).c_str(), 89, y + 2, nc, 8);
+            if (hh.ko) drawText("KO", 132, y + 2, UiCol::DANGER, 8);
+            else if (hh.poisoned) drawText("PSN", 132, y + 2, UiCol::POISON, 8);
+            if (!hh.ko) {
+                char mp[24]; snprintf(mp, sizeof(mp), "MP%d", hh.mp);
+                drawText(mp, 160, y + 2, UiCol::MP_TEXT, 8);
+            }
+            char hp[32]; snprintf(hp, sizeof(hp), "%d/%d", hh.hp, hh.maxHp);
+            Vector2 hsz = measureText(hp, 8);
+            float hpPct = (float)hh.hp / std::max(1, hh.maxHp);
+            Color hpTxt = hh.ko ? UiCol::DANGER
+                        : (hpPct <= 0.25f ? UiCol::DANGER : UiCol::CREAM);
+            drawText(hp, 246.0f - hsz.x, y + 2, hpTxt, 8);
+            Color hpCol = hh.poisoned ? UiCol::POISON
+                        : (hpPct <= 0.25f ? UiCol::HP_CRIT
+                        : (hpPct <= 0.50f ? UiCol::HP_WARN
+                                          : UiCol::HP_GREEN));
+            drawBar(89, y + 12, 86, 4, hpPct, hpCol, UiCol::BAR_BACK);
+            drawBar(178, y + 12, 28, 4, (float)hh.mp / std::max(1, hh.maxMp),
+                    UiCol::MP_BLUE, UiCol::BAR_BACK);
+        }
     }
 
     if (C.logT > 0.0f && !C.logLine.empty()) {

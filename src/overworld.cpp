@@ -137,12 +137,6 @@ static bool overworldCombatUpdate(float dt) {
     duncombatSetCam(g.camX, g.camY);
     duncombatUpdate(dt);
     if (!duncombatSession()) return false;   // fight resolved and handed the map back
-    if (!duncombatBusy()) {
-        // A dungeon-owned session can never surface here; leave defensively.
-        duncombatLeave();
-        apfa::owPrefetchAround(g.worldSeed, (int)floorf(g.px), (int)floorf(g.py));
-        return false;
-    }
     g.moving = false;
     g.px = (float)duncombatLeaderTx() + 0.5f;
     g.py = (float)duncombatLeaderTy() + 0.5f;
