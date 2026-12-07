@@ -1316,8 +1316,9 @@ void generateFloor() {
     else if (D.theme == TH_FROST) mobCount = std::max(2, std::min(2 + D.floor, 5));
     else if (D.theme == TH_HEATH) mobCount = std::min(4 + D.floor, 7);
     else if (D.theme == TH_CRYPT) mobCount = std::min(3 + D.floor, 6);
+    mobCount *= 2;
     guard = 0;
-    while (placedMobs < mobCount && guard++ < 60) {
+    while (placedMobs < mobCount && guard++ < 180) {
         const Room& r = rooms[(int)(rng.next() % (uint32_t)rooms.size())];
         int mx = rng.range(r.x, r.x + r.w - 1);
         int my = rng.range(r.y, r.y + r.h - 1);

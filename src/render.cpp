@@ -110,9 +110,7 @@ void drawToast() {
     float w = std::min((float)(g.vw - 12), tw + 18.0f);
     float h = 9.0f + 10.0f * lines.size();
     float x = floorf(g.vw * 0.5f - w * 0.5f);
-    // Sit below the top HUD furniture (zone window y5-25, MAP/MENU chips and the
-    // centred region banner around y26-44) so a toast never overlaps them.
-    float y = g.mode == MODE_DUNGEON ? 116.0f : 84.0f;
+    float y = 5.0f;
     DrawRectangle((int)x + 2, (int)y + 2, (int)w, (int)h, Fade(UiCol::GUTTER, 0.55f * a));
     DrawRectangle((int)x, (int)y, (int)w, (int)h, Fade(UiCol::CARD, 0.96f * a));
     DrawRectangleLines((int)x, (int)y, (int)w, (int)h, Fade(UiCol::GUTTER, a));

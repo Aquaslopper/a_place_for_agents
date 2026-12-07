@@ -160,13 +160,17 @@ void trySpawnOwMob() {
                     (float)GetRandomValue(0, (int)((OW_MOB_SPAWN_MAX - OW_MOB_SPAWN_MIN) * 100.0f)) * 0.01f;
         int tx = (int)floorf(g.px + cosf(ang) * rad);
         int ty = (int)floorf(g.py + sinf(ang) * rad);
+        // Account for the actual camera and viewport, including sprite overhang.
+        float sx = tx * TILE - g.camX, sy = ty * TILE - g.camY;
+        if (sx + 2 * TILE >= 0 && sx - TILE < g.vw &&
+            sy + 2 * TILE >= 0 && sy - 2 * TILE < g.vh) continue;
         if (!owClickWalkable(false, tx, ty)) continue;      // land mobs only
         apfa::OwSiteInfo site;
         bool complete = true;
         if (apfa::owNearestSiteCached(g.worldSeed, tx, ty, 4, site,
                                       true, false, &complete) && complete)
             continue;                                        // never at a settlement
-        int zone = std::max(1, apfa::owDangerTier(tx, ty) * 2 - 1);
+        int zone = zoneLevelAt(tx + 0.5f, ty + 0.5f);
         OwRoamMob& m = owMobs[slot];
         m.id = OW_MOB_ID_BASE | (++owMobSerial);
         m.kind = (int)rollBiomeEnemy(tx, ty, zone);
@@ -232,6 +236,7 @@ void overworldUpdate(float dt) {
                        std::max(1, apfa::owDangerTier(itx, ity) * 2 - 1),
                        0, 0, true);
     }
+    bool combatMenuHadInput = duncombatMenuOpen();
     overworldCombatUpdate(dt);
     overworldMobsUpdate(dt);
     // One party tile-cross = one enemy step (dungeon rule).
@@ -257,8 +262,8 @@ void overworldUpdate(float dt) {
     }
 
     // Pause menu (ESC / Tab / X / right-click)
-    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_X) ||
-        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON)) {
+    if (!combatMenuHadInput && (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) || IsKeyPressed(KEY_X) ||
+        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON))) {
         openPauseMenu(MODE_OVERWORLD);
         return;
     }
