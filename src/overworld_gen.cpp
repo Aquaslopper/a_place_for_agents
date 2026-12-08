@@ -2428,6 +2428,40 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         }
     }
 
+    // Keep the original locations, and add discoverable sites throughout each
+    // continent. A pair near Elmswick is visible on its overview map.
+    for (int kind = 0; kind < 2; ++kind) {
+        const std::uint32_t salt = kind == 0 ? 0x4D414E32u : 0x53505232u;
+        const std::uint32_t regionSeed = owHash2(rx, ry, seed ^ salt);
+        for (int area = start ? 0 : 1; area <= 4; ++area) {
+            const bool nearStart = area == 0;
+            const int quadrant = area - 1;
+            for (int attempt = 0; attempt < 4096; ++attempt) {
+                std::uint32_t h = owHash2(attempt, area, regionSeed);
+                int x = nearStart ? (int)(h % 89u) - 44
+                                  : (quadrant % 2 ? 0 : -HALF + 4) + (int)(h % (HALF - 4));
+                int y = nearStart ? (int)((h >> 16) % 51u) - 25
+                                  : (quadrant / 2 ? 0 : -HALF + 4) + (int)((h >> 16) % (HALF - 4));
+                if (!mainLand[ridx(x, y)]) continue;
+                OwTileKind tile = static_cast<OwTileKind>(R.kind[ridx(x, y)]);
+                if (isWaterKind(tile) || isMountainKind(tile) || tile == OWT_SWAMP) continue;
+                bool clear = true;
+                for (const auto& p : plans) {
+                    int dx = p.x - x, dy = p.y - y;
+                    if (dx * dx + dy * dy < 64) { clear = false; break; }
+                }
+                if (!clear) continue;
+                SitePlan p{};
+                p.type = kind == 0 ? OWS_MANSION : OWS_HOT_SPRING;
+                p.x = x; p.y = y;
+                p.seed = owHash2(x + rx * REGION, y + ry * REGION, seed ^ salt);
+                p.fixedName = kind == 0 ? "Mansion" : "Hot Spring";
+                plans.push_back(p);
+                break;
+            }
+        }
+    }
+
     // ---- pack into OwSiteInfo, clear pads
     std::vector<int> siteComp;
     siteComp.reserve(plans.size());

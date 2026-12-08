@@ -548,6 +548,20 @@ void worldDrawOverworld() {
             const auto& s = sites[it.idx];
             float cx = ((float)s.tx + 0.5f) * TILE - camXi;
             float fy = (float)((s.ty + 1) * TILE) - camYi;
+            if (s.type == apfa::OWS_MANSION) {
+                int x = (int)cx, y = (int)fy;
+                DrawEllipse(x, y - 1, 9, 2, Fade(BLACK, 0.34f));
+                DrawRectangle(x - 7, y - 10, 14, 9, Color{ 147, 142, 139, 255 });
+                DrawTriangle({(float)x - 9, (float)y - 10}, {(float)x + 9, (float)y - 10},
+                             {(float)x, (float)y - 18}, Color{ 62, 72, 88, 255 });
+                DrawRectangle(x - 5, y - 8, 3, 3, Color{ 224, 205, 145, 255 });
+                DrawRectangle(x + 2, y - 8, 3, 3, Color{ 224, 205, 145, 255 });
+                DrawRectangle(x - 1, y - 5, 3, 4, Color{ 65, 53, 55, 255 });
+                float dx = g.px - (s.tx + 0.5f), dy = g.py - (s.ty + 0.5f);
+                if (dx * dx + dy * dy < 5.5f * 5.5f)
+                    drawWorldLabel(s.name.c_str(), cx, fy - 32.0f, Color{ 255, 195, 165, 255 }, 8);
+                continue;
+            }
             if (s.type == apfa::OWS_HOT_SPRING) {
                 DrawEllipse((int)cx, (int)fy - 5, 8, 5, Color{ 110, 104, 84, 255 });
                 DrawEllipse((int)cx, (int)fy - 6, 6, 3, Color{ 88, 182, 207, 255 });
@@ -745,6 +759,7 @@ void worldDrawOverviewMap() {
         if (s.tx < startTx || s.tx >= startTx + mapCols || s.ty < startTy || s.ty >= startTy + mapRows) continue;
         int sx = (int)(ox + (s.tx - startTx) * cellPx + 1);
         int sy = (int)(oy + (s.ty - startTy) * cellPx + 1);
+        if (s.type == apfa::OWS_MANSION || s.type == apfa::OWS_HOT_SPRING) continue;
         if (apfa::owIsSettlement(s.type)) {
             Color c = (s.type == apfa::OWS_CITY || s.isStartTown)
                     ? Color{ 255, 224, 96, 255 } : Color{ 255, 194, 112, 255 };
@@ -754,6 +769,18 @@ void worldDrawOverviewMap() {
             DrawRectangle(sx - 1, sy - 1, 4, 4, Color{ 22, 12, 14, 255 });
             DrawRectangle(sx, sy, 2, 2, Color{ 235, 92, 92, 255 });
         }
+    }
+
+    // Draw these last so their distinctive markers remain visible among sites.
+    for (const auto& s : sites) {
+        if (s.type != apfa::OWS_MANSION && s.type != apfa::OWS_HOT_SPRING) continue;
+        if (s.tx < startTx || s.tx >= startTx + mapCols || s.ty < startTy || s.ty >= startTy + mapRows) continue;
+        int sx = (int)(ox + (s.tx - startTx) * cellPx + 1);
+        int sy = (int)(oy + (s.ty - startTy) * cellPx + 1);
+        Color c = s.type == apfa::OWS_MANSION ? Color{ 218, 145, 245, 255 }
+                                               : Color{ 100, 235, 245, 255 };
+        DrawRectangle(sx - 3, sy - 3, 7, 7, Color{ 20, 16, 24, 255 });
+        DrawRectangle(sx - 2, sy - 2, 5, 5, c);
     }
 
     // Blinking player marker at center
@@ -775,12 +802,15 @@ void worldDrawOverviewMap() {
     legendItem(Color{ 255, 224, 96, 255 }, "Town");
     legendItem(Color{ 235, 92, 92, 255 }, "Dungeon");
     legendItem(WHITE, "You");
+    ly += 13.0f;
+    lx = ox + 4.0f;
+    legendItem(Color{ 218, 145, 245, 255 }, "Mansion");
+    legendItem(Color{ 100, 235, 245, 255 }, "Spring");
 
     if (cache.regionNamed) {
-        float ly2 = ly + 13.0f;
-        drawText(cache.region.c_str(),
-                 ox + (float)mapW - measureText(cache.region.c_str(), 8).x - 2, ly2,
-                 Color{ 180, 220, 255, 255 }, 8);
+        float regionX = ox + (float)mapW - measureText(cache.region.c_str(), 8).x - 2;
+        if (regionX >= lx - 12.0f)
+            drawText(cache.region.c_str(), regionX, ly, Color{ 180, 220, 255, 255 }, 8);
     }
 }
 
