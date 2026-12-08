@@ -628,8 +628,9 @@ static bool openTownChest(const apfa::TownChest& c) {
     playSoundIf(g.assets.treasure);
     std::string msg;
     if (c.item >= 0 && c.item < IT_COUNT) {
-        addItem(c.item, c.amount, true);
-        msg = std::string("Found ") + itemDef(c.item).name + "!";
+        int loot = rollLootVariant(c.item);
+        addItem(loot, c.amount, true);
+        msg = std::string("Found ") + itemDef(loot).name + "!";
     } else {
         g.gil += c.gil;
         msg = "Found " + formatGil(c.gil) + "!";

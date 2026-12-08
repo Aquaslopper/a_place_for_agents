@@ -277,8 +277,9 @@ void killFoe(int idx) {
     }
     if (f.drop >= 0 && f.drop < IT_COUNT && f.drop != IT_CROWN &&
         GetRandomValue(0, 99) < f.dropChance) {
-        addItem(f.drop, 1, true);
-        pushToast(std::string("Found ") + itemDef(f.drop).name + "!");
+        int loot = rollLootVariant(f.drop);
+        addItem(loot, 1, true);
+        pushToast(std::string("Found ") + itemDef(loot).name + "!");
     }
     if (f.boss) {
         g.bossDefeated = true;
@@ -338,7 +339,7 @@ bool physicalTileReach(int slot, int tx, int ty) {
         if (dx == fx * distance && dy == fy * distance) return true;
 
     // Preserve the existing additional cardinal range for bows.
-    int weapon = g.party[slot].weapon;
+    int weapon = itemBaseId(g.party[slot].weapon);
     int bowRange = weapon == IT_HUNTER_BOW ? 3 : weapon == IT_ELVEN_BOW ? 4 : 0;
     return bowRange > 0 && (dx == 0 || dy == 0) &&
            std::abs(dx) + std::abs(dy) <= bowRange &&
@@ -1350,8 +1351,8 @@ void duncombatDrawOverlay(float camX, float camY) {
         bool showBomb = C.menuRow == DUN_CMD_ITEM && C.menuStage == 2 && C.pendingItem == IT_SMOKE_BOMB;
         if (showAttack || showSpell || showBomb) {
             int slot = C.menuHero, range = showAttack ? slot + 1 : 5;
-            if (showAttack && g.party[slot].weapon == IT_HUNTER_BOW) range = std::max(range, 3);
-            if (showAttack && g.party[slot].weapon == IT_ELVEN_BOW) range = std::max(range, 4);
+            if (showAttack && itemBaseId(g.party[slot].weapon) == IT_HUNTER_BOW) range = std::max(range, 3);
+            if (showAttack && itemBaseId(g.party[slot].weapon) == IT_ELVEN_BOW) range = std::max(range, 4);
             int hx = C.trail[slot].tx, hy = C.trail[slot].ty;
             for (int dy = -range; dy <= range; ++dy) for (int dx = -range; dx <= range; ++dx) {
                 int tx = hx + dx, ty = hy + dy;
@@ -1507,7 +1508,7 @@ Rectangle allyCardRect(int i) {
 
 std::vector<int> battleItems() {
     std::vector<int> out;
-    for (int i = 0; i < IT_COUNT; ++i)
+    for (int i = 0; i < IT_BASE_COUNT; ++i)
         if (g.inventory[i] > 0 && itemDef(i).kind == IK_CONSUMABLE) out.push_back(i);
     return out;
 }

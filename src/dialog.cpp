@@ -361,6 +361,21 @@ static std::vector<int> shopStock() {
     auto pushUnique = [&](int id) {
         if (std::find(stock.begin(), stock.end(), id) == stock.end()) stock.push_back(id);
     };
+    auto withVariants = [&]() {
+        static std::vector<int> lastStock, expanded;
+        if (lastStock != stock) {
+            lastStock = stock;
+            expanded.clear();
+            for (int id : stock) {
+                expanded.push_back(id);
+                for (int bonus = 2; bonus <= 10; ++bonus) {
+                    int variant = itemVariantId(id, bonus);
+                    if (variant != id) expanded.push_back(variant);
+                }
+            }
+        }
+        return expanded;
+    };
     int tier = townActive() ? townDangerTier() : std::max(1, (zoneLevelAt(g.px, g.py) + 1) / 2);
     int zl = townActive() ? (tier * 2 - 1) : zoneLevelAt(g.px, g.py);
     int clim = townActive() ? townClimate() : 0; // 0=temperate, 1=sand, 2=snow (matches OwClimate)
@@ -415,7 +430,7 @@ static std::vector<int> shopStock() {
             pushUnique(IT_RING_SAGE);
             pushUnique(IT_RUNE_BLADE);
         }
-        return stock;
+        return withVariants();
     }
 
     // ---- General Town Shop: provisions, basics, regional accessories & tiered gear
@@ -460,7 +475,7 @@ static std::vector<int> shopStock() {
         pushUnique(IT_SAPPHIRE_BROOCH);
         pushUnique(IT_FROST_BRAND);
     }
-    return stock;
+    return withVariants();
 }
 
 static std::vector<int> equippableForSlot(int slot) {

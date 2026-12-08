@@ -321,8 +321,9 @@ static void applyFoeHit(BattleFx& e) {
             B.kingKilled = true;
         } else if (f.drop >= 0 && f.drop < IT_COUNT && f.drop != IT_CROWN &&
                    GetRandomValue(0, 99) < f.dropChance) {
-            addItem(f.drop, 1, true);
-            B.rewards.push_back(std::string("Found ") + itemDef(f.drop).name + "!");
+            int loot = rollLootVariant(f.drop);
+            addItem(loot, 1, true);
+            B.rewards.push_back(std::string("Found ") + itemDef(loot).name + "!");
         }
     }
 }
@@ -845,7 +846,7 @@ static void runEnemyTurn(int fi) {
 // ================================================================ hero actions
 static std::vector<int> usableBattleItems() {
     std::vector<int> out;
-    for (int i = 0; i < IT_COUNT; i++)
+    for (int i = 0; i < IT_BASE_COUNT; i++)
         if (g.inventory[i] > 0 && itemDef(i).kind == IK_CONSUMABLE) out.push_back(i);
     return out;
 }

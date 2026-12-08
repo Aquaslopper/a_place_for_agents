@@ -105,7 +105,8 @@ enum ItemId {
     IT_SHIELD_BUCKLER, IT_SHIELD_SILVER, IT_SHIELD_MYTHRIL, IT_SHIELD_DRAGON,
     // accessories (+4)
     IT_FEATHER_CHARM, IT_RUBY_PENDANT, IT_SAPPHIRE_BROOCH, IT_HERO_CREST,
-    IT_COUNT
+    IT_BASE_COUNT,
+    IT_COUNT = IT_BASE_COUNT + IT_BASE_COUNT * 9
 };
 enum ItemKind { IK_CONSUMABLE, IK_WEAPON, IK_SHIELD, IK_ARMOR, IK_ACCESSORY, IK_KEY };
 struct ItemDef {
@@ -124,6 +125,9 @@ struct ItemDef {
 };
 
 const ItemDef& itemDef(int id);
+int itemBaseId(int id);
+int itemVariantId(int baseId, int bonus);
+int rollLootVariant(int itemId);
 
 // ============================================================== heroes
 // Keep 0..2 stable for legacy save compatibility.

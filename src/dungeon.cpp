@@ -2153,8 +2153,9 @@ static void giveChestLoot(const DunChest& c) {
         snprintf(buf, sizeof(buf), "Found %d gil!", c.gil);
         pushToast(buf);
     } else if (c.item >= 0) {
-        addItem(c.item, c.amount);
-        const ItemDef& d = itemDef(c.item);
+        int loot = rollLootVariant(c.item);
+        addItem(loot, c.amount);
+        const ItemDef& d = itemDef(loot);
         char buf[96];
         if (c.amount > 1) snprintf(buf, sizeof(buf), "Found %s x%d!", d.name, c.amount);
         else snprintf(buf, sizeof(buf), "Found %s!", d.name);
