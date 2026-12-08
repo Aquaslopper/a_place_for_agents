@@ -2404,6 +2404,30 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         }
     }
 
+    // A separate seeded hot spring on the starting continent.
+    if (start) {
+        for (int attempt = 0; attempt < 4096; ++attempt) {
+            std::uint32_t h = owHash2(attempt, 0, seed ^ 0x53505247u);
+            int x = (int)(h % (REGION - 8)) - HALF + 4;
+            int y = (int)((h >> 16) % (REGION - 8)) - HALF + 4;
+            if (!mainLand[ridx(x, y)]) continue;
+            OwTileKind kind = static_cast<OwTileKind>(R.kind[ridx(x, y)]);
+            if (isWaterKind(kind) || isMountainKind(kind) || kind == OWT_SWAMP) continue;
+            bool clear = true;
+            for (const auto& p : plans) {
+                int dx = p.x - x, dy = p.y - y;
+                if (dx * dx + dy * dy < 100) { clear = false; break; }
+            }
+            if (!clear) continue;
+            SitePlan p{};
+            p.type = OWS_HOT_SPRING; p.x = x; p.y = y;
+            p.seed = owHash2(x, y, seed ^ 0x53505247u);
+            p.fixedName = "Hot Spring";
+            plans.push_back(p);
+            break;
+        }
+    }
+
     // ---- pack into OwSiteInfo, clear pads
     std::vector<int> siteComp;
     siteComp.reserve(plans.size());

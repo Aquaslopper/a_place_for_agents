@@ -83,6 +83,8 @@ struct Dungeon {
     uint32_t seed = 0;
     bool startCavern = false;
     bool graveyard = false;
+    bool hotSpring = false;
+    float bathTime = 0.0f;
     uint64_t wave = 0, waiting = 0;
     float spawnDelay = 2.0f, spawnPoll = 0.0f;
     int spawnCursor = 0, lastAlive = 0;
@@ -104,7 +106,7 @@ struct Dungeon {
     std::vector<std::pair<int, int>> path;
     bool pendingInteract = false;
     uint64_t pendingChestId = 0;
-    int pendingKind = 0;            // 0 = any, 2 = rune stone only, 3 = stairs only
+    int pendingKind = 0;            // 0 = any, 2 = rune, 3 = stairs, 4 = spring
     float clickFlashT = 0, clickFlashX = 0, clickFlashY = 0;
 };
 Dungeon D;
@@ -1950,7 +1952,18 @@ static void centerDungeonCamera() {
 }
 
 void generateAndEnterFloor(bool fromBelow = false) {
-    if (D.graveyard) {
+    if (D.hotSpring) {
+        D.F = DunFloor{};
+        D.F.w = 20; D.F.h = 16;
+        D.F.tiles.assign((size_t)D.F.w * D.F.h, DT_FLOOR);
+        D.F.surf.assign(D.F.tiles.size(), DS_NONE);
+        for (int y = 0; y < D.F.h; ++y)
+            for (int x = 0; x < D.F.w; ++x)
+                if (x == 0 || y == 0 || x == D.F.w - 1 || y == D.F.h - 1 ||
+                    (x >= 6 && x <= 13 && y >= 4 && y <= 8))
+                    D.F.tiles[dIdx(x, y, D.F.w)] = DT_WALL;
+        D.F.entryTx = 10; D.F.entryTy = 14;
+    } else if (D.graveyard) {
         D.F = DunFloor{};
         D.F.w = 20; D.F.h = 18;
         D.F.tiles.assign((size_t)D.F.w * D.F.h, DT_WALL);
@@ -2038,12 +2051,13 @@ void enterDungeon(int siteTx, int siteTy, bool startCavern) {
     enterDungeonNamed(siteTx, siteTy, startCavern, nullptr, -1);
 }
 
-void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* customName, int forcedTheme, bool graveyard) {
+void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* customName, int forcedTheme, bool graveyard, bool hotSpring) {
     D = Dungeon{};
     D.active = true;
     D.siteTx = siteTx; D.siteTy = siteTy;
     D.startCavern = startCavern;
     D.graveyard = graveyard;
+    D.hotSpring = hotSpring;
     auto fc = apfa::owFrontierCavern(g.worldSeed);
     D.frontierCavern = (!startCavern && siteTx == fc.tx && siteTy == fc.ty);
     g.onShip = false;
@@ -2060,7 +2074,7 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     else if (forcedTheme >= 0 && forcedTheme < TH_COUNT) D.theme = forcedTheme;
     else if (startCavern) D.theme = TH_MOSSY;
     else D.theme = themeForSite(siteTx, siteTy, D.seed);
-    D.themeName = dunThemeName(D.theme);
+    D.themeName = hotSpring ? "Hot Spring" : dunThemeName(D.theme);
     // Tight classic SNES scale expanded by MORE dungeon levels instead of empty room sprawl!
     //   startCavern: 3 tight floors | near (tier 1-2): 3-4 | mid (tier 3-4): 4-5 | deep (tier 5+): 5-6
     int baseFloors = startCavern ? 3 : (3 + (tier >= 3 ? 1 : 0) + (tier >= 5 ? 1 : 0) + (int)((D.seed >> 9) & 1u));
@@ -2069,7 +2083,7 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
             baseFloors = std::min(6, baseFloors + ((D.seed & 1u) ? 1 : 0));
         baseFloors = std::max(3, std::min(6, baseFloors));
     }
-    D.floors = graveyard ? 1 : baseFloors;
+    D.floors = (graveyard || hotSpring) ? 1 : baseFloors;
     D.floor = 0;
     clearWalkTargets();   // arriving by auto-walk must not resume inside the cave
     if (customName && customName[0]) D.name = customName;
@@ -2198,6 +2212,12 @@ static void giveChestLoot(const DunChest& c) {
 }
 
 static void dungeonInteract(bool silent, uint64_t chestId = 0, int pendingKind = 0) {
+    if (D.hotSpring && !chestId && (pendingKind == 0 || pendingKind == 4) &&
+        D.px >= 5.0f && D.px <= 15.0f && D.py >= 3.0f && D.py <= 10.0f) {
+        D.path.clear();
+        D.bathTime = 4.0f;
+        return;
+    }
     // Rune stones are non-solid, reachable switches. Their positions are made
     // from this dungeon's seed, and both are shown on the discovered map.
     if ((pendingKind == 0 || pendingKind == 2) && !chestId && !guardianCleared()) {
@@ -2281,12 +2301,19 @@ static void dungeonInteract(bool silent, uint64_t chestId = 0, int pendingKind =
             return;
         }
     }
-    if (!silent && pendingKind == 0) pushToast("The dark listens.");
+    if (!silent && pendingKind == 0 && !D.hotSpring) pushToast("The dark listens.");
 }
 
 const char* dungeonPrompt() {
     if (!D.active || g.mode != MODE_DUNGEON) return nullptr;
     static char buf[96];
+    if (D.hotSpring) {
+        if (D.bathTime > 0.0f) return "";
+        if (D.px >= 5.0f && D.px <= 15.0f && D.py >= 3.0f && D.py <= 10.0f)
+            return "Bathe in the hot spring";
+        float dx = D.F.entryTx + 0.5f - D.px, dy = D.F.entryTy + 0.5f - D.py;
+        return dx * dx + dy * dy < 1.3f * 1.3f ? "Leave the hot spring" : "Hot Spring";
+    }
     if (!guardianCleared()) {
         for (size_t i = 0; i < D.F.runes.size(); ++i) {
             float dx = D.F.runes[i].first + 0.5f - D.px, dy = D.F.runes[i].second + 0.5f - D.py;
@@ -2366,6 +2393,24 @@ static void dungeonClickMove() {
     // Clicking any of the three heroes opens that hero's old battle menu.
     int hslot = duncombatPartySlotAt(tx, ty);
     if (hslot >= 0) { duncombatSelectHero(hslot); return; }
+    if (D.hotSpring && tx >= 6 && tx <= 13 && ty >= 4 && ty <= 8) {
+        if (D.px >= 5.0f && D.px <= 15.0f && D.py >= 3.0f && D.py <= 10.0f) {
+            dungeonInteract(false, 0, 4);
+            return;
+        }
+        const int approaches[4][2] = {{tx, 3}, {tx, 9}, {5, ty}, {14, ty}};
+        std::vector<std::pair<int, int>> best;
+        for (const auto& approach : approaches) {
+            std::vector<std::pair<int, int>> path;
+            if (dunFindPath((int)floorf(D.px), (int)floorf(D.py), approach[0], approach[1], path) &&
+                !path.empty() && (best.empty() || path.size() < best.size())) best = std::move(path);
+        }
+        if (!best.empty()) {
+            D.path = std::move(best);
+            D.pendingInteract = false; D.pendingChestId = 0; D.pendingKind = 4;
+        } else pulseBlocked();
+        return;
+    }
     // Clicking a chest walks up to it, then opens it.
     for (size_t i = 0; i < D.F.chests.size(); i++) {
         const DunChest& c = D.F.chests[i];
@@ -2458,6 +2503,20 @@ void dungeonUpdate(float dt) {
     if (g.blockedFx > 0) g.blockedFx = std::max(0.0f, g.blockedFx - dt * 2.0f);
     if (g.shakeT > 0) g.shakeT = std::max(0.0f, g.shakeT - dt);
     if (!D.active) { duncombatLeave(); return; }
+    if (D.hotSpring && D.bathTime > 0.0f) {
+        D.bathTime = std::max(0.0f, D.bathTime - dt);
+        if (D.bathTime == 0.0f) {
+            for (int i = 0; i < 3; ++i) {
+                if (!heroJoined(i)) continue;
+                Hero& h = g.party[i];
+                h.hp = h.maxHp; h.mp = h.maxMp;
+                h.ko = false; h.poisoned = false;
+            }
+            playSoundIf(g.assets.heal);
+            pushToast("The party is fully refreshed!");
+        }
+        return;
+    }
     g.encounterGrace = std::max(0.0f, g.encounterGrace - dt);
     D.clickFlashT = std::max(0.0f, D.clickFlashT - dt);
     D.F.mobs.erase(std::remove_if(D.F.mobs.begin(), D.F.mobs.end(),
@@ -2747,6 +2806,61 @@ void dungeonDraw() {
     }
     float camX = roundf(D.camX - shakeX);
     float camY = roundf(D.camY - shakeY);
+    if (D.hotSpring) {
+        ClearBackground(Color{ 45, 89, 48, 255 });
+        for (int y = 0; y < D.F.h; ++y) for (int x = 0; x < D.F.w; ++x) {
+            float sx = x * TILE - camX, sy = y * TILE - camY;
+            if (sx < -TILE || sy < -TILE || sx > g.vw || sy > g.vh) continue;
+            Texture2D& grass = g.assets.grassTile[(x + y) & 1];
+            if (grass.id) DrawTexturePro(grass, {0, 0, 16, 16}, {sx, sy, 16, 16}, {0, 0}, 0, WHITE);
+        }
+        // A stone rim surrounds the tiled water, visible in the open air.
+        int left = (int)(6 * TILE - camX), top = (int)(4 * TILE - camY);
+        DrawRectangle(left - 4, top - 4, 8 * TILE + 8, 5 * TILE + 8, Color{105, 110, 94, 255});
+        DrawRectangleLines(left - 3, top - 3, 8 * TILE + 6, 5 * TILE + 6, Color{167, 171, 143, 255});
+        for (int y = 0; y < 5; ++y) for (int x = 0; x < 8; ++x) {
+            if (g.assets.waterTile.id)
+                DrawTexturePro(g.assets.waterTile, {0, 0, 16, 16},
+                               {(float)(left + x * TILE), (float)(top + y * TILE), 16, 16}, {0, 0}, 0, WHITE);
+            else DrawRectangle(left + x * TILE, top + y * TILE, TILE, TILE, Color{75, 160, 185, 255});
+        }
+        // Native-size tree sprites frame the clearing without a roof or walls.
+        Texture2D& tree = g.assets.tree[0];
+        if (tree.id) {
+            for (int x = 1; x < D.F.w; x += 3) {
+                float sx = x * TILE - camX;
+                for (int y : {1, 15}) {
+                    float fy = y * TILE - camY;
+                    DrawTexture(tree, (int)(sx - tree.width / 2), (int)(fy - tree.height), WHITE);
+                }
+            }
+        }
+        if (D.bathTime > 0.0f) {
+            for (int i = 0; i < 3; ++i) {
+                if (!heroJoined(i)) continue;
+                float cx = left + 28.0f + i * 36.0f;
+                float waterline = top + 45.0f + (float)((int)(g.totalTime * 2 + i) & 1);
+                drawHeroWalkSprite(g.party[i], 0, 0,
+                                   {floorf(cx - 12), floorf(waterline - 22), 24, 32});
+                // Cover the lower sprite with water to show the party soaking.
+                DrawRectangle((int)cx - 12, (int)waterline, 24, 10, Color{75, 160, 185, 255});
+                DrawLine((int)cx - 10, (int)waterline, (int)cx + 10, (int)waterline, Color{174, 225, 224, 255});
+            }
+        } else {
+            for (int i = 0; i < 3; ++i)
+                if (heroJoined(i)) duncombatDrawHero(i, camX, camY);
+        }
+        if (D.bathTime <= 0.0f) {
+            if (D.px >= 5.0f && D.px <= 15.0f && D.py >= 3.0f && D.py <= 10.0f)
+                drawWorldLabel("E: Bathe", left + 4 * TILE, top - 16.0f, WHITE, 8);
+            float dx = D.F.entryTx + 0.5f - D.px, dy = D.F.entryTy + 0.5f - D.py;
+            if (dx * dx + dy * dy < 1.3f * 1.3f)
+                drawWorldLabel("E: Leave", D.F.entryTx * TILE + 8.0f - camX,
+                               D.F.entryTy * TILE - camY - 28.0f, WHITE, 8);
+        }
+        if (g.mode == MODE_DUNGEON) drawToast();
+        return;
+    }
     ThemeVis vis = themeVisual(D.theme);
     // Pure crisp SNES void black matching our harmonized 47-mask ceiling rim caps
     ClearBackground(Color{ 8, 9, 13, 255 });
@@ -3097,10 +3211,11 @@ const char* dungeonThemeName() { return D.active ? D.themeName.c_str() : ""; }
 const char* dungeonFullName() {
     static char buf[128];
     if (!D.active) return "";
+    if (D.hotSpring) return D.name.c_str();
     snprintf(buf, sizeof(buf), "%s — %s", D.name.c_str(), D.themeName.c_str());
     return buf;
 }
 MusicCue dungeonMusicCue() {
-    if (!D.active) return MUS_FEN;
+    if (!D.active || D.hotSpring) return MUS_FEN;
     return dunThemeMusic(D.theme);
 }

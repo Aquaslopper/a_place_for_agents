@@ -83,7 +83,8 @@ static OwSiteKind toLegacySiteKind(apfa::OwSiteType t) {
         case apfa::OWS_CITY:   return OW_SITE_TOWN;
         case apfa::OWS_CASTLE: return OW_SITE_CASTLE;
         case apfa::OWS_CAVE:
-        case apfa::OWS_MANSION: return OW_SITE_DUNGEON;
+        case apfa::OWS_MANSION:
+        case apfa::OWS_HOT_SPRING: return OW_SITE_DUNGEON;
         case apfa::OWS_TOWER:  return OW_SITE_TOWER;
         case apfa::OWS_TEMPLE: return OW_SITE_TEMPLE;
         case apfa::OWS_RUINS:  return OW_SITE_RUINS;
@@ -269,6 +270,11 @@ bool worldEnterSiteAt(int tx, int ty) {
             { -1, "Ridge Overlook",
               "By the overlook telemetry box you recover a locked parts case: an Iron Sword and 2x Hi-Potion!" }
         }, DLG_NONE);
+        return true;
+    }
+
+    if (site.type == apfa::OWS_HOT_SPRING) {
+        enterDungeonNamed(site.tx, site.ty, false, site.name.c_str(), -1, false, true);
         return true;
     }
 
@@ -540,10 +546,20 @@ void worldDrawOverworld() {
     for (const auto& it : list) {
         if (it.kind == 0) {
             const auto& s = sites[it.idx];
-            Texture2D* tex = siteIconTexture(s);
-            if (!tex || tex->id == 0) continue;
             float cx = ((float)s.tx + 0.5f) * TILE - camXi;
             float fy = (float)((s.ty + 1) * TILE) - camYi;
+            if (s.type == apfa::OWS_HOT_SPRING) {
+                DrawEllipse((int)cx, (int)fy - 5, 8, 5, Color{ 110, 104, 84, 255 });
+                DrawEllipse((int)cx, (int)fy - 6, 6, 3, Color{ 88, 182, 207, 255 });
+                DrawRectangle((int)cx - 2, (int)fy - 13, 1, 3, Color{ 228, 240, 234, 255 });
+                DrawRectangle((int)cx + 2, (int)fy - 15, 1, 4, Color{ 228, 240, 234, 255 });
+                float dx = g.px - (s.tx + 0.5f), dy = g.py - (s.ty + 0.5f);
+                if (dx * dx + dy * dy < 5.5f * 5.5f)
+                    drawWorldLabel(s.name.c_str(), cx, fy - 29.0f, Color{ 195, 235, 245, 255 }, 8);
+                continue;
+            }
+            Texture2D* tex = siteIconTexture(s);
+            if (!tex || tex->id == 0) continue;
             // Warm sodium flood pool under paddock/checkpoint sites at night
             DrawEllipse((int)cx, (int)fy - 1, (float)tex->width * 0.42f, 2.5f, Fade(BLACK, 0.34f));
             DrawTexturePro(*tex, { 0, 0, (float)tex->width, (float)tex->height },
