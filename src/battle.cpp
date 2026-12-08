@@ -886,7 +886,8 @@ static void executeHeroAttack(int hi, int fi) {
     bool crit = false;
     ElemRank rank = enemyElemRank(B.foes[fi].kind, SCH_PHYS);
     float mult = enemyElemMult(B.foes[fi].kind, SCH_PHYS);
-    int dmg = physicalDamage(heroAtk(h), B.foes[fi].def, h.row == 1, false, crit, 10, mult);
+    int dmg = physicalDamage(heroAtk(h), B.foes[fi].def, h.row == 1, false, crit, 10, mult)
+              + slotPhysicalBonus(hi, h);
     char b[96];
     snprintf(b, sizeof(b), "%s attacks %s!", heroDisplayName(h), enemyDef(B.foes[fi].kind).name);
     setBanner(b, 1.2f);
@@ -942,9 +943,10 @@ static void executeHeroSpellOnFoe(int hi, const SpellDef& sp, int fi) {
         int dmg = 0;
         bool crit = false;
         if (physical) {
-            dmg = physicalDamage(heroAtk(h) + sp.power / 2, B.foes[i].def, false, false, crit, 12, mult);
+            dmg = physicalDamage(heroAtk(h) + sp.power / 2, B.foes[i].def, false, false, crit, 12, mult)
+                  + slotPhysicalBonus(hi, h);
         } else {
-            dmg = magicDamage(heroMag(h), sp.power, B.foes[i].spi, mult);
+            dmg = magicDamage(heroMag(h), sp.power, B.foes[i].spi, mult) + slotMagicBonus(hi);
         }
         BattleEnemy& f = B.foes[i];
         float dw = 0.0f, dh = 0.0f;
@@ -994,7 +996,7 @@ static void executeHeroHealSpell(int hi, const SpellDef& sp, int targetHero) {
     }
 
     h.mp -= sp.cost;
-    int amt = sp.power + heroMag(h) * 2;
+    int amt = sp.power + heroMag(h) * 2 + slotMagicBonus(hi);
     FxPvfx sheet = (FxPvfx)spellPvfx(sp);
     BattleFx windup = makeSheetFx(FXPV_HOLY_BARRIER_BLOCK, heroX(hi), heroY(hi) - 12, 0.0f, 0.55f);
     windup.flip = true;

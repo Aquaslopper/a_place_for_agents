@@ -324,26 +324,24 @@ void applyHeroDamage(int slot, int dmg, bool crit, bool canPoison) {
     }
 }
 
-// ---------------------------------------------------------------- hero ranks
-// Slot 1 (leader) full physical ATK and standard defence, takes front-line
-// melee hits. Slot 2 (mid guard) standard multipliers, physical reach 2.
-// Slot 3 (rearguard) half physical damage dealt, +25% magic/heal potency.
-float rankPhysMult(int slot)       { return (slot == 2) ? 0.50f : 1.0f; }
-float rankMagicMult(int slot)      { return (slot == 2) ? 1.25f : 1.0f; }
-
-int heroReach(int slot) {
-    int weapon = g.party[slot].weapon;
-    if (weapon == IT_HUNTER_BOW) return 3;
-    if (weapon == IT_ELVEN_BOW) return 4;
-    return slot == 0 ? 1 : (slot == 1 ? 2 : 3);
-}
+// ---------------------------------------------------------------- hero reach
 bool physicalTileReach(int slot, int tx, int ty) {
     int dx = tx - C.trail[slot].tx, dy = ty - C.trail[slot].ty;
-    if (dx != 0 && dy != 0) return false;
-    int d = std::abs(dx) + std::abs(dy);
-    if (d == 0 || d > heroReach(slot)) return false;
+    if (std::abs(dx) <= 1 && std::abs(dy) <= 1)
+        return dx != 0 || dy != 0;
+
+    // The extra tiles extend only in this hero's current facing direction.
+    int fx = 0, fy = 0;
+    if (C.face[slot].row == 2) fx = C.face[slot].flip ? -1 : 1;
+    else fy = C.face[slot].row == 1 ? -1 : 1;
+    for (int distance = 2; distance <= slot + 1; ++distance)
+        if (dx == fx * distance && dy == fy * distance) return true;
+
+    // Preserve the existing additional cardinal range for bows.
     int weapon = g.party[slot].weapon;
-    return (weapon != IT_HUNTER_BOW && weapon != IT_ELVEN_BOW) ||
+    int bowRange = weapon == IT_HUNTER_BOW ? 3 : weapon == IT_ELVEN_BOW ? 4 : 0;
+    return bowRange > 0 && (dx == 0 || dy == 0) &&
+           std::abs(dx) + std::abs(dy) <= bowRange &&
            visible(C.trail[slot].tx, C.trail[slot].ty, tx, ty);
 }
 bool spellTileReach(int slot, int tx, int ty) {
@@ -351,7 +349,7 @@ bool spellTileReach(int slot, int tx, int ty) {
     return d > 0 && d <= 5 && visible(C.trail[slot].tx, C.trail[slot].ty, tx, ty);
 }
 
-// Physical reach is cardinal-only; spells need line of sight within range 5.
+// Physical reach follows the displayed slot pattern; spells need line of sight within range 5.
 bool foeInMeleeReach(int slot, int foeIdx) {
     if (foeIdx < 0 || foeIdx >= (int)C.foes.size()) return false;
     const DunEnemyCombat& f = C.foes[foeIdx];
@@ -386,12 +384,11 @@ int heroHitFoe(int slot, int foeIdx, const SpellDef* sp) {
     bool crit = false;
     int dmg = 0;
     if (viaSpell && school != SCH_PHYS && school != SCH_NONE) {
-        int power = (int)roundf(sp->power * rankMagicMult(slot));
-        dmg = magicDamage(heroMag(h), power, f.spi, mult);
+        dmg = magicDamage(heroMag(h), sp->power, f.spi, mult) + slotMagicBonus(slot);
     } else {
         int atk = viaSpell ? (heroAtk(h) + sp->power / 2) : heroAtk(h);
         dmg = physicalDamage(atk, f.def, false, false, crit, 10, mult);
-        dmg = std::max(1, (int)roundf((float)dmg * rankPhysMult(slot)));
+        dmg += slotPhysicalBonus(slot, h);
     }
     int pvfx = viaSpell ? spellPvfx(*sp)
                         : (crit ? FXPV_IMPACTS_CRIT_HIT : FXPV_MELEE_SWORD_COMBO);
@@ -426,7 +423,7 @@ int heroHealSpell(int slot, const SpellDef& sp, int targetHero) {
         logAction(std::string(heroDisplayName(h)) + " revives " + heroDisplayName(t) + "!");
         return 1;
     }
-    int amt = (int)roundf(((float)sp.power + heroMag(h) * 2.0f) * rankMagicMult(slot));
+    int amt = sp.power + heroMag(h) * 2 + slotMagicBonus(slot);
     int healed = 0;
     if (sp.aoe) {
         for (int i = 0; i < 3; ++i) {
@@ -787,10 +784,9 @@ bool executeHeroAction(int slot) {
                 int dmg = 0;
                 if (sp.school == SCH_PHYS) {
                     dmg = physicalDamage(heroAtk(h) + sp.power / 2, f.def, false, false, crit, 12, mult);
-                    dmg = std::max(1, (int)roundf((float)dmg * rankPhysMult(slot)));
+                    dmg += slotPhysicalBonus(slot, h);
                 } else {
-                    int power = (int)roundf(sp.power * rankMagicMult(slot));
-                    dmg = magicDamage(heroMag(h), power, f.spi, mult);
+                    dmg = magicDamage(heroMag(h), sp.power, f.spi, mult) + slotMagicBonus(slot);
                 }
                 spawnSheet(pvfx, foeDrawX(f), foeDrawY(f), 1.05f,
                            sp.school == SCH_FIRE || sp.school == SCH_STORM);
@@ -1353,7 +1349,9 @@ void duncombatDrawOverlay(float camX, float camY) {
         bool showSpell = C.menuRow == DUN_CMD_SKILL && si >= 0 && si < sl.count && !sl.spells[si].ally;
         bool showBomb = C.menuRow == DUN_CMD_ITEM && C.menuStage == 2 && C.pendingItem == IT_SMOKE_BOMB;
         if (showAttack || showSpell || showBomb) {
-            int slot = C.menuHero, range = showAttack ? heroReach(slot) : 5;
+            int slot = C.menuHero, range = showAttack ? slot + 1 : 5;
+            if (showAttack && g.party[slot].weapon == IT_HUNTER_BOW) range = std::max(range, 3);
+            if (showAttack && g.party[slot].weapon == IT_ELVEN_BOW) range = std::max(range, 4);
             int hx = C.trail[slot].tx, hy = C.trail[slot].ty;
             for (int dy = -range; dy <= range; ++dy) for (int dx = -range; dx <= range; ++dx) {
                 int tx = hx + dx, ty = hy + dy;
@@ -1586,7 +1584,7 @@ void beginTargeting(int hero) {
         playSoundIf(g.assets.confirm);
         return;
     }
-    // plain attack: adjacent orthogonal tile only (task §4, range 1)
+    // Plain attacks target enemies in the selected slot's displayed reach.
     int best = -1, bestD = 1 << 30;
     for (int i = 0; i < (int)C.foes.size(); ++i) {
         if (!C.foes[i].alive || !foeInMeleeReach(hero, i)) continue;

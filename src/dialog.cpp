@@ -28,6 +28,7 @@ static inline int menuTabSlotForPage(int page) {
     return 0;
 }
 static int logScroll = 0;
+static int partySwapSource = -1;
 static std::vector<std::string> menuLogLines() {
     std::vector<std::string> lines;
     for (auto it = g.eventLog.rbegin(); it != g.eventLog.rend(); ++it) {
@@ -731,7 +732,10 @@ void menuUpdate(float dt) {
     bool backPressed = IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) ||
                        IsMouseButtonPressed(MOUSE_RIGHT_BUTTON);
     if (backPressed) {
-        if (g.menuPage == 1 && g.menuItem >= 0) {
+        if (g.menuPage == 0 && partySwapSource >= 0) {
+            partySwapSource = -1;
+            playSoundIf(g.assets.cancel);
+        } else if (g.menuPage == 1 && g.menuItem >= 0) {
             g.menuItem = -1;
             playSoundIf(g.assets.cancel);
         } else if (g.menuPage == 2 && g.equipIndex >= 0) {
@@ -748,6 +752,7 @@ void menuUpdate(float dt) {
     if (!inSub) {
         if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_Q)) {
             int prevPage = g.menuPage;
+            partySwapSource = -1;
             int slot = (menuTabSlotForPage(g.menuPage) + MENU_TAB_COUNT - 1) % MENU_TAB_COUNT;
             g.menuPage = kMenuTabPages[slot];
             if (g.menuPage == 8 && prevPage == 0) g.equipHero = std::max(0, std::min(2, g.menuIndex));
@@ -757,6 +762,7 @@ void menuUpdate(float dt) {
         }
         if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_E)) {
             int prevPage = g.menuPage;
+            partySwapSource = -1;
             int slot = (menuTabSlotForPage(g.menuPage) + 1) % MENU_TAB_COUNT;
             g.menuPage = kMenuTabPages[slot];
             if (g.menuPage == 8 && prevPage == 0) g.equipHero = std::max(0, std::min(2, g.menuIndex));
@@ -772,6 +778,7 @@ void menuUpdate(float dt) {
     if (clicked) {
         // The sidebar's Return button leaves the menu with the mouse.
         if (CheckCollisionPointRec(m, menuReturnRect())) {
+            partySwapSource = -1;
             if (g.menuPage == 1 && g.menuItem >= 0) { g.menuItem = -1; playSoundIf(g.assets.cancel); }
             else if (g.menuPage == 2 && g.equipIndex >= 0) { g.equipIndex = -1; playSoundIf(g.assets.cancel); }
             else { g.mode = g.menuReturn; playSoundIf(g.assets.cancel); }
@@ -780,6 +787,7 @@ void menuUpdate(float dt) {
         for (int i = 0; i < MENU_TAB_COUNT; i++) {
             if (CheckCollisionPointRec(m, menuTabRect(i))) {
                 int prevPage = g.menuPage;
+                partySwapSource = -1;
                 g.menuPage = kMenuTabPages[i];
                 if (g.menuPage == 8 && prevPage == 0) g.equipHero = std::max(0, std::min(2, g.menuIndex));
                 g.menuIndex = 0; g.menuItem = -1; g.equipIndex = -1;
@@ -830,6 +838,12 @@ void menuUpdate(float dt) {
         if (clicked) {
             for (int i = 0; i < 3; i++) {
                 if (heroJoined(i) && CheckCollisionPointRec(m, partyCardRect(i))) {
+                    if (partySwapSource < 0) {
+                        partySwapSource = i;
+                    } else {
+                        if (partySwapSource != i) std::swap(g.party[partySwapSource], g.party[i]);
+                        partySwapSource = -1;
+                    }
                     g.menuIndex = i;
                     playSoundIf(g.assets.confirm);
                     break;
@@ -1435,7 +1449,7 @@ void drawMenuScreen() {
                 continue;
             }
             const Hero& h = g.party[i];
-            bool sel = (i == g.menuIndex);
+            bool sel = (i == (partySwapSource >= 0 ? partySwapSource : g.menuIndex));
             drawWindowCompartment(card, sel);
             drawHeroPortrait({ card.x + 8, card.y + 17, 30, 30 }, h,
                              h.ko ? Color{ 130, 118, 112, 255 } : WHITE);
@@ -1443,7 +1457,7 @@ void drawMenuScreen() {
             snprintf(line, sizeof(line), "%s", heroDisplayName(h));
             drawText(fitText(line, card.width - 88.0f).c_str(), card.x + 43, card.y + 6, sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
             char slotLabel[16];
-            snprintf(slotLabel, sizeof(slotLabel), "SLOT %d", i + 1);
+            snprintf(slotLabel, sizeof(slotLabel), "SLOT %d%s", i + 1, i == partySwapSource ? " *" : "");
             float rw = measureText(slotLabel, 8).x;
             drawText(slotLabel, card.x + card.width - rw - 8, card.y + 6, UiCol::CREAM, 8);
             snprintf(line, sizeof(line), "Lv.%d", h.level);
