@@ -82,6 +82,10 @@ struct Dungeon {
     int siteTx = 0, siteTy = 0;
     uint32_t seed = 0;
     bool startCavern = false;
+    bool graveyard = false;
+    uint64_t wave = 0, waiting = 0;
+    float spawnDelay = 2.0f, spawnPoll = 0.0f;
+    int spawnCursor = 0, lastAlive = 0;
     bool frontierCavern = false;
     EnemyKind guardian = EN_WOLF;
     int runeMask = 0;               // resets only when leaving the cavern
@@ -1946,7 +1950,19 @@ static void centerDungeonCamera() {
 }
 
 void generateAndEnterFloor(bool fromBelow = false) {
-    generateFloor();
+    if (D.graveyard) {
+        D.F = DunFloor{};
+        D.F.w = 20; D.F.h = 18;
+        D.F.tiles.assign((size_t)D.F.w * D.F.h, DT_WALL);
+        D.F.surf.assign(D.F.tiles.size(), DS_NONE);
+        for (int y = 1; y < D.F.h - 1; ++y)
+            for (int x = 1; x < D.F.w - 1; ++x)
+                D.F.tiles[dIdx(x, y, D.F.w)] = DT_FLOOR;
+        D.F.entryTx = D.F.w / 2; D.F.entryTy = D.F.h - 2;
+        for (int y = 3; y <= 11; y += 4)
+            for (int x = 3; x <= 15; x += 4)
+                D.F.props.push_back({DP_CAVE_FORM4, x + 0.5f, y + 0.5f, true, 0.6f, 0.6f});
+    } else generateFloor();
     D.px = D.F.entryTx + 0.5f;
     D.py = D.F.entryTy + 0.5f;
     if (fromBelow && D.F.downTx >= 0) {
@@ -2022,11 +2038,12 @@ void enterDungeon(int siteTx, int siteTy, bool startCavern) {
     enterDungeonNamed(siteTx, siteTy, startCavern, nullptr, -1);
 }
 
-void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* customName, int forcedTheme) {
+void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* customName, int forcedTheme, bool graveyard) {
     D = Dungeon{};
     D.active = true;
     D.siteTx = siteTx; D.siteTy = siteTy;
     D.startCavern = startCavern;
+    D.graveyard = graveyard;
     auto fc = apfa::owFrontierCavern(g.worldSeed);
     D.frontierCavern = (!startCavern && siteTx == fc.tx && siteTy == fc.ty);
     g.onShip = false;
@@ -2039,7 +2056,8 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     const EnemyKind* pool = (startCavern || tier <= 1) ? nearGuardians
                           : (tier <= 3 ? midGuardians : (tier <= 5 ? farGuardians : deepGuardians));
     D.guardian = pool[hash2i(siteTx, siteTy, D.seed ^ 0x609d1u) % 8u];
-    if (forcedTheme >= 0 && forcedTheme < TH_COUNT) D.theme = forcedTheme;
+    if (graveyard) D.theme = TH_CRYPT;
+    else if (forcedTheme >= 0 && forcedTheme < TH_COUNT) D.theme = forcedTheme;
     else if (startCavern) D.theme = TH_MOSSY;
     else D.theme = themeForSite(siteTx, siteTy, D.seed);
     D.themeName = dunThemeName(D.theme);
@@ -2051,7 +2069,7 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
             baseFloors = std::min(6, baseFloors + ((D.seed & 1u) ? 1 : 0));
         baseFloors = std::max(3, std::min(6, baseFloors));
     }
-    D.floors = baseFloors;
+    D.floors = graveyard ? 1 : baseFloors;
     D.floor = 0;
     clearWalkTargets();   // arriving by auto-walk must not resume inside the cave
     if (customName && customName[0]) D.name = customName;
@@ -2448,6 +2466,46 @@ void dungeonUpdate(float dt) {
     // ---- seamless tile combat owns the floor, every frame of every floor
     if (!duncombatSession()) dungeonSyncCombatField();
     duncombatUpdate(dt);
+
+    if (D.graveyard && !duncombatMenuOpen() && g.mode == MODE_DUNGEON) {
+        D.spawnDelay = std::max(0.0f, D.spawnDelay - dt);
+        D.spawnPoll -= dt;
+        if (D.spawnPoll <= 0.0f) {
+            D.spawnPoll = 0.25f;
+            std::vector<uint8_t> occupied;
+            int alive = duncombatGraveyardOccupancy(D.F.w, D.F.h, occupied);
+            // Start the delay when a slot actually opens, including the last kill.
+            if (alive < D.lastAlive) D.spawnDelay = 2.0f;
+            D.lastAlive = alive;
+            if (D.spawnDelay <= 0.0f) {
+                if (alive == 0 && D.waiting == 0) {
+                    ++D.wave;
+                    D.waiting = 5 * ((D.wave - 1) / 5 + 1);
+                    char message[80];
+                    snprintf(message, sizeof(message), "Wave %llu", (unsigned long long)D.wave);
+                    pushToast(message);
+                }
+                // Scan at most one room per tick, and spawn in small batches.
+                int spawned = 0;
+                const int cells = D.F.w * D.F.h;
+                for (int i = 0; i < cells && D.waiting && spawned < 10; ++i) {
+                    int pos = (D.spawnCursor + i) % cells;
+                    int x = pos % D.F.w, y = pos / D.F.w;
+                    int dx = x - (int)floorf(D.px), dy = y - (int)floorf(D.py);
+                    if (dx * dx + dy * dy < 16 || occupied[pos] ||
+                        (x == D.F.entryTx && y == D.F.entryTy) ||
+                        duncombatPartySlotAt(x, y) >= 0 || !dunFieldDunCell(nullptr, x, y)) continue;
+                    // Repeatable survival kills do not enter the persistent kill log.
+                    duncombatSpawnFoe(0, EN_SKELETON, x, y, D.zoneBase);
+                    occupied[pos] = 1;
+                    --D.waiting; ++spawned;
+                }
+                D.lastAlive += spawned;
+                D.spawnCursor = (D.spawnCursor + 37) % cells;
+                D.spawnDelay = D.waiting ? 2.0f : 0.0f;
+            }
+        }
+    }
 
     if (!duncombatMenuOpen() &&
         (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_TAB) ||

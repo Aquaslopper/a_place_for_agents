@@ -162,6 +162,9 @@ bool duncombatBeginEncounter(const std::vector<EnemyKind>& kinds, int zoneLevel,
 bool duncombatBeginBoss(EnemyKind kind, int zoneLevel, GuardianReward reward,
                         uint64_t guardianId, int spawnTx, int spawnTy);
 
+// Snapshot live graveyard occupancy and discard finished skeleton corpses.
+int duncombatGraveyardOccupancy(int width, int height, std::vector<uint8_t>& occupied);
+
 // ---- per-frame -------------------------------------------------------------
 void duncombatSetCam(float camX, float camY);
 void duncombatUpdate(float dt);

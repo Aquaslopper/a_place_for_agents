@@ -932,7 +932,7 @@ void townRebuildRuntime(int owTx, int owTy); // restore town geometry after load
 
 // dungeon.cpp — procedurally generated cavern dungeons
 void enterDungeon(int siteTx, int siteTy, bool startCavern);
-void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* customName, int forcedTheme = -1);
+void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* customName, int forcedTheme = -1, bool graveyard = false);
 void exitDungeon();
 void dungeonUpdate(float dt);
 void dungeonDraw();

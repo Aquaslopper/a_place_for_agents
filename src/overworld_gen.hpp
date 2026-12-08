@@ -43,6 +43,7 @@ enum OwSiteType : std::uint8_t {
     OWS_TEMPLE,       // shrine / temple dungeon
     OWS_RUINS,        // ancient ruins / locket site
     OWS_CAMP,         // tidewell island / frontier camp
+    OWS_MANSION,      // graveyard survival encounter
     OWS_COUNT
 };
 
