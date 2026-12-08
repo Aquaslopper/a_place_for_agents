@@ -1698,6 +1698,12 @@ void duncombatMenuInput(float dt) {
         if (count <= 0) { C.menuStage = 0; return; }
         if (up) { C.subCursor = (C.subCursor + count - 1) % count; playSoundIf(g.assets.cursor); }
         if (down) { C.subCursor = (C.subCursor + 1) % count; playSoundIf(g.assets.cursor); }
+        float wheel = GetMouseWheelMove();
+        if (wheel != 0.0f && count > 5) {
+            int scroll = std::max(0, std::min(count - 5, C.subCursor - 4));
+            scroll = std::max(0, std::min(count - 5, scroll + (wheel < 0 ? 1 : -1)));
+            C.subCursor = scroll + 4;
+        }
         auto chooseRow = [&](int i) {
             C.subCursor = i;
             g.hotButtons++;
@@ -1880,8 +1886,10 @@ void duncombatDrawHud() {
         if (C.menuStage == 1 && C.menuRow == DUN_CMD_SKILL) {
             drawWindow({ 2, trayY - 92, 178, 88 }, true);
             SpellList sl = spellsFor(h.klass, h.level);
-            for (int i = 0; i < sl.count && i < 5; i++) {
-                Rectangle r = listRowRect(i);
+            int scroll = std::max(0, std::min(C.subCursor - 4, sl.count - 5));
+            for (int row = 0; row < 5 && scroll + row < sl.count; row++) {
+                int i = scroll + row;
+                Rectangle r = listRowRect(row);
                 bool sel = (C.subCursor == i);
                 if (sel) { drawPixelPanel(r, UiCol::SADDLE, UiCol::GILD); drawCursor(r.x + 2, r.y + 4); }
                 const SpellDef& sp = sl.spells[i];

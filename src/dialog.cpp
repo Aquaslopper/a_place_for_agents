@@ -571,7 +571,9 @@ static void shopUpdateInternal() {
         }
         float wheel = GetMouseWheelMove();
         if (wheel != 0.0f && count > SHOP_VISIBLE) {
-            g.shopScroll = std::max(0, std::min(count - SHOP_VISIBLE, g.shopScroll - (int)wheel));
+            g.shopScroll = std::max(0, std::min(count - SHOP_VISIBLE,
+                                               g.shopScroll + (wheel < 0 ? 1 : -1)));
+            g.shopIndex = std::max(g.shopScroll, std::min(g.shopIndex, g.shopScroll + SHOP_VISIBLE - 1));
         }
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) {
             if (g.shopTab == 0) buyShopItem(stock[g.shopIndex]);
@@ -863,6 +865,12 @@ void menuUpdate(float dt) {
         if (g.menuItem < 0) {
             if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.menuIndex = (g.menuIndex + n - 1) % n; playSoundIf(g.assets.cursor); }
             if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.menuIndex = (g.menuIndex + 1) % n; playSoundIf(g.assets.cursor); }
+            float wheel = GetMouseWheelMove();
+            if (wheel != 0.0f && n > 9) {
+                int scroll = std::max(0, g.menuIndex - 8);
+                scroll = std::max(0, std::min(n - 9, scroll + (wheel < 0 ? 1 : -1)));
+                g.menuIndex = scroll + 8;
+            }
             if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) {
                 int id = items[g.menuIndex];
                 const ItemDef& d = itemDef(id);
@@ -952,6 +960,12 @@ void menuUpdate(float dt) {
             auto cands = equippableForSlot(g.equipSlot);
             int total = (int)cands.size() + 1;
             if (g.equipIndex >= total) g.equipIndex = 0;
+            float wheel = GetMouseWheelMove();
+            if (wheel != 0.0f && total > 8) {
+                int scroll = std::max(0, std::min(total - 8, g.equipIndex - 3));
+                scroll = std::max(0, std::min(total - 8, scroll + (wheel < 0 ? 1 : -1)));
+                g.equipIndex = scroll + 3;
+            }
             int scroll = std::max(0, std::min(std::max(0, total - 8), g.equipIndex - 3));
             if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.equipIndex = (g.equipIndex + total - 1) % total; playSoundIf(g.assets.cursor); }
             if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.equipIndex = (g.equipIndex + 1) % total; playSoundIf(g.assets.cursor); }

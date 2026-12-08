@@ -1381,6 +1381,13 @@ void battleUpdate(float dt) {
         if (B.subCursor >= sl.count) B.subCursor = 0;
         if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { B.subCursor = (B.subCursor + sl.count - 1) % sl.count; playSoundIf(g.assets.cursor); }
         if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { B.subCursor = (B.subCursor + 1) % sl.count; playSoundIf(g.assets.cursor); }
+        float wheel = GetMouseWheelMove();
+        if (wheel != 0.0f && sl.count > 5) {
+            int scroll = std::max(0, std::min(sl.count - 5, B.subCursor - 4));
+            scroll = std::max(0, std::min(sl.count - 5, scroll + (wheel < 0 ? 1 : -1)));
+            B.subCursor = scroll + 4;
+        }
+        int scroll = std::max(0, std::min(B.subCursor - 4, sl.count - 5));
 
         auto chooseSpell = [&](int idx) {
             const SpellDef& sp = sl.spells[idx];
@@ -1412,10 +1419,16 @@ void battleUpdate(float dt) {
         };
 
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) chooseSpell(B.subCursor);
-        for (int i = 0; i < sl.count && i < 5; i++) if (CheckCollisionPointRec(m, subListRect(i))) { B.subCursor = i; g.hotButtons++; }
+        Vector2 mouseDelta = GetMouseDelta();
+        for (int row = 0; row < 5 && scroll + row < sl.count; row++) {
+            if (CheckCollisionPointRec(m, subListRect(row))) {
+                if (sl.count <= 5 && (mouseDelta.x != 0 || mouseDelta.y != 0)) B.subCursor = scroll + row;
+                g.hotButtons++;
+            }
+        }
         if (clicked) {
-            for (int i = 0; i < sl.count && i < 5; i++) {
-                if (CheckCollisionPointRec(m, subListRect(i))) { B.subCursor = i; chooseSpell(i); return; }
+            for (int row = 0; row < 5 && scroll + row < sl.count; row++) {
+                if (CheckCollisionPointRec(m, subListRect(row))) { B.subCursor = scroll + row; chooseSpell(B.subCursor); return; }
             }
         }
         return;
@@ -1429,6 +1442,12 @@ void battleUpdate(float dt) {
         if (B.subCursor >= n) B.subCursor = 0;
         if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { B.subCursor = (B.subCursor + n - 1) % n; playSoundIf(g.assets.cursor); }
         if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { B.subCursor = (B.subCursor + 1) % n; playSoundIf(g.assets.cursor); }
+        float wheel = GetMouseWheelMove();
+        if (wheel != 0.0f && n > 5) {
+            int scroll = std::max(0, std::min(n - 5, B.subCursor - 4));
+            scroll = std::max(0, std::min(n - 5, scroll + (wheel < 0 ? 1 : -1)));
+            B.subCursor = scroll + 4;
+        }
         int scroll = std::max(0, std::min(B.subCursor - 4, n - 5));
 
         auto chooseItem = [&](int idx) {
@@ -1468,8 +1487,13 @@ void battleUpdate(float dt) {
         };
 
         if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) chooseItem(B.subCursor);
-        for (int row = 0; row < 5 && scroll + row < n; row++)
-            if (CheckCollisionPointRec(m, subListRect(row))) { B.subCursor = scroll + row; g.hotButtons++; }
+        Vector2 mouseDelta = GetMouseDelta();
+        for (int row = 0; row < 5 && scroll + row < n; row++) {
+            if (CheckCollisionPointRec(m, subListRect(row))) {
+                if (n <= 5 && (mouseDelta.x != 0 || mouseDelta.y != 0)) B.subCursor = scroll + row;
+                g.hotButtons++;
+            }
+        }
         if (clicked) {
             for (int row = 0; row < 5 && scroll + row < n; row++) {
                 if (CheckCollisionPointRec(m, subListRect(row))) { B.subCursor = scroll + row; chooseItem(scroll + row); return; }
@@ -1868,8 +1892,10 @@ void battleDraw() {
     if (B.phase == BP_MAGIC && B.activeHero >= 0) {
         drawWindow({ 2, trayY - 92, 178, 88 }, true);
         SpellList sl = spellsFor(g.party[B.activeHero].klass, g.party[B.activeHero].level);
-        for (int i = 0; i < sl.count && i < 5; i++) {
-            Rectangle r = subListRect(i);
+        int scroll = std::max(0, std::min(B.subCursor - 4, sl.count - 5));
+        for (int row = 0; row < 5 && scroll + row < sl.count; row++) {
+            int i = scroll + row;
+            Rectangle r = subListRect(row);
             bool sel = (B.subCursor == i);
             if (sel) drawPixelPanel(r, UiCol::SADDLE, UiCol::GILD);
             const SpellDef& sp = sl.spells[i];
