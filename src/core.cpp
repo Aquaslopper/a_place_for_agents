@@ -17,7 +17,7 @@ Game g;
 float gAnimTime = 0.0f;
 
 // ================================================================ items (74 total)
-static const ItemDef ITEMS[IT_COUNT] = {
+static const ItemDef ITEMS[IT_BASE_COUNT] = {
     // consumables (0..9)
     { "Potion",       "Restores 60 HP.",                       15,  IK_CONSUMABLE, 60,   ICON_POTION,   true,  KM_ANY },
     { "Hi-Potion",    "Restores 180 HP.",                      60,  IK_CONSUMABLE, 180,  ICON_HIPOTION, true,  KM_ANY },
@@ -121,10 +121,69 @@ static const ItemDef ITEMS[IT_COUNT] = {
     { "Sapphire Brooch","Clear mystic focus. MAG +8, DEF +3", 980,  IK_ACCESSORY, 8, ICON_GEM,    true, KM_ANY,              0, 3, 8, 0 },
     { "Hero Crest",   "Ancient champion seal. ALL STATS +!", 2800,  IK_ACCESSORY, 8, ICON_CROWN,  false,KM_ANY,              8, 6, 6, 3 },
 };
+int itemBaseId(int id) {
+    if (id < 0 || id >= IT_COUNT) return -1;
+    return id < IT_BASE_COUNT ? id : (id - IT_BASE_COUNT) / 9;
+}
+
+int itemVariantId(int baseId, int bonus) {
+    if (baseId < 0 || baseId >= IT_BASE_COUNT || bonus < 2 || bonus > 10) return baseId;
+    ItemKind kind = ITEMS[baseId].kind;
+    if (kind != IK_WEAPON && kind != IK_SHIELD && kind != IK_ARMOR && kind != IK_ACCESSORY)
+        return baseId;
+    return IT_BASE_COUNT + baseId * 9 + bonus - 2;
+}
+
+int rollLootVariant(int itemId) {
+    if (itemVariantId(itemId, 2) == itemId || GetRandomValue(0, 3) != 0) return itemId;
+    return itemVariantId(itemId, GetRandomValue(2, 10));
+}
+
 const ItemDef& itemDef(int id) {
     static const ItemDef none{ "Nothing", "", 0, IK_KEY, 0, ICON_GEM, false, KM_ANY };
     if (id < 0 || id >= IT_COUNT) return none;
-    return ITEMS[id];
+    if (id < IT_BASE_COUNT) return ITEMS[id];
+
+    struct VariantEntry {
+        ItemDef def{};
+        std::string name, description;
+        bool ready = false;
+    };
+    static VariantEntry variants[IT_BASE_COUNT * 9];
+    int base = itemBaseId(id), bonus = (id - IT_BASE_COUNT) % 9 + 2;
+    if (itemVariantId(base, bonus) != id) return none;
+    VariantEntry& entry = variants[id - IT_BASE_COUNT];
+    if (!entry.ready) {
+        static const char* tiers[9] = {
+            "Fine", "Keen", "Sturdy", "Veteran", "Superior",
+            "Masterwork", "Royal", "Mythic", "Dragon"
+        };
+        const ItemDef& original = ITEMS[base];
+        entry.def = original;
+        int* stat = &entry.def.atk;
+        const char* label = "ATK";
+        if (original.kind == IK_SHIELD || original.kind == IK_ARMOR) {
+            stat = &entry.def.def; label = "DEF";
+        } else if (original.kind == IK_ACCESSORY) {
+            if (original.def > *stat) { stat = &entry.def.def; label = "DEF"; }
+            if (original.mag > *stat) { stat = &entry.def.mag; label = "MAG"; }
+            if (original.spd > *stat) { stat = &entry.def.spd; label = "SPD"; }
+        }
+        *stat += bonus;
+        entry.def.power += bonus;
+        entry.def.price = (original.price * (4 + bonus) + 3) / 4;
+        entry.name = "+" + std::to_string(bonus) + " " + tiers[bonus - 2] + " " + original.name;
+        entry.description = entry.name + ":";
+        if (entry.def.atk) entry.description += " ATK+" + std::to_string(entry.def.atk);
+        if (entry.def.def) entry.description += " DEF+" + std::to_string(entry.def.def);
+        if (entry.def.mag) entry.description += " MAG+" + std::to_string(entry.def.mag);
+        if (entry.def.spd) entry.description += " SPD+" + std::to_string(entry.def.spd);
+        entry.description += " (" + std::string(label) + " +" + std::to_string(bonus) + " bonus).";
+        entry.def.name = entry.name.c_str();
+        entry.def.desc = entry.description.c_str();
+        entry.ready = true;
+    }
+    return entry.def;
 }
 
 // ================================================================ heroes
@@ -2265,7 +2324,7 @@ struct SaveBlob {
     float px, py;
     float runTime;
     int32_t gil, defeatedCount, slimesSlain;
-    int32_t inventory[IT_COUNT];
+    int32_t inventory[IT_BASE_COUNT];
     struct HS {
         int32_t klass, level, xp, hp, mp, maxHp, maxMp, atk, def, spd, mag;
         int32_t weapon, shield, armor, accessory, ko, row, poisoned;
@@ -2371,8 +2430,16 @@ static_assert(sizeof(SaveBlobV5Full) != sizeof(SaveBlob), "v5full and v10 saves 
 static_assert(sizeof(SaveBlobV5) != sizeof(SaveBlobV9), "v5 and v9 saves must not collide");
 static_assert(sizeof(SaveBlobV5Full) != sizeof(SaveBlobV9), "v5full and v9 saves must not collide");
 
+struct VariantInventoryChunk {
+    char magic[4];
+    uint32_t version;
+    int32_t counts[IT_COUNT - IT_BASE_COUNT];
+    uint32_t checksum;
+};
+
 static const uint32_t SAVE_MAGIC = 0x41504641;
-static const uint32_t SAVE_VERSION = 10;
+static const uint32_t SAVE_VERSION = 11;
+static const uint32_t SAVE_VERSION_V10 = 10;
 static const uint32_t SAVE_VERSION_V9 = 9;
 static const uint32_t SAVE_VERSION_PRE_IDS = 8;  // last version without the id section
 
@@ -2542,11 +2609,17 @@ bool saveGame() {
     pc.checksum = apfa::saveIdsChecksum((const uint8_t*)&pc, offsetof(PartyChunk, checksum));
 
     apfa::SaveLogChunk lc = apfa::saveLogEncode(g.eventLog);
-    std::vector<uint8_t> out(sizeof(b) + idBytes.size() + sizeof(pc) + sizeof(lc));
+    VariantInventoryChunk vc{};
+    memcpy(vc.magic, "GEAR", 4);
+    vc.version = 1;
+    memcpy(vc.counts, g.inventory + IT_BASE_COUNT, sizeof(vc.counts));
+    vc.checksum = apfa::saveIdsChecksum((const uint8_t*)&vc, offsetof(VariantInventoryChunk, checksum));
+    std::vector<uint8_t> out(sizeof(b) + idBytes.size() + sizeof(pc) + sizeof(lc) + sizeof(vc));
     memcpy(out.data(), &b, sizeof(b));
     if (!idBytes.empty()) memcpy(out.data() + sizeof(b), idBytes.data(), idBytes.size());
     memcpy(out.data() + sizeof(b) + idBytes.size(), &pc, sizeof(pc));
     memcpy(out.data() + sizeof(b) + idBytes.size() + sizeof(pc), &lc, sizeof(lc));
+    memcpy(out.data() + sizeof(b) + idBytes.size() + sizeof(pc) + sizeof(lc), &vc, sizeof(vc));
 
     bool ok = SaveFileData(saveFilePath().c_str(), out.data(), (int)out.size());
     if (ok) g.saveExists = true;
@@ -2570,6 +2643,8 @@ bool loadGame() {
     CustomHeroMeta customMeta[3]{};
     bool hasCustomParty = false;
     std::vector<std::string> loadedLog;
+    int32_t variantInventory[IT_COUNT - IT_BASE_COUNT]{};
+    bool hasVariantInventory = false;
     auto tryReadPartyChunk = [&](const uint8_t* p, std::size_t rem) {
         struct PartyChunk {
             char magic[4];
@@ -2596,6 +2671,16 @@ bool loadGame() {
         hasCustomParty = true;
         if (rem > sizeof(PartyChunk))
             apfa::saveLogDecode(p + sizeof(PartyChunk), rem - sizeof(PartyChunk), loadedLog);
+        size_t offset = sizeof(PartyChunk) + sizeof(apfa::SaveLogChunk);
+        if (rem >= offset + sizeof(VariantInventoryChunk)) {
+            VariantInventoryChunk vc{};
+            memcpy(&vc, p + offset, sizeof(vc));
+            if (memcmp(vc.magic, "GEAR", 4) == 0 && vc.version == 1 &&
+                vc.checksum == apfa::saveIdsChecksum((const uint8_t*)&vc, offsetof(VariantInventoryChunk, checksum))) {
+                memcpy(variantInventory, vc.counts, sizeof(vc.counts));
+                hasVariantInventory = true;
+            }
+        }
     };
     auto readHeaderVersion = [&]() -> uint32_t {
         if (size < 8) return 0;
@@ -2605,7 +2690,7 @@ bool loadGame() {
         return (m == SAVE_MAGIC) ? v : 0;
     };
     uint32_t hdrVer = readHeaderVersion();
-    if (size >= (int)sizeof(SaveBlob) && hdrVer == SAVE_VERSION) {
+    if (size >= (int)sizeof(SaveBlob) && (hdrVer == SAVE_VERSION || hdrVer == SAVE_VERSION_V10)) {
         memcpy(&b, data, sizeof(b));
         const uint8_t* rest = data + sizeof(SaveBlob);
         std::size_t restSize = static_cast<std::size_t>(size) - sizeof(SaveBlob);
@@ -2623,7 +2708,8 @@ bool loadGame() {
             }
         }
         UnloadFileData(data);
-        if (b.magic != SAVE_MAGIC || b.version != SAVE_VERSION || blobChecksum(b) != b.checksum)
+        if (b.magic != SAVE_MAGIC || (b.version != SAVE_VERSION && b.version != SAVE_VERSION_V10) ||
+            blobChecksum(b) != b.checksum || (hdrVer == SAVE_VERSION && !hasVariantInventory))
             return false;
     } else if (size >= (int)sizeof(SaveBlobV9) &&
                (hdrVer == SAVE_VERSION_V9 || hdrVer == SAVE_VERSION_PRE_IDS)) {
@@ -2766,7 +2852,8 @@ bool loadGame() {
     g.gil = std::max(0, (int)b.gil);
     g.defeatedCount = std::max(0, (int)b.defeatedCount);
     g.slimesSlain = std::max(0, (int)b.slimesSlain);
-    for (int i = 0; i < IT_COUNT; i++) g.inventory[i] = std::max(0, (int)b.inventory[i]);
+    for (int i = 0; i < IT_BASE_COUNT; i++) g.inventory[i] = std::max(0, (int)b.inventory[i]);
+    for (int i = IT_BASE_COUNT; i < IT_COUNT; i++) g.inventory[i] = std::max(0, (int)variantInventory[i - IT_BASE_COUNT]);
     for (int i = 0; i < 3; i++) {
         Hero& h = g.party[i];
         h.klass = std::max(0, std::min(KLASS_COUNT - 1, (int)b.heroes[i].klass));
