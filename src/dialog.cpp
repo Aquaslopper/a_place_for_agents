@@ -362,13 +362,19 @@ static std::vector<int> shopStock() {
         if (std::find(stock.begin(), stock.end(), id) == stock.end()) stock.push_back(id);
     };
     auto withVariants = [&]() {
+        int highestLevel = 0;
+        for (int i = 0; i < 3; ++i)
+            if (heroJoined(i)) highestLevel = std::max(highestLevel, g.party[i].level);
+        int bonus = std::min(10, highestLevel / 10);
         static std::vector<int> lastStock, expanded;
-        if (lastStock != stock) {
+        static int lastBonus = -1;
+        if (lastStock != stock || lastBonus != bonus) {
             lastStock = stock;
+            lastBonus = bonus;
             expanded.clear();
             for (int id : stock) {
                 expanded.push_back(id);
-                for (int bonus = 2; bonus <= 10; ++bonus) {
+                if (bonus >= 2) {
                     int variant = itemVariantId(id, bonus);
                     if (variant != id) expanded.push_back(variant);
                 }
