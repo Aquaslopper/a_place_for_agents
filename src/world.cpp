@@ -35,6 +35,7 @@ static Texture2D* siteIconTexture(const apfa::OwSiteInfo& s) {
             return g.assets.owTownRed.id ? &g.assets.owTownRed : &g.assets.owHamlet;
         case apfa::OWS_CITY:
             return g.assets.owCastleBlue.id ? &g.assets.owCastleBlue : &g.assets.owTown;
+        case apfa::OWS_MANSION: return &g.assets.owHamlet;
         case apfa::OWS_CASTLE:
             return g.assets.owCastleGrey.id ? &g.assets.owCastleGrey : &g.assets.owCastleBlue;
         case apfa::OWS_CAVE:
@@ -81,7 +82,8 @@ static OwSiteKind toLegacySiteKind(apfa::OwSiteType t) {
         case apfa::OWS_TOWN:
         case apfa::OWS_CITY:   return OW_SITE_TOWN;
         case apfa::OWS_CASTLE: return OW_SITE_CASTLE;
-        case apfa::OWS_CAVE:   return OW_SITE_DUNGEON;
+        case apfa::OWS_CAVE:
+        case apfa::OWS_MANSION: return OW_SITE_DUNGEON;
         case apfa::OWS_TOWER:  return OW_SITE_TOWER;
         case apfa::OWS_TEMPLE: return OW_SITE_TEMPLE;
         case apfa::OWS_RUINS:  return OW_SITE_RUINS;
@@ -273,7 +275,7 @@ bool worldEnterSiteAt(int tx, int ty) {
     // 6. All Caves, Towers, Temples, Ruins, Castles -> Multi-floor Procedural Dungeon!
     if (apfa::owIsDungeonSite(site.type)) {
         int theme = themeForDungeonSite(site);
-        enterDungeonNamed(site.tx, site.ty, site.isStartCavern, site.name.c_str(), theme);
+        enterDungeonNamed(site.tx, site.ty, site.isStartCavern, site.name.c_str(), theme, site.type == apfa::OWS_MANSION);
         return true;
     }
 

@@ -2380,6 +2380,30 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
         }
     }
 
+    // Add a seeded mansion on the starting continent without replacing a site.
+    if (start) {
+        for (int attempt = 0; attempt < 4096; ++attempt) {
+            std::uint32_t h = owHash2(attempt, 0, seed ^ 0x4D414E4Fu);
+            int x = (int)(h % (REGION - 8)) - HALF + 4;
+            int y = (int)((h >> 16) % (REGION - 8)) - HALF + 4;
+            if (!mainLand[ridx(x, y)]) continue;
+            OwTileKind kind = static_cast<OwTileKind>(R.kind[ridx(x, y)]);
+            if (isWaterKind(kind) || isMountainKind(kind) || kind == OWT_SWAMP) continue;
+            bool clear = true;
+            for (const auto& p : plans) {
+                int dx = p.x - x, dy = p.y - y;
+                if (dx * dx + dy * dy < 100) { clear = false; break; }
+            }
+            if (!clear) continue;
+            SitePlan p{};
+            p.type = OWS_MANSION; p.x = x; p.y = y;
+            p.seed = owHash2(x, y, seed ^ 0x4D414E4Fu);
+            p.fixedName = "Mansion";
+            plans.push_back(p);
+            break;
+        }
+    }
+
     // ---- pack into OwSiteInfo, clear pads
     std::vector<int> siteComp;
     siteComp.reserve(plans.size());
@@ -2603,7 +2627,7 @@ bool owIsSettlement(OwSiteType t) {
 
 bool owIsDungeonSite(OwSiteType t) {
     return t == OWS_CAVE || t == OWS_TOWER || t == OWS_TEMPLE ||
-           t == OWS_RUINS || t == OWS_CASTLE;
+           t == OWS_RUINS || t == OWS_CASTLE || t == OWS_MANSION;
 }
 
 OwCellTile owSampleTile(std::uint32_t seed, int tx, int ty) {
@@ -2967,7 +2991,7 @@ OwSiteInfo owFrontierCavern(std::uint32_t seed) {
     const OwSiteInfo* best = nullptr;
     int bestD2 = INT_MAX;
     for (const auto& s : list) {
-        if (!owIsDungeonSite(s.type) || s.isStartCavern || s.isBossCastle || s.isLocketSite)
+        if (!owIsDungeonSite(s.type) || s.type == OWS_MANSION || s.isStartCavern || s.isBossCastle || s.isLocketSite)
             continue;
         int dx = s.tx - bc.tx;
         int dy = s.ty - (bc.ty - 75);
@@ -2980,7 +3004,7 @@ OwSiteInfo owFrontierCavern(std::uint32_t seed) {
     owSitesInRect(seed, -155, -155, 155, 155, list);
     int maxD2 = -1;
     for (const auto& s : list) {
-        if (!owIsDungeonSite(s.type) || s.isStartCavern || s.isBossCastle || s.isLocketSite)
+        if (!owIsDungeonSite(s.type) || s.type == OWS_MANSION || s.isStartCavern || s.isBossCastle || s.isLocketSite)
             continue;
         int d2 = s.tx * s.tx + s.ty * s.ty;
         if (d2 > maxD2) { maxD2 = d2; best = &s; }

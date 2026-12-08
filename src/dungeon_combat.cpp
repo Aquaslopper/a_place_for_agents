@@ -1265,6 +1265,19 @@ void duncombatRemoveFoe(uint64_t id) {
                                 [id](const DunEnemyCombat& f) { return f.id == id; }),
                  C.foes.end());
 }
+int duncombatGraveyardOccupancy(int width, int height, std::vector<uint8_t>& occupied) {
+    C.foes.erase(std::remove_if(C.foes.begin(), C.foes.end(),
+        [](const DunEnemyCombat& f) { return !f.alive && f.fade <= 0.01f; }), C.foes.end());
+    occupied.assign((size_t)width * height, 0);
+    int alive = 0;
+    for (const auto& f : C.foes) {
+        if (!f.alive) continue;
+        ++alive;
+        if (f.tx >= 0 && f.tx < width && f.ty >= 0 && f.ty < height)
+            occupied[(size_t)f.ty * width + f.tx] = 1;
+    }
+    return alive;
+}
 float duncombatFoeSortY(int idx) {
     if (idx < 0 || idx >= (int)C.foes.size()) return 0.0f;
     const DunEnemyCombat& f = C.foes[idx];
