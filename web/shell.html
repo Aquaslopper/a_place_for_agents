@@ -138,6 +138,12 @@
       appendLog('still starting: no frame after 12s');
       setStatus('The game is taking too long to start. The lines above are the last thing it did.', true);
     }, 12000);
+    // The C side calls this when it knows the browser cannot host the game,
+    // rather than leaving a stack trace on a black canvas.
+    window.apfaFatal = function (message) {
+      appendLog('[fatal] ' + message);
+      setStatus(message, true);
+    };
     window.apfaMarkRunning = function () {
       clearTimeout(bootStalled);
       setStatus('Running. Click or press a key to begin.');

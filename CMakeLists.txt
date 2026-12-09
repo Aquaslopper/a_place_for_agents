@@ -19,6 +19,14 @@ if(EMSCRIPTEN AND NOT PLATFORM)
     set(PLATFORM "Web" CACHE STRING "raylib target platform" FORCE)
     message(STATUS "Emscripten toolchain: building raylib with PLATFORM=Web")
 endif()
+# raylib's Web default is OPENGL_ES2, i.e. a WebGL 1 context. WebGL 1 is not
+# guaranteed: a browser that only exposes WebGL 2 fails glfwCreateWindow, and
+# every texture call after it dereferences a dead context. Build for ES3, which
+# raylib turns into -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2.
+if(EMSCRIPTEN AND NOT GRAPHICS)
+    set(GRAPHICS "GRAPHICS_API_OPENGL_ES3" CACHE STRING "raylib graphics API" FORCE)
+    message(STATUS "Emscripten toolchain: building raylib with GRAPHICS_API_OPENGL_ES3 (WebGL 2)")
+endif()
 
 # ---------------------------------------------------------------- raylib
 include(FetchContent)
@@ -112,7 +120,7 @@ if(EMSCRIPTEN)
         COMMAND ${CMAKE_COMMAND} -E copy
                 "${CMAKE_CURRENT_SOURCE_DIR}/web/shaders/STAGED.txt"
                 "${APFA_WEB_ASSETS}/shaders/STAGED.txt"
-        COMMENT "Staging web assets (art + drift score + SFX, no reference art)"
+        COMMENT "Staging web assets (art + drift score + SFX; GLSL ES 3.00 shader)"
     )
     add_dependencies(aplaceforagents apfa_web_assets)
 
