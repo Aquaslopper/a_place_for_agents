@@ -47,8 +47,22 @@ jobs:
       - name: Check the web CRT shader matches the desktop shader
         run: python3 tools/sync_web_shaders.py
 
+      - name: Show the Emscripten tools this job can see
+        run: |
+          echo "EMSDK=${EMSDK:-<unset>}"
+          command -v emcc em++ emcmake cmake || true
+          emcc --version 2>&1 | head -2 || true
+
       - name: Configure (Emscripten)
-        run: emcmake cmake -B build-web -S . -DCMAKE_BUILD_TYPE=Release
+        run: |
+          # setup-emsdk exports the EMSDK env dir; source the SDK's own env so
+          # emcmake/em++ are on PATH for this shell.
+          if [ -z "${EMSDK:-}" ]; then echo "EMSDK unset by setup-emsdk" >&2; exit 1; fi
+          source "$EMSDK/emsdk_env.sh" > /dev/null
+          command -v emcmake
+          emcmake cmake -B build-web -S . -DCMAKE_BUILD_TYPE=Release
+          # Prove the toolchain file really pointed at emscripten.
+          grep -q "emscripten" build-web/CMakeCache.txt
 
       - name: Build WebAssembly bundle
         run: cmake --build build-web -j"$(nproc)"
