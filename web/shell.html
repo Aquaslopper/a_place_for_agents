@@ -151,7 +151,7 @@
         if (text) {
           setStatus(text);
         } else {
-          setStatus('');
+          setStatus('Running. Click or press a key to begin.');
         }
       },
       totalDependencies: 0,
@@ -163,7 +163,22 @@
       }
     };
 
+    // raylib traces through printf, so hooking print/printErr puts its init
+    // sequence on screen: the first line it stops at names the failing stage.
+    Module.print = function (text) { console.log(text); appendLog(text); };
     Module.printErr = function (text) { console.error(text); appendLog(text); };
+
+    // The boot log stays up until the player first touches the page (which is
+    // also when browsers unlock audio), then it gets out of the way.
+    var hideLogOnce = function () {
+      window.removeEventListener('pointerdown', hideLogOnce, true);
+      window.removeEventListener('keydown', hideLogOnce, true);
+      logLines.length = 0;
+      if (logElement) { logElement.textContent = ''; }
+      setStatus('');
+    };
+    window.addEventListener('pointerdown', hideLogOnce, true);
+    window.addEventListener('keydown', hideLogOnce, true);
 
     // Report what actually failed instead of a generic sentence.
     window.onerror = function (message, source, line, column, error) {
