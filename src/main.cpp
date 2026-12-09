@@ -160,6 +160,11 @@ static void shutdownGame() {
 }
 
 int main() {
+#if defined(PLATFORM_WEB)
+    // Arm the page's watchdog here, not on load: the 18 MB asset bundle is
+    // downloaded before main() is entered.
+    MAIN_THREAD_EM_ASM({ if (window.apfaArmWatchdog) window.apfaArmWatchdog(); });
+#endif
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
     InitWindow(960, 720, "A Place for Agents — an endless field assignment");
 #if defined(PLATFORM_WEB)
@@ -356,12 +361,8 @@ static void gameFrame() {
     EndDrawing();
 
 #if defined(PLATFORM_WEB)
-    // One call, once: tells web/shell.html that boot is over so its watchdog
-    // stops and the status line gives way to the game.
-    static bool announcedRunning = false;
-    if (!announcedRunning) {
-        announcedRunning = true;
-        MAIN_THREAD_EM_ASM({ if (window.apfaMarkRunning) window.apfaMarkRunning(); });
-    }
+    // One call per presented frame: clears the boot watchdog on the first one
+    // and leaves the page able to tell "drawing" from "drew once then died".
+    MAIN_THREAD_EM_ASM({ if (window.apfaFrameTick) window.apfaFrameTick(); });
 #endif
 }
