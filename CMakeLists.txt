@@ -10,6 +10,16 @@ find_package(Threads REQUIRED)
 
 
 
+# ---------------------------------------------------------------- web
+# raylib 5.5's CMake does not detect Emscripten by itself: without an explicit
+# PLATFORM it configures the desktop build (GLFW + X11) even under emcmake.
+# Select Web here, before raylib is fetched, so its own CMake picks
+# PLATFORM_WEB and GRAPHICS_API_OPENGL_ES2.
+if(EMSCRIPTEN AND NOT PLATFORM)
+    set(PLATFORM "Web" CACHE STRING "raylib target platform" FORCE)
+    message(STATUS "Emscripten toolchain: building raylib with PLATFORM=Web")
+endif()
+
 # ---------------------------------------------------------------- raylib
 include(FetchContent)
 FetchContent_Declare(
@@ -22,10 +32,9 @@ set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(raylib)
 
 
-# ---------------------------------------------------------------- web
-# Emscripten (emcmake cmake ...) builds the same sources to WebAssembly.
-# raylib's own CMake picks PLATFORM_WEB + GRAPHICS_API_OPENGL_ES2 and links
-# -sUSE_GLFW=3 for us; everything below is what the game itself needs.
+# ---------------------------------------------------------------- web packaging
+# raylib is now configured for PLATFORM_WEB (above) and links -sUSE_GLFW=3
+# itself; everything below is only about what the download contains.
 set(APFA_WEB_ASSETS "${CMAKE_BINARY_DIR}/web-assets" CACHE PATH
     "Staging tree; --preload-file mounts it at /assets inside the browser FS")
 # Audio weight is the whole download: the 13 drift_*.wav cues are ~16 MB of the
