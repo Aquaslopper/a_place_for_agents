@@ -505,53 +505,6 @@ void battleStart(const std::vector<EnemyKind>& kinds, int zoneLevel, uint64_t fi
 // ================================================================ damage math
 // Formulas live in combat_math.cpp so on-map combat shares them exactly.
 
-static FxKind schoolFxKind(int school) {
-    switch (school) {
-        case SCH_FIRE:  return FX_FIREBALL;
-        case SCH_STORM: return FX_SPARK;
-        case SCH_HOLY:  return FX_SPARKLE;
-        default:        return FX_SLASH;
-    }
-}
-
-static FxKind spellFxKind(int fx) {
-    switch (fx) {
-        case 1: return FX_FIREBALL;
-        case 2: return FX_SPARK;
-        case 3: return FX_SPARKLE;
-        case 4: return FX_SPARKLE;
-        default: return FX_SLASH;
-    }
-}
-
-static void checkBattleEnd();
-
-// ------------------------------------------------------------------ legacy
-// The plain "X attacks!" paths still resolve immediately; the visible hit is a
-// short legacy pop on top, so nothing draws before the beat finishes.
-static void damageFoe(int idx, int dmg, bool crit, ElemRank rank, FxKind fx = FX_SLASH) {
-    if (idx < 0 || idx >= (int)B.foes.size()) return;
-    BattleFx e;
-    e.foeIdx = idx;
-    e.dmg = dmg;
-    e.crit = crit;
-    e.rank = (uint8_t)rank;
-    e.kind = fx;
-    applyFoeHit(e);
-    checkBattleEnd();
-}
-
-static void damageHero(int idx, int dmg, bool crit, bool canPoison = false) {
-    BattleFx e;
-    e.heroIdx = idx;
-    e.dmg = dmg;
-    e.crit = crit;
-    e.poison = canPoison;
-    e.kind = crit ? FX_IMPACT : FX_SLASH;
-    applyHeroHit(e);
-    checkBattleEnd();
-}
-
 // Shut the book on a won fight: rewards, quest flags, XP, level-ups. Called
 // once, from finishBeat, after the last effect of the final action has landed.
 static void bankVictory() {

@@ -150,6 +150,7 @@ Rectangle getPresentationRect() {
 // Native builds call this from the while() loop below; the web build hands it
 // to requestAnimationFrame through emscripten_set_main_loop.
 static void gameFrame(void);
+static void shutdownGame(void);
 
 static void shutdownGame() {
     if (g.assets.crtShader.id != 0) UnloadShader(g.assets.crtShader);
@@ -203,7 +204,11 @@ int main() {
     g.mode = MODE_TITLE;
     refreshSaveExists();
 
-#if !defined(PLATFORM_WEB)
+#if defined(PLATFORM_WEB)
+    // Hand the frame function to the browser: main() returns here and the
+    // loader drives gameFrame() from requestAnimationFrame.
+    emscripten_set_main_loop(gameFrame, 0, 1);
+#else
     while (!WindowShouldClose() && !g.quitRequested) gameFrame();
     shutdownGame();
 #endif
@@ -212,11 +217,12 @@ int main() {
 
 static void gameFrame() {
 #if defined(PLATFORM_WEB)
-    // "Quit" cannot close a tab. Show the title screen instead of running a
-    // frozen frame loop behind a dead menu choice.
+    // "Quit" cannot close a tab, so it stops the browser's loop and releases
+    // the GL/audio resources through the same teardown the native exit uses.
     if (g.quitRequested) {
-        g.quitRequested = false;
-        returnToTitle();
+        emscripten_cancel_main_loop();
+        shutdownGame();
+        return;
     }
 #endif
     syncVirtualCanvas();

@@ -20,7 +20,6 @@ constexpr float MENU_TAB_X = 6.0f,  MENU_TAB_Y = 30.0f, MENU_TAB_W = 56.0f, MENU
 constexpr float MENU_RETURN_X = 7.0f, MENU_RETURN_Y = 192.0f, MENU_RETURN_W = 54.0f, MENU_RETURN_H = 18.0f;
 constexpr float MENU_BODY_X = 67.0f, MENU_BODY_W = 186.0f;
 constexpr float MENU_IN_X = 73.0f,   MENU_IN_W = 174.0f;
-constexpr float MENU_FOOT_Y = 205.0f;
 
 static inline int menuTabSlotForPage(int page) {
     for (int i = 0; i < MENU_TAB_COUNT; ++i)
@@ -1378,7 +1377,7 @@ void drawMenuScreen() {
         char buf[96];
         snprintf(buf, sizeof(buf), "%s - %s", heroDisplayName(h), klassName(h.klass));
         drawText(fitText(buf, 96.0f).c_str(), hdr.x + 41, hdr.y + 3, UiCol::CREAM_HI, 8);
-        char slotLabel[16];
+        char slotLabel[24];
         snprintf(slotLabel, sizeof(slotLabel), "SLOT %d", g.equipHero + 1);
         float rw = measureText(slotLabel, 8).x;
         drawText(slotLabel, hdr.x + hdr.width - rw - 4, hdr.y + 3, UiCol::CREAM, 8);
