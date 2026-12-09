@@ -2,14 +2,10 @@
 <!--
   web/shell.html — page wrapper for the WebAssembly build.
 
-  CMake passes this to Emscripten (--shell-file). Emscripten replaces
-  {{{ SCRIPT }}} with the generated loader; everything else here is presentation:
-  a pixel-styled frame around the canvas, a loading line driven by the loader's
-  status callbacks, and the IndexedDB mount that makes saves survive a reload.
-
-  Layout rule: the canvas fills the window exactly and is never CSS-scaled. The
-  game letterboxes its own 4:3 image inside it (getPresentationRect in main.cpp),
-  so stretching the canvas would move every click away from where it is drawn.
+  Emscripten replaces {{{ SCRIPT }}} with the generated loader. The canvas fills
+  the window and is never CSS-scaled: the game letterboxes its own 4:3 image
+  inside it (getPresentationRect in main.cpp), so scaling would move every
+  click away from where it is drawn.
 -->
 <html lang="en">
 <head>
@@ -18,13 +14,7 @@
   <title>A Place for Agents</title>
   <meta name="description" content="A C++/raylib 16-bit JRPG across a procedurally generated archipelago, running in the browser.">
   <style>
-    :root {
-      --ink: #f3e6c8;
-      --dim: #a8946f;
-      --bg: #140d0a;
-      --frame: #2a1b13;
-      --accent: #e8b45c;
-    }
+    :root { --ink: #f3e6c8; --dim: #a8946f; --bg: #140d0a; --frame: #2a1b13; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%;
@@ -32,8 +22,8 @@
       background: var(--bg);
       color: var(--ink);
       font-family: "Courier New", Courier, monospace;
-      /* The canvas must fill the window exactly: its CSS size has to match the
-         backing store raylib sizes to the window, or clicks land off-target. */
+      /* The canvas CSS size must match the backing store raylib sizes to the
+         window, or clicks land off-target. */
       display: block;
     }
     #canvas {
@@ -44,9 +34,6 @@
       background: #000;
       image-rendering: pixelated;
     }
-    #canvas:focus { outline: none; }
-
-    /* Loading / error line: sits over the canvas, never resizes it. */
     #status {
       position: fixed;
       left: 50%;
@@ -62,109 +49,20 @@
       line-height: 1.5;
       letter-spacing: 1px;
       text-align: center;
-      white-space: pre-wrap;
       pointer-events: none;
-    }
-    #status b { color: var(--accent); font-weight: normal; }
-    #status.error { color: #ffb4a2; border-color: #5a2a22; text-align: left; }
-    #status.hidden { display: none; }
-    #status .log {
-      display: block;
-      margin-top: 6px;
-      max-height: 34vh;
-      overflow: auto;
-      font-size: 11px;
-      line-height: 1.35;
-      color: #d9c9a8;
-      white-space: pre-wrap;
-      pointer-events: auto;
-      user-select: text;
     }
   </style>
 </head>
 <body>
   <canvas class="emscripten" id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
-  <div id="status">Loading <b>A Place for Agents</b>…</div>
+  <div id="status">Loading A Place for Agents…</div>
 
   <script>
     var statusElement = document.getElementById('status');
-    var logElement = null;
-    var logLines = [];
-    var statusText = '';
-    var setStatus = function (text, isError) {
-      // "Running" means the runtime is alive, not that the game is visible.
-      // Do not hide the log here: an in-game failure after this point would
-      // otherwise be a black canvas with nothing on it.
-      if (!text) { statusElement.classList.add('hidden'); return; }
-      statusElement.classList.remove('hidden');
-      statusElement.classList.toggle('error', !!isError);
+    var setStatus = function (text) {
+      if (!text) { statusElement.style.display = 'none'; return; }
+      statusElement.style.display = '';
       statusElement.textContent = text;
-      statusText = text;
-      if (logElement) statusElement.appendChild(logElement);
-    };
-    // The last lines of console output, on screen. A truncated freeze in the
-    // browser used to be an unexplained black rectangle; this makes the tail
-    // of stderr readable without devtools.
-    var appendLog = function (line) {
-      logLines.push(String(line));
-      if (logLines.length > 16) logLines.shift();
-      if (!logElement) {
-        logElement = document.createElement('span');
-        logElement.className = 'log';
-      }
-      logElement.textContent = logLines.join('\n');
-      logElement.scrollTop = logElement.scrollHeight;   // keep the newest line in view
-      statusElement.classList.remove('hidden');
-      if (!statusElement.contains(logElement)) statusElement.appendChild(logElement);
-    };
-    window.apfaAppendLog = appendLog;
-
-    // What the browser can actually do, before the module asks for it.
-    (function () {
-      var probe = document.createElement('canvas');
-      var gl2 = !!(probe.getContext && probe.getContext('webgl2'));
-      var gl1 = !!(probe.getContext && (probe.getContext('webgl') || probe.getContext('experimental-webgl')));
-      appendLog('webgl2=' + gl2 + ' webgl1=' + gl1 +
-                ' wasm=' + (typeof WebAssembly === 'object'));
-    })();
-
-    // ?reset drops the IndexedDB save. A save written by a build with a
-    // different record layout can abort the load, and there is no other way
-    // out of that from a page with no visible controls.
-    if (/[?&]reset\b/.test(location.search)) {
-      try {
-        if (indexedDB && indexedDB.deleteDatabase) indexedDB.deleteDatabase('/save');
-        appendLog('save reset requested');
-      } catch (e) { /* nothing to clear */ }
-    }
-
-    // Armed by Module.arguments? No: the 18 MB .data download happens before
-    // main() is called, so a timer started here fires while the download is
-    // still running and calls a healthy game dead. The C side arms it from
-    // apfaArmWatchdog() at the top of main().
-    var bootStalled = null;
-    window.apfaArmWatchdog = function () {
-      if (bootStalled) clearTimeout(bootStalled);
-      bootStalled = setTimeout(function () {
-        appendLog('no frame presented 12s after main() started');
-        setStatus('The game started but never drew a frame.', true);
-      }, 12000);
-    };
-    // The C side calls this when it knows the browser cannot host the game,
-    // rather than leaving a stack trace on a black canvas.
-    window.apfaFatal = function (message) {
-      appendLog('[fatal] ' + message);
-      setStatus(message, true);
-    };
-    window.apfaMarkRunning = function () {
-      if (bootStalled) clearTimeout(bootStalled);
-      setStatus('Running. Click or press a key to begin.');
-    };
-    // One call per presented frame; used to tell "alive" from "drew once then
-    // died", which a black screen cannot distinguish on its own.
-    window.apfaFrameTick = function () {
-      if (bootStalled) { clearTimeout(bootStalled); bootStalled = null; }
-      if (statusText && statusText.indexOf('Running') !== 0) setStatus('Running. Click or press a key to begin.');
     };
 
     var Module = {
@@ -182,31 +80,24 @@
         }
       }],
 
-      // Mount is async: after it settles, ask the game to re-check for a save.
+      // The mount is async: once it settles, ask the game to re-check.
       postRun: [function () {
         if (typeof FS === 'undefined' || !FS.syncfs) return;
         FS.syncfs(true, function (err) {
           if (err) { console.warn('[save] IndexedDB read failed:', err); return; }
-          // Exported from src/core.cpp (EMSCRIPTEN_KEEPALIVE).
           if (typeof _apfaRefreshSaveExists === 'function') _apfaRefreshSaveExists();
         });
       }],
 
-      // Emscripten's loader reports download progress through these two.
       setStatus: function (text) {
         if (!Module.setStatus.last) Module.setStatus.last = { time: Date.now(), text: '' };
         if (text === Module.setStatus.last.text) return;
         var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
         var now = Date.now();
-        // A progress tick under 30 ms apart is not worth a repaint.
-        if (m && now - Module.setStatus.last.time < 30) return;
+        if (m && now - Module.setStatus.last.time < 30) return;  // progress tick
         Module.setStatus.last.time = now;
         Module.setStatus.last.text = text;
-        if (text) {
-          setStatus(text);
-        } else {
-          setStatus('Running. Click or press a key to begin.');
-        }
+        setStatus(text || '');
       },
       totalDependencies: 0,
       monitorRunDependencies: function (left) {
@@ -217,35 +108,10 @@
       }
     };
 
-    // raylib traces through printf, so hooking print/printErr puts its init
-    // sequence on screen: the first line it stops at names the failing stage.
-    Module.print = function (text) { console.log(text); appendLog(text); };
-    Module.printErr = function (text) { console.error(text); appendLog(text); };
-
-    // The boot log stays up until the player first touches the page (which is
-    // also when browsers unlock audio), then it gets out of the way.
-    var hideLogOnce = function () {
-      window.removeEventListener('pointerdown', hideLogOnce, true);
-      window.removeEventListener('keydown', hideLogOnce, true);
-      logLines.length = 0;
-      if (logElement) { logElement.textContent = ''; }
-      setStatus('');
-    };
-    window.addEventListener('pointerdown', hideLogOnce, true);
-    window.addEventListener('keydown', hideLogOnce, true);
-
-    // Report what actually failed instead of a generic sentence.
     window.onerror = function (message, source, line, column, error) {
-      var detail = error && error.stack ? error.stack : (message + ' @ ' + source + ':' + line);
-      appendLog(detail);
-      setStatus('The game failed to start.', true);
+      setStatus('Error: ' + (error && error.message ? error.message : message));
       return false;
     };
-    window.addEventListener('unhandledrejection', function (event) {
-      var reason = event.reason;
-      appendLog('unhandled promise: ' + (reason && reason.stack ? reason.stack : reason));
-      setStatus('The game failed to start.', true);
-    });
   </script>
   {{{ SCRIPT }}}
 </body>
