@@ -162,6 +162,18 @@ static void shutdownGame() {
 int main() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
     InitWindow(960, 720, "A Place for Agents — an endless field assignment");
+#if defined(PLATFORM_WEB)
+    // raylib's web backend logs "Failed to initialize Window" and returns with
+    // no GL context, so the first texture load dereferences nothing and the
+    // page dies with a TypeError. Stop cleanly and let the shell say why.
+    if (!IsWindowReady()) {
+        TraceLog(LOG_ERROR, "no WebGL context: the page could not create one");
+        MAIN_THREAD_EM_ASM({
+            if (window.apfaFatal) window.apfaFatal('No WebGL 2 context could be created in this browser.');
+        });
+        return 1;
+    }
+#endif
 #if !defined(PLATFORM_WEB)
     // A browser canvas is sized by the page and the monitor queries below are
     // meaningless there; web/shell.html owns the presentation.
