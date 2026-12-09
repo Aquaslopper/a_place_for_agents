@@ -75,7 +75,11 @@ jobs:
           du -sh site/play site/play/* | sort -h
           # What a first visitor downloads: loader, module and the preloaded
           # tree (all in the .data bundle). Should land near 20 MB.
-          echo "first-load bytes: $(($(stat -c %s site/play/APlaceForAgents.wasm) + $(stat -c %s site/play/APlaceForAgents.js) + $(stat -c %s site/play/APlaceForAgents.data))).rstrip()+
+          stat -c '%s %n' site/play/APlaceForAgents.wasm \
+                          site/play/APlaceForAgents.js \
+                          site/play/APlaceForAgents.data
+          du -cb site/play/APlaceForAgents.wasm site/play/APlaceForAgents.js \
+                 site/play/APlaceForAgents.data | tail -1
 
       - name: Smoke-test the bundle was produced
         run: |
