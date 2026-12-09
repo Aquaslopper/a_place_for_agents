@@ -66,8 +66,20 @@
       pointer-events: none;
     }
     #status b { color: var(--accent); font-weight: normal; }
-    #status.error { color: #ffb4a2; border-color: #5a2a22; }
+    #status.error { color: #ffb4a2; border-color: #5a2a22; text-align: left; }
     #status.hidden { display: none; }
+    #status .log {
+      display: block;
+      margin-top: 6px;
+      max-height: 30vh;
+      overflow: auto;
+      font-size: 11px;
+      line-height: 1.35;
+      color: #d9c9a8;
+      white-space: pre-wrap;
+      pointer-events: auto;
+      user-select: text;
+    }
   </style>
 </head>
 <body>
@@ -76,11 +88,59 @@
 
   <script>
     var statusElement = document.getElementById('status');
+    var logElement = null;
+    var logLines = [];
     var setStatus = function (text, isError) {
       if (!text) { statusElement.classList.add('hidden'); return; }
       statusElement.classList.remove('hidden');
       statusElement.classList.toggle('error', !!isError);
       statusElement.textContent = text;
+      if (logElement) statusElement.appendChild(logElement);
+    };
+    // The last lines of console output, on screen. A truncated freeze in the
+    // browser used to be an unexplained black rectangle; this makes the tail
+    // of stderr readable without devtools.
+    var appendLog = function (line) {
+      logLines.push(String(line));
+      if (logLines.length > 12) logLines.shift();
+      if (!logElement) {
+        logElement = document.createElement('span');
+        logElement.className = 'log';
+      }
+      logElement.textContent = logLines.join('\n');
+      statusElement.classList.remove('hidden');
+      if (!statusElement.contains(logElement)) statusElement.appendChild(logElement);
+    };
+    window.apfaAppendLog = appendLog;
+
+    // What the browser can actually do, before the module asks for it.
+    (function () {
+      var probe = document.createElement('canvas');
+      var gl2 = !!(probe.getContext && probe.getContext('webgl2'));
+      var gl1 = !!(probe.getContext && (probe.getContext('webgl') || probe.getContext('experimental-webgl')));
+      appendLog('webgl2=' + gl2 + ' webgl1=' + gl1 +
+                ' wasm=' + (typeof WebAssembly === 'object'));
+    })();
+
+    // ?reset drops the IndexedDB save. A save written by a build with a
+    // different record layout can abort the load, and there is no other way
+    // out of that from a page with no visible controls.
+    if (/[?&]reset\b/.test(location.search)) {
+      try {
+        if (indexedDB && indexedDB.deleteDatabase) indexedDB.deleteDatabase('/save');
+        appendLog('save reset requested');
+      } catch (e) { /* nothing to clear */ }
+    }
+
+    // If main() never gets to its first frame, say so instead of freezing on a
+    // black canvas: the last boot line names the stage that stalled.
+    var bootStalled = setTimeout(function () {
+      appendLog('still starting: no frame after 12s');
+      setStatus('The game is taking too long to start. The lines above are the last thing it did.', true);
+    }, 12000);
+    window.apfaMarkRunning = function () {
+      clearTimeout(bootStalled);
+      setStatus('Running. Click or press a key to begin.');
     };
 
     var Module = {
@@ -121,7 +181,7 @@
         if (text) {
           setStatus(text);
         } else {
-          setStatus('');
+          setStatus('Running. Click or press a key to begin.');
         }
       },
       totalDependencies: 0,
@@ -133,9 +193,35 @@
       }
     };
 
-    window.onerror = function () {
-      setStatus('The game failed to start. Reload the page; if it keeps failing, check the browser console.', true);
+    // raylib traces through printf, so hooking print/printErr puts its init
+    // sequence on screen: the first line it stops at names the failing stage.
+    Module.print = function (text) { console.log(text); appendLog(text); };
+    Module.printErr = function (text) { console.error(text); appendLog(text); };
+
+    // The boot log stays up until the player first touches the page (which is
+    // also when browsers unlock audio), then it gets out of the way.
+    var hideLogOnce = function () {
+      window.removeEventListener('pointerdown', hideLogOnce, true);
+      window.removeEventListener('keydown', hideLogOnce, true);
+      logLines.length = 0;
+      if (logElement) { logElement.textContent = ''; }
+      setStatus('');
     };
+    window.addEventListener('pointerdown', hideLogOnce, true);
+    window.addEventListener('keydown', hideLogOnce, true);
+
+    // Report what actually failed instead of a generic sentence.
+    window.onerror = function (message, source, line, column, error) {
+      var detail = error && error.stack ? error.stack : (message + ' @ ' + source + ':' + line);
+      appendLog(detail);
+      setStatus('The game failed to start.', true);
+      return false;
+    };
+    window.addEventListener('unhandledrejection', function (event) {
+      var reason = event.reason;
+      appendLog('unhandled promise: ' + (reason && reason.stack ? reason.stack : reason));
+      setStatus('The game failed to start.', true);
+    });
   </script>
   {{{ SCRIPT }}}
 </body>

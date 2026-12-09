@@ -342,4 +342,14 @@ static void gameFrame() {
         DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
     }
     EndDrawing();
+
+#if defined(PLATFORM_WEB)
+    // One call, once: tells web/shell.html that boot is over so its watchdog
+    // stops and the status line gives way to the game.
+    static bool announcedRunning = false;
+    if (!announcedRunning) {
+        announcedRunning = true;
+        MAIN_THREAD_EM_ASM({ if (window.apfaMarkRunning) window.apfaMarkRunning(); });
+    }
+#endif
 }

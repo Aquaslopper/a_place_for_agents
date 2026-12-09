@@ -2510,13 +2510,42 @@ static int migrateItemIdV4(int id) {
     if (id < 0 || id >= 22) return -1;
     return kMap[id];
 }
+#if defined(PLATFORM_WEB)
+// The save directory, guaranteed to exist. /save is only mounted on IDBFS when
+// the browser allows it (private mode, blocked storage), so a direct file
+// probe there raises an Emscripten "no such file or directory" exception —
+// which is fatal on the web. Create the folder instead of trusting the mount.
+static const char* webSaveDir() {
+    static bool ready = false;
+    static const char* dir = "/save";
+    if (!ready) {
+        if (EM_ASM_INT({
+                if (typeof FS === 'undefined') return 0;
+                try {
+                    if (!FS.analyzePath('/save').exists) FS.mkdir('/save');
+                    return 1;
+                } catch (e) {
+                    console.error('[save] no writable save directory:', e);
+                    return 0;
+                }
+            })) {
+            dir = "/save/";
+        } else {
+            dir = "/";
+        }
+        ready = true;
+    }
+    return dir;
+}
+#endif
+
 std::string saveFilePath() {
     const char* env = getenv("APFA_SAVE");
     if (env && env[0]) return env;
 #if defined(PLATFORM_WEB)
     // A browser save lives in the Emscripten virtual FS; webSaveSync() mirrors
     // it into IndexedDB so the next visit can read it back.
-    return "/save/aplaceforagents_save.sav";
+    return std::string(webSaveDir()) + "aplaceforagents_save.sav";
 #endif
     return std::string(GetApplicationDirectory()) + "aplaceforagents_save.sav";
 }
@@ -2525,10 +2554,16 @@ std::string saveFilePath() {
 // /save is an IDBFS mount (see web/shell.html's Module.preRun). Writes only
 // touch the in-memory tree, so each successful save asks the browser to flush.
 static void webSaveSync() {
+    // Not mounted on IDBFS? Then there is nothing to flush and syncfs throws.
+    if (std::string(webSaveDir()) != "/save/") return;
     EM_ASM({
-        if (typeof FS !== 'undefined') FS.syncfs(false, function (err) {
-            if (err) console.error('[save] IndexedDB flush failed', err);
-        });
+        try {
+            FS.syncfs(false, function (err) {
+                if (err) console.error('[save] IndexedDB flush failed', err);
+            });
+        } catch (e) {
+            console.error('[save] IndexedDB flush failed', e);
+        }
     });
 }
 #endif
