@@ -203,7 +203,11 @@ int main() {
     g.mode = MODE_TITLE;
     refreshSaveExists();
 
-#if !defined(PLATFORM_WEB)
+#if defined(PLATFORM_WEB)
+    // Hand the frame function to the browser: main() returns here and the
+    // loader drives gameFrame() from requestAnimationFrame.
+    emscripten_set_main_loop(gameFrame, 0, 1);
+#else
     while (!WindowShouldClose() && !g.quitRequested) gameFrame();
     shutdownGame();
 #endif
