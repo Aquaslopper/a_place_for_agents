@@ -71,7 +71,7 @@
     #status .log {
       display: block;
       margin-top: 6px;
-      max-height: 30vh;
+      max-height: 34vh;
       overflow: auto;
       font-size: 11px;
       line-height: 1.35;
@@ -102,12 +102,13 @@
     // of stderr readable without devtools.
     var appendLog = function (line) {
       logLines.push(String(line));
-      if (logLines.length > 12) logLines.shift();
+      if (logLines.length > 16) logLines.shift();
       if (!logElement) {
         logElement = document.createElement('span');
         logElement.className = 'log';
       }
       logElement.textContent = logLines.join('\n');
+      logElement.scrollTop = logElement.scrollHeight;   // keep the newest line in view
       statusElement.classList.remove('hidden');
       if (!statusElement.contains(logElement)) statusElement.appendChild(logElement);
     };
