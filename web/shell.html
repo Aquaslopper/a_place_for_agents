@@ -1,0 +1,142 @@
+<!doctype html>
+<!--
+  web/shell.html — page wrapper for the WebAssembly build.
+
+  CMake passes this to Emscripten (--shell-file). Emscripten replaces
+  {{{ SCRIPT }}} with the generated loader; everything else here is presentation:
+  a pixel-styled frame around the canvas, a loading line driven by the loader's
+  status callbacks, and the IndexedDB mount that makes saves survive a reload.
+
+  Layout rule: the canvas fills the window exactly and is never CSS-scaled. The
+  game letterboxes its own 4:3 image inside it (getPresentationRect in main.cpp),
+  so stretching the canvas would move every click away from where it is drawn.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>A Place for Agents</title>
+  <meta name="description" content="A C++/raylib 16-bit JRPG across a procedurally generated archipelago, running in the browser.">
+  <style>
+    :root {
+      --ink: #f3e6c8;
+      --dim: #a8946f;
+      --bg: #140d0a;
+      --frame: #2a1b13;
+      --accent: #e8b45c;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Courier New", Courier, monospace;
+      /* The canvas must fill the window exactly: its CSS size has to match the
+         backing store raylib sizes to the window, or clicks land off-target. */
+      display: block;
+    }
+    #canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+      background: #000;
+      image-rendering: pixelated;
+    }
+    #canvas:focus { outline: none; }
+
+    /* Loading / error line: sits over the canvas, never resizes it. */
+    #status {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      z-index: 10;
+      max-width: min(92vw, 720px);
+      padding: 8px 14px;
+      border: 1px solid var(--frame);
+      background: rgba(20, 13, 10, 0.86);
+      color: var(--dim);
+      font-size: 12px;
+      line-height: 1.5;
+      letter-spacing: 1px;
+      text-align: center;
+      white-space: pre-wrap;
+      pointer-events: none;
+    }
+    #status b { color: var(--accent); font-weight: normal; }
+    #status.error { color: #ffb4a2; border-color: #5a2a22; }
+    #status.hidden { display: none; }
+  </style>
+</head>
+<body>
+  <canvas class="emscripten" id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+  <div id="status">Loading <b>A Place for Agents</b>…</div>
+
+  <script>
+    var statusElement = document.getElementById('status');
+    var setStatus = function (text, isError) {
+      if (!text) { statusElement.classList.add('hidden'); return; }
+      statusElement.classList.remove('hidden');
+      statusElement.classList.toggle('error', !!isError);
+      statusElement.textContent = text;
+    };
+
+    var Module = {
+      canvas: document.getElementById('canvas'),
+
+      // /save is where src/core.cpp writes the .sav file. IndexedDB is mounted
+      // there before main() runs so an existing save is visible to the title
+      // screen; the C side calls FS.syncfs() after every successful save.
+      preRun: [function () {
+        try {
+          FS.mkdir('/save');
+          FS.mount(IDBFS, {}, '/save');
+        } catch (e) {
+          console.warn('[save] IndexedDB unavailable, progress will not persist:', e);
+        }
+      }],
+
+      // Mount is async: after it settles, ask the game to re-check for a save.
+      postRun: [function () {
+        if (typeof FS === 'undefined' || !FS.syncfs) return;
+        FS.syncfs(true, function (err) {
+          if (err) { console.warn('[save] IndexedDB read failed:', err); return; }
+          // Exported from src/core.cpp (EMSCRIPTEN_KEEPALIVE).
+          if (typeof _apfaRefreshSaveExists === 'function') _apfaRefreshSaveExists();
+        });
+      }],
+
+      // Emscripten's loader reports download progress through these two.
+      setStatus: function (text) {
+        if (!Module.setStatus.last) Module.setStatus.last = { time: Date.now(), text: '' };
+        if (text === Module.setStatus.last.text) return;
+        var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
+        var now = Date.now();
+        // A progress tick under 30 ms apart is not worth a repaint.
+        if (m && now - Module.setStatus.last.time < 30) return;
+        Module.setStatus.last.time = now;
+        Module.setStatus.last.text = text;
+        if (text) {
+          setStatus(text);
+        } else {
+          setStatus('');
+        }
+      },
+      totalDependencies: 0,
+      monitorRunDependencies: function (left) {
+        this.totalDependencies = Math.max(this.totalDependencies, left);
+        Module.setStatus(left
+          ? 'Loading assets… (' + (this.totalDependencies - left) + '/' + this.totalDependencies + ')'
+          : '');
+      }
+    };
+
+    window.onerror = function () {
+      setStatus('The game failed to start. Reload the page; if it keeps failing, check the browser console.', true);
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

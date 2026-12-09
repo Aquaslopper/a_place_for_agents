@@ -12,6 +12,38 @@ cmake --build build -j
 ./build/aplaceforagents
 ```
 
+## Playing in the browser
+
+A WebAssembly build of the same sources runs on GitHub Pages:
+
+<https://aquaslopper.github.io/a_place_for_agents/play/>
+
+The `Web build & Pages` workflow (`.github/workflows/web.yml`) builds it with
+Emscripten and publishes it to `/play/` on every push to `main`. To build it
+locally you need the [emsdk](https://emscripten.org/docs/getting_started/downloads.html)
+on your `PATH`:
+
+```bash
+emcmake cmake -B build-web -S . -DCMAKE_BUILD_TYPE=Release
+cmake --build build-web -j
+python3 tools/serve_web.py build-web/bin   # http://localhost:8080/
+```
+
+The browser build ships the art, the `drift_*.wav` score and the SFX — about
+20 MB, mostly audio. Pass `-DAPFA_WEB_AUDIO=ogg` for the in-tree `.ogg` music
+fallbacks or `-DAPFA_WEB_AUDIO=none` for a ~4 MB silent build. Saves are stored
+in the browser's IndexedDB, so they survive a reload.
+
+Two constraints shape that build and are worth knowing before editing it:
+
+- **Single-threaded.** GitHub Pages cannot send the COOP/COEP headers that
+  `SharedArrayBuffer` (and therefore pthreads) requires, so the continent
+  prefetch worker is replaced by `apfa::owPumpPrefetch()` on the main thread,
+  budgeted per frame.
+- **Two CRT shaders.** `assets/shaders/…fs` is GLSL 330 for the desktop build;
+  WebGL 1 needs GLSL ES 1.00, which lives in `web/shaders/…fs`. Keep them in
+  step with `python3 tools/sync_web_shaders.py --write` (CI checks it).
+
 ## Controls
 
 | Action | Keys / Mouse |

@@ -4,9 +4,13 @@
 #include "world.hpp"
 #include "battle.hpp"
 #include "cinema.hpp"
+#include "overworld_gen.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#if defined(PLATFORM_WEB)
+#include <emscripten/emscripten.h>
+#endif
 
 // The Windows build is a GUI-subsystem exe (WIN32 in CMake, so no console
 // window), but the game still uses the plain main() entry point. MSVC's
@@ -142,9 +146,25 @@ Rectangle getPresentationRect() {
     return { std::floor(((float)sw - w) * 0.5f), std::floor(((float)sh - h) * 0.5f), w, h };
 }
 
+// One frame of the game: update, render to the 256x224 framebuffer, present.
+// Native builds call this from the while() loop below; the web build hands it
+// to requestAnimationFrame through emscripten_set_main_loop.
+static void gameFrame(void);
+
+static void shutdownGame() {
+    if (g.assets.crtShader.id != 0) UnloadShader(g.assets.crtShader);
+    UnloadRenderTexture(g.rt);
+    unloadScore();
+    CloseAudioDevice();
+    CloseWindow();
+}
+
 int main() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
     InitWindow(960, 720, "A Place for Agents — an endless field assignment");
+#if !defined(PLATFORM_WEB)
+    // A browser canvas is sized by the page and the monitor queries below are
+    // meaningless there; web/shell.html owns the presentation.
     SetWindowMinSize(640, 480);
     int mon = GetCurrentMonitor();
     int mw = GetMonitorWidth(mon), mh = GetMonitorHeight(mon);
@@ -154,8 +174,13 @@ int main() {
         SetWindowSize(initW, initH);
         SetWindowPosition((mw - initW) / 2, (mh - initH) / 2);
     }
+#endif
     SetExitKey(0); // ESC opens pause menu / backs out instead of abruptly quitting
+    // The web build is paced by requestAnimationFrame (see gameFrame); a
+    // target-FPS busy wait only starves the audio callback in a browser.
+#if !defined(PLATFORM_WEB)
     SetTargetFPS(60);
+#endif
 
     InitAudioDevice();
     loadAllAssets();
@@ -163,147 +188,158 @@ int main() {
     g.mode = MODE_TITLE;
     refreshSaveExists();
 
-    while (!WindowShouldClose() && !g.quitRequested) {
-        syncVirtualCanvas();
-        float dt = std::min(0.05f, GetFrameTime());
+#if !defined(PLATFORM_WEB)
+    while (!WindowShouldClose() && !g.quitRequested) gameFrame();
+    shutdownGame();
+#endif
+    return 0;
+}
 
-        if (IsKeyPressed(KEY_F11) || (IsKeyDown(KEY_LEFT_ALT) && IsKeyPressed(KEY_ENTER))) {
-            toggleFullscreenClean();
-        }
+static void gameFrame() {
+#if defined(PLATFORM_WEB)
+    // "Quit" cannot close a tab. Show the title screen instead of running a
+    // frozen frame loop behind a dead menu choice.
+    if (g.quitRequested) {
+        g.quitRequested = false;
+        returnToTitle();
+    }
+#endif
+    syncVirtualCanvas();
+    float dt = std::min(0.05f, GetFrameTime());
 
-        // Fade transitions run smoothly in every mode
-        if (g.fadeDir != 0) {
-            g.fade += g.fadeDir * dt * 2.6f;
-            if (g.fade <= 0.0f) { g.fade = 0.0f; g.fadeDir = 0; }
-            if (g.fade >= 1.0f) { g.fade = 1.0f; g.fadeDir = 0; }
-        }
-
-        // Keep monotonic animation clock, region banner, and toasts alive in every mode
-        gAnimTime += dt;
-        for (auto& toast : g.toasts) toast.time -= dt;
-        g.toasts.erase(std::remove_if(g.toasts.begin(), g.toasts.end(),
-            [](const Game::Toast& t) { return t.time <= 0.0f; }), g.toasts.end());
-        if (g.regionBannerT > 0) g.regionBannerT = std::max(0.0f, g.regionBannerT - dt);
-        bool selfTicks = (g.mode == MODE_OVERWORLD || g.mode == MODE_TOWN ||
-                          g.mode == MODE_ROOM || g.mode == MODE_DUNGEON ||
-                          g.mode == MODE_BATTLE);
-        if (!selfTicks) {
-            g.totalTime += dt;
-        }
-
-        switch (g.mode) {
-            case MODE_TITLE:        titleUpdate(dt); break;
-            case MODE_PARTY_CREATE: partyBuilderUpdate(dt); break;
-            case MODE_INTRO:        introUpdate(dt); break;
-            case MODE_OVERWORLD: overworldUpdate(dt); break;
-            case MODE_TOWN:      townUpdate(dt); break;
-            case MODE_ROOM:      roomUpdate(dt); break;
-            case MODE_DUNGEON:   dungeonUpdate(dt); break;
-            case MODE_DIALOG:    dialogUpdate(dt); break;
-            case MODE_MENU:      menuUpdate(dt); break;
-            case MODE_BATTLE:    battleUpdate(dt); break;
-            case MODE_GAMEOVER:  gameOverUpdate(); break;
-        }
-
-        // Arrival plates & establishing shots advance in every mode (a no-op
-        // while no shot is running). Without this tick the cinema state machine
-        // never leaves its first beat and plates never appear.
-        cinemaUpdate(dt);
-
-        updateScore(dt);
-
-        // Pointing-hand cursor whenever a drawButton is hovered (layout runs a
-        // frame ahead of this read, which is fine for a cursor hint).
-        if (g.hotButtons > 0) SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
-        else SetMouseCursor(MOUSE_CURSOR_DEFAULT);
-        g.hotButtons = 0; // fresh hover set for the draw below
-        // ---- render to crisp virtual framebuffer
-        BeginTextureMode(g.rt);
-        ClearBackground(Color{ 20, 13, 10, 255 });
-        switch (g.mode) {
-            case MODE_TITLE:
-                drawTitleScreen();
-                break;
-            case MODE_PARTY_CREATE:
-                drawPartyBuilderScreen();
-                break;
-            case MODE_INTRO:
-                drawIntroScreen();
-                break;
-            case MODE_OVERWORLD:
-                drawWorld();
-                drawHUD();
-                drawCinemaOverlay();
-                break;
-            case MODE_TOWN:
-                townDraw();
-                drawHUD();
-                drawCinemaOverlay();
-                break;
-            case MODE_ROOM:
-                roomDraw();
-                drawCinemaOverlay();
-                break;
-            case MODE_DUNGEON:
-                dungeonDraw();
-                drawCinemaOverlay();
-                break;
-            case MODE_DIALOG:
-                if (g.dialogReturn == MODE_ROOM) roomDraw();
-                else if (g.dialogReturn == MODE_DUNGEON) dungeonDraw();
-                else if (g.dialogReturn == MODE_TOWN) { townDraw(); drawHUD(); }
-                else { drawWorld(); drawHUD(); }
-                drawDialogBox();
-                break;
-            case MODE_MENU:
-                if (g.menuReturn == MODE_ROOM) roomDraw();
-                else if (g.menuReturn == MODE_DUNGEON) dungeonDraw();
-                else if (g.menuReturn == MODE_TOWN) { townDraw(); }
-                else { drawWorld(); }
-                drawMenuScreen();
-                break;
-            case MODE_BATTLE:
-                battleDraw();
-                break;
-            case MODE_GAMEOVER:
-                drawGameOverScreen();
-                break;
-        }
-        drawTransitionFx();
-        EndTextureMode();
-
-        // ---- present the fixed 4:3 image directly; no extra bilinear upscale
-        Rectangle dst = getPresentationRect();
-        Rectangle src{ 0.0f, 0.0f, (float)g.vw, -(float)g.vh };
-
-        BeginDrawing();
-        ClearBackground(BLACK);
-        if (g.crtOn && g.assets.crtShader.id != 0) {
-            Vector2 sourceSize{ (float)g.vw, (float)g.vh };
-            Vector2 outputSize{ dst.width, dst.height };
-            float strength = 1.0f;
-            if (g.assets.crtSourceSizeLoc >= 0)
-                SetShaderValue(g.assets.crtShader, g.assets.crtSourceSizeLoc,
-                               &sourceSize, SHADER_UNIFORM_VEC2);
-            if (g.assets.crtOutputSizeLoc >= 0)
-                SetShaderValue(g.assets.crtShader, g.assets.crtOutputSizeLoc,
-                               &outputSize, SHADER_UNIFORM_VEC2);
-            if (g.assets.crtStrengthLoc >= 0)
-                SetShaderValue(g.assets.crtShader, g.assets.crtStrengthLoc,
-                               &strength, SHADER_UNIFORM_FLOAT);
-            BeginShaderMode(g.assets.crtShader);
-            DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
-            EndShaderMode();
-        } else {
-            DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
-        }
-        EndDrawing();
+    if (IsKeyPressed(KEY_F11) || (IsKeyDown(KEY_LEFT_ALT) && IsKeyPressed(KEY_ENTER))) {
+        toggleFullscreenClean();
     }
 
-    if (g.assets.crtShader.id != 0) UnloadShader(g.assets.crtShader);
-    UnloadRenderTexture(g.rt);
-    unloadScore();
-    CloseAudioDevice();
-    CloseWindow();
-    return 0;
+    // Fade transitions run smoothly in every mode
+    if (g.fadeDir != 0) {
+        g.fade += g.fadeDir * dt * 2.6f;
+        if (g.fade <= 0.0f) { g.fade = 0.0f; g.fadeDir = 0; }
+        if (g.fade >= 1.0f) { g.fade = 1.0f; g.fadeDir = 0; }
+    }
+
+    // Keep monotonic animation clock, region banner, and toasts alive in every mode
+    gAnimTime += dt;
+    for (auto& toast : g.toasts) toast.time -= dt;
+    g.toasts.erase(std::remove_if(g.toasts.begin(), g.toasts.end(),
+        [](const Game::Toast& t) { return t.time <= 0.0f; }), g.toasts.end());
+    if (g.regionBannerT > 0) g.regionBannerT = std::max(0.0f, g.regionBannerT - dt);
+    bool selfTicks = (g.mode == MODE_OVERWORLD || g.mode == MODE_TOWN ||
+                      g.mode == MODE_ROOM || g.mode == MODE_DUNGEON ||
+                      g.mode == MODE_BATTLE);
+    if (!selfTicks) {
+        g.totalTime += dt;
+    }
+
+    switch (g.mode) {
+        case MODE_TITLE:        titleUpdate(dt); break;
+        case MODE_PARTY_CREATE: partyBuilderUpdate(dt); break;
+        case MODE_INTRO:        introUpdate(dt); break;
+        case MODE_OVERWORLD: overworldUpdate(dt); break;
+        case MODE_TOWN:      townUpdate(dt); break;
+        case MODE_ROOM:      roomUpdate(dt); break;
+        case MODE_DUNGEON:   dungeonUpdate(dt); break;
+        case MODE_DIALOG:    dialogUpdate(dt); break;
+        case MODE_MENU:      menuUpdate(dt); break;
+        case MODE_BATTLE:    battleUpdate(dt); break;
+        case MODE_GAMEOVER:  gameOverUpdate(); break;
+    }
+
+    // Arrival plates & establishing shots advance in every mode (a no-op
+    // while no shot is running). Without this tick the cinema state machine
+    // never leaves its first beat and plates never appear.
+    cinemaUpdate(dt);
+
+    // The browser has no prefetch worker: build at most one continent's worth
+    // of queued neighbours here, inside this frame's remaining budget.
+    apfa::owPumpPrefetch(4);
+
+    updateScore(dt);
+
+    // Pointing-hand cursor whenever a drawButton is hovered (layout runs a
+    // frame ahead of this read, which is fine for a cursor hint).
+    if (g.hotButtons > 0) SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
+    else SetMouseCursor(MOUSE_CURSOR_DEFAULT);
+    g.hotButtons = 0; // fresh hover set for the draw below
+    // ---- render to crisp virtual framebuffer
+    BeginTextureMode(g.rt);
+    ClearBackground(Color{ 20, 13, 10, 255 });
+    switch (g.mode) {
+        case MODE_TITLE:
+            drawTitleScreen();
+            break;
+        case MODE_PARTY_CREATE:
+            drawPartyBuilderScreen();
+            break;
+        case MODE_INTRO:
+            drawIntroScreen();
+            break;
+        case MODE_OVERWORLD:
+            drawWorld();
+            drawHUD();
+            drawCinemaOverlay();
+            break;
+        case MODE_TOWN:
+            townDraw();
+            drawHUD();
+            drawCinemaOverlay();
+            break;
+        case MODE_ROOM:
+            roomDraw();
+            drawCinemaOverlay();
+            break;
+        case MODE_DUNGEON:
+            dungeonDraw();
+            drawCinemaOverlay();
+            break;
+        case MODE_DIALOG:
+            if (g.dialogReturn == MODE_ROOM) roomDraw();
+            else if (g.dialogReturn == MODE_DUNGEON) dungeonDraw();
+            else if (g.dialogReturn == MODE_TOWN) { townDraw(); drawHUD(); }
+            else { drawWorld(); drawHUD(); }
+            drawDialogBox();
+            break;
+        case MODE_MENU:
+            if (g.menuReturn == MODE_ROOM) roomDraw();
+            else if (g.menuReturn == MODE_DUNGEON) dungeonDraw();
+            else if (g.menuReturn == MODE_TOWN) { townDraw(); }
+            else { drawWorld(); }
+            drawMenuScreen();
+            break;
+        case MODE_BATTLE:
+            battleDraw();
+            break;
+        case MODE_GAMEOVER:
+            drawGameOverScreen();
+            break;
+    }
+    drawTransitionFx();
+    EndTextureMode();
+
+    // ---- present the fixed 4:3 image directly; no extra bilinear upscale
+    Rectangle dst = getPresentationRect();
+    Rectangle src{ 0.0f, 0.0f, (float)g.vw, -(float)g.vh };
+
+    BeginDrawing();
+    ClearBackground(BLACK);
+    if (g.crtOn && g.assets.crtShader.id != 0) {
+        Vector2 sourceSize{ (float)g.vw, (float)g.vh };
+        Vector2 outputSize{ dst.width, dst.height };
+        float strength = 1.0f;
+        if (g.assets.crtSourceSizeLoc >= 0)
+            SetShaderValue(g.assets.crtShader, g.assets.crtSourceSizeLoc,
+                           &sourceSize, SHADER_UNIFORM_VEC2);
+        if (g.assets.crtOutputSizeLoc >= 0)
+            SetShaderValue(g.assets.crtShader, g.assets.crtOutputSizeLoc,
+                           &outputSize, SHADER_UNIFORM_VEC2);
+        if (g.assets.crtStrengthLoc >= 0)
+            SetShaderValue(g.assets.crtShader, g.assets.crtStrengthLoc,
+                           &strength, SHADER_UNIFORM_FLOAT);
+        BeginShaderMode(g.assets.crtShader);
+        DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
+        EndShaderMode();
+    } else {
+        DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
+    }
+    EndDrawing();
 }

@@ -1,0 +1,1 @@
+Staged into the web bundle by CMakeLists.txt (see apfa_web_assets).

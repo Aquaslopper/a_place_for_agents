@@ -15,7 +15,10 @@
 #include <array>
 #include <cmath>
 #include <climits>
+#if !defined(PLATFORM_WEB)
 #include <condition_variable>
+#include <thread>
+#endif
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -25,7 +28,6 @@
 #include <mutex>
 #include <queue>
 #include <string>
-#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -2050,6 +2052,8 @@ std::uint64_t packRegion(int rx, int ry) {
 // order: gPrefetchShutdown (declared after the worker machinery below)
 // joins the worker before this cache is destroyed.
 RegionCache gRegionCache;
+// Defined next to PrefetchQueue below; a new seed must empty the queue too.
+static void resetPrefetchForSeed(std::uint32_t seed);
 RegionCache& cacheFor(std::uint32_t seed) {
     RegionCache& cache = gRegionCache;
     std::lock_guard<std::mutex> lock(cache.mutex);
@@ -2057,6 +2061,7 @@ RegionCache& cacheFor(std::uint32_t seed) {
         cache.seed = seed;
         cache.regions.clear();
         cache.order.clear();
+        resetPrefetchForSeed(seed);
     }
     return cache;
 }
@@ -2124,12 +2129,18 @@ std::shared_ptr<const Region> getRegion(std::uint32_t seed, int rx, int ry) {
 // correctness fallback for teleports and loads.
 struct PrefetchQueue {
     std::mutex mutex;
+#if !defined(PLATFORM_WEB)
     std::condition_variable wake;
+    std::thread worker;
+#endif
     std::deque<std::uint64_t> keys;          // packRegion(rx, ry)
     std::unordered_set<std::uint64_t> queued;
     std::uint32_t seed = 0xFFFFFFFFu;
+    // Seed the live keys were queued for. Distinct from `seed`, which the
+    // worker and the web pump treat as "the world being asked about" so a
+    // stale key is never built by a pump that outlived a seed change.
+    std::uint32_t queuedSeed = 0xFFFFFFFFu;
     bool stop = false;
-    std::thread worker;
 };
 
 // Namespace-scope (not function-local) so destruction order is declaration
@@ -2137,6 +2148,46 @@ struct PrefetchQueue {
 PrefetchQueue gPrefetchQueue;
 PrefetchQueue& prefetchQueue() { return gPrefetchQueue; }
 
+static void resetPrefetchForSeed(std::uint32_t seed) {
+    PrefetchQueue& q = prefetchQueue();
+    std::lock_guard<std::mutex> lock(q.mutex);
+    q.seed = seed;
+    q.queuedSeed = seed;
+    q.keys.clear();
+    q.queued.clear();
+}
+
+#if defined(PLATFORM_WEB)
+// WebAssembly runs without threads here (no SharedArrayBuffer on a static
+// host), so the queue is drained on the main thread instead. Owning the
+// browser's whole heap makes this safe without a lock.
+void pumpPrefetchQueue(int budgetMs) {
+    PrefetchQueue& q = prefetchQueue();
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::milliseconds(budgetMs);
+    for (;;) {
+        // Stop starting new continents once the frame's share is gone. A
+        // continent costs 100+ ms, so the budget is checked between builds.
+        if (std::chrono::steady_clock::now() >= deadline) return;
+        std::uint64_t key = 0;
+        std::uint32_t seed = 0;
+        {
+            std::lock_guard<std::mutex> lock(q.mutex);
+            if (q.keys.empty()) return;
+            key = q.keys.front();
+            q.keys.pop_front();
+            q.queued.erase(key);
+            seed = q.queuedSeed;
+        }
+        const int rx = static_cast<int>(static_cast<std::uint32_t>(key >> 32));
+        const int ry = static_cast<int>(static_cast<std::uint32_t>(key & 0xFFFFFFFFu));
+        if (findRegion(seed, rx, ry)) continue;
+        auto region = std::make_shared<Region>();
+        buildRegion(*region, seed, rx, ry);
+        insertRegion(seed, std::move(region));
+    }
+}
+#else
 void prefetchWorkerMain() {
     for (;;) {
         std::uint64_t key = 0;
@@ -2149,7 +2200,7 @@ void prefetchWorkerMain() {
             key = q.keys.front();
             q.keys.pop_front();
             q.queued.erase(key);
-            seed = q.seed;
+            seed = q.queuedSeed;
         }
         const int rx = static_cast<int>(static_cast<std::uint32_t>(key >> 32));
         const int ry = static_cast<int>(static_cast<std::uint32_t>(key & 0xFFFFFFFFu));
@@ -2159,18 +2210,24 @@ void prefetchWorkerMain() {
         insertRegion(seed, std::move(region));
     }
 }
+#endif
 
 void ensurePrefetchWorker() {
+#if defined(PLATFORM_WEB)
+    return;  // nothing to start: pumpPrefetchQueue() runs from the game loop
+#else
     PrefetchQueue& q = prefetchQueue();
     std::lock_guard<std::mutex> lock(q.mutex);
     if (!q.worker.joinable()) {
         q.stop = false;
         q.worker = std::thread(prefetchWorkerMain);
     }
+#endif
 }
 
 struct PrefetchShutdown {
     ~PrefetchShutdown() {
+#if !defined(PLATFORM_WEB)
         PrefetchQueue& q = prefetchQueue();
         {
             std::lock_guard<std::mutex> lock(q.mutex);
@@ -2178,6 +2235,7 @@ struct PrefetchShutdown {
         }
         q.wake.notify_all();
         if (q.worker.joinable()) q.worker.join();
+#endif
     }
 };
 PrefetchShutdown gPrefetchShutdown;
@@ -2197,6 +2255,7 @@ void owPrefetchAround(std::uint32_t seed, int tx, int ty, int radiusTiles) {
         std::lock_guard<std::mutex> lock(q.mutex);
         if (q.seed != seed) {
             q.seed = seed;
+            q.queuedSeed = seed;
             q.keys.clear();
             q.queued.clear();
         }
@@ -2214,7 +2273,17 @@ void owPrefetchAround(std::uint32_t seed, int tx, int ty, int radiusTiles) {
             }
         }
     }
+#if !defined(PLATFORM_WEB)
     q.wake.notify_all();
+#endif
+}
+
+void owPumpPrefetch(int budgetMs) {
+#if defined(PLATFORM_WEB)
+    pumpPrefetchQueue(budgetMs);
+#else
+    (void)budgetMs;
+#endif
 }
 
 namespace {

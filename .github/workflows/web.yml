@@ -1,0 +1,121 @@
+name: Web build & Pages
+
+# Builds the WebAssembly bundle and publishes it to GitHub Pages at /play/.
+# The download is deliberately narrow: art + the drift_*.wav score + the SFX
+# the game asks for. assets/source (art sources), reference/ (Lufia II reference
+# maps) and the unused .ogg music fallbacks stay out of the bundle; the CMake
+# staging step in CMakeLists.txt decides what ships.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'web/**'
+      - 'tools/sync_web_shaders.py'
+      - 'CMakeLists.txt'
+      - '.github/workflows/web.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'web/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '3.1.64'
+          actions-cache-folder: 'emsdk-cache'
+
+      - name: Check the web CRT shader matches the desktop shader
+        run: python3 tools/sync_web_shaders.py
+
+      - name: Show the Emscripten tools this job can see
+        run: |
+          echo "EMSDK=${EMSDK:-<unset>}"
+          command -v emcc em++ emcmake cmake || true
+          emcc --version 2>&1 | head -2 || true
+
+      - name: Configure (Emscripten)
+        run: |
+          # setup-emsdk leaves emcmake/em++ on PATH; the version line proves the
+          # toolchain that configures this build.
+          emcc --version | head -1
+          emcmake cmake -B build-web -S . -DCMAKE_BUILD_TYPE=Release
+          # Prove the toolchain file really pointed at emscripten.
+          grep -q "emscripten" build-web/CMakeCache.txt
+
+      - name: Build WebAssembly bundle
+        run: cmake --build build-web -j"$(nproc)"
+
+      - name: Assemble the Pages site
+        run: |
+          mkdir -p site/play
+          cp -r build-web/bin/. site/play/
+          # Pages serves /play/ from index.html; the loader keeps its own name.
+          cp site/play/APlaceForAgents.html site/play/index.html
+          # Keep the site small: the loader is only needed for the game.
+          du -sh site/play site/play/* | sort -h
+          # What a first visitor downloads: loader, module and the preloaded
+          # tree (all in the .data bundle). Should land near 20 MB.
+          stat -c '%s %n' site/play/APlaceForAgents.wasm \
+                          site/play/APlaceForAgents.js \
+                          site/play/APlaceForAgents.data
+          du -cb site/play/APlaceForAgents.wasm site/play/APlaceForAgents.js \
+                 site/play/APlaceForAgents.data | tail -1
+
+      - name: Smoke-test the bundle was produced
+        run: |
+          test -s site/play/APlaceForAgents.wasm
+          test -s site/play/APlaceForAgents.js
+          test -s site/play/APlaceForAgents.data
+          test -s site/play/index.html
+          grep -q 'APlaceForAgents.js' site/play/index.html
+
+      - name: Package web build artifact
+        run: |
+          cd site/play
+          zip -r "$GITHUB_WORKSPACE/APlaceForAgents-Web.zip" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: APlaceForAgents-Web
+          path: APlaceForAgents-Web.zip
+
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
