@@ -66,8 +66,20 @@
       pointer-events: none;
     }
     #status b { color: var(--accent); font-weight: normal; }
-    #status.error { color: #ffb4a2; border-color: #5a2a22; }
+    #status.error { color: #ffb4a2; border-color: #5a2a22; text-align: left; }
     #status.hidden { display: none; }
+    #status .log {
+      display: block;
+      margin-top: 6px;
+      max-height: 30vh;
+      overflow: auto;
+      font-size: 11px;
+      line-height: 1.35;
+      color: #d9c9a8;
+      white-space: pre-wrap;
+      pointer-events: auto;
+      user-select: text;
+    }
   </style>
 </head>
 <body>
@@ -76,12 +88,30 @@
 
   <script>
     var statusElement = document.getElementById('status');
+    var logElement = null;
+    var logLines = [];
     var setStatus = function (text, isError) {
       if (!text) { statusElement.classList.add('hidden'); return; }
       statusElement.classList.remove('hidden');
       statusElement.classList.toggle('error', !!isError);
       statusElement.textContent = text;
+      if (logElement) statusElement.appendChild(logElement);
     };
+    // The last lines of console output, on screen. A truncated freeze in the
+    // browser used to be an unexplained black rectangle; this makes the tail
+    // of stderr readable without devtools.
+    var appendLog = function (line) {
+      logLines.push(String(line));
+      if (logLines.length > 12) logLines.shift();
+      if (!logElement) {
+        logElement = document.createElement('span');
+        logElement.className = 'log';
+      }
+      logElement.textContent = logLines.join('\n');
+      statusElement.classList.remove('hidden');
+      if (!statusElement.contains(logElement)) statusElement.appendChild(logElement);
+    };
+    window.apfaAppendLog = appendLog;
 
     var Module = {
       canvas: document.getElementById('canvas'),
@@ -133,9 +163,20 @@
       }
     };
 
-    window.onerror = function () {
-      setStatus('The game failed to start. Reload the page; if it keeps failing, check the browser console.', true);
+    Module.printErr = function (text) { console.error(text); appendLog(text); };
+
+    // Report what actually failed instead of a generic sentence.
+    window.onerror = function (message, source, line, column, error) {
+      var detail = error && error.stack ? error.stack : (message + ' @ ' + source + ':' + line);
+      appendLog(detail);
+      setStatus('The game failed to start.', true);
+      return false;
     };
+    window.addEventListener('unhandledrejection', function (event) {
+      var reason = event.reason;
+      appendLog('unhandled promise: ' + (reason && reason.stack ? reason.stack : reason));
+      setStatus('The game failed to start.', true);
+    });
   </script>
   {{{ SCRIPT }}}
 </body>
