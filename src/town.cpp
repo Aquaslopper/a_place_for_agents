@@ -256,6 +256,11 @@ static std::string compassDir(int dx, int dy) {
     return s;
 }
 
+// Pier fishing (not saved): 0 idle, 1 line cast and waiting, 2 rod swinging (click now).
+static int sFishPhase = 0;
+static float sFishT = 0.0f, sFishWait = 0.0f;
+static int sFishTx = 0, sFishTy = 0;
+
 static void talkToTownNpc(LiveTownNpc& n) {
     // Turn NPC to face the hero
     float dx = g.px - n.x, dy = g.py - n.y;
@@ -279,6 +284,34 @@ static void talkToTownNpc(LiveTownNpc& n) {
         lines.push_back({ n.faceId, n.spec.name, sound });
         g.dialogReturn = MODE_TOWN;
         startDialog(lines, DLG_NONE);
+        return;
+    }
+
+    // ---- Harbor pier seller: fishing rod, then the same launch Skipper Bel charters ----
+    if (n.spec.archetype == apfa::TNPC_FERRYMAN && t.layoutStyle == 13) {
+        if (itemCount(IT_FISHING_ROD) <= 0) {
+            if (g.gil >= 30) {
+                lines.push_back({ n.faceId, n.spec.name,
+                    "A fishing rod is 30 Gil. Walk out on the pier, click the water, then click again when the rod swings. Sushi, if the sea is kind!" });
+                act = DLG_BUY_ROD;
+            } else {
+                lines.push_back({ n.faceId, n.spec.name,
+                    "A fishing rod is 30 Gil. Come back with the coin and fish off my pier." });
+            }
+        } else if (!g.hasBoat) {
+            if (g.gil >= 40) {
+                lines.push_back({ n.faceId, n.spec.name,
+                    "Need a boat? For 40 Gil the launch is yours. Step onto any coast to set sail!" });
+                act = DLG_BUY_BOAT;
+            } else {
+                lines.push_back({ n.faceId, n.spec.name, "A launch costs 40 Gil. Bring the coin and she's yours." });
+            }
+        } else {
+            lines.push_back({ n.faceId, n.spec.name,
+                "Fair winds! Click the water from the pier to fish, and click again when the rod swings." });
+        }
+        g.dialogReturn = MODE_TOWN;
+        startDialog(lines, act);
         return;
     }
 
@@ -684,6 +717,7 @@ static bool useTownProp(const apfa::TownProp& p) {
 
 static bool tryTownInteract() {
     if (!sTown.active) return false;
+    sFishPhase = 0;
     const auto& t = sTown.def;
 
     // Look slightly ahead in the facing direction AND at player feet
@@ -753,6 +787,25 @@ static void townClickMove() {
     float wx = (m.x + g.camX) / TILE, wy = (m.y + g.camY) / TILE;
     int tx = (int)floorf(wx), ty = (int)floorf(wy);
     if (!apfa::townInBounds(t, tx, ty)) { pulseBlocked(); return; }
+
+    // Harbor: click the water from the pier to cast a line
+    if (t.layoutStyle == 13 && apfa::townTileAt(t, tx, ty) == apfa::TT_WATER) {
+        int ptx = (int)floorf(g.px), pty = (int)floorf(g.py);
+        if (apfa::townTileAt(t, ptx, pty) != apfa::TT_BRIDGE || abs(ptx - tx) > 3 || abs(pty - ty) > 3) {
+            pushToast("Walk out onto the pier to fish.");
+        } else if (itemCount(IT_FISHING_ROD) <= 0) {
+            pushToast("You need a fishing rod. The pier seller has one.");
+        } else {
+            clearWalkTargets();
+            sFishPhase = 1;
+            sFishT = 0.0f;
+            sFishWait = 1.0f + (float)GetRandomValue(0, 150) * 0.01f;
+            sFishTx = tx;
+            sFishTy = ty;
+            g.facing = 1;
+        }
+        return;
+    }
 
     int goalTx = tx, goalTy = ty;
     int talkN = -1, doorB = -1, propIdx = -1;
@@ -965,6 +1018,7 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
     apfa::owPrefetchAround(g.worldSeed, site.tx, site.ty);
     sTown.def = apfa::townGenerate(g.worldSeed, site);
     sTown.active = true;
+    sFishPhase = 0;
     sTown.gateDebounce = 0.65f;
     sTown.doorDebounce = 0.55f;
 
@@ -1041,7 +1095,8 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
 
 void townEnterAtCoords(int owTx, int owTy, int enterDir) {
     apfa::OwSiteInfo site;
-    if (!apfa::owSiteAtTile(g.worldSeed, owTx, owTy, site) || !apfa::owIsSettlement(site.type)) {
+    if (!apfa::owSiteAtTile(g.worldSeed, owTx, owTy, site) ||
+        !(apfa::owIsSettlement(site.type) || site.type == apfa::OWS_HARBOR)) {
         site.type = (owTx == 0 && owTy == 0) ? apfa::OWS_CITY : apfa::OWS_HAMLET;
         site.tx = owTx;
         site.ty = owTy;
@@ -1231,8 +1286,20 @@ void townUpdate(float dt) {
         if (tryTownInteract()) return;
     }
 
+    // Pier fishing: the line waits, then the rod swings for one second
+    if (sFishPhase == 1 && (sFishT += dt) >= sFishWait) { sFishPhase = 2; sFishT = 0.0f; }
+    else if (sFishPhase == 2 && (sFishT += dt) >= 1.0f) { sFishPhase = 0; pushToast("Too slow. It got away."); }
+
     // Left-click to walk / click-to-use: path there, then resolve on arrival
-    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) townClickMove();
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
+        if (sFishPhase == 0 || g.hotButtons > 0) townClickMove();
+        else if (sFishPhase == 1) { sFishPhase = 0; pushToast("Reeled in too early. Wait for the rod to swing."); }
+        else {
+            sFishPhase = 0;
+            if (GetRandomValue(0, 99) < 70) addItem(IT_SUSHI, 1);
+            else pushToast("Nothing bit.");
+        }
+    }
     if (townResolveArrivals()) return;
 
     // Player movement — keyboard, or the queued click-to-move path
@@ -1242,6 +1309,7 @@ void townUpdate(float dt) {
 
     bool kbInput = IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D) || IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A) ||
                    IsKeyDown(KEY_UP) || IsKeyDown(KEY_W) || IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S);
+    if (kbInput) sFishPhase = 0;
     if (kbInput && !g.walkQueue.empty()) clearWalkTargets();   // keyboard takes back control
 
     if (!g.walkQueue.empty()) {
@@ -2203,6 +2271,18 @@ void townDraw() {
                                { floorf(cx - 12.0f), floorf(fy - 32.0f), 24.0f, 32.0f },
                                g.facing == 2 && g.sideFlip, chrTint);
         }
+    }
+
+    if (sFishPhase != 0) {
+        float hx = floorf(g.px * TILE) - camXi, hy = floorf(g.py * TILE) - camYi - 12.0f;
+        float bx = ((float)sFishTx + 0.5f) * TILE - camXi, by = ((float)sFishTy + 0.5f) * TILE - camYi;
+        float len = std::max(1.0f, hypotf(bx - hx, by - hy));
+        float swing = (sFishPhase == 2) ? sinf(g.totalTime * 40.0f) * 3.0f : 0.0f;
+        float tipX = hx + (bx - hx) / len * 10.0f, tipY = hy + (by - hy) / len * 10.0f - 6.0f + swing;
+        DrawLineEx({ hx, hy }, { tipX, tipY }, 1.0f, Color{ 120, 84, 48, 255 });
+        DrawLineEx({ tipX, tipY }, { bx, by + swing }, 1.0f, Fade(WHITE, 0.8f));
+        DrawRectangle((int)bx - 1, (int)(by + swing) - 1, 3, 3, Color{ 230, 60, 52, 255 });
+        if (sFishPhase == 2) drawWorldLabel("!", hx, hy - 30.0f, Color{ 255, 228, 120, 255 }, 8);
     }
 
     drawClickFlash();

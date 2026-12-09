@@ -254,6 +254,17 @@ void resolveDialogAction(DialogAction a) {
                 pushToast("Tunnel supply cache: +2 Ether!");
             }
             break;
+        case DLG_BUY_ROD: {
+            const int ROD_PRICE = 30;
+            if (g.gil < ROD_PRICE) {
+                pushToast("You cannot afford the rod yet (30 gil).");
+                break;
+            }
+            g.gil -= ROD_PRICE;
+            addItem(IT_FISHING_ROD, 1);
+            playSoundIf(g.assets.treasure);
+            break;
+        }
         case DLG_BUY_BOAT: {
             const int BOAT_PRICE = 40;
             if (g.gil < BOAT_PRICE) {
@@ -279,7 +290,7 @@ void resolveDialogAction(DialogAction a) {
             float oy = townActive() ? (float)g.currentTownOwTy : g.py;
             std::string dir = compassHint(ox, oy, (float)ti.tx, (float)ti.ty);
             std::vector<DialogLine> after;
-            after.push_back({ -1, "", "Bel pockets the coins, tosses you the ignition lanyard, and points out toward the open water." });
+            after.push_back({ -1, "", "The skipper pockets the coins, tosses you the ignition lanyard, and points out toward the open water." });
             after.push_back({ -1, "", "\"She's yours! Step off any shore on the World Map to launch. First Tidewell (" + ti.name + ") lies " + dir + ".\"" });
             startDialog(after);
             break;

@@ -419,6 +419,87 @@ static void addNpcNonBlocking(TownDef& t, const std::vector<std::uint8_t>& spawn
     t.npcs.push_back(n);
 }
 
+// Harbor: two houses, an inn and a plank pier running out into the sea, where
+// a boat seller stands. The sea fills the north; the only exit is the south gate.
+static void buildHarbor(TownDef& t, Rng& rng) {
+    t.w = 32;
+    t.h = 28;
+    t.layoutStyle = 13; // harbor
+    t.borderStyle = 0;
+    t.roofPalette = static_cast<std::uint8_t>(rng.range(0, 4));
+    t.tiles.assign(static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h), TT_GRASS);
+    t.tileVar.resize(static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h));
+    for (int y = 0; y < t.h; ++y)
+        for (int x = 0; x < t.w; ++x)
+            t.tileVar[static_cast<std::size_t>(y) * t.w + x] =
+                static_cast<std::uint8_t>(owHash2(x, y, t.townSeed ^ 0xCA571Eu) & 7u);
+
+    const int mainX = 15;   // 2-tile road from the south gate up to the quay and the pier
+    fillRect(t, 0, 0, t.w - 1, 8, TT_WATER);
+    for (int y = 9; y < t.h; ++y) {
+        setTile(t, 0, y, TT_WALL_FACE);
+        setTile(t, t.w - 1, y, TT_WALL_FACE);
+    }
+    for (int x = 0; x < t.w; ++x) setTile(t, x, t.h - 1, TT_WALL_FACE);
+
+    fillRect(t, 1, 9, t.w - 2, 10, TT_COBBLE);                 // quay
+    fillRect(t, mainX, 9, mainX + 1, t.h - 2, TT_COBBLE);       // road
+    fillRect(t, 2, 16, t.w - 3, 16, TT_COBBLE);                 // upper lane
+    fillRect(t, 2, 24, t.w - 3, 24, TT_COBBLE);                 // lower lane
+    fillRect(t, mainX, 2, mainX + 1, 8, TT_BRIDGE);             // pier
+    fillRect(t, mainX - 2, 2, mainX + 3, 3, TT_BRIDGE);         // pier head
+
+    auto addBuilding = [&](TownBuildingKind kind, int tx, int ty, int houseIdx) {
+        auto [fw, fh] = footprintForKind(kind);
+        TownBuilding b;
+        b.kind = kind;
+        b.tx = tx; b.ty = ty; b.w = fw; b.h = fh;
+        b.doorTx = tx; b.doorTy = ty + 1;
+        b.index = static_cast<int>(t.buildings.size());
+        b.label = buildingLabel(kind, t.name, false, houseIdx);
+        setTile(t, b.doorTx, b.doorTy, TT_COBBLE);
+        t.buildings.push_back(b);
+    };
+    addBuilding(TB_HOUSE0, 7, 14, 0);
+    addBuilding(TB_INN, 24, 14, 0);
+    addBuilding(TB_HOUSE1, 24, 22, 1);
+    addPropSafe(t, TP_TORCH, 26, 15, false);
+
+    setTile(t, mainX, t.h - 1, TT_GATE_FLOOR);
+    setTile(t, mainX + 1, t.h - 1, TT_GATE_FLOOR);
+    t.gates.push_back(TownGate{2, mainX, t.h - 1, mainX, t.h - 3});
+    addPropSafe(t, TP_GATE_POST, mainX - 1, t.h - 2, false);
+    addPropSafe(t, TP_GATE_POST, mainX + 2, t.h - 2, false);
+    t.spawnTx = mainX;
+    t.spawnTy = t.h - 3;
+
+    addPropSafe(t, TP_TORCH, mainX - 2, 2, false);
+    addPropSafe(t, TP_TORCH, mainX + 3, 2, false);
+    addPropSafe(t, TP_CRATE, mainX - 2, 3, true);
+    addPropSafe(t, TP_BARREL, mainX + 3, 3, true);
+    addPropSafe(t, TP_CRATE, mainX - 3, 10, true);
+    addPropSafe(t, TP_BARREL, mainX + 4, 10, true);
+
+    TownPropKind edgeTree = (t.climate == OWC_SNOW) ? TP_PINE : TP_TREE;
+    for (int x = 1; x < t.w - 1; ++x)
+        if (x < mainX - 1 || x > mainX + 2)
+            addPropSafe(t, edgeTree, x, t.h - 1, false,
+                        static_cast<std::uint8_t>(owHash2(x, t.h - 1, t.townSeed ^ 0xB08u) % 3u));
+    for (int y = 11; y < t.h - 1; ++y) {
+        addPropSafe(t, edgeTree, 0, y, false, static_cast<std::uint8_t>(owHash2(0, y, t.townSeed ^ 0xB09u) % 3u));
+        addPropSafe(t, edgeTree, t.w - 1, y, false, static_cast<std::uint8_t>(owHash2(t.w - 1, y, t.townSeed ^ 0xB0Au) % 3u));
+    }
+
+    TownNpcSpec seller;
+    seller.id = (static_cast<std::uint64_t>(t.townSeed) << 32) | 1u;
+    seller.archetype = TNPC_FERRYMAN;
+    seller.tx = mainX - 1;
+    seller.ty = 3;
+    seller.spriteVariant = 4;
+    seller.name = "Boatwright Odo";
+    t.npcs.push_back(seller);
+}
+
 // =========================================================================
 // Lufia II Parcelyte-inspired Royal Castle Citadel & Grand Capital City
 // (68x54 compact SNES scale — 25 enterable buildings across a 3-tier walled
@@ -1022,6 +1103,11 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
     t.name = site.name.empty() ? owSettlementName(worldSeed, site.tx, site.ty, site.type, site.climate) : site.name;
 
     Rng rng(t.townSeed);
+
+    if (site.type == OWS_HARBOR) {
+        buildHarbor(t, rng);
+        return t;
+    }
 
     // Elmswick (start capital!) & ~40% of world TIER_CITY capitals use the grand
     // Parcelyte-style multi-tiered Royal Castle Citadel + 25-building city!
@@ -2563,7 +2649,7 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
 
 TownDef townGenerateFromCoords(std::uint32_t worldSeed, int owTx, int owTy) {
     OwSiteInfo site;
-    if (owSiteAtTile(worldSeed, owTx, owTy, site) && owIsSettlement(site.type)) {
+    if (owSiteAtTile(worldSeed, owTx, owTy, site) && (owIsSettlement(site.type) || site.type == OWS_HARBOR)) {
         return townGenerate(worldSeed, site);
     }
     site.type = (owTx == 0 && owTy == 0) ? OWS_CITY : OWS_TOWN;

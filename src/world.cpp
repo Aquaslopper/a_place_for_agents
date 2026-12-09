@@ -35,7 +35,8 @@ static Texture2D* siteIconTexture(const apfa::OwSiteInfo& s) {
             return g.assets.owTownRed.id ? &g.assets.owTownRed : &g.assets.owHamlet;
         case apfa::OWS_CITY:
             return g.assets.owCastleBlue.id ? &g.assets.owCastleBlue : &g.assets.owTown;
-        case apfa::OWS_MANSION: return &g.assets.owHamlet;
+        case apfa::OWS_MANSION:
+        case apfa::OWS_HARBOR: return &g.assets.owHamlet;
         case apfa::OWS_CASTLE:
             return g.assets.owCastleGrey.id ? &g.assets.owCastleGrey : &g.assets.owCastleBlue;
         case apfa::OWS_CAVE:
@@ -80,7 +81,8 @@ static OwSiteKind toLegacySiteKind(apfa::OwSiteType t) {
     switch (t) {
         case apfa::OWS_HAMLET:
         case apfa::OWS_TOWN:
-        case apfa::OWS_CITY:   return OW_SITE_TOWN;
+        case apfa::OWS_CITY:
+        case apfa::OWS_HARBOR: return OW_SITE_TOWN;
         case apfa::OWS_CASTLE: return OW_SITE_CASTLE;
         case apfa::OWS_CAVE:
         case apfa::OWS_MANSION:
@@ -188,7 +190,7 @@ bool worldEnterSiteAt(int tx, int ty) {
     g.owLastSiteTy = site.ty;
 
     // 1. Settlements -> real bounded walled Lufia II Town!
-    if (apfa::owIsSettlement(site.type)) {
+    if (apfa::owIsSettlement(site.type) || site.type == apfa::OWS_HARBOR) {
         townEnter(site, 2);
         return true;
     }
@@ -759,7 +761,7 @@ void worldDrawOverviewMap() {
         if (s.tx < startTx || s.tx >= startTx + mapCols || s.ty < startTy || s.ty >= startTy + mapRows) continue;
         int sx = (int)(ox + (s.tx - startTx) * cellPx + 1);
         int sy = (int)(oy + (s.ty - startTy) * cellPx + 1);
-        if (s.type == apfa::OWS_MANSION || s.type == apfa::OWS_HOT_SPRING) continue;
+        if (s.type == apfa::OWS_MANSION || s.type == apfa::OWS_HOT_SPRING || s.type == apfa::OWS_HARBOR) continue;
         if (apfa::owIsSettlement(s.type)) {
             Color c = (s.type == apfa::OWS_CITY || s.isStartTown)
                     ? Color{ 255, 224, 96, 255 } : Color{ 255, 194, 112, 255 };
@@ -773,12 +775,13 @@ void worldDrawOverviewMap() {
 
     // Draw these last so their distinctive markers remain visible among sites.
     for (const auto& s : sites) {
-        if (s.type != apfa::OWS_MANSION && s.type != apfa::OWS_HOT_SPRING) continue;
+        if (s.type != apfa::OWS_MANSION && s.type != apfa::OWS_HOT_SPRING && s.type != apfa::OWS_HARBOR) continue;
         if (s.tx < startTx || s.tx >= startTx + mapCols || s.ty < startTy || s.ty >= startTy + mapRows) continue;
         int sx = (int)(ox + (s.tx - startTx) * cellPx + 1);
         int sy = (int)(oy + (s.ty - startTy) * cellPx + 1);
         Color c = s.type == apfa::OWS_MANSION ? Color{ 218, 145, 245, 255 }
-                                               : Color{ 100, 235, 245, 255 };
+                : s.type == apfa::OWS_HARBOR  ? Color{ 90, 150, 255, 255 }
+                                              : Color{ 100, 235, 245, 255 };
         DrawRectangle(sx - 3, sy - 3, 7, 7, Color{ 20, 16, 24, 255 });
         DrawRectangle(sx - 2, sy - 2, 5, 5, c);
     }
@@ -806,6 +809,7 @@ void worldDrawOverviewMap() {
     lx = ox + 4.0f;
     legendItem(Color{ 218, 145, 245, 255 }, "Mansion");
     legendItem(Color{ 100, 235, 245, 255 }, "Spring");
+    legendItem(Color{ 90, 150, 255, 255 }, "Harbor");
 
     if (cache.regionNamed) {
         float regionX = ox + (float)mapW - measureText(cache.region.c_str(), 8).x - 2;

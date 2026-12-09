@@ -106,6 +106,10 @@ enum ItemId {
     // accessories (+4)
     IT_FEATHER_CHARM, IT_RUBY_PENDANT, IT_SAPPHIRE_BROOCH, IT_HERO_CREST,
     IT_BASE_COUNT,
+    // Consumables and key items never have gear variants, so the first variant
+    // ids (Potion's block) are unused. The harbor items live there, which
+    // leaves IT_COUNT, every save struct and existing saves unchanged.
+    IT_SUSHI = IT_BASE_COUNT, IT_FISHING_ROD,
     IT_COUNT = IT_BASE_COUNT + IT_BASE_COUNT * 9
 };
 enum ItemKind { IK_CONSUMABLE, IK_WEAPON, IK_SHIELD, IK_ARMOR, IK_ACCESSORY, IK_KEY };
@@ -605,7 +609,7 @@ enum DialogAction {
     DLG_START_QUEST_CROWN, DLG_HEAL, DLG_CROWN_REWARD,
     DLG_BOSS_SLIME_KING, DLG_SAVE_TIP,
     DLG_START_QUEST_DEEP, DLG_FINISH_QUEST_DEEP,
-    DLG_BUY_BOAT, DLG_SAIL_TIDE,
+    DLG_BUY_BOAT, DLG_SAIL_TIDE, DLG_BUY_ROD,
     DLG_RECRUIT_PIP, DLG_RECRUIT_IRIS,
     DLG_TUTORIAL_KIT, DLG_TUTORIAL_SPAR, DLG_TUTORIAL_TUNNEL
 };
