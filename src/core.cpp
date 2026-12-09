@@ -12,6 +12,9 @@
 #include <ctime>
 #include <fstream>
 #include <cstddef>
+#if defined(PLATFORM_WEB)
+#include <emscripten/emscripten.h>
+#endif
 
 Game g;
 float gAnimTime = 0.0f;
@@ -1144,6 +1147,10 @@ void returnToTitle() {
 static std::string resolveAssetsDir() {
     const char* env = getenv("APFA_ASSETS_DIR");
     if (env && env[0]) { std::string d = env; if (d.back() != '/') d += '/'; return d; }
+#if defined(PLATFORM_WEB)
+    // --preload-file mounts the tree at /assets inside the virtual FS.
+    return "/assets/";
+#endif
     if (FileExists("assets/tiles/landscape.png")) return "assets/";
     if (FileExists("../assets/tiles/landscape.png")) return "../assets/";
     return std::string(GetApplicationDirectory()) + "assets/";
@@ -1168,7 +1175,13 @@ static Sound loadSnd(const std::string& dir, const char* rel) {
 bool loadAllAssets() {
     std::string d = resolveAssetsDir();
     Assets& a = g.assets;
+#if defined(PLATFORM_WEB)
+    // WebGL 1 cannot compile the desktop shader's GLSL 330; web/shaders/ holds
+    // the same program in GLSL ES 1.00 (see tools/sync_web_shaders.py).
+    const std::string crtPath = "/assets/shaders/crt-geom-deluxe-ntsc-adaptive.fs";
+#else
     const std::string crtPath = d + "shaders/crt-geom-deluxe-ntsc-adaptive.fs";
+#endif
     a.crtShader = LoadShader(nullptr, crtPath.c_str());
     if (a.crtShader.id != 0) {
         a.crtSourceSizeLoc = GetShaderLocation(a.crtShader, "sourceSize");
@@ -2500,10 +2513,36 @@ static int migrateItemIdV4(int id) {
 std::string saveFilePath() {
     const char* env = getenv("APFA_SAVE");
     if (env && env[0]) return env;
+#if defined(PLATFORM_WEB)
+    // A browser save lives in the Emscripten virtual FS; webSaveSync() mirrors
+    // it into IndexedDB so the next visit can read it back.
+    return "/save/aplaceforagents_save.sav";
+#endif
     return std::string(GetApplicationDirectory()) + "aplaceforagents_save.sav";
 }
+
+#if defined(PLATFORM_WEB)
+// /save is an IDBFS mount (see web/shell.html's Module.preRun). Writes only
+// touch the in-memory tree, so each successful save asks the browser to flush.
+static void webSaveSync() {
+    EM_ASM({
+        if (typeof FS !== 'undefined') FS.syncfs(false, function (err) {
+            if (err) console.error('[save] IndexedDB flush failed', err);
+        });
+    });
+}
+#endif
 bool saveExists() { return FileExists(saveFilePath().c_str()); }
 void refreshSaveExists() { g.saveExists = saveExists(); }
+
+#if defined(PLATFORM_WEB)
+// IndexedDB is mounted asynchronously, so the save file is not on disk when
+// main() runs. web/shell.html calls this once the mount has settled, which is
+// what turns the title screen's "Load Save (none)" into a real save.
+extern "C" EMSCRIPTEN_KEEPALIVE void apfaRefreshSaveExists() {
+    refreshSaveExists();
+}
+#endif
 
 bool saveGame() {
     SaveBlob b{};
@@ -2632,6 +2671,9 @@ bool saveGame() {
 
     bool ok = SaveFileData(saveFilePath().c_str(), out.data(), (int)out.size());
     if (ok) g.saveExists = true;
+#if defined(PLATFORM_WEB)
+    if (ok) webSaveSync();
+#endif
     return ok;
 }
 

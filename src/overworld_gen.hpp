@@ -131,6 +131,10 @@ bool owContinentNameCached(std::uint32_t seed, int tx, int ty, std::string& out)
 // thread so walking toward a border (or a town door) warms the cache before
 // the frame that needs it. Cheap to call every frame; no-ops when warm.
 void owPrefetchAround(std::uint32_t seed, int tx, int ty, int radiusTiles = 320);
+// Browser build only: there is no worker thread, so the game loop drains the
+// prefetch queue itself. Spends at most `budgetMs` per call so a continent
+// build is split across frames instead of stalling one. No-op elsewhere.
+void owPumpPrefetch(int budgetMs);
 bool owRegionCached(std::uint32_t seed, int rx, int ry);
 
 // Region & site metadata
