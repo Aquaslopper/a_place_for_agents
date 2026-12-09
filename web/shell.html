@@ -113,6 +113,36 @@
     };
     window.apfaAppendLog = appendLog;
 
+    // What the browser can actually do, before the module asks for it.
+    (function () {
+      var probe = document.createElement('canvas');
+      var gl2 = !!(probe.getContext && probe.getContext('webgl2'));
+      var gl1 = !!(probe.getContext && (probe.getContext('webgl') || probe.getContext('experimental-webgl')));
+      appendLog('webgl2=' + gl2 + ' webgl1=' + gl1 +
+                ' wasm=' + (typeof WebAssembly === 'object'));
+    })();
+
+    // ?reset drops the IndexedDB save. A save written by a build with a
+    // different record layout can abort the load, and there is no other way
+    // out of that from a page with no visible controls.
+    if (/[?&]reset\b/.test(location.search)) {
+      try {
+        if (indexedDB && indexedDB.deleteDatabase) indexedDB.deleteDatabase('/save');
+        appendLog('save reset requested');
+      } catch (e) { /* nothing to clear */ }
+    }
+
+    // If main() never gets to its first frame, say so instead of freezing on a
+    // black canvas: the last boot line names the stage that stalled.
+    var bootStalled = setTimeout(function () {
+      appendLog('still starting: no frame after 12s');
+      setStatus('The game is taking too long to start. The lines above are the last thing it did.', true);
+    }, 12000);
+    window.apfaMarkRunning = function () {
+      clearTimeout(bootStalled);
+      setStatus('Running. Click or press a key to begin.');
+    };
+
     var Module = {
       canvas: document.getElementById('canvas'),
 
