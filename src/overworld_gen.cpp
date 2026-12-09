@@ -2430,11 +2430,11 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
 
     // Keep the original locations, and add discoverable sites throughout each
     // continent. A pair near Elmswick is visible on its overview map.
-    for (int kind = 0; kind < 2; ++kind) {
-        const std::uint32_t salt = kind == 0 ? 0x4D414E32u : 0x53505232u;
+    for (int kind = 0; kind < 3; ++kind) {
+        const std::uint32_t salt = kind == 0 ? 0x4D414E32u : (kind == 1 ? 0x53505232u : 0x48415242u);
         const std::uint32_t regionSeed = owHash2(rx, ry, seed ^ salt);
-        for (int area = start ? 0 : 1; area <= 4; ++area) {
-            const bool nearStart = area == 0;
+        for (int area = start ? (kind == 2 ? -2 : 0) : 1; area <= 4; ++area) {
+            const bool nearStart = area <= 0;
             const int quadrant = area - 1;
             for (int attempt = 0; attempt < 4096; ++attempt) {
                 std::uint32_t h = owHash2(attempt, area, regionSeed);
@@ -2445,6 +2445,14 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
                 if (!mainLand[ridx(x, y)]) continue;
                 OwTileKind tile = static_cast<OwTileKind>(R.kind[ridx(x, y)]);
                 if (isWaterKind(tile) || isMountainKind(tile) || tile == OWT_SWAMP) continue;
+                if (kind == 2) {   // a harbor stands on the shore: open sea within 3 tiles
+                    bool coast = false;
+                    for (int cy = -3; cy <= 3 && !coast; ++cy)
+                        for (int cx = -3; cx <= 3 && !coast; ++cx)
+                            coast = inRegion(x + cx, y + cy) &&
+                                    isWaterKind(static_cast<OwTileKind>(R.kind[ridx(x + cx, y + cy)]));
+                    if (!coast) continue;
+                }
                 bool clear = true;
                 for (const auto& p : plans) {
                     int dx = p.x - x, dy = p.y - y;
@@ -2452,10 +2460,10 @@ void buildRegion(Region& R, std::uint32_t seed, int rx, int ry) {
                 }
                 if (!clear) continue;
                 SitePlan p{};
-                p.type = kind == 0 ? OWS_MANSION : OWS_HOT_SPRING;
+                p.type = kind == 0 ? OWS_MANSION : (kind == 1 ? OWS_HOT_SPRING : OWS_HARBOR);
                 p.x = x; p.y = y;
                 p.seed = owHash2(x + rx * REGION, y + ry * REGION, seed ^ salt);
-                p.fixedName = kind == 0 ? "Mansion" : "Hot Spring";
+                p.fixedName = kind == 0 ? "Mansion" : (kind == 1 ? "Hot Spring" : "Harbor");
                 plans.push_back(p);
                 break;
             }

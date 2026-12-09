@@ -143,6 +143,13 @@ const ItemDef& itemDef(int id) {
     static const ItemDef none{ "Nothing", "", 0, IK_KEY, 0, ICON_GEM, false, KM_ANY };
     if (id < 0 || id >= IT_COUNT) return none;
     if (id < IT_BASE_COUNT) return ITEMS[id];
+    if (id == IT_SUSHI || id == IT_FISHING_ROD) {
+        static const ItemDef harborItems[2] = {
+            { "Sushi",       "Fresh off the pier. Restores 20 HP.", 6,  IK_CONSUMABLE, 20, ICON_FOOD,  true,  KM_ANY },
+            { "Fishing Rod", "Click the water from a harbor pier.", 30, IK_KEY,        0,  ICON_STAFF, false, KM_ANY },
+        };
+        return harborItems[id - IT_SUSHI];
+    }
 
     struct VariantEntry {
         ItemDef def{};
@@ -2260,6 +2267,8 @@ bool applyConsumable(int itemId, int heroIdx) {
     switch (itemId) {
         case IT_POTION:    if (h.ko || h.hp >= h.maxHp) return false;
                            h.hp = std::min(h.maxHp, h.hp + 60); break;
+        case IT_SUSHI:     if (h.ko || h.hp >= h.maxHp) return false;
+                           h.hp = std::min(h.maxHp, h.hp + 20); break;
         case IT_HIPOTION:  if (h.ko || h.hp >= h.maxHp) return false;
                            h.hp = std::min(h.maxHp, h.hp + 180); break;
         case IT_MEGAPOTION:if (h.ko || h.hp >= h.maxHp) return false;
