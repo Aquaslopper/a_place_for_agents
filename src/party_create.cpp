@@ -637,7 +637,7 @@ void drawPartyBuilderScreen() {
                         { kWalkStage.x + 4.0f, kWalkStage.y + 4.0f, 24.0f, 32.0f },
                         flipX, WHITE);
 
-        char tag[12];
+        char tag[16];
         snprintf(tag, sizeof(tag), "#%02d", h.sprite + 1);
         drawTextCentered(tag, kWalkStage.x + kWalkStage.width * 0.5f,
                          kWalkStage.y + kWalkStage.height + 1.0f, UiCol::MUTED, 8);
@@ -796,7 +796,7 @@ void drawPartyBuilderScreen() {
         if (hp || hn || ht || hs) g.hotButtons++;
         drawPixelPanel(kWalkPrevPg, hp ? UiCol::SADDLE : UiCol::CARD, hp ? UiCol::GILD : UiCol::BRONZE);
         drawTextCentered("<", kWalkPrevPg.x + kWalkPrevPg.width * 0.5f, kWalkPrevPg.y + 3.0f, UiCol::CREAM_HI, 8);
-        char pg[12];
+        char pg[16];
         snprintf(pg, sizeof(pg), "%d/2", S.walkPage + 1);
         drawTextCentered(pg, 128.5f, kWalkPrevPg.y + 3.0f, UiCol::GILD_LT, 8);
         drawPixelPanel(kWalkNextPg, hn ? UiCol::SADDLE : UiCol::CARD, hn ? UiCol::GILD : UiCol::BRONZE);

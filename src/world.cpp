@@ -623,8 +623,6 @@ void worldDrawOverworld() {
                 int carIdx = kCarForKlass[klass];
                 Texture2D& carTex = g.assets.car[carIdx];
                 if (onHighway && carTex.id != 0) {
-                    float dirX = (g.facing == 2) ? (g.sideFlip ? -1.0f : 1.0f) : 0.0f;
-                    float dirY = (g.facing == 1) ? -1.0f : (g.facing == 0 ? 1.0f : 0.0f);
                     float angle = (g.facing == 1) ? 0.0f
                                 : (g.facing == 0) ? 180.0f
                                 : (g.sideFlip ? 270.0f : 90.0f);
