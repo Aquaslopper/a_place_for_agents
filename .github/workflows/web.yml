@@ -55,11 +55,9 @@ jobs:
 
       - name: Configure (Emscripten)
         run: |
-          # setup-emsdk exports the EMSDK env dir; source the SDK's own env so
-          # emcmake/em++ are on PATH for this shell.
-          if [ -z "${EMSDK:-}" ]; then echo "EMSDK unset by setup-emsdk" >&2; exit 1; fi
-          source "$EMSDK/emsdk_env.sh" > /dev/null
-          command -v emcmake
+          # setup-emsdk leaves emcmake/em++ on PATH; the version line proves the
+          # toolchain that configures this build.
+          emcc --version | head -1
           emcmake cmake -B build-web -S . -DCMAKE_BUILD_TYPE=Release
           # Prove the toolchain file really pointed at emscripten.
           grep -q "emscripten" build-web/CMakeCache.txt
@@ -75,6 +73,9 @@ jobs:
           cp site/play/APlaceForAgents.html site/play/index.html
           # Keep the site small: the loader is only needed for the game.
           du -sh site/play site/play/* | sort -h
+          # What a first visitor downloads: loader, module and the preloaded
+          # tree (all in the .data bundle). Should land near 20 MB.
+          echo "first-load bytes: $(($(stat -c %s site/play/APlaceForAgents.wasm) + $(stat -c %s site/play/APlaceForAgents.js) + $(stat -c %s site/play/APlaceForAgents.data))).rstrip()+
 
       - name: Smoke-test the bundle was produced
         run: |
