@@ -9,6 +9,7 @@
 #include "overworld_gen.hpp"
 #include "battle.hpp"
 #include "battle_fx.hpp"
+#include <algorithm>
 #include <cstdio>
 
 namespace {
@@ -2814,26 +2815,92 @@ void dungeonDraw() {
             Texture2D& grass = g.assets.grassTile[(x + y) & 1];
             if (grass.id) DrawTexturePro(grass, {0, 0, 16, 16}, {sx, sy, 16, 16}, {0, 0}, 0, WHITE);
         }
-        // A stone rim surrounds the tiled water, visible in the open air.
+        // Rounded pool: water tiles x6..13, y4..8 minus the four corner tiles,
+        // framed by a one-tile flagstone rim and a short path to the exit.
         int left = (int)(6 * TILE - camX), top = (int)(4 * TILE - camY);
-        DrawRectangle(left - 4, top - 4, 8 * TILE + 8, 5 * TILE + 8, Color{105, 110, 94, 255});
-        DrawRectangleLines(left - 3, top - 3, 8 * TILE + 6, 5 * TILE + 6, Color{167, 171, 143, 255});
-        for (int y = 0; y < 5; ++y) for (int x = 0; x < 8; ++x) {
-            if (g.assets.waterTile.id)
-                DrawTexturePro(g.assets.waterTile, {0, 0, 16, 16},
-                               {(float)(left + x * TILE), (float)(top + y * TILE), 16, 16}, {0, 0}, 0, WHITE);
-            else DrawRectangle(left + x * TILE, top + y * TILE, TILE, TILE, Color{75, 160, 185, 255});
-        }
-        // Native-size tree sprites frame the clearing without a roof or walls.
-        Texture2D& tree = g.assets.tree[0];
-        if (tree.id) {
-            for (int x = 1; x < D.F.w; x += 3) {
-                float sx = x * TILE - camX;
-                for (int y : {1, 15}) {
-                    float fy = y * TILE - camY;
-                    DrawTexture(tree, (int)(sx - tree.width / 2), (int)(fy - tree.height), WHITE);
+        auto isWater = [](int x, int y) {
+            if (x < 6 || x > 13 || y < 4 || y > 8) return false;
+            return !((x == 6 || x == 13) && (y == 4 || y == 8));
+        };
+        auto isStone = [&](int x, int y) {
+            if (x == 10 && y >= 10 && y <= D.F.entryTy) return true;
+            if (x < 5 || x > 14 || y < 3 || y > 9) return false;
+            if ((x == 5 || x == 14) && (y == 3 || y == 9)) return false;
+            return !isWater(x, y);
+        };
+        const Texture2D& stone = g.assets.flagstoneFloor;
+        const Color waterEdge = Color{ 38, 52, 74, 255 };
+        const Color stoneEdge = Color{ 86, 80, 74, 255 };
+        for (int y = 0; y < D.F.h; ++y) for (int x = 0; x < D.F.w; ++x) {
+            float sx = x * TILE - camX, sy = y * TILE - camY;
+            if (sx < -TILE || sy < -TILE || sx > g.vw || sy > g.vh) continue;
+            if (isWater(x, y)) {
+                if (g.assets.waterTile.id)
+                    DrawTexturePro(g.assets.waterTile, {0, 0, 16, 16}, {sx, sy, 16, 16}, {0, 0}, 0, WHITE);
+                else DrawRectangle((int)sx, (int)sy, TILE, TILE, Color{75, 160, 185, 255});
+                if (!isWater(x, y - 1)) DrawRectangle((int)sx, (int)sy, TILE, 1, waterEdge);
+                if (!isWater(x, y + 1)) DrawRectangle((int)sx, (int)sy + 15, TILE, 1, waterEdge);
+                if (!isWater(x - 1, y)) DrawRectangle((int)sx, (int)sy, 1, TILE, waterEdge);
+                if (!isWater(x + 1, y)) DrawRectangle((int)sx + 15, (int)sy, 1, TILE, waterEdge);
+            } else if (isStone(x, y)) {
+                if (stone.id) DrawTexturePro(stone, {0, 0, 16, 16}, {sx, sy, 16, 16}, {0, 0}, 0, WHITE);
+                else DrawRectangle((int)sx, (int)sy, TILE, TILE, Color{105, 110, 94, 255});
+                if (!isStone(x, y - 1) && !isWater(x, y - 1)) DrawRectangle((int)sx, (int)sy, TILE, 1, stoneEdge);
+                if (!isStone(x, y + 1) && !isWater(x, y + 1)) DrawRectangle((int)sx, (int)sy + 15, TILE, 1, stoneEdge);
+                if (!isStone(x - 1, y) && !isWater(x - 1, y)) DrawRectangle((int)sx, (int)sy, 1, TILE, stoneEdge);
+                if (!isStone(x + 1, y) && !isWater(x + 1, y)) DrawRectangle((int)sx + 15, (int)sy, 1, TILE, stoneEdge);
+            } else {
+                // Sparse tufts and wildflowers on the surrounding meadow.
+                uint32_t h = hash2i(x, y, D.seed ^ 0x40750u);
+                if (h % 6u == 0u) {
+                    Texture2D& tuft = g.assets.tuft[(h >> 8) % 3u];
+                    if (tuft.id) DrawTexture(tuft, (int)sx, (int)sy, WHITE);
+                } else if (h % 17u == 1u) {
+                    Texture2D& flower = g.assets.flowers[(h >> 8) & 1u];
+                    if (flower.id) DrawTexture(flower, (int)sx, (int)sy + 1, WHITE);
                 }
             }
+        }
+        // Native-size props, bottom-aligned at (centre x, feet y) in world pixels,
+        // drawn back to front: boulders and rubble hug the rim, reeds stand at the
+        // water's edge, stone lanterns flank the pool and the path.
+        struct Prop { const Texture2D* t; float cx, feet; };
+        Prop props[] = {
+            { &g.assets.lantern,  88.0f,  58.0f }, { &g.assets.lantern, 232.0f,  58.0f },
+            { &g.assets.rock[1], 112.0f,  59.0f }, { &g.assets.rock[2], 152.0f,  62.0f },
+            { &g.assets.rock[0], 200.0f,  61.0f }, { &g.assets.tree[0],   4.0f,  64.0f },
+            { &g.assets.tree[1],  4.0f, 112.0f }, { &g.assets.tree[2],   4.0f, 176.0f },
+            { &g.assets.tree[1], 316.0f,  88.0f }, { &g.assets.tree[0], 316.0f, 144.0f },
+            { &g.assets.tree[2], 316.0f, 208.0f }, { &g.assets.boulder,  64.0f,  80.0f },
+            { &g.assets.boulder, 240.0f,  84.0f }, { &g.assets.reeds,    88.0f, 102.0f },
+            { &g.assets.reeds,   232.0f, 118.0f }, { &g.assets.reeds,    88.0f, 130.0f },
+            { &g.assets.bush[0],  44.0f, 122.0f }, { &g.assets.bush[1], 276.0f, 150.0f },
+            { &g.assets.bush[0],  56.0f, 190.0f }, { &g.assets.rock[0],  96.0f, 174.0f },
+            { &g.assets.mushroom, 72.0f, 176.0f }, { &g.assets.rock[2], 232.0f, 172.0f },
+            { &g.assets.lantern, 156.0f, 192.0f }, { &g.assets.lantern, 180.0f, 192.0f },
+            { &g.assets.bench,   216.0f, 184.0f }, { &g.assets.stump,   248.0f, 196.0f },
+        };
+        std::sort(std::begin(props), std::end(props), [](const Prop& a, const Prop& b) { return a.feet < b.feet; });
+        // Tree line along the north edge, irregular in kind and spacing.
+        for (int x = 1; x < D.F.w; x += 3) {
+            uint32_t h = hash2i(x, 1, D.seed ^ 0x7233u);
+            Texture2D& tree = g.assets.tree[h % 3u];
+            if (!tree.id) continue;
+            float cx = x * TILE + (float)(h >> 8 & 15u) - 8.0f;
+            DrawTexture(tree, (int)(cx - tree.width / 2 - camX), (int)(TILE + (float)(h >> 12 & 7u) - tree.height - camY), WHITE);
+        }
+        for (const Prop& p : props) {
+            if (!p.t->id) continue;
+            DrawTexture(*p.t, (int)(p.cx - p.t->width / 2 - camX), (int)(p.feet - p.t->height - camY), WHITE);
+        }
+        // Tree line along the south edge, drawn after the props; the gap keeps the exit path clear.
+        for (int x = 1; x < D.F.w; x += 3) {
+            if (x == D.F.entryTx) continue;
+            uint32_t h = hash2i(x, 15, D.seed ^ 0x7233u);
+            Texture2D& tree = g.assets.tree[h % 3u];
+            if (!tree.id) continue;
+            float cx = x * TILE + (float)(h >> 8 & 15u) - 8.0f;
+            DrawTexture(tree, (int)(cx - tree.width / 2 - camX), (int)(15 * TILE + (float)(h >> 12 & 7u) - tree.height - camY), WHITE);
         }
         if (D.bathTime > 0.0f) {
             for (int i = 0; i < 3; ++i) {
@@ -2843,7 +2910,8 @@ void dungeonDraw() {
                 drawHeroWalkSprite(g.party[i], 0, 0,
                                    {floorf(cx - 12), floorf(waterline - 22), 24, 32});
                 // Cover the lower sprite with water to show the party soaking.
-                DrawRectangle((int)cx - 12, (int)waterline, 24, 10, Color{75, 160, 185, 255});
+                DrawTexturePro(g.assets.waterTile, {0, 0, 16, 10}, {cx - 12, waterline, 16, 10}, {0, 0}, 0, WHITE);
+                DrawTexturePro(g.assets.waterTile, {0, 0, 8, 10}, {cx + 4, waterline, 8, 10}, {0, 0}, 0, WHITE);
                 DrawLine((int)cx - 10, (int)waterline, (int)cx + 10, (int)waterline, Color{174, 225, 224, 255});
             }
         } else {
