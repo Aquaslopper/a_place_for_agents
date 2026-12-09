@@ -160,11 +160,6 @@ static void shutdownGame() {
 }
 
 int main() {
-#if defined(PLATFORM_WEB)
-    // Arm the page's watchdog here, not on load: the 18 MB asset bundle is
-    // downloaded before main() is entered.
-    MAIN_THREAD_EM_ASM({ if (window.apfaArmWatchdog) window.apfaArmWatchdog(); });
-#endif
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
     InitWindow(960, 720, "A Place for Agents — an endless field assignment");
 #if defined(PLATFORM_WEB)
@@ -172,9 +167,12 @@ int main() {
     // no GL context, so the first texture load dereferences nothing and the
     // page dies with a TypeError. Stop cleanly and let the shell say why.
     if (!IsWindowReady()) {
-        TraceLog(LOG_ERROR, "no WebGL context: the page could not create one");
-        MAIN_THREAD_EM_ASM({
-            if (window.apfaFatal) window.apfaFatal('No WebGL 2 context could be created in this browser.');
+        // Nothing GL-side can work from here; leave a readable reason on the
+        // page instead of dying later inside a texture load.
+        TraceLog(LOG_ERROR, "no WebGL 2 context could be created in this browser");
+        EM_ASM({
+            var el = document.getElementById('status');
+            if (el) el.textContent = 'This browser could not create a WebGL 2 context.';
         });
         return 1;
     }
@@ -359,10 +357,4 @@ static void gameFrame() {
         DrawTexturePro(g.rt.texture, src, dst, { 0, 0 }, 0.0f, WHITE);
     }
     EndDrawing();
-
-#if defined(PLATFORM_WEB)
-    // One call per presented frame: clears the boot watchdog on the first one
-    // and leaves the page able to tell "drawing" from "drew once then died".
-    MAIN_THREAD_EM_ASM({ if (window.apfaFrameTick) window.apfaFrameTick(); });
-#endif
 }
