@@ -1260,6 +1260,7 @@ static void talkToKeeper() {
                 g.gil += templeReward;
                 g.eventLog.push_back(std::string("Commission complete: ") +
                                      apfa::canonQuestDef(templeQuest).title);
+                g.eventLog.push_back(apfa::canonStoryProgressLine(g.canon));
                 playSoundIf(g.assets.chime);
             } else if (templeQuest >= 0) {
                 g.eventLog.push_back(std::string("Commission taken: ") +

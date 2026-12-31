@@ -172,6 +172,57 @@ std::vector<CanonDialogLine> canonTempleDialog(CanonState& s, int face,
                                                int& outRewardGil, bool& outCompleted,
                                                int& outQuestId);
 
+// ---- the story campaign -------------------------------------------
+// The nine commissions are chapters of one arc, in chain order:
+// prologue (the Dimming) -> Lamp Watch -> Southern Convoy -> Westward
+// Lamps -> Lantern of Mira -> Iron Crown Road -> Emberwatch Convoy ->
+// Assessor's Figures -> A Name Not Spent -> Sixty-Second Lamp ->
+// epilogue. Each chapter has authored narration (journal), an
+// objective, and opening lines spoken at the previous chapter's
+// turn-in. Nothing is fetched or assembled at runtime.
+struct CanonStoryChapter {
+    int quest = -1;               // CanonQuest id this chapter ends with
+    std::string title;            // chapter title
+    std::string narration;        // prose shown in the journal CANON tab
+    std::string objective;        // one-line "what now" for the journal
+    std::vector<std::string> opening; // lines spoken as the chapter begins
+};
+
+// Loads assets/story/canon_story.txt (the shipped game data file holding
+// every canon word). Called lazily on first story/dialogue use; returns
+// true when the file was found and parsed.
+bool canonLoadStoryData();
+bool canonLoadStoryData();
+
+// Codex entries loaded from assets/story/canon_codex.txt: the combined
+// Alderich + Erathor lore (chronicles, tales, geography, factions,
+// bestiary, spells, ledgers) shown in the journal CANON tab after the
+// nine commission rows. An entry with unlockQuest >= 0 appears only
+// once that chapter is complete.
+struct CanonCodexEntry {
+    std::string title;
+    std::string shore;    // "Alderich" | "Erathor" | "Both shores"
+    std::string body;
+    std::string source;   // lore file it was brought in from, e.g. "Erathor/stories/tale-008-the-hour-behind.md"
+    int unlockQuest = -1; // CanonQuest id, or -1 = open from the start
+};
+
+int canonCodexTotal();                                     // all loaded entries
+int canonCodexCount(const CanonState& s);                  // unlocked for this state
+const CanonCodexEntry* canonCodexEntry(const CanonState& s, int unlockedIndex);
+
+
+const CanonStoryChapter& canonStoryChapter(int questId);
+int canonStoryCurrentQuest(const CanonState& s);  // chapter in progress, -1 when the story is complete
+bool canonStoryComplete(const CanonState& s);
+const char* canonStoryPrologue();
+const char* canonStoryEpilogue();
+std::string canonStoryProgressLine(const CanonState& s);
+// Opening lines of the next chapter after `completedQuestId` (or the
+// epilogue lines after the last chapter), spoken by `speaker`.
+std::vector<CanonDialogLine> canonStoryNextOpening(const CanonState& s, int completedQuestId,
+                                                   int face, const std::string& speaker);
+
 // Records a visit; returns gil reward when a commission completes.
 int canonRecordSiteVisit(CanonState& s, const OwSiteInfo& site, bool hasBoat, int* completedQuest);
 void canonRecordGreyFlame(CanonState& s);                     // a west-leaning grey flame sighted

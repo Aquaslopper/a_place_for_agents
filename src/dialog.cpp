@@ -1736,7 +1736,8 @@ void drawMenuScreen() {
             // commissions; the detail box carries giver, goal, stated price,
             // progress, standing and a cached compass road. The foot line
             // tallies lamps, grey flames, the Ward and the codex.
-            const int cqCount = (int)apfa::CQ_COUNT - 1;
+            const int questRows = (int)apfa::CQ_SIXTY_SECOND_LAMP + 1;
+            const int cqCount = questRows + apfa::canonCodexCount(g.canon);
             const int cq = std::max(0, std::min(cqCount - 1, g.menuIndex));
             const int first = std::max(0, std::min(cqCount - 5, cq - 2));
             for (int row = 0; row < 5; row++) {
@@ -1744,17 +1745,69 @@ void drawMenuScreen() {
                 if (id >= cqCount) break;
                 Rectangle r = questRowRect(row);
                 const bool sel = (id == cq);
-                const int st = (int)apfa::canonQuestStateOf(g.canon, id);
-                Color stateCol = (st == (int)apfa::CQS_DONE || st == (int)apfa::CQS_READY) ? UiCol::POSITIVE
+                std::string rowTitle;
+                Color stateCol = UiCol::MUTED;
+                if (id < questRows) {
+                    const int st = (int)apfa::canonQuestStateOf(g.canon, id);
+                    stateCol = (st == (int)apfa::CQS_DONE || st == (int)apfa::CQS_READY) ? UiCol::POSITIVE
                                : (st == (int)apfa::CQS_ACTIVE ? UiCol::GILD_LT : UiCol::MUTED);
+                    rowTitle = apfa::canonQuestDef(id).title;
+                } else {
+                    const apfa::CanonCodexEntry* ce = apfa::canonCodexEntry(g.canon, id - questRows);
+                    rowTitle = ce ? ce->title : "?";
+                    stateCol = UiCol::GILD_LT;
+                }
                 if (sel) drawPixelPanel(r, UiCol::SADDLE, UiCol::GILD);
                 if (sel) drawCursor(r.x + 2, r.y + 3);
                 DrawRectangle((int)r.x + 10, (int)r.y + 5, 3, 3, stateCol);
-                drawText(fitText(apfa::canonQuestDef(id).title, 154.0f).c_str(), r.x + 17, r.y + 3,
+                drawText(fitText(rowTitle, 154.0f).c_str(), r.x + 17, r.y + 3,
                          sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
             }
             Rectangle d = questDetailRect();
             drawPixelPanel(d, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
+            if (cq >= questRows) {
+                // Codex entry from the combined Alderich/Erathor books.
+                const apfa::CanonCodexEntry* ce = apfa::canonCodexEntry(g.canon, cq - questRows);
+                if (ce) {
+                    drawText(fitText(ce->shore, 120.0f).c_str(), d.x + 5, d.y + 3, UiCol::GILD_LT, 8);
+                    {
+                        std::string sline = "Source: " + ce->source;
+                        drawText(fitText(sline, d.width - 10).c_str(), d.x + 5, d.y + 13, UiCol::MUTED, 8);
+                    }
+                    {
+                        std::string excerpt = ce->body;
+                        if (excerpt.size() > 650) {
+                            size_t cut = excerpt.rfind(' ', 650);
+                            if (cut != std::string::npos) excerpt.resize(cut);
+                            excerpt += "...";
+                        }
+                        drawTextWrapped(excerpt.c_str(), d.x + 5, d.y + 24, d.width - 10, 9, UiCol::CREAM, 8);
+                    }
+                    {
+                        char ulock[192];
+                        if (ce->unlockQuest >= 0)
+                            snprintf(ulock, sizeof(ulock), "Unlocked by chapter complete: %s",
+                                     apfa::canonQuestDef(ce->unlockQuest).title);
+                        else
+                            snprintf(ulock, sizeof(ulock), "Open from the start");
+                        drawText(fitText(ulock, d.width - 10).c_str(), d.x + 5, d.y + 91, UiCol::POSITIVE, 8);
+                    }
+                }
+                {
+                    const std::string sl = apfa::canonStoryProgressLine(g.canon);
+                    drawText(fitText(sl.c_str(), MENU_IN_W).c_str(), MENU_IN_X, 206, UiCol::GILD_LT, 8);
+                    char cstat[160];
+                    int doneN = 0;
+                    for (int qi = 0; qi < questRows; ++qi)
+                        if (apfa::canonQuestStateOf(g.canon, qi) == (int)apfa::CQS_DONE) ++doneN;
+                    snprintf(cstat, sizeof(cstat), "Commissions %d/9  Codex %d/%d entries  Ward: %s",
+                             doneN,
+                             apfa::canonCodexCount(g.canon), apfa::canonCodexTotal(),
+                             apfa::canonFlag(g.canon, apfa::CF_WARD_SEALED) ? "sealed" : "open");
+                    drawText(fitText(cstat, MENU_IN_W).c_str(), MENU_IN_X, 216, UiCol::MUTED, 8);
+                }
+                return;
+            }
             const apfa::CanonQuestDef& def = apfa::canonQuestDef(cq);
             const int st = (int)apfa::canonQuestStateOf(g.canon, cq);
             const char* badge = (st == (int)apfa::CQS_DONE) ? "COMPLETE"
@@ -1775,7 +1828,25 @@ void drawMenuScreen() {
                 snprintf(gbuf, sizeof(gbuf), "Posted by %s", def.giver ? def.giver : "?");
                 drawText(fitText(gbuf, d.width - 10).c_str(), d.x + 5, d.y + 13, UiCol::MUTED, 8);
             }
-            drawTextWrapped(def.goal, d.x + 5, d.y + 24, d.width - 10, 9, UiCol::CREAM, 8);
+            {
+                // Story narration for the current (or a finished) chapter;
+                // the plain objective otherwise.
+                const int curCh = apfa::canonStoryCurrentQuest(g.canon);
+                if (cq == curCh || st == (int)apfa::CQS_DONE) {
+                    const char* narr = (curCh < 0 && cq == (int)apfa::CQ_SIXTY_SECOND_LAMP)
+                                       ? apfa::canonStoryEpilogue()
+                                       : apfa::canonStoryChapter(cq).narration.c_str();
+                    std::string excerpt = narr ? narr : "";
+                    if (excerpt.size() > 300) {
+                        size_t cut = excerpt.rfind(' ', 300);
+                        if (cut != std::string::npos) excerpt.resize(cut);
+                        excerpt += "...";
+                    }
+                    drawTextWrapped(excerpt.c_str(), d.x + 5, d.y + 24, d.width - 10, 9, UiCol::CREAM, 8);
+                } else {
+                    drawTextWrapped(def.goal, d.x + 5, d.y + 24, d.width - 10, 9, UiCol::CREAM, 8);
+                }
+            }
             drawTextWrapped(def.priceLine, d.x + 5, d.y + 53, d.width - 10, 9, UiCol::GILD_LT, 8);
             const int goalN = (def.tallyNeed > 0) ? def.tallyNeed : (cq == (int)apfa::CQ_ASSESSMENT ? 3 : 1);
             char prog[160];
@@ -1821,14 +1892,16 @@ void drawMenuScreen() {
                 drawText(fitText(sbuf, d.width - 10).c_str(), d.x + 5, d.y + 91, UiCol::MUTED, 8);
             }
             {
+                const std::string sl = apfa::canonStoryProgressLine(g.canon);
+                drawText(fitText(sl.c_str(), MENU_IN_W).c_str(), MENU_IN_X, 206, UiCol::GILD_LT, 8);
                 char cstat[160];
-                snprintf(cstat, sizeof(cstat), "Lamps %d/3  Grey %d/3  Ward: %s  Name spent: %s  Codex: %d",
+                snprintf(cstat, sizeof(cstat), "Lamps %d/3  Grey %d/3  Ward: %s  Name: %s  Codex: %d",
                          apfa::canonQuestProgress(g.canon, apfa::CQ_LAMP_WATCH),
                          apfa::canonQuestProgress(g.canon, apfa::CQ_ASSESSMENT),
                          apfa::canonFlag(g.canon, apfa::CF_WARD_SEALED) ? "sealed" : "open",
-                         apfa::canonFlag(g.canon, apfa::CF_NAME_NOT_SPENT) ? "no" : "not yet",
+                         apfa::canonFlag(g.canon, apfa::CF_NAME_NOT_SPENT) ? "kept" : "...",
                          g.canon.codexSeen);
-                drawText(fitText(cstat, MENU_IN_W).c_str(), MENU_IN_X, 206, UiCol::MUTED, 8);
+                drawText(fitText(cstat, MENU_IN_W).c_str(), MENU_IN_X, 216, UiCol::MUTED, 8);
             }
             return;
         }

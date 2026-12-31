@@ -324,6 +324,7 @@ static void talkToTownNpc(LiveTownNpc& n) {
         if (completed) {
             g.gil += rewardGil;
             g.eventLog.push_back(std::string("Commission complete: ") + def.title);
+            g.eventLog.push_back(apfa::canonStoryProgressLine(cs));
             playSoundIf(g.assets.chime);
         } else if (accepted) {
             g.eventLog.push_back(std::string("Commission taken: ") + def.title);
