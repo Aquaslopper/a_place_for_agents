@@ -7,6 +7,7 @@
 #include "town.hpp"
 #include "dungeon_combat.hpp"
 #include "game.hpp"
+#include "lore_data.hpp"
 #include "overworld_gen.hpp"
 #include "town_gen.hpp"
 
@@ -626,18 +627,31 @@ static void talkToTownNpc(LiveTownNpc& n) {
         }
         lines.push_back({ n.faceId, n.spec.name, buf });
     } else if (n.spec.archetype == apfa::TNPC_GUARD) {
-        char buf[200];
-        std::snprintf(buf, sizeof(buf),
-            "Pit exit gates at %s are green. Mountain sector threat outside the barriers: Tier %d.",
-            t.name.c_str(), t.dangerTier);
-        lines.push_back({ n.faceId, n.spec.name, buf });
+        // Lore factions colour some generated-town watches (Elmswick untouched).
+        if (!t.isStartTown &&
+            (apfa::owHash2(n.spec.tx, n.spec.ty, t.townSeed ^ 0xFAC7u) % 4u) == 0u) {
+            lines.push_back({ n.faceId, n.spec.name,
+                "Lantern Watch post. We count the lamps at dusk - and lately, the dark ones too." });
+        } else {
+            char buf[200];
+            std::snprintf(buf, sizeof(buf),
+                "Pit exit gates at %s are green. Mountain sector threat outside the barriers: Tier %d.",
+                t.name.c_str(), t.dangerTier);
+            lines.push_back({ n.faceId, n.spec.name, buf });
+        }
     } else if (n.spec.archetype == apfa::TNPC_MERCHANT) {
-        const char* climNote = (t.climate == apfa::OWC_SAND)
-            ? "High-temp canyon compounds and desert brake pads move fast out here!"
-            : (t.climate == apfa::OWC_SNOW
-                ? "Studded cold-weather tires and heavy oil keep machines alive up on the frost ridge!"
-                : "Fresh chassis parts off the midnight hauler — step inside the Parts Counter and Garage!");
-        lines.push_back({ n.faceId, n.spec.name, climNote });
+        if (!t.isStartTown &&
+            (apfa::owHash2(n.spec.tx, n.spec.ty, t.townSeed ^ 0xB04Du) % 3u) == 0u) {
+            lines.push_back({ n.faceId, n.spec.name,
+                "Lantern Order peddler here - oil, wicks and moth-ledgers. Check the board for errands!" });
+        } else {
+            const char* climNote = (t.climate == apfa::OWC_SAND)
+                ? "High-temp canyon compounds and desert brake pads move fast out here!"
+                : (t.climate == apfa::OWC_SNOW
+                    ? "Studded cold-weather tires and heavy oil keep machines alive up on the frost ridge!"
+                    : "Fresh chassis parts off the midnight hauler — step inside the Parts Counter and Garage!");
+            lines.push_back({ n.faceId, n.spec.name, climNote });
+        }
     } else if (n.spec.archetype == apfa::TNPC_CHILD) {
         lines.push_back({ n.faceId, n.spec.name,
             "I saw pit mechanics stash spare parts crates in the back corners of the paddock wall!" });
@@ -649,7 +663,16 @@ static void talkToTownNpc(LiveTownNpc& n) {
             "Splash cold water from the paddock well if your hands are shaking after a tight hairpin."
         };
         int idx = (int)(apfa::owHash2(n.spec.tx, n.spec.ty, t.townSeed) & 3u);
-        lines.push_back({ n.faceId, n.spec.name, kChatter[idx] });
+        // Lore faction chatter in generated towns (Elmswick keeps its own).
+        static const char* kLoreChatter[3] = {
+            "Hearthkeeper blessing on your road - a coal on the threshold keeps the dark polite.",
+            "The Lampwrights say a grey flame means a name called in. I say it means rain. One of us is wrong.",
+            "Thornwood Wardens passed through at dawn. Left salt, took iron, said nothing at all."
+        };
+        if (!t.isStartTown && (apfa::owHash2(n.spec.tx, n.spec.ty, t.townSeed ^ 0x1A77u) % 4u) == 0u)
+            lines.push_back({ n.faceId, n.spec.name, kLoreChatter[idx % 3] });
+        else
+            lines.push_back({ n.faceId, n.spec.name, kChatter[idx] });
     }
     g.dialogReturn = MODE_TOWN;
     startDialog(lines, act);
@@ -702,14 +725,43 @@ static bool useTownProp(const apfa::TownProp& p) {
     }
     if (p.kind == apfa::TP_NOTICEBOARD) {
         apfa::OwSiteInfo nearDun;
+        DialogAction act = DLG_NONE;
         std::string body = "Race Control Board — " + sTown.def.name + ": ";
         if (apfa::owNearestSiteCached(g.worldSeed, sTown.def.owTx, sTown.def.owTy, 26, nearDun, false, true)) {
             body += "Caution near " + nearDun.name + " to the " +
                     compassDir(nearDun.tx - sTown.def.owTx, nearDun.ty - sTown.def.owTy) + ". ";
         }
+        // Lore layer: one deterministic pinned rumour per town (Erathor
+        // tavern rumours, lore_data.hpp), then the noticeboard errands.
+        if (kLoreRumourCount > 0) {
+            std::uint32_t rh = apfa::owHash2(sTown.def.owTx, sTown.def.owTy,
+                                             sTown.def.townSeed ^ 0xC0DE01u);
+            body += std::string("Rumour pinned here: ") +
+                    kLoreRumours[rh % (std::uint32_t)kLoreRumourCount] + " ";
+        }
+        // Repeatable lore errands (one offer/turn-in per board reading;
+        // progress is the objective items carried, state is a save flag bit).
+        if (!g.loreErrandLantern) {
+            body += "Lantern Order errand - Moth-Ledger: bring 3 Lantern Oil to any Timing Board. Reward: 120 gil + Hearth Coal. (Advance to accept.) ";
+            act = DLG_LORE_ACCEPT_LANTERN;
+        } else if (itemCount(IT_LANTERN_OIL) >= 3) {
+            body += "Moth-Ledger: you carry 3 Lantern Oil. The Order counts the moths and thanks you. ";
+            act = DLG_LORE_FINISH_LANTERN;
+        } else if (!g.loreErrandLamp) {
+            body += "Grey Lamp Vigil: bring 3 Hearth Coal to any Timing Board. Reward: 150 gil + Lantern Oil. (Advance to accept.) ";
+            act = DLG_LORE_ACCEPT_LAMP;
+        } else if (itemCount(IT_HEARTH_COAL) >= 3) {
+            body += "Grey Lamp Vigil: you carry 3 Hearth Coal. Your name stands entered - bound until paid. ";
+            act = DLG_LORE_FINISH_LAMP;
+        } else {
+            body += "Errands: Moth-Ledger (Lantern Oil " +
+                    std::to_string(std::min(3, itemCount(IT_LANTERN_OIL))) +
+                    "/3), Grey Lamp Vigil (Hearth Coal " +
+                    std::to_string(std::min(3, itemCount(IT_HEARTH_COAL))) + "/3). ";
+        }
         body += "Exit any green-lit pit gate onto the midnight highway. [ESC] Menu/Save, [F5] Quicksave.";
         g.dialogReturn = MODE_TOWN;
-        startDialog({ { -1, "Timing Board", body } }, DLG_NONE);
+        startDialog({ { -1, "Timing Board", body } }, act);
         return true;
     }
     return false;

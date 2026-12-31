@@ -110,6 +110,13 @@ enum ItemId {
     // ids (Potion's block) are unused. The harbor items live there, which
     // leaves IT_COUNT, every save struct and existing saves unchanged.
     IT_SUSHI = IT_BASE_COUNT, IT_FISHING_ROD,
+    // Lore-layer consumables (Alderich & Erathor), claimed from the unused
+    // variant slots of consumable bases exactly like the harbor items above:
+    // consumables never roll gear variants, so these ids are free in every
+    // save ever written. IT_COUNT and the v11 save layout stay unchanged.
+    IT_HEARTH_COAL = IT_BASE_COUNT + IT_POTION * 9 + 2,
+    IT_LANTERN_OIL = IT_BASE_COUNT + IT_ETHER * 9 + 0,
+    IT_FAR_LANTERN_WICK = IT_BASE_COUNT + IT_ELIXIR * 9 + 0,
     IT_COUNT = IT_BASE_COUNT + IT_BASE_COUNT * 9
 };
 enum ItemKind { IK_CONSUMABLE, IK_WEAPON, IK_SHIELD, IK_ARMOR, IK_ACCESSORY, IK_KEY };
@@ -301,6 +308,10 @@ enum EnemyKind {
     EN_KUNOICHI, EN_WARLOCK, EN_BAMBOO_RONIN, EN_CHIEFTAIN,
     EN_COBALT_KNIGHT, EN_SHINOBI, EN_SAMURAI, EN_RED_MIMIC,
     EN_SERAPH, EN_BLOOD_FIEND, EN_NIGHTMARE,
+    // Lore-layer roster (appended; existing indices and saves untouched).
+    // Erathor creatures + Alderich's Grey Wight, on existing OpenRTP sheets.
+    EN_THORNWOLF, EN_LANTERN_MOTH, EN_MIRE_LURKER, EN_STONEBACK,
+    EN_EMBER_IMP, EN_GREY_WIGHT,
     EN_COUNT
 };
 
@@ -443,6 +454,9 @@ struct Assets {
     int crtSourceSizeLoc = -1;
     int crtOutputSizeLoc = -1;
     int crtStrengthLoc = -1;
+    // lore-layer paintings (assets/lore/*.jpg, upstream Alderich/Erathor art)
+    Texture2D loreTitle{};        // Alderhelm gate at dawn - alternate title painting
+    Texture2D loreBattlefield{};  // Emberwatch - backdrop for lore-roster battles
     // ui
     Texture2D window{};
     Texture2D gameoverPlate{}, night{};
@@ -611,7 +625,10 @@ enum DialogAction {
     DLG_START_QUEST_DEEP, DLG_FINISH_QUEST_DEEP,
     DLG_BUY_BOAT, DLG_SAIL_TIDE, DLG_BUY_ROD,
     DLG_RECRUIT_PIP, DLG_RECRUIT_IRIS,
-    DLG_TUTORIAL_KIT, DLG_TUTORIAL_SPAR, DLG_TUTORIAL_TUNNEL
+    DLG_TUTORIAL_KIT, DLG_TUTORIAL_SPAR, DLG_TUTORIAL_TUNNEL,
+    // Lore-layer noticeboard errands (repeatable; state in spare save flags)
+    DLG_LORE_ACCEPT_LANTERN, DLG_LORE_FINISH_LANTERN,
+    DLG_LORE_ACCEPT_LAMP, DLG_LORE_FINISH_LAMP
 };
 enum TutorialBit : uint8_t {
     TUT_ARRIVAL   = 1u << 0, // Elmswick arrival roll-call (custom 3-hero crew + controls)
@@ -651,6 +668,10 @@ struct Game {
     int defeatedCount = 0;
     int slimesSlain = 0;
     Quest quests[QUEST_COUNT];
+    // Lore-layer noticeboard errands (active flags; progress = items carried).
+    // Saved in the two spare flag bits (6 and 31) - see saveGame/loadGame.
+    bool loreErrandLamp = false;     // Alderich: "Grey Lamp Vigil" (flag bit 6)
+    bool loreErrandLantern = false;  // Erathor: "Moth-Ledger Errand" (flag bit 31)
 
     // player on the field
     float px = 0, py = 0;          // tile units (centre of the hero)
@@ -752,7 +773,8 @@ struct Game {
     int menuUseHero = 0;
     int equipHero = 0, equipSlot = 0, equipIndex = 0;
     int optionsIndex = 0;
-    int journalTab = 0;            // Quests page: 0 = quests, 1 = the Survey
+    int journalTab = 0;            // Quests page: 0 = quests, 1 = the Survey, 2 = the Codex (lore_data.hpp)
+    int codexIndex = 0;            // Codex page selection into kLoreEntries; never saved
     std::string regionName;        // name of the country underfoot (the Survey names it)
     float regionBannerT = 0;       // seconds left on the region banner
     MusicCue audition = MUS_VILLAGE;  // sound room only; never part of a save

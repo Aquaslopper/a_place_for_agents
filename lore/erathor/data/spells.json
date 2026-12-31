@@ -1,0 +1,190 @@
+{
+  "realm": "Erathor",
+  "year_fy": 412,
+  "generated_by": "tools/build_codex_data.py",
+  "sources": [
+    "magic/spells-and-artifacts.md",
+    "lore/magic.md"
+  ],
+  "note": "Generated — do not hand-edit. Change the scrolls or the Ledger tool, then rebuild.",
+  "schools": {
+    "🔥 Flame": [
+      {
+        "spell": "Spark",
+        "level": 1,
+        "effect": "Lights fires, lanterns, tempers",
+        "price": "The caster's singed eyebrows, briefly"
+      },
+      {
+        "spell": "Ember Shield",
+        "level": 2,
+        "effect": "A cloak of heat against cold and claws",
+        "price": "Dehydration; drink twice after"
+      },
+      {
+        "spell": "Flame Arrow",
+        "level": 3,
+        "effect": "A burning bolt that remembers its target",
+        "price": "A memory of warmth, given up"
+      }
+    ],
+    "🌊 Tide": [
+      {
+        "spell": "Clearwater",
+        "level": 1,
+        "effect": "Purifies a skin of water",
+        "price": "Salt on the caster's tongue for a day"
+      },
+      {
+        "spell": "Mend the Net",
+        "level": 2,
+        "effect": "Repairs sails, rope, hulls — and small hulls of skin",
+        "price": "The caster dreams of knots"
+      },
+      {
+        "spell": "Still the Channel",
+        "level": 3,
+        "effect": "Calms water in a boat's length; used (illicitly) by smugglers everywhere",
+        "price": "The water keeps the shape of where you stood"
+      }
+    ],
+    "🪨 Stone": [
+      {
+        "spell": "Rootfoot",
+        "level": 1,
+        "effect": "Holds the caster fast against wind, water, and bad decisions",
+        "price": "Must be let go before walking"
+      },
+      {
+        "spell": "Stonefriend",
+        "level": 2,
+        "effect": "Eases a stone door, reads cracked walls",
+        "price": "The caster's ears ring like struck rock"
+      },
+      {
+        "spell": "Skin of Granite",
+        "level": 3,
+        "effect": "Flesh hard as a shield-wall — briefly",
+        "price": "Joints ache for a week; cannot swim"
+      }
+    ],
+    "🌪️ Gale": [
+      {
+        "spell": "Gust",
+        "level": 1,
+        "effect": "A directed breath of wind",
+        "price": "Hair, dignity, loose papers"
+      },
+      {
+        "spell": "Far-Ear",
+        "level": 2,
+        "effect": "Hears a named voice across a town",
+        "price": "Every other voice in the town, too, briefly"
+      },
+      {
+        "spell": "Veil of Dust",
+        "level": 3,
+        "effect": "Vanishes a party into weather",
+        "price": "The weather is now following you"
+      }
+    ],
+    "🧠 Mind": [
+      {
+        "spell": "Soothe",
+        "level": 1,
+        "effect": "Steadies one frightened heart",
+        "price": "A calm one borrowed from the caster"
+      },
+      {
+        "spell": "Charm of Manners",
+        "level": 2,
+        "effect": "Makes the boorish listenable — not obedient",
+        "price": "The caster must listen, in turn, to everything"
+      },
+      {
+        "spell": "Dream of the Door",
+        "level": 3,
+        "effect": "Shows a sleeper a door that exists somewhere",
+        "price": "The sleeper dreams of it nightly after"
+      }
+    ],
+    "💪 Body": [
+      {
+        "spell": "Mend Flesh",
+        "level": 1,
+        "effect": "Knits small wounds",
+        "price": "The caster feels the wound, then not"
+      },
+      {
+        "spell": "Second Wind",
+        "level": 2,
+        "effect": "Restores strength at the edge of collapse",
+        "price": "Borrowed from tomorrow"
+      },
+      {
+        "spell": "Bear's Vigor",
+        "level": 3,
+        "effect": "Great strength and endurance, for an hour",
+        "price": "Afterwards: sleep, food, and a day of clumsiness"
+      }
+    ],
+    "✨ Spirit": [
+      {
+        "spell": "Light",
+        "level": 1,
+        "effect": "A steady flame in hand or lantern",
+        "price": "The caster's shadow deepens; noticeable"
+      },
+      {
+        "spell": "Blessing of the Road",
+        "level": 2,
+        "effect": "Guards a party's sleep",
+        "price": "The watcher dreams instead"
+      },
+      {
+        "spell": "Turn the Restless",
+        "level": 3,
+        "effect": "Sends walking dead back to rest",
+        "price": "A night of hearing them arrive"
+      }
+    ]
+  },
+  "artifacts": [
+    {
+      "name": "The First Lantern",
+      "does": "The original lamp of 0 FY. Its light cannot be lied to — shadows fall true in it",
+      "wants": "To be carried, not kept. Kings who stored it grew dim themselves"
+    },
+    {
+      "name": "Dawnbrand",
+      "does": "Sword of Erathor the First. Cuts wards, golem-stone, and excuses",
+      "wants": "A bearer who has sworn an oath and kept it. It knows"
+    },
+    {
+      "name": "The Chalice of Tides",
+      "does": "Held to any water, makes it healing — and, once a year, shows the drinker a drowned shore",
+      "wants": "One memory of the sea, freely given, never returned"
+    },
+    {
+      "name": "The Key of Vael",
+      "does": "Opens any Vael door, Spire, or seal",
+      "wants": "Nothing. That is the terrifying part. The Vael built it to be used"
+    },
+    {
+      "name": "Crown of Thorns",
+      "does": "The regalia of the Ashen Marches' clan-lords",
+      "wants": "A head that has bled for the Marches. It keeps count"
+    },
+    {
+      "name": "The Far Lantern",
+      "does": "A lantern of the Lantern Quarter; its oil is long spent, its wick burns with a low and steady light. Carried west from Gullhaven by Avran of Aurenhold",
+      "wants": "To be set down beside a grey lamp on a far shore. The far-shore entries say it now rests in a counting-house at a quay they call the Hollow, under a black scale, and that a room of men will not say what it wants. Whether it carries a soul, or feeds on the dark it is carried through, is Unresolved"
+    },
+    {
+      "name": "The Expedition Book",
+      "does": "The King's own campaign book of the Dragonspire expedition, waxed cover, dragon's gold cloth folded inside. Found dry on the cairn at the Barrow's mouth, the ink of its last entry still wet",
+      "wants": "To be read in the order it was written, and never aloud past the last page. It keeps a true account of every lamp, and one page that is not in Brenna Marlow's hand at all"
+    }
+  ],
+  "price_law": "Every spell costs something — exhaustion, memory, years, appetite, luck."
+}

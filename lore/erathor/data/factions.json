@@ -1,0 +1,108 @@
+{
+  "realm": "Erathor",
+  "year_fy": 412,
+  "generated_by": "tools/build_codex_data.py",
+  "sources": [
+    "people/factions-and-guilds.md"
+  ],
+  "note": "Generated — do not hand-edit. Change the scrolls or the Ledger tool, then rebuild.",
+  "factions": [
+    {
+      "faction": "The Crown (Regency)",
+      "stands_for": "Order, the Lantern Road, the Oath",
+      "against": "Duke Cassian's impatience; an empty treasury of certainty",
+      "entry_point": "Aurenhold, Palace Hill"
+    },
+    {
+      "faction": "The Lantern Order",
+      "stands_for": "Keeping the Flame and the wards",
+      "against": "The Below; everyone who cuts corners on a sealing",
+      "entry_point": "Any Aurel temple; Mother Sella"
+    },
+    {
+      "faction": "The Conclave of Spires",
+      "stands_for": "Study, the ley-lines, Highspire",
+      "against": "The Order's theology; students' life expectancy",
+      "entry_point": "Highspire & Aurenhold guildhalls"
+    },
+    {
+      "faction": "The Thornwood Wardens",
+      "stands_for": "The forest and the border-paths",
+      "against": "Loggers, poachers, travellers with many questions",
+      "entry_point": "Thornrest, if invited"
+    },
+    {
+      "faction": "The Ironkin Council",
+      "stands_for": "Kharr's law: debts written, work finished",
+      "against": "Whoever is late paying this season",
+      "entry_point": "Stonebridge, the mines"
+    },
+    {
+      "faction": "The Ashen Clans",
+      "stands_for": "The Marches, their own halls, quiet",
+      "against": "Being governed from four hundred miles away",
+      "entry_point": "Emberwatch & the clan-halls"
+    },
+    {
+      "faction": "The Free Companies",
+      "stands_for": "Coin, comradeship, clean exits",
+      "against": "Staying bought",
+      "entry_point": "Every tavern. Bring money and discretion"
+    },
+    {
+      "faction": "Duke Cassian's Party",
+      "stands_for": "A throne filled, by promising the Marches rule it",
+      "against": "The regency's legitimacy",
+      "entry_point": "The Marches; not officially a faction, obviously"
+    },
+    {
+      "faction": "The Ironkin Ledger Houses",
+      "stands_for": "The Crown's paper honoured; the tolls and customs as security",
+      "against": "Default, debasement, and uncounted lamps",
+      "entry_point": "Stonebridge mint; Ledger-Assessor Karga Ironvein in Council"
+    },
+    {
+      "faction": "The Council of Charters",
+      "stands_for": "Old tolls unraised, new taxes refused, harvests unmustered",
+      "against": "The Regency's convenience",
+      "entry_point": "Guildspeaker Mabs Till; Gullhaven, Stonebridge, Duskmere charters"
+    }
+  ],
+  "levers": [
+    {
+      "lever": "The strongbox & the budget",
+      "holder": "Petra Vale, Keeper of the Ledger",
+      "crown": "spends ordinary revenue; cannot survive winter without the bridge loan"
+    },
+    {
+      "lever": "The Host's payroll",
+      "holder": "Ser Corwin Hale, Muster-Master",
+      "crown": "musters the paid core; levies are capped at 30 harvest-safe days"
+    },
+    {
+      "lever": "The Emberwatch wall & levies",
+      "holder": "Marshal Una Corvath — paid by the Crown, advanced by Duke Cassian",
+      "crown": "the frontier holds; whose army the clans think they are in is open"
+    },
+    {
+      "lever": "Fen lamp-oil",
+      "holder": "Duskmere's pressers and boat-companies",
+      "crown": "the Order's grant buys it; winter prices double it"
+    },
+    {
+      "lever": "The bridge toll & the mint",
+      "holder": "Ironkin Council at Stonebridge",
+      "crown": "farmed, assayed and lent against — older than the kingdom's embarrassment"
+    },
+    {
+      "lever": "The Flame & the Oath",
+      "holder": "Mother Sella and the Lantern Order",
+      "crown": "no coronation, and no royal name to a wick, while the Flame burns low"
+    },
+    {
+      "lever": "Consent to new taxes",
+      "holder": "The Council of Charters (Mabs Till)",
+      "crown": "a lantern tax refused is a lantern tax that fails"
+    }
+  ]
+}

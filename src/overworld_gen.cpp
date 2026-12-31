@@ -2008,6 +2008,18 @@ std::string continentNameFor(std::uint32_t seed, int rx, int ry) {
         "Copper Reach", "The White Barrens", "Mossgate", "Dunmoor",
     };
     if (rx == 0 && ry == 0) return kNames[0];
+    // Lore layer (Alderich regions): a separate hash picks ~1 continent in 5;
+    // every other continent keeps its original name from the table below.
+    {
+        std::uint32_t lh = owHash2(rx * 7 + 3, ry * 11 - 5, seed ^ 0xA1DE12u);
+        if ((lh % 5u) == 0u) {
+            static const char* kLoreRegions[] = {
+                "Crownlands", "Stormreach", "Ashen Marches",
+                "Thornwood", "Mournlands", "Lake Mirrormere",
+            };
+            return kLoreRegions[(lh >> 8) % 6u];
+        }
+    }
     std::uint32_t h = owHash2(rx, ry, seed ^ 0x2E610Bu);
     return kNames[h % (sizeof(kNames) / sizeof(kNames[0]))];
 }
@@ -2025,6 +2037,18 @@ std::string provinceNameFor(std::uint32_t seed, int rx, int ry, int index, OwCli
         "Frostmarch", "Whitepeak", "Rimehold", "The Northern Tundra",
         "Glacier Vale", "Coldwater",
     };
+    // Lore layer (Alderich / Erathor regions): ~1 province in 5, separate hash.
+    {
+        std::uint32_t lh = owHash2(rx * 17 + index * 3, ry * 19 - index, seed ^ 0xE12Au);
+        if ((lh % 5u) == 0u) {
+            static const char* kLoreProvinces[] = {
+                "Mirrormere Reach", "Embervein Deeps", "Thornwood Edge",
+                "Stormreach Coast", "Mournland March", "Lantern Road",
+                "Fen Channels", "Ashen Marches",
+            };
+            return kLoreProvinces[(lh >> 8) % 8u];
+        }
+    }
     std::uint32_t h = owHash2(rx * 13 + index, ry * 7 - index, seed ^ 0x9117u);
     if (climate == OWC_SAND) return kSand[h % 6u];
     if (climate == OWC_SNOW) return kSnow[h % 6u];
@@ -2921,6 +2945,26 @@ std::string owSettlementName(std::uint32_t seed, int tx, int ty, OwSiteType type
     std::uint32_t h = owHash2(tx, ty, seed ^ 0x4A3E01u);
 
     if (owIsSettlement(type)) {
+        // Lore layer: ~1 in 4 generated towns/cities/harbors takes a canonical
+        // Alderich or Erathor place name (lore/*/data/towns.json). Hamlets and
+        // every fixed-name story site (Elmswick, the pinned hamlets, ...) keep
+        // their original names; the tables below are untouched.
+        if (type == OWS_TOWN || type == OWS_CITY || type == OWS_HARBOR) {
+            std::uint32_t lh = owHash2(tx * 3 + 7, ty * 5 - 11, seed ^ 0xA1D3u);
+            if ((lh % 4u) == 0u) {
+                static const char* kLorePlaces[] = {
+                    // Alderich (15)
+                    "Alderhelm", "Stormhaven", "Ironhold", "Thornwatch",
+                    "Mirrormere", "Velmora", "Eastern Ford", "Lamp Shore",
+                    "Hollow Quay", "Ravensbridge", "Saltmere", "Highcrag",
+                    "Thornhollow", "Silverford", "Barrowgate",
+                    // Erathor (7)
+                    "Aurenhold", "Gullhaven", "Stonebridge", "Duskmere",
+                    "Highspire", "Thornrest", "Emberwatch",
+                };
+                return kLorePlaces[(lh >> 8) % 22u];
+            }
+        }
         static const char* kPreTemp[] = {
             "Oak", "Mill", "Red", "Alder", "Briar", "Green", "Elm", "High",
             "West", "Gold", "Fern", "Ash", "River", "Brook", "Willow", "Thorn",
@@ -2946,6 +2990,22 @@ std::string owSettlementName(std::uint32_t seed, int tx, int ty, OwSiteType type
                         : (type == OWS_TOWN) ? kSufTown[(h >> 8) % 8u]
                                              : kSufHamlet[(h >> 8) % 8u];
         return std::string(pre) + suf;
+    }
+
+    // Lore layer: ~1 in 5 generated dungeons takes a canonical Alderich ruin
+    // or Erathor dungeon name. Fixed story sites never reach this function.
+    if (type == OWS_CAVE || type == OWS_RUINS || type == OWS_TOWER ||
+        type == OWS_TEMPLE || type == OWS_CASTLE) {
+        std::uint32_t lh = owHash2(tx * 13 - 4, ty * 17 + 9, seed ^ 0x12E7u);
+        if ((lh % 5u) == 0u) {
+            static const char* kLoreDungeons[] = {
+                "Mournstone Vault", "Embervein Deep Seal", "Sunken Bell Depths",
+                "Last Gate", "Serrick's Stone", "Third Drawer Vault",
+                "Dragonspire Barrow", "Sunken Temple of Vael", "Emberdeep Mines",
+                "Ruins of Kharum", "Hollow Tower", "Barrow of the Lantern Knights",
+            };
+            return kLoreDungeons[(lh >> 8) % 12u];
+        }
     }
 
     static const char* kAdj[] = {

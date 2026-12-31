@@ -1,0 +1,26 @@
+# The Western Watch
+
+*A watch-roll from Barrowgate and a letter from Ironhold, laid together at the Hall of the Sun in Thawmoon of Year 413, by Ansel of the Last Gate and Dorn of the Deep Anvil, with a coastal addition by Harbour Reeve Joss Marrow*
+
+> *"A count is a count."* — Maren, Lampwright of Mirrormere ([The Lamp Ledgers](the-lamp-ledgers.md))
+
+Three watch-rolls came into Alderhelm in the same week, and the clerks of Aldur laid them side by side because the same word kept appearing in all three: *west*.
+
+**From the Last Gate, Ansel's nineteenth year of keeping the roll:** the ash-fires beyond Barrowgate still stand in ranks, but they have turned. For nineteen years the ranks faced north, toward the gate and the King's Road. Since the new moon of Thawmoon they face west, along the ridge, away from us. The grey crown of fire on Velmora's tower burns lower than in Stillmoon and steadier. On the third night of the thaw a column of the dead crossed the ash-field below the ridge — no banners, no drums, no citizens of any kingdom Ansel could name — and went west without once turning toward the Last Gate. Eighty-five watchers and forty village levy held the bar as ordered. Nothing came near it. *"They are not marching on us,"* Ansel wrote. *"They are going to meet something. Put that in the roll exactly as it stands."*
+
+**From Ironhold, Dorn's convoy letter and Captain Dreya's word at the forge:** the grey-crown hobgoblins came back over the ridge above the Anvil Gate in the first week of Thawmoon. Forty swords of Dreya's Iron Brothers held them off the lower road without a death, and the renewal contract still lies unsigned on the forge table. What Dorn sent to the Hall was not the skirmish but the spearheads: three taken from the dead goblins, each of Embervein iron, each weighed twice and bearing the Highcrag second mark. Iron does not grow in the hills below the Anvil Gate. Someone paid for those spears in iron that passed both weighings, or took it from a store that did. The forge-fire has burned three shades greyer since Fademoon and a fourth since the convoy. With the letter came a sealed slip from a house of the Council whose name Dorn did not copy: the two Iron Brothers lost below the gate in Bone-moon will have their names spoken at that house's hearth-fire next Hearthfire, provided Dreya holds the gate until the thaw-roads open. Dreya did not say whether that is payment or a retaining fee. She asked only that the house be named in the ledger before the fire is lit.
+
+**From the Hollow Quay and the Stormreach coast, Harbour Reeve Joss Marrow:** on the night the King put the first question to the Far Lantern, the **Sea-Lords' Towers** — the outer beacons of the Second Age off Stormhaven, unlit in the memory of any living harbour master — lit one after another from south to north, west-facing, and burned until dawn with no hands near them. Grey weed came in on the morning tide in a line along the strand pointing toward the Grey Weed Meridian. Maren's weekly clay tally at Mirrormere shows no new grey flame on the lake, but the grey lamp of Tobin, kept under wet clay in Kerrin's back room since the question, turned its heatless flame west for the first time since Fademoon — away from the southern shore. *"Enter it,"* she wrote to Marrow. *"Do not call it a sign until next week's count agrees."*
+
+The King took the three rolls into the Hall of the Sun and ordered no muster and no fleet; the chest stands at zero and the spring levy does not muster until Bloommoon. What he ordered was a **western watch**: weekly lamp counts along the Stormreach coast entered beside Maren's at Mirrormere, an extra rider between the Hollow Quay and Alderhelm, and a written answer carried west aboard the *Grey Gull* — that Alderhelm will give no royal name and enter none under a foreign accounting, will keep the Far Lantern in joint custody, and will count what is owed and what is bound on both shores until the account is read. That answer was grounded in Aldur's Rune and sealed with [The Ward of the True Word](the-ward-of-the-true-word.md). A charge was posted at the Hall of the Sun for a keeper to carry that count across the water ([Quest Scroll: The Westward Lamps](quest-the-westward-lamps.md)).
+
+For the first time since the *Grey Gull* came into the Hollow Quay, an answer has gone out from Alderhelm. It is not an army and it is not a judgment. It is a count.
+
+## Unresolved
+
+- Who paid the grey-crown hobgoblins in twice-weighed Embervein iron — the clans, a house of the Council, a stolen store, or the same hand that pays the Anvil Gate's unsigned renewal. *Unresolved.*
+- Whether the west-going dead at Velmora, the unbuilt stair below Erathor's Dragonspire Barrow, and the west-facing beacons off Stormhaven are three ends of one road. *Unresolved.*
+- Whether next week's lamp tally will show grey flames gathering toward the west instead of drifting south, and what that would mean for the debt of three lives entered in the Rune. *Unresolved.*
+- Which house of the Council promised Dreya the two Brothers' names at its hearth-fire, and what it expects to be paid for speaking them. *Unresolved.*
+
+*— Ansel of the Last Gate; Dorn of the Deep Anvil; Joss Marrow, Harbour Reeve; entered by the clerks of Aldur*

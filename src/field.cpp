@@ -69,6 +69,19 @@ static EnemyKind rollEnemyForBiome(Biome biome, int saltX, int saltY, int zoneLe
     uint32_t h = hash2i(saltX, saltY, g.worldSeed ^ 0xbad1ceu);
     // Rare golden treasure slime encounter in mid/high zones!
     if (zoneLevel >= 5 && (h % 64u) == 7u) return EN_GOLD_SLIME;
+    // Lore-layer roster (Alderich & Erathor): rare biome-flavoured sightings
+    // layered over the tables above, which stay exactly as they were.
+    if ((h % 16u) == 11u) {
+        switch (biome) {
+            case BI_FOREST: return (h & 0x200u) ? EN_LANTERN_MOTH : EN_THORNWOLF;
+            case BI_MEADOW: return EN_STONEBACK;
+            case BI_FEN:    return EN_MIRE_LURKER;
+            case BI_HEATH:  return EN_GREY_WIGHT;
+            case BI_FROST:  return EN_GREY_WIGHT;
+            case BI_DUNES:  return EN_EMBER_IMP;
+            default:        return EN_EMBER_IMP; // AMBER
+        }
+    }
     if (zoneLevel >= 12) return (h % 4u == 0u) ? frontier[bi][(h >> 8) % 6] : far[bi][(h >> 8) % 5];
     if (zoneLevel >= 7)  return (h % 4u == 0u) ? mid[bi][(h >> 8) % 6] : frontier[bi][(h >> 8) % 6];
     if (zoneLevel >= 4)  return (h % 4u == 0u) ? starter[bi][(h >> 8) % 6] : mid[bi][(h >> 8) % 6];

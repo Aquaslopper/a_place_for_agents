@@ -58,6 +58,18 @@ Two constraints shape that build and are worth knowing before editing it:
 | Music / SFX Mute | `F9` / `F10` |
 
 
+## Added lore: Alderich & Erathor
+
+On top of the game's own lore sits a browsable codex of two further
+kingdoms — **Alderich** and its rival across the western sea, **Erathor** —
+vendored in [`lore/`](lore/README.md) and readable in-game under
+**Menu → Quest → CODEX**. The lore also reaches the generated world:
+canonical place/ruin names for some generated sites, three lore consumables
+and six lore creatures, noticeboard errands, faction-flavoured townsfolk,
+and two upstream paintings (title screen + lore battles). Fixed story sites
+and the five original quests are unchanged; see [`lore/README.md`](lore/README.md)
+for details, sources and regeneration.
+
 ## Credits
 
 See [CREDITS.md](CREDITS.md).

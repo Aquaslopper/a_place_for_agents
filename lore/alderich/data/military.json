@@ -1,0 +1,138 @@
+{
+  "realm": "Alderich",
+  "note": "Structured record for codex/military.md. Strengths are muster strengths at Stillmoon 412 unless stated. The Crown does not command most of these forces directly: it pays, charters, or begs them. That is the point.",
+  "units": [
+    {
+      "id": "hall-spears",
+      "name": "The Hall Spears",
+      "type": "royal household guard",
+      "region": "Crownlands",
+      "station": "Alderhelm, Hall of the Sun and the gates",
+      "strength": "240 spears, of whom 60 are household knights",
+      "commander": "Marshal Osric Brant",
+      "obligation": "Sworn to House Alderich by the Stillmoon oath; the only force that marches on the King's word alone",
+      "contract": "Year contracts in coin, livery and keep; about 12 Crowns a spear a year all told",
+      "description": "The King's own. They wear the tree-and-crown and hold the Hill of Crowns. Too few to hold a frontier, exactly enough to hold a capital — and to be seen holding it."
+    },
+    {
+      "id": "alderhelm-watch",
+      "name": "Alderhelm City Watch",
+      "type": "city watch and gate guard",
+      "region": "Crownlands",
+      "station": "Alderhelm gates, markets and the Spire stairs",
+      "strength": "400 watchmen in four bells",
+      "commander": "Reeve of the Watch (office of the Hall)",
+      "obligation": "City levy under the Hall; hires substitutes in fair week",
+      "contract": "Coin wages, watch-stores from the grain barns",
+      "description": "Keeps the gates barred at dusk and the market tolls honest. In 412 its bells rang the night-rider in from the Hollow Quay with the Far Lantern's first word."
+    },
+    {
+      "id": "barrowgate-watch",
+      "name": "The Barrowgate Watch",
+      "type": "border watch",
+      "region": "Mournlands border",
+      "station": "Barrowgate and the Last Gate, where the King's Road is barred at dusk",
+      "strength": "85 watchers and 40 village levy",
+      "commander": "Ansel, Barrow-Watcher of the Last Gate",
+      "obligation": "Crown watch-roll since the Sorrows; opened only for the Crown's own riders",
+      "contract": "Coin 5,600 Crowns a year for the watch, plus grain and salt in kind; the watch-roll is the only messenger the south has",
+      "description": "Nineteen years Ansel has kept the gate. He does not come over the gate, the dead of Velmora do not either — they stand in the ash and look at it. That is worse."
+    },
+    {
+      "id": "anvil-gate-garrison",
+      "name": "The Anvil Gate Garrison",
+      "type": "fortress garrison (dwarf-allied)",
+      "region": "Ashen Marches",
+      "station": "Ironhold and the Anvil Gate beneath the Ashen Peaks",
+      "strength": "120 clan and hold spears under the Deep Anvil",
+      "commander": "Dorn of the Deep Anvil, Keeper",
+      "obligation": "Hold charter with the Embervein Clans; the Crown pays, the clans hold the gate their forge feeds",
+      "contract": "Valued 9,600 Crowns with the Iron Brothers: half coin, half ironmarks",
+      "description": "Held the gate through Bone-moon 412 while hobgoblin warbands mustered below under a grey crown of bone. The forge-fire has burned three shades greyer since Fademoon." }
+    ,
+    {
+      "id": "iron-brotherhood",
+      "name": "The Iron Brotherhood",
+      "type": "mercenary company",
+      "region": "Ashen Marches (hired); company houses at Stormhaven",
+      "station": "Anvil Gate in Bone-moon 412; on hire where the coin is",
+      "strength": "180 brothers on the rolls; 40 held the Anvil Gate",
+      "commander": "Captain Dreya",
+      "obligation": "Contract-bound, not oath-bound: they serve the highest bidder and leave when the price ends",
+      "contract": "Half in iron, half in names. For every brother who falls, the hold must speak his name once at the winter fire",
+      "description": "Men will die cheaper than they will be forgotten. Their ledger of names is the surest muster-roll in the kingdom, and the dearest."
+    },
+    {
+      "id": "thornwood-wardens",
+      "name": "The Thornwood Wardens",
+      "type": "ranger order and border guard",
+      "region": "Thornwood",
+      "station": "Thornwatch, the Warden's Holt, Thornhollow and the Eastern Ford",
+      "strength": "260 wardens on the rolls; three lost to the grey wind in Fademoon 412",
+      "commander": "Warden Cassa",
+      "obligation": "Answer to no duke but the land itself. The Crown cannot order the Wardens; it can only ask, pay, and owe",
+      "contract": "Licences on charcoal and timber, bounties on dead things, and the Crown's unanswered debt of three lives entered at 1,800 Crowns",
+      "description": "The realm's eyes in the east. They walked the treeline when the grey wind blew and let no wight cross. Alderhelm has not yet answered their petition."
+    },
+    {
+      "id": "stormreach-sea-watch",
+      "name": "The Stormreach Sea-Watch",
+      "type": "coastal watch and harbour militia",
+      "region": "Stormreach",
+      "station": "The Sea-Lords' towers, Stormhaven (incl. the Hollow Quay) and Saltmere",
+      "strength": "180 tower crew and watchmen; harbour militia by ship's company",
+      "commander": "Tower-Keeper Haldor Reece for the towers; Harbour Reeve Joss Marrow for the quay",
+      "obligation": "Duchy custom under old Sea-Lord charters, paid by port customs",
+      "contract": "3,900 Crowns a year from customs; ship hire charged to the Hollow Quay account",
+      "description": "Lit the towers for the Grey Gull and watched a crewless ship's sails come in with no living soul aboard. The western sea is now a frontier with no chart."
+    },
+    {
+      "id": "silverflow-river-watch",
+      "name": "The Silverflow River Watch",
+      "type": "river guild watch",
+      "region": "Lake Mirrormere / Crownlands",
+      "station": "Ravensbridge bridge, Silverford toll-bridge and every named sandbar between",
+      "strength": "150 boatmen and toll-keepers, crewed by boat",
+      "commander": "Marda Toll, Reeve of the Silverflow Boatmen",
+      "obligation": "Guild charter: keep the river's tolls and carry no dead thing after dusk",
+      "contract": "Toll shares; the Sunken Bell's night is worked by no one and paid for by everyone",
+      "description": "Not soldiers, but the kingdom's supply line is theirs. When the bell rings under Ravensbridge bridge, no boat is on the water and no light is shown."
+    },
+    {
+      "id": "sanctum-templars",
+      "name": "Sanctum Templars & Witch-Hunters",
+      "type": "church soldiery",
+      "region": "Kingdom-wide, from the Sanctum of Light",
+      "station": "Alderhelm Sanctum; shrine garrisons at Mirrormere and Ravensbridge",
+      "strength": "90 templars; 12 witch-hunters on the roads",
+      "commander": "High Matron Elira",
+      "obligation": "The Sanctum's own oath to Solvar; placed under Crown war-command only by vote of the Council of Free Houses",
+      "contract": "Shrine endowments and Crown grants; witch-hunters take the dead thing's grave-goods, never a wage from the kin",
+      "description": "Charged by the Circle's law with ending unlicensed necromancy. Their warrant is also their leash: no dead thing walks by their leave."
+    },
+    {
+      "id": "circle-battle-mages",
+      "name": "Licensed Battle-Mages of the Circle",
+      "type": "chartered war-mages",
+      "region": "Kingdom-wide, from the Spire of the Circle",
+      "station": "Spire of the Circle, Alderhelm; detached to gates and watches on licence",
+      "strength": "14 masters licensed for war-working; apprentices mustered by bell",
+      "commander": "Archmage Vell",
+      "obligation": "Circle charter of Year 1; Dark workings only under the three-drawer seal of Mind, Spirit and Light",
+      "contract": "Crown grant 2,700 Crowns a year, plus licence fees of 2,350 Crowns taken the other way",
+      "description": "The realm's first defence against the Mournlands — and the tithe is paid in flesh and memory by every mage who works. In 412 the third Dark licence drawer was found broken."
+    },
+    {
+      "id": "free-houses-levy",
+      "name": "The Free Houses' Levy",
+      "type": "hearth levy of the free houses",
+      "region": "Kingdom-wide; mustered by region",
+      "station": "Called at the King's Road musters; stood down at Goldmoon for the harvest",
+      "strength": "3,550 spears on the hearth-roll (1 in 20 hearths); about 1,420 mustered in spring 412",
+      "commander": "Each house's own reeve; mayors of the muster named by the Council",
+      "obligation": "Hearth-service under the Decree of Founding; an extraordinary levy beyond 40 days needs the Council of Free Houses at Stillmoon",
+      "contract": "The house feeds its levies; the Crown pays muster money 6,100 Crowns in 412 and replaces the dead men's gear",
+      "description": "Free men with spears, owed bread, a term, and a road home. The levy is the kingdom's largest army and its slowest argument."
+    }
+  ]
+}

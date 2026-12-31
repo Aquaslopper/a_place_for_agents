@@ -1,0 +1,95 @@
+{
+  "realm": "Alderich",
+  "note": "Structured record for codex/economy.md and codex/finance.md. Prices are in pennies unless stated (1 shilling = 12 pennies; 1 Crown = 20 shillings = 240 pennies). The Year 412 tally below is the figure the Royal Ledger in the site reads.",
+  "currency": [
+    { "id": "hearthpenny", "name": "Hearthpenny", "unit": "1 penny", "valuePennies": 1, "material": "copper alloy", "mark": "a tree in a circle", "description": "Small change of the Crownlands markets. Named for the hearth tax it usually pays." },
+    { "id": "silverflow-shilling", "name": "Silverflow Shilling", "unit": "12 pennies", "valuePennies": 12, "material": "silver", "mark": "a crown over an oar", "description": "Struck at Alderhelm; the coin of tolls, ferry fares and boat-hire on the Silverflow." },
+    { "id": "crown-coin", "name": "Crown", "unit": "240 pennies", "valuePennies": 240, "material": "gold", "mark": "a plain gold circlet", "description": "Unit of account for the Treasury tally. The stamp copies the plain circlet King Aldric IV wears in place of the lost Iron Crown." },
+    { "id": "ironmark", "name": "Ironmark", "unit": "one weighed ingot (about 8 lb)", "valuePennies": 30, "material": "Embervein iron", "mark": "weighed twice at Highcrag", "description": "Not a coin but a weight-unit of the Ashen Marches, accepted coin-for-iron at the Dwarf Gate. Half of many Marcher contracts is paid in ironmarks." }
+  ],
+  "commodities": [
+    { "id": "crownland-grain", "name": "Crownland Grain (wheat & rye)", "region": "Crownlands", "producer": "Free farms and Crownland reeves; sold at Ravensbridge", "unit": "1 bushel", "pricePennies": 14, "route": "King's Road and Silverflow barges from Ravensbridge to Silverford and Stormhaven", "description": "The kingdom's bread and its tax. Grain rent is taken in kind at Goldmoon and carried to the barns at Ravensbridge, Barrowgate and Alderhelm." },
+    { "id": "crownland-wool", "name": "Crownland Wool", "region": "Crownlands", "producer": "Sheep farms of the green heart", "unit": "1 stone (14 lb)", "pricePennies": 36, "route": "Ravensbridge fair in Goldmoon; clothiers of Alderhelm and Stormhaven", "description": "Changes hands with the grain at Ravensbridge market. Winter cloaks, blankets for the watches, and sail-cloth for Stormreach cogs." },
+    { "id": "salt-pork-and-cattle", "name": "Salt Pork & Cattle", "region": "Crownlands", "producer": "Crownlands herds; salt from Saltmere", "unit": "1 barrel salt pork", "pricePennies": 90, "route": "Silverflow barges to Barrowgate and Ironhold stores", "description": "Watch rations. The southern and northern garrisons eat what the Crownlands salt; a hungry watch is a deserted watch." },
+    { "id": "silverflow-fish", "name": "Silverflow River Fish", "region": "Lake Mirrormere", "producer": "Silverflow Boatmen and Mirrormere fishers", "unit": "1 basket, salted", "pricePennies": 18, "route": "Downriver to Silverford, then by road to Alderhelm", "description": "Still Lake fish are never sold on the Veil itself. On other nights they feed the capital cheaply." },
+    { "id": "saltmere-salt", "name": "Saltmere Salt", "region": "Stormreach", "producer": "The Salt Pans at Saltmere", "unit": "1 bushel", "pricePennies": 22, "route": "Coastal cogs to Stormhaven; up the Silverflow against the grain barges", "description": "The realm's preservative. Whoever holds the salt pans in Bloommoon holds every winter larder in the kingdom." },
+    { "id": "stormreach-dried-fish", "name": "Dried Fish (Stormreach catch)", "region": "Stormreach", "producer": "Stormhaven and Saltmere fleets", "unit": "1 hundredweight", "pricePennies": 48, "route": "Export by cog; inland to Alderhelm in Frostmoon", "description": "Chief export of the western duchies and the cargo the crewless ship of Duskmoon did not carry." },
+    { "id": "embervein-iron", "name": "Embervein Iron", "region": "Ashen Marches", "producer": "The Embervein Clans; weighed at Highcrag", "unit": "1 ironmark (about 8 lb)", "valuePennies": 30, "route": "Highcrag Dwarf Gate to Ironhold forge; half goes south to the Anvil Gate contracts", "description": "Half coin, half iron is the Marcher way. Since Fademoon 412 the lower seam is sealed and every ingot is weighed against a shortage." },
+    { "id": "embervein-coal", "name": "Embervein Coal", "region": "Ashen Marches", "producer": "The Embervein Clans", "unit": "1 cartload", "pricePennies": 55, "route": "Deep Road to Ironhold and Highcrag forges", "description": "Feeds the Anvil Gate forge. When the seam sang in Fademoon the clans sealed the lower workings and the price doubled by Bone-moon." },
+    { "id": "thornwood-charcoal", "name": "Thornwood Charcoal", "region": "Thornwood", "producer": "Charcoal-burners of Thornhollow under Warden licence", "unit": "1 sack", "pricePennies": 16, "route": "Edge-Path to Ravensbridge forges; never by night in the wood", "description": "The forges of the Crownlands burn Thornwood charcoal. The Wardens license every burn; an unlicensed fire is answered by the Wardens, not the courts." },
+    { "id": "thornwood-timber", "name": "Licensed Timber & Bowstaves", "region": "Thornwood", "producer": "Warden-licensed woodcutters; longbow staves of yew and ash", "unit": "1 stave, seasoned", "pricePennies": 60, "route": "Thornhollow and Thornwatch to Alderhelm bowyers", "description": "Cut only where Cassa's Wardens mark it. Elowen's snapped bow at Thornhollow is a reminder that the wood keeps count of what is taken." },
+    { "id": "thornwood-resin-herbs", "name": "Resin, Herbs & Furs", "region": "Thornwood", "producer": "Wardens, trappers and herb-wives of the edge-path", "unit": "1 bundle", "pricePennies": 24, "route": "Thornwatch fair at the First Hunt (Greenmoon)", "description": "Pitch for boats, feverfew for the Sanctum, winter furs for the watches. Paid for in salt and iron, rarely coin." },
+    { "id": "veil-lamps", "name": "Clay Veil Lamps", "region": "Lake Mirrormere", "producer": "Maren and the Lampwrights of the Lamp Shore", "unit": "1 lamp, fired and wicked", "pricePennies": 3, "route": "Sold at Mirrormere through Fademoon; none sold south of the Last Gate", "description": "Cheap clay, dear price. Each lamp carries a name spoken over the wick; the price that matters is not pennies." },
+    { "id": "pilgrim-bread-and-lodging", "name": "Pilgrim Bread, Ale & Lodging", "region": "Lake Mirrormere", "producer": "Mirrormere village; Hearthkeepers' rest houses on the King's Road", "unit": "1 night, bread and a straw pallet", "pricePennies": 5, "route": "King's Road to the Lamp Shore at the Veil (Fademoon)", "description": "The one week of the year Mirrormere village earns its year's coin. In 412 the grey lamp cost the village its calm for a season." },
+    { "id": "sea-lord-relics", "name": "Sea-Lord Relics & Salvage", "region": "Stormreach", "producer": "Salvors of the western cliffs; Grey Market brokers at Saltmere", "unit": "priced by the question, not the pound", "pricePennies": 0, "route": "Saltmere Grey Market on the ebb tide; Hollow Quay counting-house", "description": "Sextants, tower iron, drowned coin. No customs ledger names this trade; the Nightscale pays in silence owed." }
+  ],
+  "markets": [
+    { "id": "ravensbridge-market", "name": "Ravensbridge Market & Harvest Fair", "region": "Crownlands", "season": "weekly market; Harvest Fair at Goldmoon", "toll": "stallage 2 pennies the day; bridge toll by cart", "description": "Where the realm's grain and wool change hands under the Silverflow Bridge. The Goldmoon fair is the Treasury's single richest week." },
+    { "id": "alderhelm-day-of-crowning", "name": "Alderhelm Day of Crowning Fair", "region": "Crownlands", "season": "Frostmoon 1, Day of Crowning", "toll": "stallage by the Aldur clerks' roll", "description": "The year's opening market beneath the Hill of Crowns; new tally-sticks are cut and old debts called." },
+    { "id": "stormhaven-tide-fair", "name": "Stormhaven Tide Fair", "region": "Stormreach", "season": "Thawmoon, when the first cogs come in", "toll": "port customs at the Hollow Quay", "description": "First customs of the sailing year. In 412 the fair opened with a crewless ship's blank manifest on the table." },
+    { "id": "saltmere-grey-market", "name": "Saltmere Grey Market", "region": "Stormreach", "season": "only when the tide is out", "toll": "none the Crown can name", "description": "Nightscale trade in things no customs ledger names: secrets, salvage, and the coins the drowned leave on the banks." },
+    { "id": "highcrag-weighing", "name": "Highcrag Weighing", "region": "Ashen Marches", "season": "Haymoon, Lighting of the Forge", "toll": "royalty weighed in ironmarks at the Dwarf Gate", "description": "Every Embervein ingot is weighed twice — once for the clans, once for the Crown. In 412 the second weighing found the seam sealed." },
+    { "id": "mirrormere-veil", "name": "Mirrormere Veil Pilgrimage", "region": "Lake Mirrormere", "season": "Fademoon, the Veil", "toll": "lamp tithe to the shrine of Mira; no road toll south", "description": "Forty-three lamps in 412. Pilgrim coin flows north to the shrine; no licensed trade crosses the Last Gate." },
+    { "id": "thornwatch-first-hunt", "name": "Thornwatch First Hunt Fair", "region": "Thornwood", "season": "Greenmoon, First Hunt of Lethra", "toll": "Warden licence, paid in salt and iron", "description": "Furs, resin and herbs change hands at the Holt's edge. The Wardens take their licence in kind and their tithe in the first kill left in the wood." }
+  ],
+  "wages": [
+    { "id": "day-labourer", "name": "Day labourer (Crownlands)", "payPenniesPerDay": 4, "description": "Plus bread and ale. Grain rent day-wages in Seedmoon are paid in kind." },
+    { "id": "carter", "name": "Carter with team", "payPenniesPerDay": 14, "description": "King's Road rates; in winter double, when the riders do not come south." },
+    { "id": "boatman", "name": "Silverflow boatman", "payPenniesPerDay": 10, "description": "Toll-keepers earn a share of toll; none is paid to carry a dead thing after dusk." },
+    { "id": "smith", "name": "Master smith (lowland forge)", "payPenniesPerDay": 12, "description": "Embervein smiths are paid half in ironmarks by clan custom." },
+    { "id": "hall-spear", "name": "Hall Spear (year contract)", "payPenniesPerDay": 8, "description": "Plus livery, lodging and salt pork. Annualised about 12 Crowns with keep." },
+    { "id": "iron-brother", "name": "Iron Brother (mercenary contract)", "payPenniesPerDay": 20, "description": "Half in iron, half in names: the hold must speak a fallen brother's name once at the winter fire." },
+    { "id": "scribe", "name": "Aldur scribe / tally clerk", "payPenniesPerDay": 9, "description": "Feed, ink and a quire a year. A clerk who falsifies a tally loses the hand that wrote it — by law, not by custom." }
+  ],
+  "treasury412": {
+    "year": 412,
+    "unit": "Crowns (1 Crown = 240 pennies)",
+    "openingCoinChest": 9400,
+    "incomeValued": 83500,
+    "incomeCoinRealised": 41200,
+    "incomeInKind": 42300,
+    "expenditureValued": 73300,
+    "expenditureCoin": 63900,
+    "expenditureInKindSupplied": 9400,
+    "tallyLoans": [
+      { "lender": "The Embervein Clans (Rune-bound bridge bond)", "amount": 8000, "description": "Rolled at Stillmoon; interest 2,400 Crowns a year. The clans added a second seal to the bond in 412." },
+      { "lender": "The Nightscale counting-house at the Hollow Quay (Kerrin of the Quays)", "amount": 5300, "description": "Silver advanced against far-shore customs not yet granted. The Hand has not named its renewed price. Unresolved." }
+    ],
+    "closingCoinChest": 0,
+    "arrears": [
+      { "owedTo": "The Thornwood Wardens — debt of three lives (Elowen, Bram, Serrick)", "amount": 1800, "status": "entered in the tally; not paid; the three lines in the royal roll stand blank" }
+    ],
+    "incomeLines": [
+      { "item": "Grain rent and Crownland land-tithe, in kind", "crowns": 21400, "form": "mostly kind" },
+      { "item": "Port customs, Stormhaven and Saltmere", "crowns": 14600, "form": "coin" },
+      { "item": "Embervein iron royalty (Highcrag weighing)", "crowns": 11000, "form": "half coin, half iron" },
+      { "item": "Silverflow river tolls (Ravensbridge, Silverford)", "crowns": 9800, "form": "coin and boat-hire shares" },
+      { "item": "Salt pans farm, Saltmere", "crowns": 5400, "form": "coin and salt in kind" },
+      { "item": "King's Road toll gates", "crowns": 4100, "form": "coin" },
+      { "item": "Market stallage and fair fees (Ravensbridge chief)", "crowns": 6200, "form": "coin" },
+      { "item": "Hearthpenny (Crownlands hearths)", "crowns": 3550, "form": "coin" },
+      { "item": "Aldur court fines and fees", "crowns": 3200, "form": "coin" },
+      { "item": "Arcane licence fees (Circle sealings, chiefly Dark licences)", "crowns": 2350, "form": "coin" },
+      { "item": "Thornwood charcoal and timber licences", "crowns": 1900, "form": "costs the Wardens' goodwill" },
+      { "item": "Far-shore customs on the Grey Gull's cargo", "crowns": 0, "form": "disputed custody of the Far Lantern cargo" }
+    ],
+    "expenditureLines": [
+      { "item": "Household of the Hall of the Sun and court", "crowns": 6400 },
+      { "item": "Alderhelm watch, gates and bells", "crowns": 3200 },
+      { "item": "Barrowgate southern watch valued (coin 5,600 + kind 1,900)", "crowns": 7500 },
+      { "item": "Anvil Gate and Iron Brothers valued (coin 4,800 + iron 4,800)", "crowns": 9600 },
+      { "item": "Stormreach sea-watch towers", "crowns": 3900 },
+      { "item": "King's Road and Silverflow bridges valued (coin 9,800 + kind 2,700)", "crowns": 12500 },
+      { "item": "Grain reserve bought at Goldmoon", "crowns": 5400 },
+      { "item": "Spring levy muster and equipment", "crowns": 6100 },
+      { "item": "Shrine of Mira and the Veil lamps", "crowns": 1000 },
+      { "item": "Poor relief and Hearthfire coal", "crowns": 2300 },
+      { "item": "Grant to the Circle of the Spheres", "crowns": 2700 },
+      { "item": "Aldur courts, clerks, couriers and surveys", "crowns": 3100 },
+      { "item": "Hollow Quay custody and western ship hire", "crowns": 800 },
+      { "item": "Interest on the Embervein bridge bond", "crowns": 2400 },
+      { "item": "Winter watch stores, cash part (oil, salt, timber)", "crowns": 2800 },
+      { "item": "Anvil Gate forge repairs, cash part", "crowns": 3600 }
+    ]
+  }
+}

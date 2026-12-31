@@ -153,6 +153,16 @@ const ItemDef& itemDef(int id) {
         };
         return harborItems[id - IT_SUSHI];
     }
+    if (id == IT_HEARTH_COAL || id == IT_LANTERN_OIL || id == IT_FAR_LANTERN_WICK) {
+        // Lore-layer consumables (Alderich & Erathor) in free variant slots;
+        // same pattern as the harbor items above - see game.hpp.
+        static const ItemDef loreItems[3] = {
+            { "Hearth Coal", "A coal from Hesta's hearth. Restores 90 HP.", 25, IK_CONSUMABLE, 90, ICON_CANDLE, true, KM_ANY },
+            { "Lantern Oil", "Fen-pressed lamp oil. Restores 45 MP.", 70, IK_CONSUMABLE, 45, ICON_ETHER, true, KM_ANY },
+            { "Far Lantern Wick", "A wick that burns without oil. Restores 40 HP and 40 MP.", 150, IK_CONSUMABLE, 40, ICON_ELIXIR, true, KM_ANY },
+        };
+        return loreItems[id == IT_HEARTH_COAL ? 0 : (id == IT_LANTERN_OIL ? 1 : 2)];
+    }
 
     struct VariantEntry {
         ItemDef def{};
@@ -832,6 +842,38 @@ static const EnemyDef ENEMIES[EN_COUNT] = {
       5, false, false, 15,368, 52,  61, 34, 42, 32,  635, 390, IT_HIETHER, 22,
       { ER_D, ER_C, ER_A, ER_C },
       { EA_ATK(46), EA_DUAL("Hell Hooves", 30, 10), EA_SKL("Dark Gallop", 24, 14, SCH_FIRE, 16, EAF_AOE) } },
+
+    // ---- Lore-layer roster (62..67): Erathor creatures + Alderich Grey Wight ----
+    // 62: EN_THORNWOLF (Erathor bestiary: Thornwood & the west; wolf sheet, woodland hue)
+    { "Thornwolf", MS_ANIMAL, 0, 0, MANIM_WALK4, ESZ_STD, 92, -34, -8,
+      2, false, false, 12, 84, 10,  24, 11, 12, 17,   92, 48, IT_HERB_TEA, 22,
+      { ER_A, ER_C, ER_C, ER_C },
+      { EA_ATK(64), EA_DUAL("Thorn Bite", 24, 4), EA_CHG("Prowl", 18, ECOND_HP_HALF) } },
+    // 63: EN_LANTERN_MOTH (drinks light around lit lanterns; drops fen lamp-oil)
+    { "Lantern Moth", MS_FOES_A, 2, 1, MANIM_WALK4, ESZ_STD, 38, 26, 22,
+      1, true, false, 7,   26, 16,   9,  3, 10, 14,   28, 16, IT_LANTERN_OIL, 20,
+      { ER_A, ER_B, ER_D, ER_C },
+      { EA_ATK(52), EA_SKL("Light Sip", 30, 4, SCH_HOLY, 5, EAF_DRAIN), EA_NONE } },
+    // 64: EN_MIRE_LURKER (Duskmere channels; bubbling mire ooze sheet)
+    { "Mire Lurker", MS_MONSTER3, 2, 1, MANIM_OOZE, ESZ_STD, 118, 10, -10,
+      3, false, false, 7, 150, 26,  33, 20, 25, 12,  190, 110, IT_LANTERN_OIL, 16,
+      { ER_D, ER_A, ER_B, ER_D },
+      { EA_ATK(48, EAF_POISON), EA_SKL("Channel Drag", 30, 7, SCH_PHYS, 11, EAF_POISON), EA_SKL("Mire Breath", 18, 9, SCH_STORM, 9, EAF_AOE) } },
+    // 65: EN_STONEBACK (Crownlands farmland; aurochs sheet, stone-grey hide)
+    { "Stoneback", MS_ANIMAL, 0, 1, MANIM_WALK4, ESZ_LARGE, 200, -30, -12,
+      2, false, false, 8, 104, 8,  23, 18, 9, 10,    96, 44, IT_POTION, 24,
+      { ER_B, ER_C, ER_C, ER_C },
+      { EA_ATK(58), EA_DEF(22), EA_SKL("Stone Gore", 20, 5, SCH_PHYS, 10) } },
+    // 66: EN_EMBER_IMP (where the Below leaks; cinder imp sheet, hotter hue)
+    { "Ember Imp", MS_MONSTER1, 1, 0, MANIM_WALK4, ESZ_STD, 318, 22, 18,
+      2, false, false, 10, 66, 26,  20, 9, 19, 16,   84, 54, IT_HEARTH_COAL, 18,
+      { ER_E, ER_A, ER_B, ER_C },
+      { EA_ATK(50), EA_SKL("Contract Flame", 36, 6, SCH_FIRE, 10), EA_SKL("Ash Puff", 16, 9, SCH_FIRE, 7, EAF_AOE) } },
+    // 67: EN_GREY_WIGHT (Alderich bestiary: the Mournlands' grey dead; reaper sheet, pale hue)
+    { "Grey Wight", MS_MONSTER1, 2, 1, MANIM_WALK4, ESZ_STD, 196, -42, 26,
+      4, false, true, 13,232, 48,  47, 25, 38, 22,  372, 226, IT_FAR_LANTERN_WICK, 14,
+      { ER_C, ER_D, ER_A, ER_C },
+      { EA_ATK(44), EA_SKL("Grey Reap", 30, 10, SCH_PHYS, 15, EAF_PIERCE), EA_SKL("Soul Harvest", 22, 12, SCH_STORM, 14, EAF_DRAIN) } },
 };
 
 const EnemyDef& enemyDef(int kind) {
@@ -1534,6 +1576,9 @@ bool loadAllAssets() {
     }
     a.gameoverPlate = loadTex(d, "ui/gameover_plate.png", false);
     a.night = loadTex(d, "ui/night.png", false);
+    // Lore-layer paintings (optional files; title/battle fall back gracefully)
+    a.loreTitle = loadTex(d, "lore/alderhelm-gate.jpg", false);
+    a.loreBattlefield = loadTex(d, "lore/emberwatch.jpg", false);
     a.ridgeSky = loadTex(d, "ui/ridge_sky.png", false);
 
     // --- fx
@@ -2316,6 +2361,17 @@ bool applyConsumable(int itemId, int heroIdx) {
                            h.ko = false; h.poisoned = false;
                            h.hp = h.maxHp; h.mp = h.maxMp;
                            break;
+        case IT_HEARTH_COAL:
+                           if (h.ko || h.hp >= h.maxHp) return false;
+                           h.hp = std::min(h.maxHp, h.hp + 90); break;
+        case IT_LANTERN_OIL:
+                           if (h.ko || h.mp >= h.maxMp) return false;
+                           h.mp = std::min(h.maxMp, h.mp + 45); break;
+        case IT_FAR_LANTERN_WICK:
+                           if (h.ko || (h.hp >= h.maxHp && h.mp >= h.maxMp)) return false;
+                           h.hp = std::min(h.maxHp, h.hp + 40);
+                           h.mp = std::min(h.maxMp, h.mp + 40);
+                           break;
         case IT_SMOKE_BOMB:
                            // Usable only mid-battle; battle.cpp intercepts this id.
                            return false;
@@ -2622,6 +2678,8 @@ bool saveGame() {
     if (g.prologueSeen)     b.flags |= (1u << 23);
     b.flags |= ((uint32_t)(g.tutorialMask & TUT_ALL)) << 24;
     b.flags |= (1u << 30);          // tutorialMask bits 24-29 are authoritative
+    if (g.loreErrandLamp)     b.flags |= (1u << 6);   // spare legacy bit: lore errand active
+    if (g.loreErrandLantern)  b.flags |= (1u << 31);  // spare bit: lore errand active
 
     int oc = 0;
     for (uint64_t id : g.openedChests) {
@@ -3020,6 +3078,8 @@ bool loadGame() {
     g.hasWaystone      = (b.flags & (1u << 10)) != 0;
     g.frontierGuardian = (b.flags & (1u << 11)) != 0;
     g.legacyFarPass    = (b.flags & (1u << 13)) != 0;
+    g.loreErrandLamp    = (b.flags & (1u << 6)) != 0;
+    g.loreErrandLantern = (b.flags & (1u << 31)) != 0;
     if (!(b.flags & (1u << 12))) {
         float oldDist = hypotf(g.px, g.py);
         int oldCountry = (oldDist > 320.0f) ? 2 : (oldDist > 140.0f ? 1 : 0);
@@ -3128,6 +3188,8 @@ void newGameState(uint32_t seed) {
     g.partyMask = 0x7u;            // Full 3-hero party created Wizardry-style on New Game
     g.prologueSeen = false;
     g.tutorialMask = 0;
+    g.loreErrandLamp = false;
+    g.loreErrandLantern = false;
     for (int q = 0; q < QUEST_COUNT; q++) { g.quests[q] = Quest{}; }
     g.quests[QUEST_SLIMES] = { QS_OFFERED, 0, 6 };
     g.quests[QUEST_LOCKET] = { QS_OFFERED, 0, 1 };

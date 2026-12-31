@@ -1,6 +1,7 @@
 // dialog.cpp — conversation box, pause menu (Party/Items/Equip/Quests/Options), Shop & Inn
 #include "game.hpp"
 #include "atlas.hpp"
+#include "lore_data.hpp"
 #include "world.hpp"
 #include "overworld_gen.hpp"
 #include "battle.hpp"
@@ -56,7 +57,41 @@ static inline Rectangle heroPickerRow(int i) { return { 50.0f, 68.0f + i * 26.0f
 static inline Rectangle equipHeroRect(int i) { return { MENU_IN_X + i * 58.0f, 10.0f, 58.0f, 16.0f }; }
 static inline Rectangle equipSlotRect(int s) { return { MENU_IN_X, 42.0f + s * 30.0f, MENU_IN_W, 28.0f }; }
 static inline Rectangle equipCandRect(int i) { return { 34.0f, 66.0f + i * 17.0f, 188.0f, 16.0f }; }
-static inline Rectangle questTabRect2(int i) { return { MENU_IN_X + i * 87.0f, 10.0f, 87.0f, 16.0f }; }
+// Quests page subtabs: 0 Quests, 1 Survey, 2 Codex (additive lore layer).
+constexpr int JOURNAL_TAB_COUNT = 3;
+constexpr int CODEX_VISIBLE_ROWS = 5;
+static inline Rectangle journalTabRect(int i) { return { MENU_IN_X + i * 58.0f, 10.0f, 58.0f, 16.0f }; }
+static int codexWindowStart() {
+    if (kLoreEntryCount <= 0) return 0;
+    g.codexIndex = std::max(0, std::min(kLoreEntryCount - 1, g.codexIndex));
+    return std::max(0, std::min(kLoreEntryCount - CODEX_VISIBLE_ROWS, g.codexIndex - 2));
+}
+// Word-wrap into at most maxLines lines (last line gets "..." when clipped).
+static void drawCodexWrapped(const char* text, float x, float y, float maxW, int maxLines) {
+    if (!text || !text[0] || maxLines <= 0) return;
+    std::vector<std::string> lines;
+    std::string line;
+    const char* p = text;
+    while (*p) {
+        std::string word;
+        while (*p == ' ') ++p;
+        while (*p && *p != ' ') word += *p++;
+        if (word.empty()) break;
+        std::string trial = line.empty() ? word : line + " " + word;
+        if (!line.empty() && measureText(trial.c_str(), 8).x > maxW) {
+            lines.push_back(line);
+            line = word;
+            if ((int)lines.size() >= maxLines) break;
+        } else {
+            line = trial;
+        }
+    }
+    bool clipped = (*p != '\0');
+    if (!line.empty() && (int)lines.size() < maxLines) lines.push_back(line);
+    if (clipped && !lines.empty()) lines.back() = "...";
+    for (int i = 0; i < (int)lines.size(); ++i)
+        drawText(lines[i].c_str(), x, y + i * 9.0f, UiCol::CREAM, 8);
+}
 static inline Rectangle questRowRect(int row) { return { MENU_IN_X, 30.0f + row * 14.0f, MENU_IN_W, 13.0f }; }
 static inline Rectangle questDetailRect() { return { MENU_IN_X, 104.0f, MENU_IN_W, 99.0f }; }
 static inline Rectangle optionRowRect(int i) { return { MENU_IN_X, 25.0f + i * 19.0f, MENU_IN_W, 18.0f }; }
@@ -251,6 +286,40 @@ void resolveDialogAction(DialogAction a) {
                 addItem(IT_ETHER, 2, true);
                 playSoundIf(g.assets.treasure);
                 pushToast("Tunnel supply cache: +2 Ether!");
+            }
+            break;
+        case DLG_LORE_ACCEPT_LANTERN:
+            if (!g.loreErrandLantern) {
+                g.loreErrandLantern = true;
+                playSoundIf(g.assets.confirm);
+                pushToast("Errand accepted: Moth-Ledger (bring 3 Lantern Oil)");
+            }
+            break;
+        case DLG_LORE_FINISH_LANTERN:
+            if (g.loreErrandLantern && takeItem(IT_LANTERN_OIL, 3)) {
+                g.loreErrandLantern = false;
+                g.gil += 120;
+                addItem(IT_HEARTH_COAL, 2, true);
+                playSoundIf(g.assets.treasure);
+                pushToast("Moth-Ledger done: +120 gil, +2 Hearth Coal!");
+                appendEventLog("Completed the Lantern Order errand (Moth-Ledger).");
+            }
+            break;
+        case DLG_LORE_ACCEPT_LAMP:
+            if (!g.loreErrandLamp) {
+                g.loreErrandLamp = true;
+                playSoundIf(g.assets.confirm);
+                pushToast("Errand accepted: Grey Lamp Vigil (bring 3 Hearth Coal)");
+            }
+            break;
+        case DLG_LORE_FINISH_LAMP:
+            if (g.loreErrandLamp && takeItem(IT_HEARTH_COAL, 3)) {
+                g.loreErrandLamp = false;
+                g.gil += 150;
+                addItem(IT_LANTERN_OIL, 1, true);
+                playSoundIf(g.assets.treasure);
+                pushToast("Grey Lamp Vigil done: +150 gil, +1 Lantern Oil!");
+                appendEventLog("Completed the Grey Lamp Vigil errand.");
             }
             break;
         case DLG_BUY_ROD: {
@@ -452,6 +521,7 @@ static std::vector<int> shopStock() {
     // ---- General Town Shop: provisions, basics, regional accessories & tiered gear
     for (int id : {
         IT_POTION, IT_HERB_TEA, IT_HIPOTION, IT_ETHER, IT_ANTIDOTE, IT_PHOENIX, IT_SMOKE_BOMB,
+        IT_LANTERN_OIL, IT_HEARTH_COAL,
         IT_SWORD_BRONZE, IT_DAGGER, IT_SWORD_IRON,
         IT_ARMOR_LEATHER, IT_HIDE_COAT, IT_ARMOR_CHAIN,
         IT_SHIELD_WOOD, IT_SHIELD_BUCKLER,
@@ -468,7 +538,7 @@ static std::vector<int> shopStock() {
     }
     if (zl >= 5 || g.bossDefeated) {
         for (int id : {
-            IT_MEGAPOTION, IT_ELIXIR, IT_STAR_ELIXIR,
+            IT_MEGAPOTION, IT_ELIXIR, IT_STAR_ELIXIR, IT_FAR_LANTERN_WICK,
             IT_SWORD_STEEL, IT_SWORD_MYTHRIL, IT_HUNTER_BOW, IT_GREAT_SPEAR,
             IT_ARMOR_PLATE, IT_ARMOR_MYTHRIL, IT_CLERIC_VESTMENT,
             IT_SHIELD_KITE, IT_SAPPHIRE_BROOCH, IT_BOOTS_SWIFT
@@ -1031,30 +1101,50 @@ void menuUpdate(float dt) {
         return;
     }
 
-    // ---- Page 3: Quests + the Survey (LEFT/RIGHT switch top-level menu tabs; A/D flips subtab)
+    // ---- Page 3: Quests + the Survey + the Codex (A/D cycles the subtab)
     if (g.menuPage == 3) {
         if (IsKeyPressed(KEY_A) || IsKeyPressed(KEY_D)) {
-            g.journalTab = 1 - g.journalTab;
+            g.journalTab = ((g.journalTab % JOURNAL_TAB_COUNT) + 1) % JOURNAL_TAB_COUNT;
             playSoundIf(g.assets.cursor);
         }
         if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
             Vector2 m = getVirtualMouse();
-            for (int i = 0; i < 2; i++) {
-                if (CheckCollisionPointRec(m, questTabRect2(i))) {
+            for (int i = 0; i < JOURNAL_TAB_COUNT; i++) {
+                if (CheckCollisionPointRec(m, journalTabRect(i))) {
                     g.journalTab = i;
                     playSoundIf(g.assets.cursor);
                     return;
                 }
             }
-            for (int row = 0; row < QUEST_COUNT; row++) {
-                if (CheckCollisionPointRec(m, questRowRect(row))) {
-                    g.menuIndex = row;
-                    playSoundIf(g.assets.cursor);
-                    return;
+            if (g.journalTab == 2) {
+                int start = codexWindowStart();
+                for (int row = 0; row < CODEX_VISIBLE_ROWS; row++) {
+                    int idx = start + row;
+                    if (idx < kLoreEntryCount && CheckCollisionPointRec(m, questRowRect(row))) {
+                        g.codexIndex = idx;
+                        playSoundIf(g.assets.cursor);
+                        return;
+                    }
+                }
+            } else if (g.journalTab == 0) {
+                for (int row = 0; row < QUEST_COUNT; row++) {
+                    if (CheckCollisionPointRec(m, questRowRect(row))) {
+                        g.menuIndex = row;
+                        playSoundIf(g.assets.cursor);
+                        return;
+                    }
                 }
             }
         }
         if (g.journalTab == 1) return;   // the Survey page is a drawing, not a list
+        if (g.journalTab == 2) {         // the Codex: Alderich + Erathor lore entries
+            if (kLoreEntryCount > 0) {
+                g.codexIndex = std::max(0, std::min(kLoreEntryCount - 1, g.codexIndex));
+                if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.codexIndex = (g.codexIndex + kLoreEntryCount - 1) % kLoreEntryCount; playSoundIf(g.assets.cursor); }
+                if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.codexIndex = (g.codexIndex + 1) % kLoreEntryCount; playSoundIf(g.assets.cursor); }
+            }
+            return;
+        }
         if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.menuIndex = (g.menuIndex + QUEST_COUNT - 1) % QUEST_COUNT; playSoundIf(g.assets.cursor); }
         if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.menuIndex = (g.menuIndex + 1) % QUEST_COUNT; playSoundIf(g.assets.cursor); }
         return;
@@ -1647,11 +1737,11 @@ void drawMenuScreen() {
         }
     }
 
-    // ---- Page 3: Quests + the Survey
+    // ---- Page 3: Quests + the Survey + the Codex
     else if (g.menuPage == 3) {
-        const char* jt[2] = { "QUESTS", "SURVEY" };
-        for (int i = 0; i < 2; i++) {
-            Rectangle tr = questTabRect2(i);
+        const char* jt[JOURNAL_TAB_COUNT] = { "QUESTS", "SURVEY", "CODEX" };
+        for (int i = 0; i < JOURNAL_TAB_COUNT; i++) {
+            Rectangle tr = journalTabRect(i);
             bool sel = (i == g.journalTab);
             bool hov = CheckCollisionPointRec(vm, tr);
             if (hov) g.hotButtons++;
@@ -1661,6 +1751,38 @@ void drawMenuScreen() {
         }
         if (g.journalTab == 1) {
             atlasJournalDraw(uiOx(), uiOy());
+            return;
+        }
+        if (g.journalTab == 2) {
+            // The Codex: additive Alderich + Erathor lore (lore_data.hpp).
+            // Gold dot = Alderich, blue dot = Erathor; detail panel names both.
+            int start = codexWindowStart();
+            for (int row = 0; row < CODEX_VISIBLE_ROWS; row++) {
+                int idx = start + row;
+                if (idx >= kLoreEntryCount) break;
+                const LoreEntry& e = kLoreEntries[idx];
+                Rectangle r = questRowRect(row);
+                bool sel = (idx == g.codexIndex);
+                if (sel) drawPixelPanel(r, UiCol::SADDLE, UiCol::GILD);
+                if (sel) drawCursor(r.x + 2, r.y + 3);
+                Color dot = (e.realm[0] == 'A') ? UiCol::GILD_LT : UiCol::MP_TEXT;
+                DrawRectangle((int)r.x + 10, (int)r.y + 5, 3, 3, dot);
+                drawText(fitText(e.name, 154.0f).c_str(), r.x + 17, r.y + 3,
+                         sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
+            }
+            if (kLoreEntryCount > 0) {
+                const LoreEntry& e = kLoreEntries[g.codexIndex];
+                Rectangle d = questDetailRect();
+                drawPixelPanel(d, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
+                std::string head = std::string(e.realm) + " - " + e.category;
+                drawText(fitText(head.c_str(), d.width - 10).c_str(), d.x + 5, d.y + 4,
+                         UiCol::GILD_LT, 8);
+                drawCodexWrapped(e.text, d.x + 5, d.y + 16, d.width - 10, 8);
+            }
+            char stat[64];
+            int mins = (int)(g.runTime / 60.0f), secs = (int)g.runTime % 60;
+            snprintf(stat, sizeof(stat), "Time %02d:%02d  Foes %d", mins, secs, g.defeatedCount);
+            drawText(stat, MENU_IN_X, 206, UiCol::MUTED, 8);
             return;
         }
         for (int q = 0; q < QUEST_COUNT; q++) {

@@ -1,0 +1,18 @@
+{
+  "realm": "Alderich",
+  "classes": [
+    { "id": "knight", "class": "Knight", "sphere": "Body", "oath": "Shield the weak, heed the Crown.", "startingSpells": ["the-heros-endurance"], "description": "A sworn blade of the realm." },
+    { "id": "paladin", "class": "Paladin", "sphere": "Light", "oath": "Wield the sun against the dark.", "startingSpells": ["sunlance", "the-heros-endurance"], "description": "The undead's dread and the faithful's hope." },
+    { "id": "cleric", "class": "Cleric", "sphere": "Light", "oath": "Mercy to the living, peace to the dead.", "startingSpells": ["veil-of-the-still-lake", "sunlance"], "description": "Hand of Mira upon the wounded." },
+    { "id": "sorcerer", "class": "Sorcerer", "sphere": "Fire", "oath": "Know the flame, master the storm.", "startingSpells": ["hand-of-the-inferno"], "description": "A will tempered by the spheres." },
+    { "id": "druid", "class": "Druid", "sphere": "Earth", "oath": "The land is the law.", "startingSpells": ["shield-of-the-mountain", "veil-of-the-still-lake"], "description": "Speaker for root and stone." },
+    { "id": "ranger", "class": "Ranger", "sphere": "Air", "oath": "The wild has no master but the Warden.", "startingSpells": ["flight-of-the-zephyr"], "description": "Eye of Thornwood upon the march." },
+    { "id": "battle-mage", "class": "Battle Mage", "sphere": "Spirit", "oath": "Break the foe's will and body.", "startingSpells": ["call-of-the-ancestors", "veil-of-forgetfulness"], "description": "Scholar who walks the war." },
+    { "id": "necromancer", "class": "Necromancer", "sphere": "Dark", "oath": "Forbidden — the study of the unallowed.", "startingSpells": ["call-of-the-ancestors"], "description": "Outlawed by the Circle and hunted by the Sanctum." },
+    { "id": "traveler", "class": "Traveler", "sphere": "Mind", "oath": "See all roads, keep all secrets.", "startingSpells": ["veil-of-forgetfulness", "flight-of-the-zephyr"], "description": "No door, no tale, unknown." },
+    { "id": "alchemist", "class": "Alchemist", "sphere": "Mind", "oath": "Weigh the world, and pay its price.", "startingSpells": ["veil-of-forgetfulness", "salt-of-the-still-lake"], "description": "A scholar of the counter and the crucible." },
+    { "id": "witch-hunter", "class": "Witch-hunter", "sphere": "Light", "oath": "No dead thing walks by my leave.", "startingSpells": ["sunlance"], "description": "The Sanctum's hound of the unquiet." },
+    { "id": "mariner", "class": "Mariner", "sphere": "Water", "oath": "The sea gives; the sea takes.", "startingSpells": ["veil-of-the-still-lake"], "description": "A sailor of the western deeps." },
+    { "id": "runescribe", "class": "Runescribe", "sphere": "Earth", "oath": "What is written holds.", "startingSpells": ["shield-of-the-mountain"], "description": "A keeper of the old law-rites." }
+  ]
+}

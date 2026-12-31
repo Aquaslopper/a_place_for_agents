@@ -1,0 +1,175 @@
+{
+  "realm": "Erathor",
+  "year_fy": 412,
+  "generated_by": "tools/build_codex_data.py",
+  "sources": [
+    "tools/crown_ledger.py",
+    "geography/towns.md"
+  ],
+  "note": "Generated — do not hand-edit. Change the scrolls or the Ledger tool, then rebuild.",
+  "towns": [
+    {
+      "id": "aurenhold",
+      "name": "Aurenhold",
+      "tax_yield_lanterns": 84000,
+      "exports": [
+        "court and guild services",
+        "grain (re-exported)",
+        "horses",
+        "clerical wards and blessings"
+      ],
+      "imports": [
+        "grain and ale from the Crownlands",
+        "fen lamp-oil",
+        "Ironvein steel",
+        "salt fish (by way of Gullhaven)"
+      ],
+      "garrison": "Lantern Watch, 300; household knights, 120",
+      "price_modifiers": {
+        "Steel longsword, plain": 0.9,
+        "Riding horse, sound": 0.85,
+        "Spellbook, first-year (used)": 0.8
+      }
+    },
+    {
+      "id": "gullhaven",
+      "name": "Gullhaven",
+      "tax_yield_lanterns": 36000,
+      "exports": [
+        "salt and smoked fish",
+        "west goods (re-exported)",
+        "tanned leather",
+        "pilots and honest-ish charts"
+      ],
+      "imports": [
+        "grain",
+        "Ironvein iron by coast road",
+        "timber",
+        "foreign luxuries, declared and otherwise"
+      ],
+      "garrison": "Harbour watch and marines, 220; the harbour chain",
+      "price_modifiers": {
+        "Smoked fish, Tidewater": 0.5,
+        "West goods — glass bead, far-shore make (rumoured origin)": 0.6,
+        "Sack of grain": 1.3,
+        "Ferry crossing, Gullhaven pilot": 0.8
+      }
+    },
+    {
+      "id": "stonebridge",
+      "name": "Stonebridge",
+      "tax_yield_lanterns": 19500,
+      "exports": [
+        "Ironvein steel and tools",
+        "coin from the mint",
+        "ropework",
+        "mountain outfitting"
+      ],
+      "imports": [
+        "Crownlands grain for the Emberwatch convoys",
+        "fen oil",
+        "ash-steel from the Marches (southbound)"
+      ],
+      "garrison": "Bridge garrison, 180; Ironkin bridge guard, 80 (Council-paid)",
+      "price_modifiers": {
+        "Steel longsword, plain": 0.75,
+        "Keg of smithing nails": 0.6,
+        "Ash-steel dagger": 1.4,
+        "Sack of grain": 1.15
+      }
+    },
+    {
+      "id": "duskmere",
+      "name": "Duskmere",
+      "tax_yield_lanterns": 6500,
+      "exports": [
+        "fen lamp-oil",
+        "reeds and reed-leather goods",
+        "poultices",
+        "boats, and the guides to run them"
+      ],
+      "imports": [
+        "grain",
+        "iron",
+        "salt"
+      ],
+      "garrison": "Channel wardens, 140 (Fenling boat-soldiers)",
+      "price_modifiers": {
+        "Barrel of lamp-oil (fen-pressed)": 0.7,
+        "Healing poultice, Duskmere-made": 0.6,
+        "Boat hire with Fenling guide": 0.7,
+        "Steel longsword, plain": 1.5
+      }
+    },
+    {
+      "id": "highspire",
+      "name": "Highspire (Spirefall)",
+      "tax_yield_lanterns": 2100,
+      "exports": [
+        "trained sorcerers (expensive)",
+        "spell components",
+        "spellbooks and star-charts",
+        "storm-lamp oil, when it is not stolen"
+      ],
+      "imports": [
+        "grain",
+        "books in quantity",
+        "boots, constantly"
+      ],
+      "garrison": "Storm-lamp signal watch, 60; the Tower wardens (Conclave-paid)",
+      "price_modifiers": {
+        "Spellbook, first-year (used)": 0.7,
+        "Level-1 spell-component pouch": 0.7,
+        "Sack of grain": 1.5,
+        "Inn bed for the night": 1.5
+      }
+    },
+    {
+      "id": "thornrest",
+      "name": "Thornrest",
+      "tax_yield_lanterns": 3000,
+      "exports": [
+        "woodcraft beyond price",
+        "poison beyond purchase",
+        "dyes",
+        "wardens' escort, by treaty"
+      ],
+      "imports": [
+        "Ironvein iron",
+        "salt",
+        "grain in lean years"
+      ],
+      "garrison": "None of the Crown's. The Wardens keep their own wood.",
+      "price_modifiers": {
+        "Thornwood woodcraft cup (bring your own iron to trade)": 1.0,
+        "Steel longsword, plain": 2.0
+      },
+      "note": "Prices at Thornrest are set in courtesy and iron, not coin. The Ledger lists the treaty value only."
+    },
+    {
+      "id": "emberwatch",
+      "name": "Emberwatch",
+      "tax_yield_lanterns": 9000,
+      "exports": [
+        "ash-steel",
+        "brimstone and ash-glass",
+        "ash-goat cheese and wool",
+        "miners, legionaries, and very hard experience"
+      ],
+      "imports": [
+        "grain — everything rides the eight-day convoy",
+        "lamp-oil",
+        "timber",
+        "letters home"
+      ],
+      "garrison": "Emberwatch Legion core, 900 (Marshal Una Corvath)",
+      "price_modifiers": {
+        "Ash-steel dagger": 0.7,
+        "Sack of grain": 2.0,
+        "Barrel of lamp-oil (fen-pressed)": 1.8,
+        "Inn bed for the night": 1.5
+      }
+    }
+  ],
+  "atlas_note": "Distances from Aurenhold: Stonebridge 1 day, Thornrest 3, Gullhaven 4, Duskmere 5, Highspire 6, Emberwatch 8."
+}

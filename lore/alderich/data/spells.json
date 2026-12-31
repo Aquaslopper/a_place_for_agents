@@ -1,0 +1,168 @@
+{
+  "realm": "Alderich",
+  "spheres": ["Air", "Earth", "Fire", "Water", "Spirit", "Mind", "Body", "Light", "Dark"],
+  "spells": [
+    {
+      "id": "flight-of-the-zephyr",
+      "name": "Flight of the Zephyr",
+      "sphere": "Air",
+      "tier": 3,
+      "mana": 12,
+      "description": "The caster is borne aloft on wind for the duration of the encounter.",
+      "effect": "Grants flying movement and +2 to evasion."
+    },
+    {
+      "id": "shield-of-the-mountain",
+      "name": "Shield of the Mountain",
+      "sphere": "Earth",
+      "tier": 2,
+      "mana": 8,
+      "description": "Stone rises to guard the caster or an ally.",
+      "effect": "Grants +6 armor class for 3 rounds."
+    },
+    {
+      "id": "hand-of-the-inferno",
+      "name": "Hand of the Inferno",
+      "sphere": "Fire",
+      "tier": 4,
+      "mana": 18,
+      "description": "A wreath of flame engulfs a foe.",
+      "effect": "Deals 4d6 fire damage; ignites flammable terrain."
+    },
+    {
+      "id": "veil-of-the-still-lake",
+      "name": "Veil of the Still Lake",
+      "sphere": "Water",
+      "tier": 2,
+      "mana": 7,
+      "description": "Cool waters close wounds and wash away poison.",
+      "effect": "Restores 2d8 health and clears one poison."
+    },
+    {
+      "id": "call-of-the-ancestors",
+      "name": "Call of the Ancestors",
+      "sphere": "Spirit",
+      "tier": 5,
+      "mana": 24,
+      "description": "The spirits of the fallen answer, for a price.",
+      "effect": "Summons a wraith-bound ally for 5 rounds."
+    },
+    {
+      "id": "veil-of-forgetfulness",
+      "name": "Veil of Forgetfulness",
+      "sphere": "Mind",
+      "tier": 3,
+      "mana": 11,
+      "description": "The target's recent memory is gently unmade.",
+      "effect": "Target loses recall of the last minute; bypasses non-magical guards."
+    },
+    {
+      "id": "the-heros-endurance",
+      "name": "The Hero's Endurance",
+      "sphere": "Body",
+      "tier": 2,
+      "mana": 6,
+      "description": "Flesh and will are hardened against hardship.",
+      "effect": "Grants +4 to all saves for the encounter."
+    },
+    {
+      "id": "sunlance",
+      "name": "Sunlance",
+      "sphere": "Light",
+      "tier": 4,
+      "mana": 16,
+      "description": "A spear of blessed light strikes from the heavens.",
+      "effect": "Deals 3d8 radiant damage; double vs. undead."
+    },
+    {
+      "id": "cloak-of-the-nightscale",
+      "name": "Cloak of the Nightscale",
+      "sphere": "Dark",
+      "tier": 3,
+      "mana": 13,
+      "description": "Shadow wraps the caster like a thief's cowl.",
+      "effect": "Grants invisibility to sight for 2 rounds."
+    },
+    {
+      "id": "miras-last-light",
+      "name": "Mira's Last Light",
+      "sphere": "Light",
+      "tier": 2,
+      "mana": 8,
+      "description": "A small flame shows the dead as they were in life, once; the caster forgets one memory of that dead soul.",
+      "effect": "Reveals the true face of one dead spirit for 1 round; the caster loses one memory of that spirit."
+    },
+    {
+      "id": "salt-of-the-still-lake",
+      "name": "Salt of the Still Lake",
+      "sphere": "Water",
+      "tier": 3,
+      "mana": 10,
+      "description": "A draught steadies the mind against the Still Lake's visions; the caster forgets all visions seen in that hour.",
+      "effect": "Grants immunity to fate-scrying for 1 hour; the caster loses recall of all visions seen in that hour."
+    },
+    {
+      "id": "word-of-the-bound-seal",
+      "name": "Word of the Bound Seal",
+      "sphere": "Dark",
+      "tier": 5,
+      "mana": 20,
+      "description": "A sealed working of the Circle; the caster's hair turns grey and the dead learn the sound of their voice.",
+      "effect": "Holds one undead in the spot where it stands for 3 rounds; the caster's hair turns grey and nearby dead learn the caster's voice."
+    },
+    {
+      "id": "chant-of-the-tide",
+      "name": "Chant of the Tide",
+      "sphere": "Water",
+      "tier": 1,
+      "mana": 4,
+      "description": "A low chant stills water in a boat's length.",
+      "effect": "Calms water in a boat's length for 10 minutes; the caster's reflection is lost for a day."
+    },
+    {
+      "id": "ember-of-the-hearth",
+      "name": "Ember of the Hearth",
+      "sphere": "Fire",
+      "tier": 1,
+      "mana": 3,
+      "description": "A coal kindled without tinder.",
+      "effect": "Lights a fire or lantern; the caster's hands lose their warmth until dawn."
+    },
+    {
+      "id": "gales-whisper",
+      "name": "Gale's Whisper",
+      "sphere": "Air",
+      "tier": 2,
+      "mana": 7,
+      "description": "A message carried on the wind to a named listener.",
+      "effect": "Carries one spoken sentence to a named listener within a mile; the caster loses their voice for an hour."
+    },
+    {
+      "id": "rootwalk",
+      "name": "Rootwalk",
+      "sphere": "Earth",
+      "tier": 3,
+      "mana": 10,
+      "description": "The caster steps from root to root within a living wood.",
+      "effect": "Grants passage through undergrowth and one short step between trees; the caster loses the memory of one tree."
+    },
+    {
+      "id": "ward-of-the-veil",
+      "name": "Ward of the Veil",
+      "sphere": "Light",
+      "tier": 3,
+      "mana": 12,
+      "description": "A threshold blessed against the dead.",
+      "effect": "Wards one door or gate against undead until dawn; a name must be spoken at the threshold and is forgotten by the speaker."
+    },
+    {
+      "id": "the-unnamed-name",
+      "name": "The Unnamed Name",
+      "sphere": "Dark",
+      "tier": 5,
+      "mana": 22,
+      "description": "A sealed working that unbinds a name from a thing.",
+      "effect": "Strips one name from one thing for a day; the caster's own name is unspoken for a day and the dead learn the sound of their silence."
+    }
+  ]
+}

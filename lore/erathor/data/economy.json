@@ -1,0 +1,293 @@
+{
+  "realm": "Erathor",
+  "year_fy": 412,
+  "generated_by": "tools/build_codex_data.py",
+  "sources": [
+    "tools/crown_ledger.py",
+    "crown/economy-and-trade.md",
+    "crown/treasury-and-finance.md"
+  ],
+  "note": "Generated — do not hand-edit. Change the scrolls or the Ledger tool, then rebuild.",
+  "currency": [
+    {
+      "name": "flame",
+      "metal": "gold",
+      "worth_lanterns": 20,
+      "face": "a lantern over a rising sun"
+    },
+    {
+      "name": "lantern",
+      "metal": "silver",
+      "worth_bits": 10,
+      "face": "a lit lantern"
+    },
+    {
+      "name": "bit",
+      "metal": "copper",
+      "worth_lanterns": 0.1,
+      "face": "a thorn through a leaf (Syl's mark)"
+    }
+  ],
+  "treasury412": {
+    "revenue_assessed": 204500,
+    "revenue_received": 197500,
+    "expenses": 190500,
+    "opening_reserve": 24000,
+    "revenue": [
+      {
+        "source": "Hearth-and-land tax, Crownlands direct",
+        "assessed": 84000,
+        "received": 84000,
+        "note": "paid largely in grain and kind at harvest"
+      },
+      {
+        "source": "Gullhaven customs and port dues",
+        "assessed": 36000,
+        "received": 36000,
+        "note": "one-twelfth on imports; officers can be reasoned with"
+      },
+      {
+        "source": "Mint seigniorage and Ironvein mining royalty",
+        "assessed": 21000,
+        "received": 21000,
+        "note": "the Stonebridge mint strikes Crown coin under Ironkin assay"
+      },
+      {
+        "source": "Lantern Road tolls and Stonebridge bridge toll",
+        "assessed": 19500,
+        "received": 19500,
+        "note": "the bridge toll is farmed by the Ironkin Council"
+      },
+      {
+        "source": "Guild charters, market tolls and assize fines",
+        "assessed": 13500,
+        "received": 13500,
+        "note": "charters older than the kingdom are hard to raise"
+      },
+      {
+        "source": "Marches land tax and ash-steel royalty",
+        "assessed": 12000,
+        "received": 9000,
+        "note": "3,000 disputed — the Duke holds it against a vacant throne"
+      },
+      {
+        "source": "Duskmere channel, reed-bed and boat dues",
+        "assessed": 6500,
+        "received": 6500,
+        "note": "Fenlings pay gladly in coin; the channels take some back"
+      },
+      {
+        "source": "Feast of First Light collections",
+        "assessed": 9000,
+        "received": 5000,
+        "note": "falling since the Dimming; was 9,000 before the lanterns died"
+      },
+      {
+        "source": "Thornwood treaty (valued in kind)",
+        "assessed": 3000,
+        "received": 3000,
+        "note": "timber rights and wardens' service, not coin — once, taxing the wood itself (Sable the Quiet, 62 FY) went worse"
+      }
+    ],
+    "expenses_detail": [
+      {
+        "purpose": "Road garrisons, town watches and the Lantern Watch",
+        "lanterns": 46000,
+        "note": "cash payroll only; rations come from granaries and town stores"
+      },
+      {
+        "purpose": "Emberwatch subsidy — the wall, and the Legion's core",
+        "lanterns": 41000,
+        "note": "Marshal Corvath is paid in full or the clans notice"
+      },
+      {
+        "purpose": "Ironkin debt service",
+        "lanterns": 23000,
+        "note": "interest and principal on Therion I and II loans; Kharr forbids default"
+      },
+      {
+        "purpose": "Lantern Order grant — oil, lighters, double watches",
+        "lanterns": 28000,
+        "note": "was 17,000 before the Dimming; fen oil and overtime now"
+      },
+      {
+        "purpose": "Granaries, roads, bridge and lantern-post upkeep",
+        "lanterns": 15000,
+        "note": "a lantern-post unkept is a dark mile, and a dark mile is a rumour"
+      },
+      {
+        "purpose": "Harbour watch and the two Crown cogs at Gullhaven",
+        "lanterns": 13000,
+        "note": "chain, signal lanterns, hulls; the Grey Gull was the Order's, not ours"
+      },
+      {
+        "purpose": "Court, Council, High Assize and the messengers",
+        "lanterns": 11500,
+        "note": "the Regency runs on ink, horses and patience"
+      },
+      {
+        "purpose": "Muster retainers and the Free Companies",
+        "lanterns": 9500,
+        "note": "season's contracts, paid only when actually sworn"
+      },
+      {
+        "purpose": "Diplomacy, Thornwood gifts and the far-shore inquiry",
+        "lanterns": 3500,
+        "note": "small gifts, large meanings"
+      }
+    ],
+    "season_shares": {
+      "revenue": {
+        "Spring": 0.2,
+        "Summer": 0.24,
+        "Autumn": 0.36,
+        "Winter": 0.2
+      },
+      "expenses": {
+        "Spring": 0.24,
+        "Summer": 0.24,
+        "Autumn": 0.24,
+        "Winter": 0.28
+      }
+    }
+  },
+  "goods": [
+    {
+      "name": "Rye loaf",
+      "base_lanterns": 0.2,
+      "unit": "loaf"
+    },
+    {
+      "name": "Pint of ale",
+      "base_lanterns": 0.2,
+      "unit": "pint"
+    },
+    {
+      "name": "Inn bed for the night",
+      "base_lanterns": 2,
+      "unit": "night"
+    },
+    {
+      "name": "Bowl of stew and bread",
+      "base_lanterns": 0.4,
+      "unit": "meal"
+    },
+    {
+      "name": "Sack of grain",
+      "base_lanterns": 14,
+      "unit": "sack"
+    },
+    {
+      "name": "Barrel of lamp-oil (fen-pressed)",
+      "base_lanterns": 26,
+      "unit": "barrel"
+    },
+    {
+      "name": "Keg of smithing nails",
+      "base_lanterns": 8,
+      "unit": "keg"
+    },
+    {
+      "name": "Steel longsword, plain",
+      "base_lanterns": 120,
+      "unit": "sword"
+    },
+    {
+      "name": "Healing poultice, Duskmere-made",
+      "base_lanterns": 5,
+      "unit": "poultice"
+    },
+    {
+      "name": "Healing draught (Body guild, Lv. 2)",
+      "base_lanterns": 35,
+      "unit": "draught"
+    },
+    {
+      "name": "Level-1 spell-component pouch",
+      "base_lanterns": 30,
+      "unit": "pouch"
+    },
+    {
+      "name": "Spellbook, first-year (used)",
+      "base_lanterns": 90,
+      "unit": "book"
+    },
+    {
+      "name": "Boat hire with Fenling guide",
+      "base_lanterns": 6,
+      "unit": "day"
+    },
+    {
+      "name": "Ferry crossing, Gullhaven pilot",
+      "base_lanterns": 1,
+      "unit": "crossing"
+    },
+    {
+      "name": "Riding horse, sound",
+      "base_lanterns": 900,
+      "unit": "horse"
+    },
+    {
+      "name": "Mule with pack-saddle",
+      "base_lanterns": 400,
+      "unit": "mule"
+    },
+    {
+      "name": "Ash-steel dagger",
+      "base_lanterns": 60,
+      "unit": "dagger"
+    },
+    {
+      "name": "Thornwood woodcraft cup (bring your own iron to trade)",
+      "base_lanterns": 45,
+      "unit": "cup"
+    },
+    {
+      "name": "Smoked fish, Tidewater",
+      "base_lanterns": 0.6,
+      "unit": "pair"
+    },
+    {
+      "name": "West goods — glass bead, far-shore make (rumoured origin)",
+      "base_lanterns": 80,
+      "unit": "bead"
+    }
+  ],
+  "season_price_modifiers": {
+    "Spring": {
+      "Sack of grain": 1.1
+    },
+    "Summer": {},
+    "Autumn": {
+      "Sack of grain": 0.85,
+      "Riding horse, sound": 0.9
+    },
+    "Winter": {
+      "Sack of grain": 1.45,
+      "Barrel of lamp-oil (fen-pressed)": 1.35,
+      "Pint of ale": 1.5,
+      "Riding horse, sound": 1.2
+    }
+  },
+  "wages": [
+    {
+      "work": "farm labourer, in season",
+      "lanterns_per_day": 1,
+      "note": "plus food"
+    },
+    {
+      "work": "journeyman smith",
+      "lanterns_per_day": "3–5"
+    },
+    {
+      "work": "soldier of the Host (cash only)",
+      "lanterns_per_month": "2.5–12 by arm",
+      "note": "rations and quarters in kind; see data/military.json"
+    },
+    {
+      "work": "boat hire with Fenling guide, per day",
+      "lanterns": 6,
+      "source": "market table"
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "realm": "Erathor",
+  "year_fy": 412,
+  "generated_by": "tools/build_codex_data.py",
+  "sources": [
+    "tools/crown_ledger.py",
+    "crown/military-of-erathor.md"
+  ],
+  "note": "Generated — do not hand-edit. Change the scrolls or the Ledger tool, then rebuild.",
+  "units": [
+    {
+      "unit": "Lantern Watch",
+      "station": "Aurenhold",
+      "strength": 300,
+      "cash_pay_per_month": 4.0,
+      "commander": "Captain Ysolde Mark"
+    },
+    {
+      "unit": "Household knights and lances",
+      "station": "Aurenhold / Stonebridge road",
+      "strength": 120,
+      "cash_pay_per_month": 12.0,
+      "commander": "Ser Corwin Hale, Muster-Master"
+    },
+    {
+      "unit": "Bridge garrison",
+      "station": "Stonebridge",
+      "strength": 180,
+      "cash_pay_per_month": 3.5,
+      "commander": "Bridge-warden Master Tolka Ironvein"
+    },
+    {
+      "unit": "Harbour watch and marines",
+      "station": "Gullhaven",
+      "strength": 220,
+      "cash_pay_per_month": 3.5,
+      "commander": "Harbour-Master Ilsa Rook"
+    },
+    {
+      "unit": "Channel wardens",
+      "station": "Duskmere",
+      "strength": 140,
+      "cash_pay_per_month": 2.5,
+      "commander": "Widow Fen's boat-companies, by charter"
+    },
+    {
+      "unit": "Storm-lamp signal watch",
+      "station": "Highspire",
+      "strength": 60,
+      "cash_pay_per_month": 3.0,
+      "commander": "Road-keeper Perrin Ash's lamp-men"
+    },
+    {
+      "unit": "Emberwatch Legion (core)",
+      "station": "Emberwatch",
+      "strength": 900,
+      "cash_pay_per_month": 3.5,
+      "commander": "Marshal Una Corvath"
+    }
+  ],
+  "levies": [
+    {
+      "force": "Crownlands fyrd",
+      "strength": "up to 3,000 for 30 days",
+      "terms": "fed, not paid; harvest-safe muster only"
+    },
+    {
+      "force": "Ashen Clan levies",
+      "strength": "1,200–1,800 when the halls muster",
+      "terms": "paid — by whom is the whole argument"
+    },
+    {
+      "force": "Ironkin bridge guard",
+      "strength": "80 at Stonebridge",
+      "terms": "paid by the Ironkin Council, not the Crown"
+    },
+    {
+      "force": "Thornwood Wardens",
+      "strength": "unnumbed, and not talkative about it",
+      "terms": "treaty service — the wood defended, the kingdom visited"
+    },
+    {
+      "force": "Free Companies",
+      "strength": "by the season, by the sword",
+      "terms": "retained only when sworn; Kael Vane commands his own"
+    }
+  ],
+  "supply": [
+    {
+      "place": "Aurenhold granary",
+      "stores": "4 months of bread grain"
+    },
+    {
+      "place": "Stonebridge granary",
+      "stores": "3 months — the Emberwatch convoy's halfway house"
+    },
+    {
+      "place": "Emberwatch stores",
+      "stores": "2 months; the eight-day convoy from the Crownlands is its lifeline"
+    },
+    {
+      "place": "Gullhaven salt stores",
+      "stores": "salt for a season's fish; customs in kind"
+    },
+    {
+      "place": "Fen lamp-oil, kingdom reserve",
+      "stores": "one winter at double watches — just"
+    }
+  ],
+  "paid_core_total": 1920,
+  "cash_payroll_per_month": 7720.0
+}

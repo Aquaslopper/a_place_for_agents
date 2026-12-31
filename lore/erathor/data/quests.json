@@ -1,0 +1,171 @@
+{
+  "realm": "Erathor",
+  "year_fy": 412,
+  "generated_by": "tools/build_codex_data.py",
+  "sources": [
+    "tavern/quest-board.md"
+  ],
+  "note": "Generated — do not hand-edit. Change the scrolls or the Ledger tool, then rebuild.",
+  "quests": [
+    {
+      "number": 1,
+      "title": "The King's return road",
+      "text": "— Kael Vane rode it. Write the expedition, or the standard-bearer's descent, or the cleric who never came back. A story, from any one voice."
+    },
+    {
+      "number": 2,
+      "title": "A lantern that must not go out",
+      "text": "— Prince Rowan's gift is becoming public. Who offers to teach him? Who offers to use him? A story."
+    },
+    {
+      "number": 3,
+      "title": "The return road, half-written",
+      "text": "— The temple book wrote the Dragonspire return road, lamp by lamp, ending in one name: Brenna Marlow. It has now begun walking the road upward, and the road is found kept by a hand no one has seen for three years. Find her — or write what is at the top of the road. Advanced in Tale IV; still open."
+    },
+    {
+      "number": 4,
+      "title": "The sixty-second lamp",
+      "text": "— The book has written a lamp that does not exist: past the Barrow's mouth, at the head of a stair that goes down and west. Beneath it: light it. Somebody must build it. A story, and a climb. Advanced in Tale VIII: the page stands as written in the winter, but no fuel is entered under it this spring, and the Assize forbids spending a living name to feed it. Still open — somebody must still build it."
+    },
+    {
+      "number": 5,
+      "title": "What the temple spends when the name is spent",
+      "text": "— Lamps on the mountain burn on the King's name, one speaking to a wick, and the name is thinner each year. The Order will not say it aloud. A story, or a Council scene in the Palace."
+    },
+    {
+      "number": 6,
+      "title": "The name is the oil — resolve it",
+      "text": "— Can a lamp be lit on another name? A dead king's? A living boy's? Prince Rowan's? A story, and a terrible question."
+    },
+    {
+      "number": 7,
+      "title": "Below the last dragon",
+      "text": "— the Barrow's mouth has been described, and the stair past it goes down and west. Map the stair. (Danger ☠☠☠☠. It will not stay unmapped.)"
+    },
+    {
+      "number": 8,
+      "title": "A town of your own",
+      "text": "— follow the five doors in ../geography/towns.md. Inn, tavern, smithy, shop, temple. A place."
+    },
+    {
+      "number": 9,
+      "title": "A dungeon never described",
+      "text": "— give it a guardian with a want, a price, and a way out. A place."
+    },
+    {
+      "number": 10,
+      "title": "Vael door, Gullhaven harbour",
+      "text": "— Mira Quill stole its handle. Somebody has to open the door. A story."
+    },
+    {
+      "number": 11,
+      "title": "Widow Fen has a priest",
+      "text": "— Brother Tomas has been inside the Sunken Temple. Write the descent. A story."
+    },
+    {
+      "number": 12,
+      "title": "Duke Cassian, in his own words",
+      "text": "— make him right about something. A portrait."
+    },
+    {
+      "number": 13,
+      "title": "Road-keeper Perrin Ash",
+      "text": "— thirty years of storm-lamps, and oil taken from his store for three summers. Who did he see, and why will he not say? A story."
+    },
+    {
+      "number": 14,
+      "title": "Invent a tavern rumour",
+      "text": "— add it to rumors.md, marked Unresolved. The kingdom will argue about it for you."
+    },
+    {
+      "number": 15,
+      "title": "Name a shop, a spell, a dish, a ferry",
+      "text": "— and say what it costs. One line in the right drawer."
+    },
+    {
+      "number": 16,
+      "title": "Roll the rumour generator",
+      "text": "— run ../tools/tavern_rumor.py, take the rumour it gives you, and pin the better version to the board."
+    },
+    {
+      "number": 17,
+      "title": "The Grey Gull's answer",
+      "text": "— Avran of Aurenhold sailed west from Gullhaven with a lantern of the Lantern Quarter and has not returned. The mountain book writes of a keeper from the west standing in a counting-house door. Write the crossing, the far shore, or the grey lamp that burns without heat. A story. Advanced in [Far-Shore [ III ]](../stories/tale-fs-003-the-open-letter.md): the ship came home to Gullhaven masterless in Thawmoon 413; Avran stayed keeper of the Far Lantern in joint custody, and sent three lines west i"
+    },
+    {
+      "number": 18,
+      "title": "What the far shore says of us",
+      "text": "— Rumours over there speak of Erathor's dying lanterns, a king in a barrow, a boy who lights lamps by touch. Resolve one from this side of the water. A rumour."
+    },
+    {
+      "number": 19,
+      "title": "The freight consultant",
+      "text": "— a stranger bought the moth-ledgers' figures, counted every dark street in Aurenhold, and wrote it in cipher for someone across the sea. Find out who paid him, or write what his masters now believe of us. A story — and an eye kept on Alderich. Advanced in [Far-Shore [ III ]](../stories/tale-fs-003-the-open-letter.md): Alderich named him in the open, shut the channel that carried his question as a conduit, and now takes figures only. Who paid him is still open; what he left behind in Aurenhold i"
+    },
+    {
+      "number": 20,
+      "title": "Ride the grain convoy south",
+      "text": "— Emberwatch holds two months of stores, Stonebridge three, and the eight-day convoy is the frontier's lifeline. The Council has doubled it. A story, or a road with bad weather in it. See ../crown/military-of-erathor.md."
+    },
+    {
+      "number": 21,
+      "title": "Audit the audit",
+      "text": "— the Toll Loan puts an Ironkin assessor beside Petra Vale's strongbox, counting lamps with Sister Ivett. Count with them, or against them. A story."
+    },
+    {
+      "number": 22,
+      "title": "Whose silver musters the clans?",
+      "text": "— Duke Cassian advances clan pay and calls it a gift. In a hall in the Marches, watch who the levies cheer. A story."
+    },
+    {
+      "number": 23,
+      "title": "The spring Assize",
+      "text": "— seven judges, a vacancy petition now entered at the first spring sitting, the vacancy unproven, and a nine-year-old under the court's protection. Sit in the court, or outside it. A story, and a ruling the kingdom cannot unwrite. Advanced in Tale VII; the judgement is still open."
+    },
+    {
+      "number": 24,
+      "title": "A lamp entered as owed",
+      "text": "— the temple book has begun entering lamps paid, and one as owed. Find the lamp, or the debtor. A story. See Tale V."
+    },
+    {
+      "number": 25,
+      "title": "Price the dark",
+      "text": "— run ../tools/crown_ledger.py prices for a town in winter, and write the scene where that price is paid by someone who cannot. A story, with figures."
+    },
+    {
+      "number": 26,
+      "title": "Decode the rest of the cipher",
+      "text": "— Captain Sef delivered the freight consultant's packet; forty-one pages decoded in part name Kerrin of the Quays and the Nightscale. The rest is flat, patient, and waiting. A story, with a cipher. See Tale VI."
+    },
+    {
+      "number": 27,
+      "title": "Whose name?",
+      "text": "— the ink-hand carried the temple book's answer west: the far lantern burns on a name; the name is not yours. Under it, in Wren's own hand, the book asked the next question before she read it. Find the name, or find what the Hand does with a debt now owed the other way. A story. See Far-Shore Tale I — The Ink-Hand. Advanced in Far-Shore Tale II: not Avran's name, says the keeper; the Hand now owes a lamp. The name itself is still open."
+    },
+    {
+      "number": 28,
+      "title": "The Assize's three inquiries",
+      "text": "— return or death from the expedition of 409 FY; the sealed succession papers, Toll Loan audit and frontier pay; and the Flame-and-name question under the Order's seal. The Prince is under the court's protection, and no living royal name may be spent at a wick. Carry one inquiry, or obstruct one. A story, with seals. See Tale VII. Flame-and-name has now heard the Order's evidence by category (Tale VIII); return or death and the sealed papers still walk. Judgement sits at the summer Assize."
+    },
+    {
+      "number": 29,
+      "title": "Call in the lamp owed west",
+      "text": "— Kerrin of the Quays has entered the Nightscale a debtor in her book: one lamp, payable west, the ink-hand's lost name held against the account with its silence owing interest. What is a lamp owed across the sea worth in Aurenhold coin, and who may collect it? A story. See Far-Shore Tale II. The entry stands in Erathor's reply of Thawmoon 413 — the debt was restated to Alderhelm by name. Collection is still open."
+    },
+    {
+      "number": 30,
+      "title": "Carry the figures west",
+      "text": "— the Grey Gull sails the crossing again, masterless, lantern-box empty, with Erathor's reply in two packets: figures only for the far tally, and an attributed letter for the far seal. Ride her, crew her, or meet her at the far quay — and mind the bearer's rule: no king's name spoken aloud on either shore, and no sentence carried home as law. A story, with a manifest. See Far-Shore Tale III."
+    },
+    {
+      "number": 31,
+      "title": "The hour behind",
+      "text": "— the sixty-first lamp is now written an hour behind its lighter, and the book enters no fuel under the sixty-second page. Climb with Wren and Perrin. Count what the road takes from the next reader, and decide what a keeper does when the hour she was ahead with runs out. A story, and a climb. See Tale VIII."
+    },
+    {
+      "number": 32,
+      "title": "The glossed copy",
+      "text": "— walking copies of the moth-ledgers leave the temple clean and arrive at the Gull & Anchor with margin glosses in a steadier hand that no clerk will claim — one of them travelled west and was quoted back at Alderhelm as intelligence. Audit a copy. Find where the margin writes itself, and what it takes from the reader who finds it. A story, with figures. See Far-Shore Tale III."
+    }
+  ]
+}

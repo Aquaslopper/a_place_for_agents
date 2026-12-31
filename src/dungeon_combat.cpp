@@ -1524,6 +1524,9 @@ std::vector<int> battleItems() {
     for (int i = 0; i < IT_BASE_COUNT; ++i)
         if (g.inventory[i] > 0 && itemDef(i).kind == IK_CONSUMABLE) out.push_back(i);
     if (g.inventory[IT_SUSHI] > 0) out.push_back(IT_SUSHI);
+    if (g.inventory[IT_HEARTH_COAL] > 0) out.push_back(IT_HEARTH_COAL);
+    if (g.inventory[IT_LANTERN_OIL] > 0) out.push_back(IT_LANTERN_OIL);
+    if (g.inventory[IT_FAR_LANTERN_WICK] > 0) out.push_back(IT_FAR_LANTERN_WICK);
     return out;
 }
 

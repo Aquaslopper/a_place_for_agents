@@ -290,7 +290,7 @@ EnemyKind pickDungeonEnemy(Rng& rng, int zl) {
     };
     static const EnemyKind kRooted[]  = {
         EN_PIXIE, EN_SLIME, EN_LYNX, EN_HOUND, EN_GOBLIN, EN_FAERIE, EN_WOLF, EN_MONK,
-        EN_SHADOW_WOLF, EN_TIGER, EN_KUNOICHI, EN_WYVERN, EN_RED_MIMIC, EN_DRAKE
+        EN_SHADOW_WOLF, EN_TIGER, EN_KUNOICHI, EN_WYVERN, EN_RED_MIMIC, EN_DRAKE, EN_THORNWOLF
     };
     static const EnemyKind kAmber[]   = {
         EN_IMP, EN_PIXIE, EN_LYNX, EN_COCKATRICE, EN_FAERIE, EN_RONIN, EN_MUSTANG,
@@ -298,7 +298,7 @@ EnemyKind pickDungeonEnemy(Rng& rng, int zl) {
     };
     static const EnemyKind kMire[]    = {
         EN_SLIME, EN_BOG_SLIME, EN_CULTIST, EN_WISP, EN_ZOMBIE, EN_OAK_MIMIC,
-        EN_GHOST, EN_BLOOD_OOZE, EN_WARLOCK, EN_SHADE, EN_SERPENT, EN_NAGA, EN_BLOOD_FIEND
+        EN_GHOST, EN_BLOOD_OOZE, EN_WARLOCK, EN_SHADE, EN_SERPENT, EN_NAGA, EN_BLOOD_FIEND, EN_MIRE_LURKER
     };
     static const EnemyKind kHeath[]   = {
         EN_HOUND, EN_RAM, EN_CULTIST, EN_BANDIT, EN_RONIN, EN_SKELETON, EN_AUROCHS,
@@ -315,7 +315,7 @@ EnemyKind pickDungeonEnemy(Rng& rng, int zl) {
     static const EnemyKind kCrypt[]   = {
         EN_CULTIST, EN_BOG_SLIME, EN_ZOMBIE, EN_SKELETON, EN_JESTER, EN_OAK_MIMIC,
         EN_GHOST, EN_WARLOCK, EN_SHADE, EN_REAPER, EN_BONE_KNIGHT, EN_RED_MIMIC,
-        EN_DREAD_KNIGHT, EN_VAMPIRE, EN_DEATH_FIEND, EN_BLOOD_FIEND, EN_ARCHFIEND
+        EN_DREAD_KNIGHT, EN_VAMPIRE, EN_DEATH_FIEND, EN_BLOOD_FIEND, EN_ARCHFIEND, EN_GREY_WIGHT
     };
     static const EnemyKind kCrystal[] = {
         EN_FROST_SLIME, EN_PIXIE, EN_WISP, EN_FAERIE, EN_JESTER, EN_OAK_MIMIC,
@@ -330,7 +330,7 @@ EnemyKind pickDungeonEnemy(Rng& rng, int zl) {
     static const EnemyKind kVolcano[] = {
         EN_IMP, EN_CINDER_IMP, EN_COCKATRICE, EN_BLOOD_OOZE, EN_ORC, EN_BURROWER,
         EN_CHIEFTAIN, EN_SERPENT, EN_SHINOBI, EN_SAMURAI, EN_MAGMA_GOLEM,
-        EN_BLOOD_FIEND, EN_NIGHTMARE, EN_FLAME_DRAGON, EN_DEMON_LORD
+        EN_BLOOD_FIEND, EN_NIGHTMARE, EN_FLAME_DRAGON, EN_DEMON_LORD, EN_EMBER_IMP
     };
     static const EnemyKind kMine[]    = {
         EN_SLIME, EN_BOG_SLIME, EN_GOBLIN, EN_BANDIT, EN_OAK_MIMIC, EN_MONK,

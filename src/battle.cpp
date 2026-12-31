@@ -802,6 +802,9 @@ static std::vector<int> usableBattleItems() {
     for (int i = 0; i < IT_BASE_COUNT; i++)
         if (g.inventory[i] > 0 && itemDef(i).kind == IK_CONSUMABLE) out.push_back(i);
     if (g.inventory[IT_SUSHI] > 0) out.push_back(IT_SUSHI);
+    if (g.inventory[IT_HEARTH_COAL] > 0) out.push_back(IT_HEARTH_COAL);
+    if (g.inventory[IT_LANTERN_OIL] > 0) out.push_back(IT_LANTERN_OIL);
+    if (g.inventory[IT_FAR_LANTERN_WICK] > 0) out.push_back(IT_FAR_LANTERN_WICK);
     return out;
 }
 
@@ -1582,6 +1585,11 @@ static void drawBattleBackdrop(float sx, float sy) {
         tex = g.assets.dungeonBattlefield[th];
     } else if (!B.isBoss && g.battleReturn == MODE_TOWN) {
         tex = g.assets.townBattlefield;
+    }
+    if (!tex.id && g.assets.loreBattlefield.id) {
+        // Lore-layer roster battles get the Emberwatch painting (assets/lore/).
+        for (const auto& f : B.foes)
+            if (f.kind >= EN_THORNWOLF) { tex = g.assets.loreBattlefield; break; }
     }
     if (!tex.id)  // missing-variant fallback: biome / boss courtyard backdrop
         tex = B.isBoss ? g.assets.castleBattlefield : g.assets.battlefield[B.backdropBiome];

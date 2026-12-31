@@ -168,7 +168,11 @@ void drawDialogBox() {
 // ================================================================ title
 void drawTitleScreen() {
     ClearBackground(Color{ 4, 6, 14, 255 });
-    if (g.assets.night.id) drawBackdropCover(g.assets.night);
+    // Alternate the original night painting with the lore layer's Alderhelm
+    // gate every 12 seconds (falls back to night when the file is absent).
+    if (g.assets.loreTitle.id && ((int)(g.titleT / 12.0f) % 2) == 1)
+        drawBackdropCover(g.assets.loreTitle);
+    else if (g.assets.night.id) drawBackdropCover(g.assets.night);
 
     // Three planes on the title frame:
     // Far field: night sky gradient to black + silhouetted mountain ridge

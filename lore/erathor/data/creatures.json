@@ -1,0 +1,60 @@
+{
+  "realm": "Erathor",
+  "year_fy": 412,
+  "generated_by": "tools/build_codex_data.py",
+  "sources": [
+    "bestiary/creatures.md"
+  ],
+  "note": "Generated — do not hand-edit. Change the scrolls or the Ledger tool, then rebuild.",
+  "creatures": [
+    {
+      "creature": "Lantern Moth",
+      "habitat": "Around lit lanterns, kingdom-wide",
+      "threat": "🌱 Harmless",
+      "notes": "Drinks light. A street with moths is a street still connected to the Flame — their absence is news"
+    },
+    {
+      "creature": "Thornwolf",
+      "habitat": "Thornwood & the west",
+      "threat": "☠☠",
+      "notes": "Pack hunter with bark-dark hide. Never hunts in lamplight, even a candle's — one of the wood's old bargains"
+    },
+    {
+      "creature": "Stoneback",
+      "habitat": "Crownlands farmland",
+      "threat": "🌱–☠",
+      "notes": "A boar the size of a cart, hide like schist. Farmers' archenemy; spring Roast Day's hero"
+    },
+    {
+      "creature": "Mire Lurker",
+      "habitat": "Duskmere channels",
+      "threat": "☠☠☠",
+      "notes": "Long-armed, patient, excellent at waiting. The Fenlings leave it offerings and call this diplomacy"
+    },
+    {
+      "creature": "Ember Imp",
+      "habitat": "Where the Below leaks",
+      "threat": "☠☠",
+      "notes": "Small devil of the Emberhost. Grants small wishes at large prices; collectible debts are its whole hobby"
+    },
+    {
+      "creature": "Ash-Goat",
+      "habitat": "Ashen Marches",
+      "threat": "🌱",
+      "notes": "Horned, unbothered, and the Marches' economy. Milk like smoked honey. Do not insult it"
+    },
+    {
+      "creature": "Ruin Golem",
+      "habitat": "Vael ruins & Spires",
+      "threat": "☠☠☠☠",
+      "notes": "Stone servant still on patrol. Cannot be bargained with, only rerouted — its orders are older than the kingdom"
+    },
+    {
+      "creature": "Tide Serpent",
+      "habitat": "The western sea, rarely",
+      "threat": "☠☠☠",
+      "notes": "Seen once a generation, usually as a storm asking a question. Mora's priests say pay it respect and pass the story on"
+    }
+  ],
+  "dragons": "Told in the past tense — with one exception, the last dragon in the Dragonspire Barrow, said to be listening."
+}

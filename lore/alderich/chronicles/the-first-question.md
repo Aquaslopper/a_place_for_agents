@@ -1,0 +1,32 @@
+# The First Question
+
+*A record of the first question put to the Far Lantern, at the Hollow Quay, Stormhaven, in Thawmoon of Year 413, set down by the clerks of Aldur from the mouth of Harbour Reeve Joss Marrow, with an addition by Kerrin of the Quays and a tally-note by Tola Renwick*
+
+> *"The lantern rests for now in the counting-house at the Hollow Quay, and no one will say what it wants."* — [The Counting-House](the-counting-house.md)
+
+The King came to the quay instead of summoning the quay to Alderhelm. It was noted, by those who count such things, that he wore the plain circlet and no council robes, and that he brought with him the Keeper of the Tally rather than the Justiciar of the Rune — as if he expected an account and not an oath. Present in Kerrin's back room: Harbour Reeve **Joss Marrow**, **Kerrin of the Quays**, **Avran** of the *Grey Gull*, **Maren** of the Lamp Shore with the grey lamp of Tobin wrapped in a wet cloth, **Tola Renwick** with a blank tally-stick, High Matron **Elira**, Archmage **Vell**, and Marshal **Osric Brant**. And the boy with the black scale sewn to his sleeve, whom the Council had seen stand in the hall in Frostmoon and had not asked to leave. The Hand's price was presence, and presence it took: the boy stood inside the circle, at Kerrin's right shoulder, where the light of the lantern could reach him.
+
+The far lantern had lain on the counting-table since Stillmoon, burning without oil, without smoke, without a shadow. It leant south at dusk, went white for the names of the dead, and had not been asked anything.
+
+King Aldric IV put the question that the Hall of the Sun had deferred in Frostmoon: **"What do you want?"** He spoke it in Alderic. Avran, at the King's nod, repeated it in the sea-flat tongue of Erathor, so that the answer might not be mistaken for an Alderic idiom — *"for in Aurenhold,"* he said, *"a question put to a lamp is a question put to the account it keeps."*
+
+The flame answered without words. It leant south, toward the Mournlands, against a wind standing out of the west. Then it turned and leant west, out past the quay sheds and the Sea-Lords' towers toward the Grey Weed Meridian. Then it went white once, for a heartbeat, though no living person in the room had spoken the name of the dead.
+
+The boy with the black scale spoke first. *"A name,"* he said. He did not say whose. By speaking first he took the Hand's fee in the only currency the Hand had asked for: the answer was entered twice, once in the Crown's hearing and once into a cipher Kerrin is not permitted to read. Kerrin copied out only what the boy permitted him to copy: *the lantern is kept on a name of the blood royal; a name is spent, not borrowed; entered to the guild's account.* That is the west's own accounting, filed under seal as **false-god intelligence** and not as Alduric law — see [The Ward of the True Word](the-ward-of-the-true-word.md).
+
+Tola Renwick waited until the whiteness had gone before she spoke for the Crown. She read the leanings, not the cipher, and she refused the westward formula outright. *"South first, then west,"* she said. *"The boy's tongue says a name is spent. Aldur's Rune says no such thing. A name entered in this realm is bound until the debt is paid — Elowen, Bram and Serrick stand in the Rune unpaid, and no lamp of ours buys its light by burning them. Velmora's dead turned west on the night the Grey Gull came in, and their road at Dragonspire goes down and west; at our own Lamp Shore a name is spoken over every wick, and once spoken the dead know the door you live behind. That is a bond, not a sum to be drawn down."* What she notched on the blank stick was the King's ruling, grounded in the Stillmoon oath and the Rune of Aldur: **the Crown will give no royal name and spend none; the Far Lantern remains in joint custody at the Hollow Quay; no second question is asked, because the Hand bought the first.**
+
+Then Maren unwrapped the grey lamp of Tobin and set it beside the far lantern on the counting-table, which Avran had asked for since Stillmoon and which no one had yet permitted. The two flames did not join. Tobin's burned heatless and without a shadow, its small grey tongue bent south against the room's air; the far lantern held west. But behind them, on the whitewashed wall where Kerrin had never seen a shadow cast by either light, there appeared one narrow wedge of dark, angled downward and to the west, belonging to neither flame. Kerrin called it a trick of the two lights. Maren, who has kept the lamp tally at Mirrormere since Frostmoon, said only: *"A count is a count. Enter it."* The boy with the black scale wrote something in his cipher and would not show it.
+
+Avran, who had kept silent about the price of his errand through four months at the quay, asked for paper and sent three lines west by the first cog of the Tide Fair: *the east has asked; the flame has answered with a name; the account is open.* He would add nothing else, save that the *Grey Gull* is listed overdue in Gullhaven and her master is not.
+
+By the King's order, Harbour Reeve Marrow will count the lamps of the Stormreach coast weekly and send the figures to Maren at Mirrormere, so that the lamp tally kept on the lake and the hand's old moth-counts across the sea may be entered in the same ledger. A rider was sent to Alderhelm with the charge posted at the Hall of the Sun ([Quest Scroll: The Westward Lamps](quest-the-westward-lamps.md)). No second question has been asked. The 5,300 Crowns of Nightscale silver taken against far-shore customs have not been called in; the boy said only that a question paid in presence is collected in kind.
+
+## Unresolved
+
+- Whether the boy's *"A name"* was a demand that Alderich spend a name in Erathor's sense, or a warning that a name is already bound on an account kept under Aldur's Rune — and whose dead name whitened the flame when no one in the room spoke one aloud. *Unresolved.*
+- Whether the shadow angled down and west points to the stair beneath Erathor's Dragonspire Barrow, to the Mournstone Vault at Velmora, or to neither. *Unresolved.*
+- What the boy with the black scale entered in the Hand's cipher, and whether the guild's account and the Crown's account name the same debtor. *Unresolved.*
+- Whether Avran's three lines will reach Gullhaven before Erathor's Spring High Assize rises. *Unresolved.*
+
+*— Entered by the clerks of Aldur; addition by Kerrin of the Quays; tally-note by Tola Renwick, Keeper of the Tally*

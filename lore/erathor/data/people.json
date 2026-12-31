@@ -1,0 +1,173 @@
+{
+  "realm": "Erathor",
+  "year_fy": 412,
+  "generated_by": "tools/build_codex_data.py",
+  "sources": [
+    "people/notable-figures.md"
+  ],
+  "note": "Generated — do not hand-edit. Change the scrolls or the Ledger tool, then rebuild.",
+  "people": [
+    {
+      "name": "Queen-Regent Elira",
+      "who": "Widow-in-waiting of Therion II; mother of the Prince",
+      "wants": "A kingdom that survives the winter; time",
+      "keeps_hidden": "She has written the King's obituary three times"
+    },
+    {
+      "name": "Prince Rowan (9)",
+      "who": "Heir to the Lantern Oath; under the High Assize's protection since the first spring sitting",
+      "wants": "To light the street-lanterns himself, like the stories",
+      "keeps_hidden": "He can. Sometimes the lanterns light before he touches them. The court has ruled his gift, his touch and his name are not evidence — custody bids from palace and Marches alike were refused, and no living royal name may be spent at a wick in the court's business"
+    },
+    {
+      "name": "Duke Cassian",
+      "who": "Lord of the Ashen Marches, the King's cousin",
+      "wants": "A settled succession — his, preferably soon",
+      "keeps_hidden": "His garrison wall faces Aurenhold, not the volcano"
+    },
+    {
+      "name": "Mother Sella",
+      "who": "Lantern-Keeper of the Temple of Aurel",
+      "wants": "To keep the Flame, and the Order's nerve",
+      "keeps_hidden": "She has stopped recording which nights she sleeps"
+    },
+    {
+      "name": "Wren Halloway (17)",
+      "who": "Lantern-lighter's apprentice, Aurenhold; now the Order's road-lighter",
+      "wants": "To be taken seriously before the Quarter goes dark — and to be let up the road again",
+      "keeps_hidden": "The book wrote her into the road an hour before she walked it, until the thaw, when the sixty-first lamp was written an hour behind her; she has lost her mother's laugh, her mother's bread, a tune, the smell of kindling-oil, the harbour bells — and now the sound of thaw-water under ice. The last line in her own hand, written before she read it, still says light it"
+    },
+    {
+      "name": "Kael Vane (26)",
+      "who": "Former Crown knight, now Free Company",
+      "wants": "One clean job, then a farm — or one honest climb",
+      "keeps_hidden": "He rode in the Dragonspire expedition's escort. He has told the temple the truth about the road up, and not one word about the chamber he did not enter"
+    },
+    {
+      "name": "Brenna Marlow",
+      "who": "Standard-bearer of the Dragonspire expedition; keeper of the mountain road (unseen)",
+      "wants": "To be believed about the road — and to say the King's name whole, one more time",
+      "keeps_hidden": "She has kept the sixty-one lamps of the road for three years, alone, buying light with the King's name — a name now nearly spent, its last lamp written an hour behind the lighter. Her expedition book was found on the cairn at the Barrow's mouth, the ink still wet; the temple book's second hand is not hers, whatever the far shore's cipher calls it"
+    },
+    {
+      "name": "Avran of Aurenhold",
+      "who": "Keeper of the River Steps lanterns; master of the Grey Gull; now keeper of the Far Lantern at the Hollow Quay in the far Crown's joint custody",
+      "wants": "To learn whether any flame burns that will not die — and to come home",
+      "keeps_hidden": "He carried a lantern of the Lantern Quarter whose oil is long spent and whose wick still burns. The Grey Gull came home to Gullhaven in Thawmoon 413 without him, lantern-box empty; he stayed. Maren's fair copy names him keeper since Stillmoon, and his three lines reached Gullhaven with the open letter — the east has asked; the flame has answered with a name; the account is open — but no letter home, and he says the lantern does not burn on his name"
+    },
+    {
+      "name": "Perrin Ash",
+      "who": "Road-keeper of the Storm Peaks storm-lamps, below Highspire",
+      "wants": "To be left alone with his lamps, and to be forgiven one silence",
+      "keeps_hidden": "Oil has gone out of his store each summer for three years, and old Ironkin coin has appeared under the stone. He never reported it"
+    },
+    {
+      "name": "Mira Quill (22)",
+      "who": "Gullhaven thief, “retired” (see: every party ever)",
+      "wants": "A score big enough to retire on — and, lately, a key for the shut Vael door in Gullhaven harbour",
+      "keeps_hidden": "She stole the door's salvaged handle. It gets heavier every year, and by the week since the first west wind of the thaw; talk at the quay now names the Key of Vael, and the High Sorcerer's name was heard in it, though Veska was not in port"
+    },
+    {
+      "name": "Brother Tomas",
+      "who": "Cleric of Mora, Duskmere",
+      "wants": "To baptize the Sunken Temple properly, once",
+      "keeps_hidden": "He has been inside it. He says the water remembers him"
+    },
+    {
+      "name": "High Sorcerer Veska",
+      "who": "Head of the Conclave, Highspire",
+      "wants": "The ley-lines untangled, and credit for it",
+      "keeps_hidden": "Her entrance exam for this year's students included a question about a door that does not exist yet"
+    },
+    {
+      "name": "Master Tolka Ironvein",
+      "who": "Smith & bridge-warden, Stonebridge",
+      "wants": "The bridge kept, the books balanced",
+      "keeps_hidden": "One Kharum stone in her house “keeps the soup warm.” No one asks how"
+    },
+    {
+      "name": "Marshal Una Corvath",
+      "who": "Garrison commander, Emberwatch",
+      "wants": "The wall held, the clans paid, the ink dry",
+      "keeps_hidden": "She has read the Duke's letters. All of them. She has opinions"
+    },
+    {
+      "name": "Warden-Prime Alyss",
+      "who": "Keeper of Thornrest's gates",
+      "wants": "The wood left alone, and left standing",
+      "keeps_hidden": "She was the Warden who found the child with the lantern. She has not spoken of it since"
+    },
+    {
+      "name": "Sister Ivett",
+      "who": "Keeper of the moth-ledgers, Temple of Aurel",
+      "wants": "An honest count, and the Order's nerve kept",
+      "keeps_hidden": "She has begun counting lamps that are not there, and has not yet told the Queen. At Gullhaven she audited the clerk's bought columns against the true ledgers: figures honest, margins glossed in a steadier hand that is not hers — and paid for the reading with the sound of the harbour chains at the turn of the tide"
+    },
+    {
+      "name": "Cleric Oren Tallow",
+      "who": "Cleric of Aurel; fourth rider of the Dragonspire expedition (missing)",
+      "wants": "To have been right about the barrow",
+      "keeps_hidden": "His shrine-cairn on the road has been tended, and grave-wheat left in it, by someone who came down to do it"
+    },
+    {
+      "name": "The freight consultant (name unrecorded)",
+      "who": "Stranger out of Gullhaven, winter 412 FY; a cipher-writer with a flat accent — the Nightscale's ink-hand",
+      "wants": "To know how long a lamp takes to die — and to be paid for knowing it",
+      "keeps_hidden": "He bought the moth-ledgers' figures, walked and counted every dark street, and sailed on the winter tide. At the Hollow Quay the Hand collected its price in his name; in Thawmoon 413 Alderich shut the channel that carried his question and declared it a conduit, not a source. His own tally-mark in Maren's clay is a blank where the name was"
+    },
+    {
+      "name": "Maren of the Lamp Shore",
+      "who": "Lampwright of Mirrormere, far shore; keeper of the Grey Lamp of Tobin and of the weekly grey-flame tally",
+      "wants": "An honest count from both shores — neither kingdom's light spent uncounted",
+      "keeps_hidden": "Her notches gathered south all winter, week by week in order; the first notch west cost her the sound of Tobin's laugh. She tallied Avran of Aurenhold under it, at his asking. In Thawmoon the Grey Lamp turned west beside the first question, and she entered the wedge of shadow on the counting-house wall with the same words: a count is a count"
+    },
+    {
+      "name": "Kerrin of the Quays",
+      "who": "Tally-keeper of the Nightscale at the Hollow Quay, Stormhaven; holds the counting-house keys and the Hand's silences",
+      "wants": "The Hand's book balanced, its silences kept solvent",
+      "keeps_hidden": "She entered the Nightscale a debtor the spring the sale failed — one lamp, payable west — and held the ink-hand's lost name against the same account, silence owing interest. At the first question she copied out only what the Hand's boy permitted: the west's accounting, filed in Alderich as foreign speech"
+    },
+    {
+      "name": "Ysolde Mark",
+      "who": "Justiciar of the Rune at Alderhelm, far shore; keeper of Aldur's law in the Hall of the Sun",
+      "wants": "Debts entered before they are denied — and no foreign grammar seated in the far Crown's hall",
+      "keeps_hidden": "She sealed the Ward of the True Word in Thawmoon 413: no Erathorian wording as authority, every west scroll read aloud, the moth-ledger channel shut. Her court quotes our Price Law only to refuse it, correctly spelled"
+    },
+    {
+      "name": "Tola Renwick",
+      "who": "Keeper of the Tally at Alderhelm, far shore; holds the tally-sticks of the far Crown",
+      "wants": "A sealed account that is true — chest at zero, debts bound in the Rune",
+      "keeps_hidden": "At the Hollow Quay she refused the boy's a name is spent in the King's hearing and entered Aldur's own law instead; her gentler echo, a name called in, not given, was struck from the draft by the Ward she then co-sealed"
+    },
+    {
+      "name": "Joss Marrow",
+      "who": "Harbour Reeve of Stormhaven, far shore; customs, wreck and salvage in the far King's name",
+      "wants": "The far-shore cargo ruled and collected, the coast counted weekly",
+      "keeps_hidden": "Since the first question he sends Maren's lake tally a coastal count of his own — the two tallies kept in one ledger on their shore, as ours are kept in one book here"
+    },
+    {
+      "name": "Petra Vale",
+      "who": "Keeper of the Crown Ledger (Lord Treasurer) in the Regency Council; carries the strongbox key",
+      "wants": "A kingdom solvent in winter as well as on the year; the audit survived",
+      "keeps_hidden": "She has run the strongbox on a bridge loan against the harvest for three winters and told no one outside the Council how thin it is — 1,200 flames"
+    },
+    {
+      "name": "Ser Corwin Hale",
+      "who": "Muster-Master of the Host; commands the household knights and the Lantern Road",
+      "wants": "The Legion paid in full, the convoy doubled, the fyrd kept harvest-safe",
+      "keeps_hidden": "He calls the mountain road's keeping “outsourcing,” in private, and has begun paying one of Perrin Ash's lamp-men out of his own purse to go up and count"
+    },
+    {
+      "name": "Mabs Till",
+      "who": "Guildspeaker of the Old Market, Aurenhold; speaks for the charters in Council",
+      "wants": "Charters intact, tolls honestly farmed, no tax on the dark",
+      "keeps_hidden": "She killed the lantern tax in Council and owns the only refusal the guilds unanimously applauded — including the ones who wanted it"
+    },
+    {
+      "name": "Ledger-Assessor Karga Ironvein",
+      "who": "Sits in the Regency Council for the Ironkin Council; counters the Toll Loan's audit",
+      "wants": "The Crown's paper honoured, the bridge toll unfarmed by strangers, Kharr's law kept",
+      "keeps_hidden": "She has had every loan re-engrossed in both reigns' names — Rowan's and Cassian's — and keeps the drafts in a drawer she has never opened in company"
+    }
+  ]
+}
