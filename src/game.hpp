@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <algorithm>
 #include "battle_fx.hpp"
+#include "canon.hpp"
 
 constexpr int RENDER_VW = 256;  // native SNES framebuffer width
 constexpr int RENDER_VH = 224;  // native SNES framebuffer height (shown 4:3)
@@ -110,6 +111,7 @@ enum ItemId {
     // ids (Potion's block) are unused. The harbor items live there, which
     // leaves IT_COUNT, every save struct and existing saves unchanged.
     IT_SUSHI = IT_BASE_COUNT, IT_FISHING_ROD,
+    IT_ASH_GOAT_CHEESE, IT_SALT_PORK, IT_CLAY_VEIL_LAMP, IT_FEN_OIL_FLASK,
     IT_COUNT = IT_BASE_COUNT + IT_BASE_COUNT * 9
 };
 enum ItemKind { IK_CONSUMABLE, IK_WEAPON, IK_SHIELD, IK_ARMOR, IK_ACCESSORY, IK_KEY };
@@ -752,7 +754,8 @@ struct Game {
     int menuUseHero = 0;
     int equipHero = 0, equipSlot = 0, equipIndex = 0;
     int optionsIndex = 0;
-    int journalTab = 0;            // Quests page: 0 = quests, 1 = the Survey
+    int journalTab = 0;            // Quests page: 0 = quests, 1 = the Survey, 2 = Canon commissions
+    apfa::CanonState canon;        // additive Alderich/Erathor layer (save v12 CANO chunk)
     std::string regionName;        // name of the country underfoot (the Survey names it)
     float regionBannerT = 0;       // seconds left on the region banner
     MusicCue audition = MUS_VILLAGE;  // sound room only; never part of a save
@@ -936,7 +939,7 @@ void townRebuildRuntime(int owTx, int owTy); // restore town geometry after load
 
 // dungeon.cpp — procedurally generated cavern dungeons
 void enterDungeon(int siteTx, int siteTy, bool startCavern);
-void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* customName, int forcedTheme = -1, bool graveyard = false, bool hotSpring = false);
+void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* customName, int forcedTheme = -1, bool graveyard = false, bool hotSpring = false, int forcedGuardian = -1);
 void exitDungeon();
 void dungeonUpdate(float dt);
 void dungeonDraw();

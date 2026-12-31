@@ -2,6 +2,17 @@
 
 A C++17 / Raylib 16-bit JRPG set across a procedurally generated archipelago of continents, towns, castles, and multi-floor dungeons — with coastal highways and Ridge Racer GT machines connecting the world.
 
+## Two shores, one sea (canon commissions)
+
+Alderich and Erathor share the world as the two shores of one western sea. The
+**CANON** tab in the Quest journal (A/D to switch subtabs) lists eight
+figures-only commissions — lamp tallies, convoys, the Iron Crown road — with
+their prices stated in gil, posted by named keepers in hand-placed canon
+towns (Aurenhold, Gullhaven, Alderhelm, the Hollow Quay…) whose dungeons,
+shops, inns and creatures follow the two crowns' own rules. See
+[docs/combined-universe.md](docs/combined-universe.md) for the full
+lore-to-systems mapping and save-format notes.
+
 ## Building
 
 Requires CMake 3.16+, a C++17 compiler, and Raylib 5.5 (fetched automatically via `FetchContent` if not installed on the system).

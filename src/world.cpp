@@ -283,7 +283,41 @@ bool worldEnterSiteAt(int tx, int ty) {
     // 6. All Caves, Towers, Temples, Ruins, Castles -> Multi-floor Procedural Dungeon!
     if (apfa::owIsDungeonSite(site.type)) {
         int theme = themeForDungeonSite(site);
-        enterDungeonNamed(site.tx, site.ty, site.isStartCavern, site.name.c_str(), theme, site.type == apfa::OWS_MANSION);
+        const apfa::CanonPlaceDef* place = apfa::canonPlaceForSite(site);
+        if (place && place->hintTheme >= 0) theme = place->hintTheme;
+        const int guardian = apfa::canonGuardianForSite(site);
+        int before[apfa::CQ_COUNT] = {};
+        for (int q = 0; q < apfa::CQ_COUNT; ++q) before[q] = apfa::canonQuestProgress(g.canon, q);
+        apfa::canonRecordSiteVisit(g.canon, site, g.hasBoat, nullptr);
+        // A grey flame leaning west may be sighted at a ruin while the
+        // Assessor's Figures run (one per place; figures only).
+        if (site.type == apfa::OWS_RUINS &&
+            apfa::canonQuestStateOf(g.canon, apfa::CQ_ASSESSMENT) == apfa::CQS_ACTIVE &&
+            (apfa::owHash2(site.tx, site.ty, g.worldSeed ^ 0x67E17u) & 1u)) {
+            apfa::canonRecordGreyFlameAt(g.canon, site);
+            const int now = apfa::canonQuestProgress(g.canon, apfa::CQ_ASSESSMENT);
+            if (now > before[apfa::CQ_ASSESSMENT])
+                pushToast("A grey flame leans west (" + std::to_string(now) + "/3) - figures only.");
+        }
+        for (int q = 0; q < apfa::CQ_COUNT; ++q) {
+            if (q == apfa::CQ_ASSESSMENT) continue; // handled above
+            const int now = apfa::canonQuestProgress(g.canon, q);
+            if (now > before[q]) {
+                const apfa::CanonQuestDef& qd = apfa::canonQuestDef(q);
+                const int goal = (qd.tallyNeed > 0) ? qd.tallyNeed : now;
+                pushToast(std::string(qd.title) + ": " + std::to_string(now) + "/" +
+                          std::to_string(goal) + " counted - figures only.");
+                break;
+            }
+        }
+        // Story sites keep their Elmswick names; hand-placed canon ruins
+        // carry their atlas names; other delves use the directional overlay.
+        const std::string dungeonName =
+            (site.isStartCavern || site.isBossCastle || site.isLocketSite || site.isTowerSite)
+                ? site.name
+                : apfa::canonDungeonNameForSite(site, g.worldSeed);
+        enterDungeonNamed(site.tx, site.ty, site.isStartCavern, dungeonName.c_str(), theme,
+                          site.type == apfa::OWS_MANSION, false, guardian);
         return true;
     }
 

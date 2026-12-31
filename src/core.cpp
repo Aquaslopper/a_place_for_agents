@@ -146,10 +146,14 @@ const ItemDef& itemDef(int id) {
     static const ItemDef none{ "Nothing", "", 0, IK_KEY, 0, ICON_GEM, false, KM_ANY };
     if (id < 0 || id >= IT_COUNT) return none;
     if (id < IT_BASE_COUNT) return ITEMS[id];
-    if (id == IT_SUSHI || id == IT_FISHING_ROD) {
-        static const ItemDef harborItems[2] = {
+    if (id >= IT_SUSHI && id < IT_SUSHI + 6) {
+        static const ItemDef harborItems[6] = {
             { "Sushi",       "Fresh off the pier. Restores 20 HP.", 6,  IK_CONSUMABLE, 20, ICON_FOOD,  true,  KM_ANY },
             { "Fishing Rod", "Click the water from a harbor pier.", 30, IK_KEY,        0,  ICON_STAFF, false, KM_ANY },
+            { "Ash-Goat Cheese", "Smoked honey-sweet cheese of the Ashen Marches. Restores 35 HP.", 14, IK_CONSUMABLE, 35, ICON_FOOD, true, KM_ANY },
+            { "Salt Pork",   "Convoy pork, salted hard for the southern road. Restores 25 HP.", 10, IK_CONSUMABLE, 25, ICON_FOOD, true, KM_ANY },
+            { "Clay Veil Lamp", "A kiln-fired lamp of the Lamp Shore. A name was spoken over this wick.", 15, IK_KEY, 0, ICON_STAFF, true, KM_ANY },
+            { "Fen Oil Flask", "Duskmere lamp-oil: the Dimming burns money as well as light.", 50, IK_KEY, 0, ICON_GEM, true, KM_ANY },
         };
         return harborItems[id - IT_SUSHI];
     }
@@ -2282,6 +2286,10 @@ bool applyConsumable(int itemId, int heroIdx) {
                            h.hp = std::min(h.maxHp, h.hp + 60); break;
         case IT_SUSHI:     if (h.ko || h.hp >= h.maxHp) return false;
                            h.hp = std::min(h.maxHp, h.hp + 20); break;
+        case IT_ASH_GOAT_CHEESE: if (h.ko || h.hp >= h.maxHp) return false;
+                           h.hp = std::min(h.maxHp, h.hp + 35); break;
+        case IT_SALT_PORK: if (h.ko || h.hp >= h.maxHp) return false;
+                           h.hp = std::min(h.maxHp, h.hp + 25); break;
         case IT_HIPOTION:  if (h.ko || h.hp >= h.maxHp) return false;
                            h.hp = std::min(h.maxHp, h.hp + 180); break;
         case IT_MEGAPOTION:if (h.ko || h.hp >= h.maxHp) return false;
@@ -2460,7 +2468,8 @@ struct VariantInventoryChunk {
 };
 
 static const uint32_t SAVE_MAGIC = 0x41504641;
-static const uint32_t SAVE_VERSION = 11;
+static const uint32_t SAVE_VERSION = 12;  // v12 appends the CANO chunk after GEAR
+static const uint32_t SAVE_VERSION_V11 = 11;
 static const uint32_t SAVE_VERSION_V10 = 10;
 static const uint32_t SAVE_VERSION_V9 = 9;
 static const uint32_t SAVE_VERSION_PRE_IDS = 8;  // last version without the id section
@@ -2697,12 +2706,17 @@ bool saveGame() {
     vc.version = 1;
     memcpy(vc.counts, g.inventory + IT_BASE_COUNT, sizeof(vc.counts));
     vc.checksum = apfa::saveIdsChecksum((const uint8_t*)&vc, offsetof(VariantInventoryChunk, checksum));
-    std::vector<uint8_t> out(sizeof(b) + idBytes.size() + sizeof(pc) + sizeof(lc) + sizeof(vc));
+    // Additive canon layer (v12): Alderich/Erathor commissions & choices in a
+    // trailing chunk after GEAR, so the blob layout and v11 readers are intact.
+    apfa::CanonSaveChunk cc{};
+    apfa::canonPackChunk(g.canon, cc);
+    std::vector<uint8_t> out(sizeof(b) + idBytes.size() + sizeof(pc) + sizeof(lc) + sizeof(vc) + sizeof(cc));
     memcpy(out.data(), &b, sizeof(b));
     if (!idBytes.empty()) memcpy(out.data() + sizeof(b), idBytes.data(), idBytes.size());
     memcpy(out.data() + sizeof(b) + idBytes.size(), &pc, sizeof(pc));
     memcpy(out.data() + sizeof(b) + idBytes.size() + sizeof(pc), &lc, sizeof(lc));
     memcpy(out.data() + sizeof(b) + idBytes.size() + sizeof(pc) + sizeof(lc), &vc, sizeof(vc));
+    memcpy(out.data() + sizeof(b) + idBytes.size() + sizeof(pc) + sizeof(lc) + sizeof(vc), &cc, sizeof(cc));
 
     bool ok = SaveFileData(saveFilePath().c_str(), out.data(), (int)out.size());
     if (ok) g.saveExists = true;
@@ -2731,6 +2745,8 @@ bool loadGame() {
     std::vector<std::string> loadedLog;
     int32_t variantInventory[IT_COUNT - IT_BASE_COUNT]{};
     bool hasVariantInventory = false;
+    apfa::CanonState loadedCanon{};
+    bool hasCanon = false;
     auto tryReadPartyChunk = [&](const uint8_t* p, std::size_t rem) {
         struct PartyChunk {
             char magic[4];
@@ -2766,6 +2782,17 @@ bool loadGame() {
                 memcpy(variantInventory, vc.counts, sizeof(vc.counts));
                 hasVariantInventory = true;
             }
+            // v12 canon chunk after GEAR; absent on v11 and older saves.
+            size_t canonOff = offset + sizeof(VariantInventoryChunk);
+            if (rem >= canonOff + sizeof(apfa::CanonSaveChunk)) {
+                apfa::CanonSaveChunk cc{};
+                memcpy(&cc, p + canonOff, sizeof(cc));
+                apfa::CanonState parsed{};
+                if (apfa::canonUnpackChunk(cc, parsed)) {
+                    loadedCanon = parsed;
+                    hasCanon = true;
+                }
+            }
         }
     };
     auto readHeaderVersion = [&]() -> uint32_t {
@@ -2776,7 +2803,7 @@ bool loadGame() {
         return (m == SAVE_MAGIC) ? v : 0;
     };
     uint32_t hdrVer = readHeaderVersion();
-    if (size >= (int)sizeof(SaveBlob) && (hdrVer == SAVE_VERSION || hdrVer == SAVE_VERSION_V10)) {
+    if (size >= (int)sizeof(SaveBlob) && (hdrVer == SAVE_VERSION || hdrVer == SAVE_VERSION_V11 || hdrVer == SAVE_VERSION_V10)) {
         memcpy(&b, data, sizeof(b));
         const uint8_t* rest = data + sizeof(SaveBlob);
         std::size_t restSize = static_cast<std::size_t>(size) - sizeof(SaveBlob);
@@ -2794,8 +2821,8 @@ bool loadGame() {
             }
         }
         UnloadFileData(data);
-        if (b.magic != SAVE_MAGIC || (b.version != SAVE_VERSION && b.version != SAVE_VERSION_V10) ||
-            blobChecksum(b) != b.checksum || (hdrVer == SAVE_VERSION && !hasVariantInventory))
+        if (b.magic != SAVE_MAGIC || (b.version != SAVE_VERSION && b.version != SAVE_VERSION_V11 && b.version != SAVE_VERSION_V10) ||
+            blobChecksum(b) != b.checksum || (hdrVer >= SAVE_VERSION_V11 && !hasVariantInventory))
             return false;
     } else if (size >= (int)sizeof(SaveBlobV9) &&
                (hdrVer == SAVE_VERSION_V9 || hdrVer == SAVE_VERSION_PRE_IDS)) {
@@ -2977,6 +3004,8 @@ bool loadGame() {
         g.quests[q].progress = std::max(0, (int)b.questProgress[q]);
         g.quests[q].goal = std::max(0, (int)b.questGoal[q]);
     }
+    apfa::canonResetState(g.canon);
+    if (hasCanon) g.canon = loadedCanon;  // v11/legacy saves: canon commissions freshly offered
     g.quests[QUEST_SLIMES].goal = 6;
     g.quests[QUEST_LOCKET].goal = 1;
     g.quests[QUEST_CROWN].goal = 1;
@@ -3134,6 +3163,7 @@ void newGameState(uint32_t seed) {
     g.quests[QUEST_CROWN]  = { QS_OFFERED, 0, 1 };
     g.quests[QUEST_DEEP]   = { QS_OFFERED, 0, 1 };
     g.quests[QUEST_TIDE] = { QS_OFFERED, 0, TIDE_ISLANDS };
+    apfa::canonResetState(g.canon);         // Alderich/Erathor commissions offered in figures
 
     g.defeatedMonsters.clear();
     g.openedChests.clear();

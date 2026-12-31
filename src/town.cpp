@@ -287,6 +287,52 @@ static void talkToTownNpc(LiveTownNpc& n) {
         return;
     }
 
+    // ---- Canon commission givers (questId 100+CQ_*) --------------------------
+    // Mother Sella, Ansel, Kerrin, Captain Dreya, Maren, Petra Vale, Tola
+    // Renwick and Captain Sef are placed by town_gen.cpp in their named
+    // towns; this branch is their shared staged dialogue: offer -> active
+    // progress -> ready turn-in -> done, paid here in gil and standing.
+    if (n.spec.questId >= 100 && n.spec.questId < 100 + apfa::CQ_COUNT) {
+        const int qid = n.spec.questId - 100;
+        const apfa::CanonQuestDef& def = apfa::canonQuestDef(qid);
+        auto& cs = g.canon;
+        const apfa::CanonQuestState st = apfa::canonQuestStateOf(cs, qid);
+        auto targetHint = [&]() -> std::string {
+            static int cQuest = -1;
+            static uint32_t cSeed = 0;
+            static int cFx = 0, cFy = 0, cTx = 0, cTy = 0;
+            static std::string cName;
+            static bool cFound = false;
+            if (qid != cQuest || g.worldSeed != cSeed || t.owTx != cFx || t.owTy != cFy) {
+                cQuest = qid; cSeed = g.worldSeed; cFx = t.owTx; cFy = t.owTy;
+                cFound = apfa::canonFindTargetSite(g.worldSeed, t.owTx, t.owTy, qid, cTx, cTy, cName);
+            }
+            if (cFound) return cName + " lies " + compassDir(cTx - t.owTx, cTy - t.owTy) + ".";
+            return "The road is unsurveyed - walk the shore roads to wake it.";
+        };
+        // The words are written in canon.cpp (canonGiverDialog); this branch
+        // only supplies the compass hint and pays out a ready turn-in.
+        const bool needHint = (st == apfa::CQS_ACTIVE || st == apfa::CQS_OFFERED) ||
+                              (st == apfa::CQS_LOCKED && apfa::canonQuestAcceptable(cs, qid));
+        const std::string hint = needHint ? targetHint() : std::string();
+        int rewardGil = 0;
+        bool sealedWard = false, completed = false, accepted = false;
+        const auto clines = apfa::canonGiverDialog(cs, qid, n.faceId, n.spec.name, hint,
+                                                   rewardGil, sealedWard, completed, accepted);
+        for (const auto& cl : clines)
+            lines.push_back({ cl.face, cl.speaker, cl.text });
+        if (completed) {
+            g.gil += rewardGil;
+            g.eventLog.push_back(std::string("Commission complete: ") + def.title);
+            playSoundIf(g.assets.chime);
+        } else if (accepted) {
+            g.eventLog.push_back(std::string("Commission taken: ") + def.title);
+        }
+        g.dialogReturn = MODE_TOWN;
+        startDialog(lines, DLG_NONE);
+        return;
+    }
+
     // ---- Harbor pier seller: fishing rod, then the same launch Skipper Bel charters ----
     if (n.spec.archetype == apfa::TNPC_FERRYMAN && t.layoutStyle == 13) {
         if (itemCount(IT_FISHING_ROD) <= 0) {
@@ -592,6 +638,49 @@ static void talkToTownNpc(LiveTownNpc& n) {
         }
     }
 
+    // ---- Canon places: their own people speak their own roads ---------------
+    if (const apfa::CanonPlaceDef* place = apfa::canonPlaceForName(t.name)) {
+        const std::string& tn = t.name;
+        const char* line = nullptr;
+        char buf[384];
+        if (n.spec.archetype == apfa::TNPC_ELDER) {
+            std::snprintf(buf, sizeof(buf), "\"%s This is %s. %s Check the board by the gate for the commissions.\"",
+                          place->kindLine, tn.c_str(), "");
+            line = buf;
+        } else if (n.spec.archetype == apfa::TNPC_GUARD) {
+            line = (tn == "Barrowgate") ? "\"Gate barred at dusk. Ash-fires beyond it, standing in ranks. Watch beds at the Last Gate Rest.\""
+                 : (tn == "Ironhold") ? "\"Two Brothers dead below the Anvil Gate this winter. The seam sings under its seal.\""
+                 : (tn == "Emberwatch") ? "\"Eight days by convoy from Stonebridge. Two months in store - count every sack twice.\""
+                 : "\"Tier %d outside the gates. Keep a lamp lit and a name unspoken at its wick.\"";
+            if (std::string(line).find("%d") != std::string::npos) {
+                std::snprintf(buf, sizeof(buf), line, t.dangerTier);
+                line = buf;
+            }
+        } else if (n.spec.archetype == apfa::TNPC_MERCHANT) {
+            line = (tn == "Stonebridge") ? "\"Ironvein steel and mint coin. The Toll Loan is audited here - guilders and lanterns both.\""
+                 : (tn == "Duskmere") ? "\"Fen lamp-oil, reeds and poultices. The Dimming burns money as well as light.\""
+                 : (tn == "Highcrag") ? "\"Ore weighed at Highcrag, work weighed at Ironhold. Royalty in ironmarks.\""
+                 : (tn == "Silverford") ? "\"Toll-bridge market. Our boatmen name every sandbar on the Silverflow.\""
+                 : (tn == "Ravensbridge") ? "\"Weekly market and the Goldmoon Harvest Fair - the Treasury's richest week.\""
+                 : (tn == "Saltmere") ? "\"Salt pans and fish. The Grey Market meets at ebb tide; no ledger names it.\""
+                 : (tn == "Emberwatch") ? "\"Ash-steel, brimstone, ash-goat cheese. Everything else rides the eight-day convoy.\""
+                 : (tn == "Aurenhold") ? "\"Guilds' Row: horses, steel, wards and blessings. The First Flame burns lower by the month.\""
+                 : (tn == "Gullhaven") ? "\"West goods, re-exported - declared and otherwise. Pilots and honest-ish charts.\""
+                 : "\"Clay Veil lamps, kiln-fired wicks, and names spoken over every flame.\"";
+        } else if (n.spec.archetype == apfa::TNPC_CHILD) {
+            line = (place->shore == 0)
+                 ? "\"The lantern moths vanished street by street, toward the cut in the Flame's reach. I counted!\""
+                 : "\"Forty-three lamps went adrift at the Veil. One burned grey and drifted south, against the current!\"";
+        } else {
+            std::snprintf(buf, sizeof(buf), "\"%s\"", place->kindLine);
+            line = buf;
+        }
+        lines.push_back({ n.faceId, n.spec.name, line });
+        g.dialogReturn = MODE_TOWN;
+        startDialog(lines, DLG_NONE);
+        return;
+    }
+
     // ---- Procedural Pit Outpost NPCs (geography-aware crew dialogue) --------
     if (n.spec.archetype == apfa::TNPC_ELDER) {
         // Dialogue must never generate a continent inside the frame: a cold
@@ -702,14 +791,38 @@ static bool useTownProp(const apfa::TownProp& p) {
     }
     if (p.kind == apfa::TP_NOTICEBOARD) {
         apfa::OwSiteInfo nearDun;
-        std::string body = "Race Control Board — " + sTown.def.name + ": ";
+        const apfa::CanonPlaceDef* place = apfa::canonPlaceForName(sTown.def.name);
+        std::string title = place ? ("Commission Board - " + sTown.def.name) : "Timing Board";
+        std::string body = std::string(place ? "Commission Board - " : "Race Control Board - ") + sTown.def.name + ": ";
         if (apfa::owNearestSiteCached(g.worldSeed, sTown.def.owTx, sTown.def.owTy, 26, nearDun, false, true)) {
             body += "Caution near " + nearDun.name + " to the " +
                     compassDir(nearDun.tx - sTown.def.owTx, nearDun.ty - sTown.def.owTy) + ". ";
         }
-        body += "Exit any green-lit pit gate onto the midnight highway. [ESC] Menu/Save, [F5] Quicksave.";
+        body += "Exit any green-lit pit gate onto the midnight highway. [ESC] Menu/Save, [F5] Quicksave. ";
+        {
+            apfa::OwSiteInfo here;
+            bool complete = false;
+            if (apfa::owSiteAtTileCached(g.worldSeed, sTown.def.owTx, sTown.def.owTy, here, &complete)) {
+                body += apfa::canonKindLineForSite(here);
+                body += " Commissions posted here: ";
+                bool any = false;
+                for (int q = 0; q < apfa::CQ_COUNT; ++q) {
+                    const apfa::CanonQuestState qst = apfa::canonQuestStateOf(g.canon, q);
+                    if (qst == apfa::CQS_OFFERED || qst == apfa::CQS_ACTIVE || qst == apfa::CQS_READY) {
+                        body += apfa::canonQuestDef(q).title;
+                        body += " (";
+                        body += (qst == apfa::CQS_READY) ? "ready to return" : "counting";
+                        body += "), ";
+                        any = true;
+                    }
+                }
+                if (!any) body += "none open - ask the named keepers of this place. ";
+                body += "Open letter read aloud at the Gull & Anchor: East shore - grey flames, figures only.";
+            }
+            apfa::canonSetFlag(g.canon, apfa::CF_OPEN_LETTER_READ);
+        }
         g.dialogReturn = MODE_TOWN;
-        startDialog({ { -1, "Timing Board", body } }, DLG_NONE);
+        startDialog({ { -1, title, body } }, DLG_NONE);
         return true;
     }
     return false;
@@ -998,6 +1111,25 @@ void townRebuildRuntime(int owTx, int owTy) {
     g.currentTownOwTy = owTy;
     syncLegacyVillageFromTown(sTown.def);
     populateTownNpcs(sTown.def);
+    // Loaded-in-town restores: price the inn from the canon ledger for this
+    // place (actual site when resident, otherwise the generated town tier).
+    {
+        apfa::OwSiteInfo here;
+        bool complete = false;
+        if (apfa::owSiteAtTileCached(g.worldSeed, owTx, owTy, here, &complete)) {
+            g.innCost = apfa::canonInnCostForSite(here);
+        } else {
+            apfa::OwSiteInfo synth;
+            synth.type = sTown.def.isStartTown ? apfa::OWS_CITY
+                : (sTown.def.tier == apfa::TIER_CITY ? apfa::OWS_CITY
+                   : (sTown.def.tier == apfa::TIER_TOWN ? apfa::OWS_TOWN : apfa::OWS_HAMLET));
+            synth.climate = sTown.def.climate;
+            synth.tx = owTx; synth.ty = owTy;
+            synth.isStartTown = sTown.def.isStartTown;
+            synth.name = sTown.def.name;
+            g.innCost = apfa::canonInnCostForSite(synth);
+        }
+    }
     snapTownCamera();
 }
 
@@ -1051,6 +1183,35 @@ void townEnter(const apfa::OwSiteInfo& site, int enterDir) {
     g.fadeDir = -1;
     snapTownCamera();
     playSoundIf(g.assets.door);
+    g.innCost = apfa::canonInnCostForSite(site);
+    {
+        int before[apfa::CQ_COUNT] = {};
+        for (int q = 0; q < apfa::CQ_COUNT; ++q) before[q] = apfa::canonQuestProgress(g.canon, q);
+        apfa::canonRecordSiteVisit(g.canon, site, g.hasBoat, nullptr);
+        // Grey flames leaning west are sighted at harbours and ruins while
+        // the Assessor's Figures run: one per place, figures only.
+        const bool greySite = site.type == apfa::OWS_HARBOR || site.type == apfa::OWS_RUINS;
+        if (greySite && apfa::canonQuestStateOf(g.canon, apfa::CQ_ASSESSMENT) == apfa::CQS_ACTIVE &&
+            (apfa::owHash2(site.tx, site.ty, g.worldSeed ^ 0x67E17u) & 1u)) {
+            apfa::canonRecordGreyFlameAt(g.canon, site);
+        }
+        for (int q = 0; q < apfa::CQ_COUNT; ++q) {
+            const int now = apfa::canonQuestProgress(g.canon, q);
+            if (q == apfa::CQ_ASSESSMENT && now > before[q]) {
+                pushToast("A grey flame leans west (" + std::to_string(now) + "/3) - figures only.");
+                playSoundIf(g.assets.chime);
+                break;
+            }
+            if (now > before[q]) {
+                const apfa::CanonQuestDef& qd = apfa::canonQuestDef(q);
+                const int goal = (qd.tallyNeed > 0) ? qd.tallyNeed : now;
+                pushToast(std::string(qd.title) + ": " + std::to_string(now) + "/" +
+                          std::to_string(goal) + " counted - figures only.");
+                playSoundIf(g.assets.chime);
+                break;
+            }
+        }
+    }
 
     // Lighthearted Act 1 opening beat on first arrival in Elmswick
     if (sTown.def.isStartTown && !g.prologueSeen) {

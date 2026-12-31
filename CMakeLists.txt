@@ -59,6 +59,7 @@ add_executable(aplaceforagents WIN32
     src/main.cpp
     src/music.cpp
     src/core.cpp
+    src/canon.cpp
     src/overworld_gen.cpp
     src/town_gen.cpp
     src/town.cpp

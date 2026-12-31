@@ -56,7 +56,7 @@ static inline Rectangle heroPickerRow(int i) { return { 50.0f, 68.0f + i * 26.0f
 static inline Rectangle equipHeroRect(int i) { return { MENU_IN_X + i * 58.0f, 10.0f, 58.0f, 16.0f }; }
 static inline Rectangle equipSlotRect(int s) { return { MENU_IN_X, 42.0f + s * 30.0f, MENU_IN_W, 28.0f }; }
 static inline Rectangle equipCandRect(int i) { return { 34.0f, 66.0f + i * 17.0f, 188.0f, 16.0f }; }
-static inline Rectangle questTabRect2(int i) { return { MENU_IN_X + i * 87.0f, 10.0f, 87.0f, 16.0f }; }
+static inline Rectangle questTabRect2(int i) { return { MENU_IN_X + i * 58.0f, 10.0f, 58.0f, 16.0f }; }  // Quests / Survey / Canon
 static inline Rectangle questRowRect(int row) { return { MENU_IN_X, 30.0f + row * 14.0f, MENU_IN_W, 13.0f }; }
 static inline Rectangle questDetailRect() { return { MENU_IN_X, 104.0f, MENU_IN_W, 99.0f }; }
 static inline Rectangle optionRowRect(int i) { return { MENU_IN_X, 25.0f + i * 19.0f, MENU_IN_W, 18.0f }; }
@@ -366,6 +366,33 @@ static std::vector<int> ownedItems() {
     return out;
 }
 
+static apfa::OwSiteInfo canonShopSite() {
+    static apfa::OwSiteInfo cached;
+    static uint32_t cSeed = 0;
+    static int cTx = INT_MIN, cTy = INT_MIN;
+    static bool cTown = false, cReady = false;
+    const int tx = townActive() ? g.currentTownOwTx : (int)g.px;
+    const int ty = townActive() ? g.currentTownOwTy : (int)g.py;
+    if (cReady && g.worldSeed == cSeed && tx == cTx && ty == cTy && townActive() == cTown) return cached;
+    apfa::OwSiteInfo site;
+    bool complete = false;
+    if (apfa::owSiteAtTileCached(g.worldSeed, tx, ty, site, &complete)) {
+        cached = site;
+    } else {
+        cached = apfa::OwSiteInfo{};
+        cached.tx = tx; cached.ty = ty;
+        cached.type = apfa::OWS_TOWN;
+        cached.climate = static_cast<apfa::OwClimate>(std::max(0, std::min(2, townActive() ? townClimate() : 0)));
+        if (townActive()) cached.name = townCurrentName() ? townCurrentName() : "";
+        cached.isStartTown = (tx == 0 && ty == 0);
+    }
+    cSeed = g.worldSeed; cTx = tx; cTy = ty; cTown = townActive(); cReady = true;
+    return cached;
+}
+static int canonShopPrice(int id) {
+    return apfa::canonShopPriceForSite(g.canon, canonShopSite(), itemDef(id).price, g.shopForge);
+}
+
 static std::vector<int> shopStock() {
     std::vector<int> stock;
     auto pushUnique = [&](int id) {
@@ -397,6 +424,10 @@ static std::vector<int> shopStock() {
     int clim = townActive() ? townClimate() : 0; // 0=temperate, 1=sand, 2=snow (matches OwClimate)
     bool isSand = (clim == (int)apfa::OWC_SAND);
     bool isSnow = (clim == (int)apfa::OWC_SNOW);
+    const apfa::CanonPlaceDef* cplace = townActive() ? apfa::canonPlaceForName(townCurrentName() ? townCurrentName() : "") : nullptr;
+    const std::string ctown = cplace ? std::string(cplace->fixedName) : std::string();
+    const bool cWest = townActive() && g.currentTownOwTx < 0;
+    const bool cEastSouth = townActive() && (g.currentTownOwTx > 0 || g.currentTownOwTy > 0);
 
     if (g.shopForge) {
         // ---- Forge / Smithy: weapons, shields, and armour scaled by danger tier + regional craft
@@ -441,6 +472,16 @@ static std::vector<int> shopStock() {
         } else if (zl >= 5) {
             pushUnique(IT_FLAME_BLADE);
         }
+        // Canon craft: Ironvein steel, Anvil Gate work, Marcher ash-steel.
+        if (ctown == "Stonebridge" || ctown == "Ironhold" || ctown == "Highcrag") {
+            pushUnique(IT_SWORD_STEEL); pushUnique(IT_SHIELD_SILVER); pushUnique(IT_SCALE_MAIL);
+        }
+        if (ctown == "Emberwatch") {
+            pushUnique(IT_FLAME_BLADE); pushUnique(IT_ARMOR_PLATE); pushUnique(IT_SWORD_MYTHRIL);
+        }
+        if (ctown == "Aurenhold" || ctown == "Alderhelm") {
+            pushUnique(IT_SWORD_STEEL); pushUnique(IT_SHIELD_KITE); pushUnique(IT_AMULET_GUARD);
+        }
         if (g.quests[QUEST_DEEP].state == QS_DONE) {
             pushUnique(IT_RING_WAR);
             pushUnique(IT_RING_SAGE);
@@ -481,6 +522,17 @@ static std::vector<int> shopStock() {
             IT_RING_WAR, IT_RING_SAGE
         }) pushUnique(id);
     }
+    // Canon provisions by shore and place: convoy pork, fen oil, Veil lamps,
+    // Marcher cheese and pier sushi ride the same counter as the potions.
+    if (cEastSouth) pushUnique(IT_SALT_PORK);
+    if (cWest) pushUnique(IT_FEN_OIL_FLASK);
+    if (ctown == "The Lamp Shore" || ctown == "Mirrormere") pushUnique(IT_CLAY_VEIL_LAMP);
+    if (ctown == "Emberwatch") pushUnique(IT_ASH_GOAT_CHEESE);
+    if (ctown == "Gullhaven" || ctown == "Stormhaven" || ctown == "Saltmere" || ctown == "Hollow Quay")
+        pushUnique(IT_SUSHI);
+    if (ctown == "Barrowgate") { pushUnique(IT_SALT_PORK); pushUnique(IT_HERB_TEA); }
+    if (ctown == "Duskmere") { pushUnique(IT_FEN_OIL_FLASK); pushUnique(IT_ANTIDOTE); }
+
     // Regional flavor items even in modest frontier towns
     if (isSand) {
         pushUnique(IT_RUBY_PENDANT);
@@ -525,8 +577,9 @@ static void clampShopScroll(int count) {
 
 static void buyShopItem(int id) {
     const ItemDef& d = itemDef(id);
-    if (g.gil >= d.price) {
-        g.gil -= d.price;
+    const int price = canonShopPrice(id);
+    if (g.gil >= price) {
+        g.gil -= price;
         addItem(id, 1, true);
         playSoundIf(g.assets.coin);
         pushToast(std::string("Bought ") + d.name + "!");
@@ -1031,32 +1084,46 @@ void menuUpdate(float dt) {
         return;
     }
 
-    // ---- Page 3: Quests + the Survey (LEFT/RIGHT switch top-level menu tabs; A/D flips subtab)
+    // ---- Page 3: Quests + the Survey + Canon (LEFT/RIGHT switch top-level menu tabs; A/D flips subtab)
     if (g.menuPage == 3) {
+        auto clampJournalIndex = [&]() {
+            const int count = (g.journalTab == 2) ? (int)apfa::CQ_COUNT - 1 : (int)QUEST_COUNT;
+            if (g.menuIndex < 0) g.menuIndex = 0;
+            if (g.menuIndex >= count) g.menuIndex = count - 1;
+        };
         if (IsKeyPressed(KEY_A) || IsKeyPressed(KEY_D)) {
-            g.journalTab = 1 - g.journalTab;
+            g.journalTab = (g.journalTab + (IsKeyPressed(KEY_D) ? 1 : 2)) % 3;
+            clampJournalIndex();
             playSoundIf(g.assets.cursor);
         }
         if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON)) {
             Vector2 m = getVirtualMouse();
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < 3; i++) {
                 if (CheckCollisionPointRec(m, questTabRect2(i))) {
                     g.journalTab = i;
+                    clampJournalIndex();
                     playSoundIf(g.assets.cursor);
                     return;
                 }
             }
-            for (int row = 0; row < QUEST_COUNT; row++) {
-                if (CheckCollisionPointRec(m, questRowRect(row))) {
-                    g.menuIndex = row;
-                    playSoundIf(g.assets.cursor);
-                    return;
+            if (g.journalTab != 1) {
+                const int count = (g.journalTab == 2) ? (int)apfa::CQ_COUNT - 1 : (int)QUEST_COUNT;
+                const int first = (g.journalTab == 2)
+                    ? std::max(0, std::min(count - 5, g.menuIndex - 2)) : 0;
+                for (int row = 0; row < 5 && first + row < count; row++) {
+                    if (CheckCollisionPointRec(m, questRowRect(row))) {
+                        g.menuIndex = first + row;
+                        playSoundIf(g.assets.cursor);
+                        return;
+                    }
                 }
             }
         }
         if (g.journalTab == 1) return;   // the Survey page is a drawing, not a list
-        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.menuIndex = (g.menuIndex + QUEST_COUNT - 1) % QUEST_COUNT; playSoundIf(g.assets.cursor); }
-        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.menuIndex = (g.menuIndex + 1) % QUEST_COUNT; playSoundIf(g.assets.cursor); }
+        clampJournalIndex();
+        const int count = (g.journalTab == 2) ? (int)apfa::CQ_COUNT - 1 : (int)QUEST_COUNT;
+        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) { g.menuIndex = (g.menuIndex + count - 1) % count; playSoundIf(g.assets.cursor); }
+        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) { g.menuIndex = (g.menuIndex + 1) % count; playSoundIf(g.assets.cursor); }
         return;
     }
 
@@ -1159,8 +1226,9 @@ static void drawShopPage() {
             Rectangle btn = shopActionBtnRect(row);
             if (g.shopTab == 0) {
                 int own = itemCount(id);
-                char pbuf[24]; snprintf(pbuf, sizeof(pbuf), "%d g", d.price);
-                bool canAfford = (g.gil >= d.price);
+                const int shopPrice = canonShopPrice(id);
+                char pbuf[24]; snprintf(pbuf, sizeof(pbuf), "%d g", shopPrice);
+                bool canAfford = (g.gil >= shopPrice);
                 Color pc = canAfford ? UiCol::GILD_LT : UiCol::DANGER;
                 Vector2 psz = measureText(pbuf, 8);
                 if (sel) {
@@ -1647,10 +1715,10 @@ void drawMenuScreen() {
         }
     }
 
-    // ---- Page 3: Quests + the Survey
+    // ---- Page 3: Quests + the Survey + Canon commissions
     else if (g.menuPage == 3) {
-        const char* jt[2] = { "QUESTS", "SURVEY" };
-        for (int i = 0; i < 2; i++) {
+        const char* jt[3] = { "QUEST", "SURVEY", "CANON" };
+        for (int i = 0; i < 3; i++) {
             Rectangle tr = questTabRect2(i);
             bool sel = (i == g.journalTab);
             bool hov = CheckCollisionPointRec(vm, tr);
@@ -1661,6 +1729,107 @@ void drawMenuScreen() {
         }
         if (g.journalTab == 1) {
             atlasJournalDraw(uiOx(), uiOy());
+            return;
+        }
+        if (g.journalTab == 2) {
+            // Canon commissions: the two-shore ledger. Rows are the nine
+            // commissions; the detail box carries giver, goal, stated price,
+            // progress, standing and a cached compass road. The foot line
+            // tallies lamps, grey flames, the Ward and the codex.
+            const int cqCount = (int)apfa::CQ_COUNT - 1;
+            const int cq = std::max(0, std::min(cqCount - 1, g.menuIndex));
+            const int first = std::max(0, std::min(cqCount - 5, cq - 2));
+            for (int row = 0; row < 5; row++) {
+                const int id = first + row;
+                if (id >= cqCount) break;
+                Rectangle r = questRowRect(row);
+                const bool sel = (id == cq);
+                const int st = (int)apfa::canonQuestStateOf(g.canon, id);
+                Color stateCol = (st == (int)apfa::CQS_DONE || st == (int)apfa::CQS_READY) ? UiCol::POSITIVE
+                               : (st == (int)apfa::CQS_ACTIVE ? UiCol::GILD_LT : UiCol::MUTED);
+                if (sel) drawPixelPanel(r, UiCol::SADDLE, UiCol::GILD);
+                if (sel) drawCursor(r.x + 2, r.y + 3);
+                DrawRectangle((int)r.x + 10, (int)r.y + 5, 3, 3, stateCol);
+                drawText(fitText(apfa::canonQuestDef(id).title, 154.0f).c_str(), r.x + 17, r.y + 3,
+                         sel ? UiCol::CREAM_HI : UiCol::CREAM, 8);
+            }
+            Rectangle d = questDetailRect();
+            drawPixelPanel(d, Color{ 44, 28, 19, 235 }, UiCol::BRONZE);
+            const apfa::CanonQuestDef& def = apfa::canonQuestDef(cq);
+            const int st = (int)apfa::canonQuestStateOf(g.canon, cq);
+            const char* badge = (st == (int)apfa::CQS_DONE) ? "COMPLETE"
+                              : (st == (int)apfa::CQS_READY) ? "READY"
+                              : (st == (int)apfa::CQS_ACTIVE) ? "ACTIVE"
+                              : (st == (int)apfa::CQS_OFFERED) ? "OFFERED" : "LOCKED";
+            Color bc = (st == (int)apfa::CQS_DONE || st == (int)apfa::CQS_READY) ? UiCol::POSITIVE
+                     : (st == (int)apfa::CQS_ACTIVE || st == (int)apfa::CQS_OFFERED) ? UiCol::GILD_LT : UiCol::MUTED;
+            drawText(badge, d.x + 5, d.y + 3, bc, 8);
+            {
+                const std::string roadName = def.road ? def.road : "";
+                Vector2 rsz = measureText(roadName.c_str(), 8);
+                if (rsz.x < d.width - 60.0f)
+                    drawText(roadName.c_str(), d.x + d.width - 5.0f - rsz.x, d.y + 3, UiCol::MUTED, 8);
+            }
+            {
+                char gbuf[160];
+                snprintf(gbuf, sizeof(gbuf), "Posted by %s", def.giver ? def.giver : "?");
+                drawText(fitText(gbuf, d.width - 10).c_str(), d.x + 5, d.y + 13, UiCol::MUTED, 8);
+            }
+            drawTextWrapped(def.goal, d.x + 5, d.y + 24, d.width - 10, 9, UiCol::CREAM, 8);
+            drawTextWrapped(def.priceLine, d.x + 5, d.y + 53, d.width - 10, 9, UiCol::GILD_LT, 8);
+            const int goalN = (def.tallyNeed > 0) ? def.tallyNeed : (cq == (int)apfa::CQ_ASSESSMENT ? 3 : 1);
+            char prog[160];
+            snprintf(prog, sizeof(prog), "Progress %d/%d - reward %d gil",
+                     apfa::canonQuestProgress(g.canon, cq), goalN, def.rewardGil);
+            drawText(fitText(prog, d.width - 10).c_str(), d.x + 5, d.y + 71, UiCol::POSITIVE, 8);
+            std::string road;
+            float cowX = townActive() ? (float)g.currentTownOwTx
+                       : (dungeonActive() ? g.owReturnX : g.px);
+            float cowY = townActive() ? (float)g.currentTownOwTy
+                       : (dungeonActive() ? g.owReturnY : g.py);
+            static int sCanonCacheQuest = -1;
+            static uint32_t sCanonCacheSeed = 0;
+            static int sCanonCacheX = INT_MIN, sCanonCacheY = INT_MIN;
+            static bool sCanonCacheFound = false;
+            static int sCanonCacheTx = 0, sCanonCacheTy = 0;
+            static std::string sCanonCacheName;
+            const int tcx = (int)cowX, tcy = (int)cowY;
+            if (cq != sCanonCacheQuest || g.worldSeed != sCanonCacheSeed ||
+                tcx != sCanonCacheX || tcy != sCanonCacheY) {
+                sCanonCacheQuest = cq;
+                sCanonCacheSeed = g.worldSeed;
+                sCanonCacheX = tcx;
+                sCanonCacheY = tcy;
+                sCanonCacheFound = apfa::canonFindTargetSite(g.worldSeed, tcx, tcy, cq,
+                                                             sCanonCacheTx, sCanonCacheTy, sCanonCacheName);
+            }
+            if (st == (int)apfa::CQS_DONE) {
+                road = "Entered in figures. The tally stands.";
+            } else if (sCanonCacheFound) {
+                road = sCanonCacheName + ": " + compassHint(cowX, cowY, (float)sCanonCacheTx, (float)sCanonCacheTy);
+            } else {
+                road = "Road unsurveyed - walk to wake the roads.";
+            }
+            drawText(fitText(road.c_str(), d.width - 10).c_str(), d.x + 5, d.y + 81, UiCol::CREAM, 8);
+            {
+                char sbuf[160];
+                const int standing = (def.faction >= 0) ? apfa::canonStanding(g.canon, def.faction) : 0;
+                snprintf(sbuf, sizeof(sbuf), "%s standing %+d  |  %s",
+                         def.faction >= 0 ? apfa::canonFactionDef(def.faction).name : "No faction",
+                         standing,
+                         apfa::canonQuestStateOf(g.canon, cq) == apfa::CQS_READY ? "return to the giver" : "figures only");
+                drawText(fitText(sbuf, d.width - 10).c_str(), d.x + 5, d.y + 91, UiCol::MUTED, 8);
+            }
+            {
+                char cstat[160];
+                snprintf(cstat, sizeof(cstat), "Lamps %d/3  Grey %d/3  Ward: %s  Name spent: %s  Codex: %d",
+                         apfa::canonQuestProgress(g.canon, apfa::CQ_LAMP_WATCH),
+                         apfa::canonQuestProgress(g.canon, apfa::CQ_ASSESSMENT),
+                         apfa::canonFlag(g.canon, apfa::CF_WARD_SEALED) ? "sealed" : "open",
+                         apfa::canonFlag(g.canon, apfa::CF_NAME_NOT_SPENT) ? "no" : "not yet",
+                         g.canon.codexSeen);
+                drawText(fitText(cstat, MENU_IN_W).c_str(), MENU_IN_X, 206, UiCol::MUTED, 8);
+            }
             return;
         }
         for (int q = 0; q < QUEST_COUNT; q++) {

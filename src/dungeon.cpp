@@ -389,7 +389,17 @@ EnemyKind pickDungeonEnemy(Rng& rng, int zl) {
         }
     }
     if (c == 0) return EN_PIXIE;
-    return pool[candidates[(int)(rng.next() % (uint32_t)c)]];
+    {
+        EnemyKind kind = pool[candidates[(int)(rng.next() % (uint32_t)c)]];
+        // Canon residents by theme: Thornwolves in rooted halls, Mire
+        // Lurkers (naga) in black water, Ember Imps in the mines, Ruin
+        // Golems on sanctum patrol when the depth allows.
+        if (D.theme == TH_ROOTED && (kind == EN_WOLF || kind == EN_HOUND || kind == EN_LYNX)) kind = EN_SHADOW_WOLF;
+        else if (D.theme == TH_MIRE && (kind == EN_BOG_SLIME || kind == EN_SLIME)) kind = EN_NAGA;
+        else if ((D.theme == TH_MINE || D.theme == TH_VOLCANO) && kind == EN_IMP) kind = EN_CINDER_IMP;
+        else if (D.theme == TH_SANCTUM && zl >= 7 && (kind == EN_SKELETON || kind == EN_GHOST)) kind = EN_GOLEM;
+        return kind;
+    }
 }
 
 // Loot pick is driven by a PRE-DRAWN roll so every placement consumes the
@@ -2052,7 +2062,7 @@ void enterDungeon(int siteTx, int siteTy, bool startCavern) {
     enterDungeonNamed(siteTx, siteTy, startCavern, nullptr, -1);
 }
 
-void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* customName, int forcedTheme, bool graveyard, bool hotSpring) {
+void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* customName, int forcedTheme, bool graveyard, bool hotSpring, int forcedGuardian) {
     D = Dungeon{};
     D.active = true;
     D.siteTx = siteTx; D.siteTy = siteTy;
@@ -2071,6 +2081,7 @@ void enterDungeonNamed(int siteTx, int siteTy, bool startCavern, const char* cus
     const EnemyKind* pool = (startCavern || tier <= 1) ? nearGuardians
                           : (tier <= 3 ? midGuardians : (tier <= 5 ? farGuardians : deepGuardians));
     D.guardian = pool[hash2i(siteTx, siteTy, D.seed ^ 0x609d1u) % 8u];
+    if (forcedGuardian >= 0 && forcedGuardian < EN_COUNT) D.guardian = static_cast<EnemyKind>(forcedGuardian);
     if (graveyard) D.theme = TH_CRYPT;
     else if (forcedTheme >= 0 && forcedTheme < TH_COUNT) D.theme = forcedTheme;
     else if (startCavern) D.theme = TH_MOSSY;

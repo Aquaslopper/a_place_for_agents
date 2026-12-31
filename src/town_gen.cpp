@@ -498,6 +498,15 @@ static void buildHarbor(TownDef& t, Rng& rng) {
     seller.spriteVariant = 4;
     seller.name = "Boatwright Odo";
     t.npcs.push_back(seller);
+    if (t.name == "Gullhaven" || t.name == "Hollow Quay") {
+        TownNpcSpec c;
+        c.id = (static_cast<std::uint64_t>(t.townSeed) << 32) | 2u;
+        c.archetype = TNPC_FERRYMAN;
+        c.tx = mainX + 2; c.ty = 4; c.spriteVariant = 4;
+        if (t.name == "Gullhaven") { c.name = "Captain Sef"; c.questId = 100; }
+        else { c.name = "Kerrin of the Quays"; c.questId = 102; c.tx = mainX - 2; }
+        t.npcs.push_back(c);
+    }
 }
 
 // =========================================================================
@@ -1085,6 +1094,17 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
         addNpc(TNPC_VILLAGER, 22, mainY + 1, 1, -1, "Sera");
         addNpc(TNPC_VILLAGER, 46, mainY + 1, 5, -1, "Corin");
         addNpc(TNPC_CHILD,    mainX - 3, southLaneY, 6, -1, "Toby");
+        // Canon commission givers (questId 100+CQ_*; town.cpp speaks for them)
+        if (t.name == "Aurenhold") {
+            addNpc(TNPC_VILLAGER, mainX - 3, mainY - 1, 5, 100, "Mother Sella");
+            addNpc(TNPC_VILLAGER, mainX + 4, mainY - 1, 3, 106, "Petra Vale");
+        } else if (t.name == "Alderhelm") {
+            addNpc(TNPC_VILLAGER, mainX + 3, mainY - 1, 3, 107, "Tola Renwick");
+        } else if (t.name == "Ironhold") {
+            addNpc(TNPC_GUARD, mainX + 4, mainY + 1, 2, 103, "Captain Dreya");
+        } else if (t.name == "Emberwatch") {
+            addNpc(TNPC_VILLAGER, mainX - 3, mainY + 1, 3, 105, "Petra Vale");
+        }
     }
     addNpc(TNPC_ANIMAL, mainX + 3, mainY + 2, rng.range(0, 2), -1, "Royal Hound");
     addNpc(TNPC_ANIMAL, 11, 16, rng.range(0, 2), -1, "Park Cat");
@@ -2639,6 +2659,21 @@ TownDef townGenerate(std::uint32_t worldSeed, const OwSiteInfo& site) {
         if (t.tier != TIER_HAMLET) {
             addNpc(TNPC_VILLAGER, t.w - 7, mainY,      5, -1, kNames[rng.range(0, 7)]);
             addNpc(TNPC_VILLAGER, t.w - 9, southLaneY, 1, -1, kNames[rng.range(0, 7)]);
+        }
+        // Canon commission givers (questId 100+CQ_*; town.cpp speaks for them)
+        if (t.name == "Aurenhold") {
+            addNpc(TNPC_VILLAGER, mainX - 4, mainY - 1, 5, 100, "Mother Sella");
+            addNpc(TNPC_VILLAGER, mainX + 5, mainY - 1, 3, 106, "Petra Vale");
+        } else if (t.name == "Alderhelm") {
+            addNpc(TNPC_VILLAGER, mainX + 4, mainY - 1, 3, 107, "Tola Renwick");
+        } else if (t.name == "Ironhold") {
+            addNpc(TNPC_GUARD, mainX + 4, mainY + 1, 2, 103, "Captain Dreya");
+        } else if (t.name == "Emberwatch") {
+            addNpc(TNPC_VILLAGER, mainX - 4, mainY + 1, 3, 105, "Petra Vale");
+        } else if (t.name == "Barrowgate") {
+            addNpc(TNPC_GUARD, mainX - 4, mainY + 1, 2, 101, "Ansel");
+        } else if (t.name == "The Lamp Shore") {
+            addNpc(TNPC_VILLAGER, mainX - 2, mainY + 1, 1, 104, "Maren");
         }
     }
     // Town animal (dog / cat / chicken)

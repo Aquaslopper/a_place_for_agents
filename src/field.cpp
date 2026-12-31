@@ -69,10 +69,25 @@ static EnemyKind rollEnemyForBiome(Biome biome, int saltX, int saltY, int zoneLe
     uint32_t h = hash2i(saltX, saltY, g.worldSeed ^ 0xbad1ceu);
     // Rare golden treasure slime encounter in mid/high zones!
     if (zoneLevel >= 5 && (h % 64u) == 7u) return EN_GOLD_SLIME;
-    if (zoneLevel >= 12) return (h % 4u == 0u) ? frontier[bi][(h >> 8) % 6] : far[bi][(h >> 8) % 5];
-    if (zoneLevel >= 7)  return (h % 4u == 0u) ? mid[bi][(h >> 8) % 6] : frontier[bi][(h >> 8) % 6];
-    if (zoneLevel >= 4)  return (h % 4u == 0u) ? starter[bi][(h >> 8) % 6] : mid[bi][(h >> 8) % 6];
-    return starter[bi][(h >> 8) % 6];
+    EnemyKind kind;
+    if (zoneLevel >= 12) kind = (h % 4u == 0u) ? frontier[bi][(h >> 8) % 6] : far[bi][(h >> 8) % 5];
+    else if (zoneLevel >= 7) kind = (h % 4u == 0u) ? mid[bi][(h >> 8) % 6] : frontier[bi][(h >> 8) % 6];
+    else if (zoneLevel >= 4) kind = (h % 4u == 0u) ? starter[bi][(h >> 8) % 6] : mid[bi][(h >> 8) % 6];
+    else kind = starter[bi][(h >> 8) % 6];
+    // Canon creatures ride the shore/biome tables above: Thornwolves hold
+    // both Thornwoods, Ember Imps leak in the heath/dunes, Mire Lurkers
+    // wait in the fen, and Stonebacks rootle the meadow farmland.
+    if (saltX < 0) { // Erathor west
+        if (biome == BI_FOREST && (kind == EN_WOLF || kind == EN_HOUND)) kind = EN_SHADOW_WOLF;
+        else if (biome == BI_FEN && kind == EN_BOG_SLIME && zoneLevel >= 4) kind = EN_NAGA;
+        else if (biome == BI_MEADOW && kind == EN_MUSTANG) kind = EN_AUROCHS;
+    } else if (saltX >= 30 || saltY >= 30) { // Alderich east/south
+        if (biome == BI_FOREST && kind == EN_WOLF) kind = EN_SHADOW_WOLF; // the grey wind's wolves
+        else if (biome == BI_FEN && kind == EN_ZOMBIE) kind = EN_GHOST;   // the west-going dead
+        else if (biome == BI_HEATH && kind == EN_GOBLIN) kind = EN_ORC;   // grey-crown hobgoblins, twice-weighed spearheads
+        else if (biome == BI_FROST && kind == EN_CINDER_IMP) kind = EN_IMP;
+    }
+    return kind;
 }
 
 EnemyKind rollBiomeEnemy(int tx, int ty, int zoneLevel) {
@@ -101,6 +116,8 @@ EnemyKind rollSeaEnemy(int tx, int ty, int zoneLevel) {
     static const EnemyKind midSea[4]  = { EN_HARPY, EN_GHOST, EN_NAGA, EN_SERPENT };
     static const EnemyKind deepSea[4] = { EN_SERPENT, EN_NAGA, EN_WYVERN, EN_DRAKE };
     uint32_t h = hash2i(tx + g.stepCounter * 5, ty - g.defeatedCount * 3, g.worldSeed ^ 0x5ea9u);
+    // Tide Serpents ask their question rarely, mostly on the western sea.
+    if (tx < 0 && zoneLevel >= 4 && (h % 9u) == 0u) return EN_DRAKE;
     if (zoneLevel >= 8) return deepSea[(h >> 8) & 3u];
     if (zoneLevel >= 4) return midSea[(h >> 8) & 3u];
     return coastal[(h >> 8) & 3u];

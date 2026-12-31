@@ -1387,7 +1387,7 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
     struct HamletPin { const char* name; OwSiteType kind; };
     static const HamletPin kHamlets[] = {
         {"Oakford",   OWS_HAMLET},
-        {"Saltmere",  OWS_TOWN},
+        {"Brinemere", OWS_TOWN},
         {"Millbrook", OWS_HAMLET},
         {"Briarwick", OWS_TOWN},
         {"Thornbury", OWS_HAMLET},
@@ -1416,6 +1416,65 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
           -44, 6, 44, 48);
     place(OWS_TEMPLE, "Amber Hollow", 15, 40, -2.40f, -0.90f, 8, false, false,
           -48, -48, 40, -6);
+
+    // ---- Canon shores: Erathor west, Alderich east/south-east --------------
+    // Hand-placed named places (SitePlan.fixedName). canon.cpp (canonPlaceForName)
+    // titles their delves, prices their beds and shops, and aims the combined
+    // commissions at them; the ledger overlay in canon.cpp remains the fallback
+    // for procedural sites beyond this continent. Angles: 0=east, +pi/2=south,
+    // pi=west, -pi/2=north. Distances stay inside the start continent's dressed
+    // landmass; the retry wrapper rejects place()'s near-town fallback ring.
+    auto canonPlace = [&](OwSiteType type, const char* name, int minR, int maxR,
+                          float a0, float a1, int spacing, bool wantCrag, bool wantSea,
+                          OwClimate climate) {
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            if (!place(type, name, minR, maxR, a0, a1, spacing, wantCrag, wantSea,
+                       -145, -145, 145, 145)) return;
+            int idx = -1;
+            for (int i = (int)out.size() - 1; i >= 0; --i)
+                if (out[i].fixedName && std::string(out[i].fixedName) == name) { idx = i; break; }
+            if (idx < 0) return;
+            out[idx].climate = climate;
+            const double dist = std::sqrt((double)out[idx].x * out[idx].x +
+                                          (double)out[idx].y * out[idx].y);
+            if (dist >= minR * 0.65 || attempt == 2) return;
+            out.erase(out.begin() + idx); // fell back to the home ring: redraw the road
+        }
+    };
+    // Erathor — the Lantern Road shore (west)
+    canonPlace(OWS_CITY, "Aurenhold", 45, 75, -3.30f, -2.35f, 10, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_HARBOR, "Gullhaven", 50, 85, 2.10f, 3.10f, 10, false, true, OWC_TEMPERATE);
+    canonPlace(OWS_TOWN, "Stonebridge", 38, 62, -2.65f, -1.80f, 9, true, false, OWC_TEMPERATE);
+    canonPlace(OWS_CITY, "Emberwatch", 55, 85, 1.75f, 2.75f, 11, true, false, OWC_SNOW);
+    canonPlace(OWS_TOWN, "Duskmere", 38, 62, 1.45f, 2.35f, 9, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_HAMLET, "Thornrest", 45, 72, 2.75f, 3.55f, 9, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_TOWN, "Highspire", 45, 72, -2.85f, -1.95f, 10, true, false, OWC_TEMPERATE);
+    canonPlace(OWS_RUINS, "Dragonspire Barrow", 60, 95, -2.75f, -1.85f, 11, true, false, OWC_TEMPERATE);
+    canonPlace(OWS_TEMPLE, "Sunken Temple of Vael", 45, 72, 1.60f, 2.45f, 10, false, true, OWC_TEMPERATE);
+    canonPlace(OWS_CAVE, "The Emberdeep Mines", 65, 100, -2.35f, -1.35f, 11, true, false, OWC_SNOW);
+    canonPlace(OWS_RUINS, "Ruins of Kharum", 48, 74, -2.80f, -1.90f, 10, true, false, OWC_TEMPERATE);
+    canonPlace(OWS_TOWER, "The Hollow Tower", 45, 70, -2.65f, -1.75f, 10, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_RUINS, "Barrow of the Lantern Knights", 32, 55, -2.45f, -1.55f, 9, false, false, OWC_TEMPERATE);
+    // Alderich — the Stillmoon shore (east / south-east)
+    canonPlace(OWS_CITY, "Alderhelm", 42, 68, -0.60f, 0.25f, 10, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_HARBOR, "Stormhaven", 55, 88, 0.00f, 0.80f, 10, false, true, OWC_TEMPERATE);
+    canonPlace(OWS_CITY, "Ironhold", 48, 78, 0.45f, 1.25f, 11, true, false, OWC_SNOW);
+    canonPlace(OWS_TOWN, "Thornwatch", 40, 66, 0.10f, 0.90f, 9, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_TOWN, "Ravensbridge", 32, 56, 0.25f, 1.05f, 9, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_TOWN, "Silverford", 34, 58, 0.65f, 1.45f, 9, false, true, OWC_TEMPERATE);
+    canonPlace(OWS_HARBOR, "Saltmere", 45, 72, 0.30f, 1.10f, 10, false, true, OWC_TEMPERATE);
+    canonPlace(OWS_TOWN, "Highcrag", 48, 78, 0.60f, 1.30f, 10, true, false, OWC_SNOW);
+    canonPlace(OWS_HAMLET, "Mirrormere", 36, 60, 0.70f, 1.40f, 9, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_HAMLET, "The Lamp Shore", 34, 56, 0.80f, 1.45f, 9, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_HAMLET, "Thornhollow", 36, 60, 0.40f, 1.20f, 9, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_HARBOR, "Hollow Quay", 55, 88, 0.20f, 1.00f, 10, false, true, OWC_TEMPERATE);
+    canonPlace(OWS_HAMLET, "Barrowgate", 36, 62, 0.85f, 1.45f, 7, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_RUINS, "Eastern Ford", 55, 85, 0.30f, 1.10f, 10, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_RUINS, "Velmora, the Mournstone Vault", 42, 68, 0.75f, 1.40f, 8, true, false, OWC_TEMPERATE);
+    canonPlace(OWS_CAVE, "The Embervein Deep Seal", 42, 68, 0.50f, 1.25f, 8, true, false, OWC_SNOW);
+    canonPlace(OWS_RUINS, "The Sunken Bell Depths", 32, 52, 0.40f, 1.15f, 10, false, true, OWC_TEMPERATE);
+    canonPlace(OWS_RUINS, "The Last Gate & Barrow Road", 38, 60, 1.00f, 1.50f, 6, false, false, OWC_TEMPERATE);
+    canonPlace(OWS_TOWER, "Third Drawer Vault", 36, 60, -0.45f, 0.45f, 9, false, false, OWC_TEMPERATE);
 }
 
 // Tidewell islands: three small, deliberately placed isles in the southern sea,

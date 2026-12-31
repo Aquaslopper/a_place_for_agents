@@ -414,6 +414,17 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         g.roomNpcSprite = NS_MERCHANT;
         g.roomNpcFace = FACE_SHOPKEEPER;
         g.roomNpcName = v.startVillage ? "Mira the Trader" : "Village Trader";
+        if (v.name == "Gullhaven") { room.title = "West Goods (declared and otherwise)"; g.roomNpcName = "Gullhaven Trader"; }
+        else if (v.name == "Stonebridge") { room.title = "Stonebridge Steelworks Stores"; g.roomNpcName = "Tolka Ironvein, Bridge-Warden"; }
+        else if (v.name == "Duskmere") { room.title = "Fenlight Stores"; g.roomNpcName = "Duskmere Boat-Wright"; }
+        else if (v.name == "Highspire") { room.title = "Star-Charts & Components"; g.roomNpcName = "Highspire Factor"; }
+        else if (v.name == "Emberwatch") { room.title = "Garrison Stores"; g.roomNpcName = "Emberwatch Quartermaster"; }
+        else if (v.name == "Thornrest") { room.title = "Thornrest Woodcraft"; g.roomNpcName = "Thornrest Warden Trader"; }
+        else if (v.name == "Aurenhold") { room.title = "Guilds' Row Sundries"; g.roomNpcName = "Guilds' Row Trader"; }
+        else if (v.name == "Alderhelm") { room.title = "Alderhelm Market Stores"; g.roomNpcName = "Market Reeve"; }
+        else if (v.name == "The Lamp Shore") { room.title = "Maren's Kiln"; g.roomNpcName = "Maren the Lampwright"; }
+        else if (v.name == "Hollow Quay") { room.title = "Nightscale Counting-House Stall"; g.roomNpcName = "Kerrin of the Quays"; }
+        else if (v.name == "Barrowgate") { room.title = "Watch Stores (no free trade south)"; g.roomNpcName = "Barrowgate Storekeeper"; }
 
         // Asymmetric L-shaped footprint: wide main hall + raised east armory wing + south foyer
         planFillFloor(sPlan, 2, 4, 13, 10, IC_FLOOR);
@@ -483,6 +494,26 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         g.roomNpcSprite = NS_MAYOR;
         g.roomNpcFace = FACE_INNKEEPER;
         g.roomNpcName = v.startVillage ? "Bren the Innkeep" : "Innkeeper";
+        if (v.name == "Aurenhold") { room.title = "The Lantern's Rest"; g.roomNpcName = "Old Bram"; }
+        else if (v.name == "Gullhaven") { room.title = "The Gull & Anchor"; g.roomNpcName = "Gull & Anchor Keeper"; }
+        else if (v.name == "Stonebridge") { room.title = "The Keystone"; g.roomNpcName = "Keystone Keeper"; }
+        else if (v.name == "Duskmere") { room.title = "The Fenlight"; g.roomNpcName = "Fenlight Keeper"; }
+        else if (v.name == "Highspire") { room.title = "The Falling Star"; g.roomNpcName = "Falling Star Keeper"; }
+        else if (v.name == "Thornrest") { room.title = "The Guests' Longhouse"; g.roomNpcName = "Longhouse Keeper"; }
+        else if (v.name == "Emberwatch") { room.title = "The Last Wall"; g.roomNpcName = "Last Wall Keeper"; }
+        else if (v.name == "Alderhelm") { room.title = "The Gilded Tree"; g.roomNpcName = "Gilded Tree Keeper"; }
+        else if (v.name == "Stormhaven") { room.title = "The Sea-Lord's Rest"; g.roomNpcName = "Sea-Lord's Rest Keeper"; }
+        else if (v.name == "Ironhold") { room.title = "The Deep Anvil Inn"; g.roomNpcName = "Deep Anvil Keeper"; }
+        else if (v.name == "Thornwatch") { room.title = "The Holt's Edge"; g.roomNpcName = "Wardens' Guest-Keeper"; }
+        else if (v.name == "Ravensbridge") { room.title = "The Silverflow Inn"; g.roomNpcName = "Silverflow Keeper"; }
+        else if (v.name == "Silverford") { room.title = "The Toll-Bridge Inn"; g.roomNpcName = "Toll-Bridge Keeper"; }
+        else if (v.name == "Saltmere") { room.title = "The Saltpan Inn"; g.roomNpcName = "Saltpan Keeper"; }
+        else if (v.name == "Highcrag") { room.title = "The Weighhouse Inn"; g.roomNpcName = "Weighhouse Keeper"; }
+        else if (v.name == "Mirrormere") { room.title = "The Still Water Rest"; g.roomNpcName = "Still Water Keeper"; }
+        else if (v.name == "The Lamp Shore") { room.title = "Hearthkeepers' Rest House"; g.roomNpcName = "Hearthkeeper Bess"; }
+        else if (v.name == "Thornhollow") { room.title = "The Charcoal-Burners' Hearth"; g.roomNpcName = "Charcoal Hearthkeeper"; }
+        else if (v.name == "Hollow Quay") { room.title = "Quay Sheds (no licensed inn)"; g.roomNpcName = "Kerrin of the Quays"; }
+        else if (v.name == "Barrowgate") { room.title = "The Last Gate Rest"; g.roomNpcName = "Last Gate Keeper"; }
 
         // West tavern & reception hall
         planFillFloor(sPlan, 2, 4, 14, 10, IC_FLOOR);
@@ -554,6 +585,15 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         g.roomNpcSprite = NS_PRIEST;
         g.roomNpcFace = FACE_ELDER;
         g.roomNpcName = v.startVillage ? "Brother Osric" : "Sanctuary Keeper";
+        if (v.name == "Aurenhold") { room.title = "Temple of Aurel"; g.roomNpcName = "Mother Sella"; }
+        else if (v.name == "Gullhaven") { room.title = "Shrine of Mora"; g.roomNpcName = "Mora Priest"; }
+        else if (v.name == "Duskmere") { room.title = "Temple of Mora (marsh rite)"; g.roomNpcName = "Mora Marsh-Priest"; }
+        else if (v.name == "Alderhelm") { room.title = "Sanctum of Solvar"; g.roomNpcName = "High Matron Elira"; }
+        else if (v.name == "Stormhaven") { room.title = "Shrine of Thalor"; g.roomNpcName = "Thalor Priest"; }
+        else if (v.name == "Mirrormere" || v.name == "The Lamp Shore") { room.title = "Shrine of Mira"; g.roomNpcName = "Maren the Lampwright"; }
+        else if (v.name == "Ravensbridge") { room.title = "Hearth of Hesta"; g.roomNpcName = "Hearthkeeper Bess"; }
+        else if (v.name == "Barrowgate") { room.title = "Shrine of Mira (road-weary)"; g.roomNpcName = "Gate Shrine Keeper"; }
+        else if (v.name == "Ironhold" || v.name == "Highcrag") { room.title = "Shrine of Varr the Anvil"; g.roomNpcName = "Varr Shrine Keeper"; }
 
         // Narrow raised marble chancel apse in the north
         planFillFloor(sPlan, 5, 3, 15, 5, IC_FLOOR_ALT);
@@ -820,6 +860,11 @@ void roomBuild(Room& room, const Building& b, const Village& v) {
         g.roomNpcSprite = NS_SMITH;
         g.roomNpcFace = FACE_SMITH;
         g.roomNpcName = v.startVillage ? "Bram the Mechanic" : "Master Smith";
+        if (v.name == "Aurenhold") { room.title = "Dawnbrand Smithy"; g.roomNpcName = "Master Khaz"; }
+        else if (v.name == "Stonebridge") { room.title = "Ironvein Steelworks"; g.roomNpcName = "Master Tolka Ironvein"; }
+        else if (v.name == "Ironhold") { room.title = "The Deep Anvil"; g.roomNpcName = "Dorn, Keeper of the Deep Anvil"; }
+        else if (v.name == "Emberwatch") { room.title = "Marcher Ash-Steel Forge"; g.roomNpcName = "Garrison Smith"; }
+        else if (v.name == "Highcrag") { room.title = "Weighhouse Forge"; g.roomNpcName = "Weighhouse Smith"; }
 
         // Main anvil workshop + recessed north hearth bay + east quench nook
         planFillFloor(sPlan, 2, 4, 16, 9, IC_FLOOR);
@@ -1128,6 +1173,9 @@ void enterBuilding(int buildingIndex) {
     if (g.village.startVillage) {
         g.shopTitle = "Mira's Pit Parts";
         g.innTitle  = "The Sleeping Stag";
+    } else if (apfa::canonPlaceForName(g.village.name)) {
+        g.shopTitle = g.room.title;
+        g.innTitle  = g.room.title;
     } else {
         g.shopTitle = g.village.name + " Sundries";
         g.innTitle  = g.village.name + " Inn";
@@ -1170,21 +1218,70 @@ static void talkToKeeper() {
     DialogAction act = DLG_NONE;
     if (g.room.kind == ROOM_SHOP) {
         g.shopForge = false;
-        lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Steel, salves, and sundries. Buying or selling?\"" });
+        const char* shopLine = "\"Steel, salves, and sundries. Buying or selling?\"";
+        if (g.village.name == "Stonebridge") shopLine = "\"Ironvein steel, ropework, mountain outfitting. Tolls counted twice.\"";
+        else if (g.village.name == "Duskmere") shopLine = "\"Fen lamp-oil and poultices. Channels shift; guides know safe water.\"";
+        else if (g.village.name == "The Lamp Shore") shopLine = "\"Clay Veil lamps and kiln-fired wicks. A name over every flame.\"";
+        else if (g.village.name == "Hollow Quay") shopLine = "\"Manifests come in blank here. Figures only, if you please.\"";
+        else if (g.village.name == "Barrowgate") shopLine = "\"Grain, salt pork, oil, iron. No free trade south of the gate.\"";
+        lines.push_back({ g.roomNpcFace, g.roomNpcName, shopLine });
         act = DLG_SHOP;
     } else if (g.room.kind == ROOM_FORGE) {
         g.shopForge = true;
         g.shopTitle = g.room.title;
-        lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Ore, ash and honest work. Weapons and armour, if you've the coin.\"" });
+        const char* forgeLine = "\"Ore, ash and honest work. Weapons and armour, if you've the coin.\"";
+        if (g.village.name == "Ironhold") forgeLine = "\"Same forge-fire, three shades greyer since Fademoon. Weigh twice.\"";
+        else if (g.village.name == "Stonebridge") forgeLine = "\"Steel weighed twice, coin counted twice. The audit clause has teeth.\"";
+        else if (g.village.name == "Aurenhold") forgeLine = "\"Dawnbrand work. It cuts wards, golem-stone, and excuses.\"";
+        lines.push_back({ g.roomNpcFace, g.roomNpcName, forgeLine });
         act = DLG_SHOP;
     } else if (g.room.kind == ROOM_INN) {
         char buf[128];
         snprintf(buf, sizeof(buf), "\"A warm bed's %d gil, blankets included. Care to stay the night?\"", g.innCost);
         lines.push_back({ g.roomNpcFace, g.roomNpcName, buf });
+        if (g.village.name == "The Lamp Shore")
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Straw pallets. Speak your names at the threshold, and they stay with the house.\"" });
+        else if (g.village.name == "Hollow Quay")
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"No licensed inn on this quay - sheds, ship crews, and the counting-house.\" " });
+        else if (g.village.name == "Barrowgate")
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Watch beds. The gate is barred at dusk, as it has been nineteen years.\" " });
         act = DLG_INN;
     } else if (g.room.kind == ROOM_TEMPLE) {
-        lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Catch your breath and steady your hands. Let me tend your wounds.\"" });
-        act = DLG_TEMPLE;
+        auto& cs = g.canon;
+        // Canon temple words are written in canon.cpp (canonTempleDialog).
+        int templeReward = 0, templeQuest = -1;
+        bool templeDone = false;
+        const auto clines = apfa::canonTempleDialog(cs, g.roomNpcFace, g.roomNpcName,
+                                                    templeReward, templeDone, templeQuest);
+        if (!clines.empty()) {
+            for (const auto& cl : clines)
+                lines.push_back({ cl.face, cl.speaker, cl.text });
+            if (templeDone && templeQuest >= 0) {
+                g.gil += templeReward;
+                g.eventLog.push_back(std::string("Commission complete: ") +
+                                     apfa::canonQuestDef(templeQuest).title);
+                playSoundIf(g.assets.chime);
+            }
+            act = DLG_TEMPLE;
+        } else if (g.village.name == "Aurenhold") {
+            lines.push_back({ g.roomNpcFace, g.roomNpcName,
+                "\"The First Flame burns lower by the month, and no living royal name will be spent at a wick.\" " });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Let me tend your wounds. Figures first, sentences attributed.\"" });
+            act = DLG_TEMPLE;
+        } else if (g.village.name == "The Lamp Shore" || g.village.name == "Mirrormere") {
+            lines.push_back({ g.roomNpcFace, g.roomNpcName,
+                "\"One of forty-three lamps burned grey and drifted south against the current. Tobin's lamp. We do not surrender it.\" " });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Let me tend your wounds. A name over every wick here - entered, and kept.\"" });
+            act = DLG_TEMPLE;
+        } else if (g.village.name == "Alderhelm") {
+            lines.push_back({ g.roomNpcFace, g.roomNpcName,
+                "\"A name is not fuel. It is entered, bound, and kept until the debt is paid.\"" });
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Let me tend your wounds.\"" });
+            act = DLG_TEMPLE;
+        } else {
+            lines.push_back({ g.roomNpcFace, g.roomNpcName, "\"Catch your breath and steady your hands. Let me tend your wounds.\"" });
+            act = DLG_TEMPLE;
+        }
     } else if (g.roomNpcFace == FACE_ELDER && g.villageLoaded && g.village.startVillage) {
         uint32_t sd = g.worldSeed;
         if (g.quests[QUEST_CROWN].state == QS_DONE) {
