@@ -200,7 +200,8 @@ void atlasJournalDraw(float ox, float oy) {
         toScreen(static_cast<float>(s.tx), static_cast<float>(s.ty), sx, sy);
         if (sx < px + 3 || sx > px + pw - 3 || sy < py + 3 || sy > py + ph - 3) continue;
         bool story = s.isStartTown || s.isBossCastle || s.isStartCavern ||
-                     s.isLocketSite || s.isTowerSite || s.tideIslandIdx >= 0;
+                     s.isLocketSite || s.isTowerSite || s.tideIslandIdx >= 0 ||
+                     s.name == "Alderhelm" || s.name == "Aurenhold";
         bool settlement = apfa::owIsSettlement(s.type);
         if (settlement) {
             DrawRectangle(static_cast<int>(sx) - 2, static_cast<int>(sy) - 2, 5, 5,

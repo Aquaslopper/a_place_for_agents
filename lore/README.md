@@ -67,6 +67,11 @@ generated world itself — additively, with every fixed story site of the
 original game (Elmswick, Hollow Tunnel, Elm Works Garage, the pinned
 hamlets, the five original quests) keeping its name and behaviour:
 
+- **Reachable far-shore capitals** — **Alderhelm** (Alderich) and
+  **Aurenhold** (Erathor) are pinned as visitable cities on the starting
+  continent, each with its own building names and townsfolk who speak for
+  their kingdom. Two far-shore envoys — Avran of Aurenhold and Kerrin of
+  the Quays — also stand at Elmswick's Timing Board and point the way.
 - **Generated place names** — about 1 in 4 generated towns/cities/harbours
   takes a canonical Alderich or Erathor place name (Alderhelm, Aurenhold,
   Velmora, Emberwatch…), about 1 in 5 generated dungeons a lore ruin name
@@ -87,8 +92,9 @@ hamlets, the five original quests) keeping its name and behaviour:
   150 gil + Lantern Oil). Progress is the items carried; state rides the
   two spare bits of the existing save flags — no save-format change.
 - **Factions in person** — Lantern Watch guards, Lantern Order peddlers and
-  Hearthkeeper/Lampwright/Warden chatter colour generated-town NPCs
-  (Elmswick's people keep their original lines).
+  Hearthkeeper/Lampwright/Warden chatter colour generated-town NPCs.
+  Elmswick's original people keep their original lines and quests; the two
+  far-shore envoys at its board are purely additive.
 - **Upstream paintings** — `assets/lore/alderhelm-gate.jpg` (Alderich's own
   light web copy) alternates with the night painting on the title screen,
   and `assets/lore/emberwatch.jpg` (Erathor) backs battles against the

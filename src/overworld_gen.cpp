@@ -1403,6 +1403,14 @@ void planStartSites(Region& R, std::uint32_t seed, Rng& rng,
               -86, -86, 86, 86);
     }
 
+    // Far-shore gateways (additive lore layer): the Alderich and Erathor
+    // capitals are always reachable from the starting vale, on the overview
+    // map, and distinct from Elmswick and the pinned hamlets above.
+    place(OWS_CITY, "Alderhelm", 38, 54, -0.85f, -0.25f, 24, false, false,
+          -86, -86, 86, 86);
+    place(OWS_CITY, "Aurenhold", 38, 54, 2.45f, 3.00f, 24, false, false,
+          -86, -86, 86, 86);
+
     // Outlying story errands & nearby adventure dungeons scattered around the vale.
     place(OWS_TEMPLE, "Shrine of the Vale", 18, 46, 0.55f, 2.45f, 9, false, false,
           -52, 0, 62, 66);

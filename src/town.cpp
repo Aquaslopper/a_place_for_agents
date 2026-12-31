@@ -257,6 +257,36 @@ static std::string compassDir(int dx, int dy) {
     return s;
 }
 
+// Far-shore capitals (additive lore layer): Alderhelm and Aurenhold speak
+// with their own realm's voice instead of the generic paddock chatter.
+static const char* farShoreTownLine(const std::string& townName, apfa::TownNpcArchetype arch) {
+    if (townName == "Alderhelm") {
+        switch (arch) {
+            case apfa::TNPC_ELDER:
+                return "Welcome to Alderhelm. The Hall of the Sun keeps King Aldric IV's tally; the Iron Crown is lost, and Velmora's dead muster under a grey crown.";
+            case apfa::TNPC_GUARD:
+                return "Ward of the True Word watch. No name is spent unasked - and no grey flame passes uncounted.";
+            case apfa::TNPC_MERCHANT:
+                return "Hollow Quay goods, Embervein iron and Nightscale whispers - for coin, kind, or a name entered in the roll.";
+            default:
+                return "Thornwood's debt stands entered in the Rune, the Embervein seam stays sealed, and the Far Lantern leans west at dusk.";
+        }
+    }
+    if (townName == "Aurenhold") {
+        switch (arch) {
+            case apfa::TNPC_ELDER:
+                return "Welcome to Aurenhold. Queen-Regent Elira holds the regency while King Therion II is missing and the Dimming takes our lamps.";
+            case apfa::TNPC_GUARD:
+                return "Lantern Watch. We count the lit streets and the dark ones; lately the dark list is longer.";
+            case apfa::TNPC_MERCHANT:
+                return "Lantern oil, wicks and moth-ledgers fresh from the Lantern Quarter - the Order counts every flame.";
+            default:
+                return "Sixty-one lamps climb the mountain road. The sixty-second, below the stair down and west, is still unbuilt.";
+        }
+    }
+    return nullptr;
+}
+
 // Pier fishing (not saved): 0 idle, 1 line cast and waiting, 2 rod swinging (click now).
 static int sFishPhase = 0;
 static float sFishT = 0.0f, sFishWait = 0.0f;
@@ -314,6 +344,18 @@ static void talkToTownNpc(LiveTownNpc& n) {
         g.dialogReturn = MODE_TOWN;
         startDialog(lines, act);
         return;
+    }
+
+    // ---- Far-shore capitals ---------------------------------------------------
+    // Alderhelm / Aurenhold are visitable generated towns; their people name
+    // their own kingdoms rather than the generic highway chatter below.
+    if (!t.isStartTown) {
+        if (const char* line = farShoreTownLine(t.name, n.spec.archetype)) {
+            lines.push_back({ n.faceId, n.spec.name, line });
+            g.dialogReturn = MODE_TOWN;
+            startDialog(lines, DLG_NONE);
+            return;
+        }
     }
 
     // ---- Elmswick Paddock crew & story NPCs ----------------------------------
@@ -419,6 +461,48 @@ static void talkToTownNpc(LiveTownNpc& n) {
             }
             g.dialogReturn = MODE_TOWN;
             startDialog(lines, DLG_RECRUIT_PIP);
+            return;
+        }
+        // Far-shore envoys by the Timing Board (additive lore layer). They do
+        // not touch the five Elmswick quests; they put faces and directions
+        // to the two kingdoms in the opening town itself.
+        if (n.spec.name == "Avran of Aurenhold" || n.spec.name == "Kerrin of the Quays") {
+            const bool avran = n.spec.name == "Avran of Aurenhold";
+            std::vector<apfa::OwSiteInfo> farSites;
+            apfa::owSitesInRectCached(g.worldSeed, -125, -125, 125, 125, farSites);
+            std::string alderDir = "along the far-shore roads";
+            std::string aurenDir = "along the far-shore roads";
+            int alderD2 = 1 << 28, aurenD2 = 1 << 28;
+            for (const auto& s : farSites) {
+                if (s.type != apfa::OWS_CITY) continue;
+                int d2 = s.tx * s.tx + s.ty * s.ty;
+                if (s.name == "Alderhelm" && d2 < alderD2) {
+                    alderD2 = d2;
+                    alderDir = compassDir(s.tx, s.ty);
+                }
+                if (s.name == "Aurenhold" && d2 < aurenD2) {
+                    aurenD2 = d2;
+                    aurenDir = compassDir(s.tx, s.ty);
+                }
+            }
+            char buf[260];
+            if (avran) {
+                lines.push_back({ n.faceId, n.spec.name,
+                    "Avran of Aurenhold, Lantern Order keeper. I carried a lantern of the Lantern Quarter west across the sea - and the Grey Gull's light reached this board before any answer did." });
+                std::snprintf(buf, sizeof(buf),
+                    "Erathor counts its lamps through the Dimming. Aurenhold lies %s of Elmswick; Menu -> Quest -> CODEX holds its people, factions and creatures.",
+                    aurenDir.c_str());
+                lines.push_back({ n.faceId, n.spec.name, buf });
+            } else {
+                lines.push_back({ n.faceId, n.spec.name,
+                    "Kerrin of the Quays, Nightscale broker of the Hollow Quay. Alderich prices a question as carefully as a cargo." });
+                std::snprintf(buf, sizeof(buf),
+                    "Alderhelm lies %s under King Aldric IV's Hall of the Sun. The Grey Lamp Vigil errand is pinned on this board if your pack carries hearth coal.",
+                    alderDir.c_str());
+                lines.push_back({ n.faceId, n.spec.name, buf });
+            }
+            g.dialogReturn = MODE_TOWN;
+            startDialog(lines, DLG_NONE);
             return;
         }
         if (n.spec.archetype == apfa::TNPC_ELDER) {

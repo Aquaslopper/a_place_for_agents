@@ -68,6 +68,30 @@ std::pair<int, int> footprintForKind(TownBuildingKind k) {
 }
 
 std::string buildingLabel(TownBuildingKind k, const std::string& townName, bool isStartTown, int houseIdx) {
+    // Far-shore capitals (additive lore layer): their civic buildings carry
+    // Alderich / Erathor names instead of the generic paddock labels.
+    if (!isStartTown && townName == "Alderhelm") {
+        switch (k) {
+            case TB_SHOP:   return "Hall of the Sun Market";
+            case TB_INN:    return "Silverflow Inn";
+            case TB_SMITHY: return "Embervein Forge";
+            case TB_TEMPLE: return "Sanctum of the True Word";
+            case TB_MANOR:  return "Council of Free Houses";
+            case TB_CASTLE: return "Hall of the Sun";
+            default:        return "Free House Lodging";
+        }
+    }
+    if (!isStartTown && townName == "Aurenhold") {
+        switch (k) {
+            case TB_SHOP:   return "Lantern Quarter Oil & Wick";
+            case TB_INN:    return "First Flame Inn";
+            case TB_SMITHY: return "Ironkin Forge";
+            case TB_TEMPLE: return "Temple of Aurel";
+            case TB_MANOR:  return "Crown Ledger Office";
+            case TB_CASTLE: return "Regent's Palace";
+            default:        return "Lampwright Lodging";
+        }
+    }
     switch (k) {
         case TB_SHOP:   return isStartTown ? "Mira's Pit Parts" : (townName + " Parts Counter");
         case TB_INN:    return isStartTown ? "Apex Lodge & Inn" : (townName + " Driver Lodge");
@@ -1079,6 +1103,11 @@ static void buildRoyalCitadelCity(TownDef& t, const OwSiteInfo& site, Rng& rng) 
         addNpc(TNPC_FERRYMAN, mainX + 2, t.h - 5, 4, 4, "Ferryman Bel");
         addNpc(TNPC_CHILD,    mainX - 4, mainY, 6, -1, "Pip");
         addNpc(TNPC_MERCHANT, mainX + 5, mainY, 4, -1, "Peddler");
+        // Far-shore envoys at the Timing Board (additive lore layer): the
+        // Alderich and Erathor worlds are met in person in Elmswick, while
+        // its original people keep their own lines and quests.
+        addNpc(TNPC_MERCHANT, 36, 38, 4, -1, "Avran of Aurenhold");
+        addNpc(TNPC_VILLAGER, 38, 38, 5, -1, "Kerrin of the Quays");
     } else {
         addNpc(TNPC_MERCHANT, mainX - 4, mainY + 1, 4, -1, "Market Vendor");
         addNpc(TNPC_MERCHANT, 58, 47, 4, -1, "Silk Merchant");

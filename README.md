@@ -64,6 +64,8 @@ On top of the game's own lore sits a browsable codex of two further
 kingdoms — **Alderich** and its rival across the western sea, **Erathor** —
 vendored in [`lore/`](lore/README.md) and readable in-game under
 **Menu → Quest → CODEX**. The lore also reaches the generated world:
+**Alderhelm** and **Aurenhold** are visitable far-shore capitals on the
+starting continent (with far-shore envoys in Elmswick pointing the way),
 canonical place/ruin names for some generated sites, three lore consumables
 and six lore creatures, noticeboard errands, faction-flavoured townsfolk,
 and two upstream paintings (title screen + lore battles). Fixed story sites
