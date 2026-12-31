@@ -188,10 +188,9 @@ struct CanonStoryChapter {
     std::vector<std::string> opening; // lines spoken as the chapter begins
 };
 
-// Loads assets/story/canon_story.txt (the shipped game data file holding
-// every canon word). Called lazily on first story/dialogue use; returns
-// true when the file was found and parsed.
-bool canonLoadStoryData();
+// Loads assets/story/canon_codex.txt (the shipped codex data file).
+// Called lazily on first codex use; returns true when it was found and
+// parsed. The story dialogue itself is written literally in canon.cpp.
 bool canonLoadStoryData();
 
 // Codex entries loaded from assets/story/canon_codex.txt: the combined

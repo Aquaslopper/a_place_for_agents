@@ -161,9 +161,10 @@ distinct-site tallies, grey-flame count).
   shipped story data (below).
 - `src/overworld_gen.cpp` — hand-placed canon towns/dungeons in the start
   continent (Brinemere renames the colliding inner-ring hamlet).
-- `assets/story/canon_story.txt` — every canon word the player reads or
-  hears: prologue, the nine chapter narrations/objectives/openings, all
-  giver scripts, temple lines and the epilogue, loaded at runtime.
+- `src/canon.cpp` (story section) — every canon word the player reads or
+  hears, written literally in the code: prologue, the nine chapter
+  narrations/objectives/openings (`kStory`), all giver scripts
+  (`kScripts`), temple lines and the epilogue.
   `assets/story/canon_codex.txt` — 848 codex entries brought in from
   both lore repositories (every chronicle, tale, atlas, codex volume,
   reckoning and JSON dataset of Alderich and Erathor, excluding only

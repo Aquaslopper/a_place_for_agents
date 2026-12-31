@@ -333,36 +333,139 @@ void canonQuestComplete(CanonState& s, int questId, bool& outSealedWard) {
     for (int i = 0; i < CQ_COUNT; ++i) canonQuestOffer(s, i);
 }
 
-// ------------------------------------------------------------ story data
-// Every canon word the player reads or hears - prologue, chapter
-// narration/objectives/openings, all nine giver scripts, temple lines,
-// epilogue - lives in the shipped game data file
-// assets/story/canon_story.txt and is loaded here at runtime. This file
-// keeps only the systems logic (quest chain, stages, payouts); it does
-// not contain story text and nothing is fetched or assembled from the
-// lore repositories. One campaign in nine chapters: the Dimming began
-// in 409 FY when the King entered the Dragonspire Barrow and was
-// officially only delayed; the tally-keeper carries figures between
-// the shores under the Ward of the True Word - figures may cross, a
-// living royal name may never be spent at a wick.
+// ------------------------------------------------------------ the story
+// One campaign in nine chapters. The Dimming began in 409 FY when the
+// King entered the Dragonspire Barrow and was officially only delayed;
+// by 412 the moths have left Aurenhold's streets, the Prince is under
+// the court's protection, Duke Cassian's vacancy petition waits for a
+// body nobody has, and every lamp on the mountain road burns an hour
+// behind its lighter. The tally-keeper (the player) carries figures
+// between the shores under the Ward of the True Word: figures may
+// cross, a living royal name may never be spent at a wick. Every line
+// spoken below is hand-written here, per giver and per stage; the
+// builders at the end of this section speak exactly these words.
 namespace {
 
-struct QuestScript {
-    std::vector<std::string> offer, progress, ready;
-    std::string done;
+const char* kPrologueText = "In 409 FY the King entered the Dragonspire Barrow, and the kingdom entered the Dimming. He is officially only delayed. By 412 the moths have left Aurenhold's streets, the Prince sits under the court's protection, and Duke Cassian's petition for a vacancy waits on a body nobody has. Across the sea, Alderich's chest reads zero and its three dead wardens stand bound in the Rune for names nobody will pay. Between the shores stands one road that still works: figures may cross it. A living royal name may never be spent at a wick. You are the tally-keeper who walks that road.";
+const char* kPrologueLines[2] = {
+    "\"Three years the King has been delayed, tally-keeper, and three years the lamps have burned an hour behind their lighters.\"",
+    "\"I am not asking you to find him. I am asking you to count - honestly, in figures, with no name spoken at any wick. Walk the lit roads for the Order. Mother Sella, Temple of Aurel.\"",
 };
-struct TempleLines {
-    std::vector<std::string> assessmentReady, sixtyReady, assessmentActive;
-    std::string heal;
+const char* kEpilogueText = "The sixty-first lamp burns an hour behind, and the sixty-second stands entered as owed - not spent, not borrowed, owed. The Ward holds on both shores: figures cross, names do not, and the road keeps its own counsel below the Barrow's mouth. Somewhere west and down, the stair continues, and the steadier hand has written nothing after it. The book is three years finding that out. The road up is kept. Count on.";
+const char* kEpilogueLines[2] = {
+    "\"The tally stands on both shores now: figures entered, the Ward sealed, no name spent - not Therion's, not Rowan's, not Aldric's.\"",
+    "\"What lies below the stair is not ours to buy. One lamp owed to the road, and owed honestly. The road keeps its own counsel now. Count on, tally-keeper.\"",
 };
 
-CanonStoryChapter gStory[CQ_COUNT];
-QuestScript gScripts[CQ_COUNT];
-TempleLines gTemple;
-std::string gPrologueText, gEpilogueText;
-std::vector<std::string> gPrologueLines, gEpilogueLines;
-bool gStoryLoaded = false;
-bool gStoryTried = false;
+const CanonStoryChapter kStory[CQ_COUNT] = {
+    { CQ_LAMP_WATCH,
+      "Chapter I - The Sixty-First Lamp",
+      "Aurenhold, 412 FY. Sixty-one lamps burn on the mountain road and every lighter is an hour late. Mother Sella of the Temple of Aurel hires you to walk three lit roads and bring back the count - figures only. The moths have left the streets. Walk the roads, and some of them remember their way back.",
+      "Walk three settlements or harbours. No name at any wick.",
+      { "\"The book counts honestly again - because you counted honestly.\"", "\"Now the south road needs the same honesty. Ansel keeps the Last Gate at Barrowgate, and his wagons are overdue.\"" } },
+    { CQ_SOUTHERN_CONVOY,
+      "Chapter II - The Southern Convoy",
+      "Barrowgate, the last town before the dead ground. Fourteen wagons went south in Frostmoon with grain, salt pork, oil, timber and Embervein iron under canvas. The gate bars at dusk and the ash-fires stand in ranks beyond it. Ansel pays in kind from the barns, because Alderhelm's chest reads zero. Count what the south still needs, not what it was promised.",
+      "Walk two settlements on the southern roads and tally the convoy's needs.",
+      { "\"Grain short, iron under canvas, and the count honest. The south eats a little longer.\"", "\"But your count raised a question the south cannot answer. Kerrin of the Quays at the Hollow Quay keeps the west count. She will want to hear yours.\"" } },
+    { CQ_WESTWARD_LAMPS,
+      "Chapter III - The Westward Lamps",
+      "The Hollow Quay, where the Nightscale's counting-house pays in escrow silver that Kerrin refuses. Grey flames lean west past the Grey Weed Meridian - heatless, against their current. Maren the Lampwright notches every one weekly at the Lamp Shore, and her notches have started to gather south, in order, toward something. Take a boat. Bring back figures, not sentences.",
+      "Reach a harbour by boat and bring back the westward grey-flame count.",
+      { "\"West counts agree with south counts, and both agree with Maren's stick.\"", "\"Go to the Lamp Shore yourself, tally-keeper. Tobin's grey lamp drifts against the current, and Maren is done counting it alone.\"" } },
+    { CQ_IRON_CROWN_ROAD,
+      "Chapter V - The Iron Crown Road",
+      "Velmora, the ruin on the Iron Crown's vault-road, under a grey crown of bone. The dead are in ranks and the ash-fires have turned west - they are going to meet something. Captain Dreya's charge is absolute: count the muster, and do not touch the Mournstone. The Crown bends loyalties only in living hands.",
+      "Enter the Velmora ruin. Count the muster. Touch nothing.",
+      { "\"Banners in ranks, and the fires turned west. The dead are going to meet something, tally-keeper.\"", "\"Something else is feeding on this road: hunger. Petra Vale keeps the Crown Ledger at Emberwatch, two months' grain against a very long winter. Go and count it. Counted twice.\"" } },
+    { CQ_LANTERN_OF_MIRA,
+      "Chapter IV - The Lantern of Mira",
+      "The Lamp Shore, where a name over every wick is entered, bound and kept - never spent. Maren's tally-stick notches gather south week by week, the way the moths vanished in Aurenhold, in order, toward something. One grey lamp - her Tobin's - drifts south against the current. Count the grey flames at a shrine of Mira, and you will see the river remembering the sea.",
+      "Visit a temple of the Veil lamps and count the grey flames.",
+      { "\"South. They gather south, tally-keeper. In order. Toward something.\"", "\"And something is mustering under Velmora's grey crown - Captain Dreya's Brothers are already dead under the gate. The Iron Crown road needs a count before it needs an army.\"" } },
+    { CQ_EMBERWATCH_CONVOY,
+      "Chapter VI - The Emberwatch Convoy",
+      "Emberwatch, the volcano garrison, holds the frontier's whole winter: two months' grain riding eight days from Stonebridge, every sack counted twice under the Toll Loan's audit clause. The Crown Ledger for 412 FY is solvent on the year and short 13,840 lanterns in the winter. Petra Vale's strongbox key is heavier than any sword. Audit the count like an Ironkin.",
+      "Walk the grain road to a deep city of the ash marches.",
+      { "\"Sacks, stores, days of grain - counted like an Ironkin. The winter shortfall just got smaller.\"", "\"Now bring me the figures the High Assize has been waiting three years to refuse. Three grey flames, leaning west, at harbours and ruins. No name. A count.\"" } },
+    { CQ_ASSESSMENT,
+      "Chapter VII - The Assessor's Figures",
+      "The High Assize sits un-summoned. Duke Cassian's vacancy petition wants a body; Rowan's name is struck as evidence, and so is his touch, and so is any fresh royal name the Duke's proctor dreams up. The Prince stays under the court's protection while the road keeps its own counsel. Sight three grey flames leaning west and bring figures to a temple road - figures the inquiry can admit because there is no name in them to object to.",
+      "Sight three grey flames leaning west. Figures only.",
+      { "\"Three leaning west, entered for the inquiry, objected to by nobody - because there is no name in it.\"", "\"One seal remains, and it must be set on both shores. Tola Renwick keeps the Tally at Alderhelm. The Rune still owes for three bound names. Go and seal the Ward, tally-keeper - figures only, never a name burned for fuel.\"" } },
+    { CQ_A_NAME_NOT_SPENT,
+      "Chapter VIII - A Name Not Spent",
+      "Alderhelm, where the Thornwood debt stands bound in the Rune of Aldur for three names - Elowen, Bram and Serrick - eighteen hundred Crowns unpaid, because a name is entered, bound and kept until the debt is paid, never burned for fuel. With the westward figures and Mira's tallies in hand, seal the Ward at any temple: the article both shores can sign, because it spends nothing. No rival wording seated as authority. No living royal name as evidence. Figures only, bound in the Rune until the debt is paid.",
+      "With the westward count and Mira's lantern tallied, seal the Ward at a temple.",
+      { "\"Read against the Decree, the oath and the sealed tally - it stands.\"", "\"But the book in Aurenhold writes an hour before dusk in a steadier hand than any clerk's, and tonight the page stands with no fuel entered under it. The sixty-second lamp is waiting, tally-keeper.\"" } },
+    { CQ_SIXTY_SECOND_LAMP,
+      "Chapter IX - The Sixty-Second Lamp",
+      "Below the Dragonspire Barrow's mouth a stair goes down and west. The sixty-first lamp burns an hour behind; the sixty-second page stands blank, with no fuel entered under it - not oil, not wick, not name. Descend the deep ruin on the Barrow stair's road. Light no lamp with a name. Enter the unbuilt lamp as owed: one lamp owed to the road. The road does not end at the Barrow's mouth; the book has been three years finding that out.",
+      "Descend a deep ruin on the Barrow stair's road. Light no lamp with a name.",
+      { "\"...entered as owed. Not spent, not borrowed. Owed.\"", "\"The page stays lit. The road up is kept, and the stair down-and-west is entered.\"" } },
+};
+
+struct QuestScript {
+    const char* offer[3];
+    const char* progress[2];
+    const char* ready[3];
+    const char* done;
+};
+
+const QuestScript kScripts[CQ_COUNT] = {
+    { { "\"Tally-keeper. You have come a long way for a count, so I will give you a true one.\"", "\"Sixty-one lamps burn on the mountain road, and every one is entered in our book. Walk three lit roads for me - three settlements or harbours - and carry the count back. Figures only.\"", "\"No name spoken at any wick. That is the price, and it is not negotiable. Two hundred and forty gil when the tally stands.\"" },
+      { "\"The book counts %d of three. I can hear the moths returning to streets that had forgotten them.\"", "\"Keep walking the lit roads. When the third is entered, bring the figures to me - not a sentence, not a prayer. Figures.\"" },
+      { "\"Three roads. Let me see the notches... Yes. The Order's count is honest again.\"", "\"You carried a true tally and spent nothing you had no right to spend. Two hundred and forty gil.\"", "\"The sixty-first lamp burns an hour behind its lighter now. We will speak of the sixty-second when the road asks.\"" },
+      "\"The tally stands in the book, in two hands. Whatever writes the second hand has not yet written your name. Good.\"" },
+    { { "\"Barrowgate, tally-keeper. Gate barred at dusk, ash-fires in ranks beyond it. You are just in time.\"", "\"Fourteen wagons went south in Frostmoon - grain, salt pork, oil, timber, and Embervein iron under canvas. Walk two settlements on this road and learn what the convoy still needs.\"", "\"We pay in kind from the barns, not from a chest that reads zero. Three hundred and sixty gil in warrant when you report.\"" },
+      { "\"Your tally so far: %d of two. The watch-roll is the south's only messenger when the riders stop coming - be a good messenger.\"", "\"Grain, salt pork, oil, iron. Count what is missing, not what is promised.\"" },
+      { "\"Let me read it back to you... grain short, oil short, iron under canvas and counted twice. This book can use that.\"", "\"Three hundred and sixty gil in warrant, and your name spoken for at the gate fire. That is more than coin.\"", "\"Bar the gate behind you. The dead do not come over it. They stand and look, which is worse.\"" },
+      "\"The convoy eats because somebody counted. Walk south again when the road needs it.\"" },
+    { { "\"Kerrin of the Quays. You have the look of someone the Hand has already priced. Sit. Mind the scale.\"", "\"Maren notches every grey flame weekly at the Lamp Shore. I need the west count: take a boat to a harbour and bring back how many flames burn grey, heatless, or against their current.\"", "\"Figures only - nothing phrased as law. The Hand's escrow silver stays in its drawer; you will be paid in kind, worth more. Four hundred and eighty gil.\"" },
+      { "\"Still counting? Grey flames lean west on this shore too. %d counted so far - I need the harbour tally.\"", "\"Count dark streets. Count lamps. Bring me numbers I can enter without blushing.\"" },
+      { "\"Numbers, not sentences... Forty-three went adrift at the Veil, and one burned grey against the current. Your west road agrees.\"", "\"The Nightscale refuses its own silver and pays in kind. Four hundred and eighty gil - and one lamp payable west, entered against the Hand.\"", "\"Keep the count honest and the silence will have to buy its own ink.\"" },
+      "\"The tally stands. If the far lantern leans west again, we will hear of it first.\"" },
+    { { "\"Captain Dreya, Iron Brotherhood. Sword and shield to the highest bidder - but this one is not for hire. It is a charge.\"", "\"The Iron Crown is lost on the Vault road at Velmora, under a grey crown of bone. Enter that ruin and learn what musters below it. Two Brothers are already dead under our gate.\"", "\"One charge stands over the whole road: do not touch the Mournstone. Seven hundred gil when you come back with the muster counted.\"" },
+      { "\"No report yet. %d counted - the road or the ruin, either tells the truth sooner than the court does.\"", "\"If the banners are gathering, count banners. If the ash-fires have turned, say which way they face.\"" },
+      { "\"Read it aloud... Banners in ranks, and the fires turned west. The dead are going to meet something.\"", "\"Seven hundred gil, and the Brotherhood's respect - worth more, most winters. You did not touch the stone. Good.\"", "\"The Crown bends loyalties only in living hands. Keep your hands living.\"" },
+      "\"The muster is entered. Whatever gathers under Velmora, it is gathering westward now.\"" },
+    { { "\"Maren, Lampwright. Mind the kiln. Forty-three lamps went adrift at the Veil, and one of them is my Tobin's.\"", "\"Visit a shrine of Mira and count the grey flames for me. One burned grey and heatless, and drifted south against the current. Find where the grey ones gather.\"", "\"A name over every wick - entered, bound, and kept. Never spent. Five hundred and twenty gil for the count.\"" },
+      { "\"%d counted. My tally-stick notches gather south, week by week, the way the moths vanished in Aurenhold. In order. Toward something.\"", "\"Count them at the shrine. Grey flame, heatless flame, flame against its current - notch each one.\"" },
+      { "\"Let me feel the notches... south. They gather south, tally-keeper, the way a river gathers before it remembers the sea.\"", "\"Five hundred and twenty gil, and clay from my kiln for your road. We do not surrender Tobin's lamp. Not to Alderhelm, not to anyone.\"", "\"Set a lamp adrift for me when you pass the water. A name spoken over it stays yours. That is the law here.\"" },
+      "\"The grey lamp drifts still. When it turns west, my stick will notch west first.\"" },
+    { { "\"Petra Vale, Keeper of the Crown Ledger, seconded to the eight-day road. The strongbox key is heavier than any sword.\"", "\"Emberwatch holds two months' grain against a very long winter, and every sack rides eight days from Stonebridge. Walk the convoy road to this city and audit the count.\"", "\"Every sack counted twice - the Toll Loan's audit clause has teeth. Six hundred and fifty gil, entered honestly.\"" },
+      { "\"%d counted. The garrison notices everything, tally-keeper. Especially shortages.\"", "\"Grain, oil, timber, letters home. Count them all, and count the stores again.\"" },
+      { "\"Sacks, stores, days of grain... You counted like an Ironkin. Tolka would approve, and she approves of nothing.\"", "\"Six hundred and fifty gil. The winter shortfall is thirteen thousand eight hundred and forty lanterns; your count just made it smaller.\"", "\"Tell the convoy road you passed. Doubled convoys get doubled respect.\"" },
+      "\"The ledger stands. Solvent on the year, starved in the winter - but counted.\"" },
+    { { "\"The High Assize sits un-summoned, and Duke Cassian's petition still wants a body nobody has. I want figures.\"", "\"Sight three grey flames leaning west - at harbours and ruins on the Erathor shore - and bring the count to any temple road. Not a name. A count.\"", "\"Rowan's name is struck as evidence, and so is his touch, and so is any fresh royal name the Duke's proctor dreams up. Five hundred and forty gil for figures only.\"" },
+      { "\"%d of three grey flames entered. The court keeps the Prince under its protection while the road keeps its own counsel.\"", "\"Harbours and ruins, west shore. One notch per flame, the way Maren cuts them.\"" },
+      { "\"Three leaning west. Entered for the inquiry, objected to by nobody's proctor - because there is no name in it to object to.\"", "\"Five hundred and forty gil. The vacancy remains unproven, tally-keeper. Your figures just helped keep it that way.\"", "\"One lamp owed to the road. Even the Assize can enter that much.\"" },
+      "\"The inquiry thanks you. Figures admitted; names refused. As it should be.\"" },
+    { { "\"Tola Renwick, Keeper of the Tally. The Thornwood debt stands bound in the Rune for three names - Elowen, Bram, and Serrick. Eighteen hundred Crowns, unpaid.\"", "\"You have the westward count and Mira's lantern tally. Now seal the Ward at any temple: figures only, entered and bound - never a name burned for fuel.\"", "\"A name is entered, bound, and kept until the debt is paid. Nine hundred gil, and the Rune keeps your name out of the fire.\"" },
+      { "\"%d counted toward the sealing. The Hand bought the first question; nobody buys the second.\"", "\"Bring the figures to a temple road, and speak no royal name at any wick on the way.\"" },
+      { "\"Read against the Decree, the oath, and the sealed tally... It stands. No rival wording seated as authority. No name spent.\"", "\"Nine hundred gil. So entered in the Rune of Aldur, and in the temple book across the sea: figures only.\"", "\"The three blank lines answer to Aldur alone. They will be filled by paying debts, tally-keeper - never by burning names.\"" },
+      "\"The Ward stands sealed. Our Crown holds by oath, not by flame. Remember that on both shores.\"" },
+    { { "\"The book opens itself, tally-keeper, and writes an hour before dusk in a steadier hand than any clerk's.\"", "\"The sixty-first lamp burns an hour behind now, and the sixty-second page stands with no fuel entered under it. Below the Barrow mouth a stair goes down and west.\"", "\"Descend that road. Light no lamp with a name. Enter the unbuilt lamp as owed - one lamp owed to the road. Twelve hundred gil.\"" },
+      { "\"%d counted. The stair below the dragon goes down and west, and the lamps behind you will go out as you descend. Walk on.\"", "\"Bring back the count, not a name. The road does not end at the Barrow's mouth. The book has been three years finding that out.\"" },
+      { "\"...entered as owed. Not spent, not borrowed. Owed. The steadier hand has written nothing after it, and that is its own answer.\"", "\"Twelve hundred gil, and the page stays lit. The sixty-first lamp is an hour behind; the sixty-second is owed, and owing is honest.\"", "\"Whoever keeps the road keeps it by counting. Count on, tally-keeper.\"" },
+      "\"The road up is kept, and the stair down-and-west is entered. Whose name? Not yours. Not anyone's.\"" },
+};
+
+const char* kTempleAssessmentReady[3] = {
+    "\"Three grey flames, leaning west. Petra's inquiry will enter them the way Maren notches them: one, two, three.\"",
+    "\"No fresh royal name is evidence - not Therion's, not Rowan's, not the Duke's invention. Five hundred and forty gil for the count.\"",
+    "\"The Prince stays under the court's protection. Let the road keep its own counsel.\"",
+};
+const char* kTempleSixtyReady[3] = {
+    "\"...entered as owed. The second hand wrote it an hour before we read it, and took nothing this time but the sound of thaw-water under ice.\"",
+    "\"One lamp owed to the road. Twelve hundred gil, and no name spent to earn them.\"",
+    "\"The stair goes down and west. What stands at its foot is not ours to buy.\"",
+};
+const char* kTempleAssessmentActive[2] = {
+    "\"The inquiry wants figures: %d of 3 grey flames leaning west. Harbours and ruins on the west shore - figures only.\"",
+    "\"Harbours and ruins, west shore. One notch per flame, the way Maren cuts them.\"",
+};
+const char* kTempleHeal = "\"Catch your breath and steady your hands. Let me tend your wounds.\"";
 
 const int kStoryChain[CQ_COUNT] = {
     CQ_LAMP_WATCH, CQ_SOUTHERN_CONVOY, CQ_WESTWARD_LAMPS, CQ_LANTERN_OF_MIRA,
@@ -385,6 +488,11 @@ int questIdNamed(const std::string& tok) {
     return -1;
 }
 
+// ---- codex data (assets/story/canon_codex.txt, loaded at runtime) ----
+std::vector<CanonCodexEntry> gCodex;
+bool gCodexLoaded = false;
+bool gCodexTried = false;
+
 std::string trimCopy(const std::string& s) {
     size_t a = 0, b = s.size();
     while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r')) ++a;
@@ -392,126 +500,55 @@ std::string trimCopy(const std::string& s) {
     return s.substr(a, b - a);
 }
 
-bool isValueKey(const std::string& k) {
-    return k == "title" || k == "objective" || k == "narration" || k == "text" ||
-           k == "shore" || k == "unlock" || k == "source" || k == "body";
-}
-bool isLinesKey(const std::string& k) {
-    return k == "lines" || k == "opening" || k == "offer" || k == "progress" ||
-           k == "ready" || k == "done" || k == "assessment_ready" ||
-           k == "sixty_ready" || k == "assessment_active" || k == "heal";
-}
-
-enum StorySection { SS_NONE, SS_PROLOGUE, SS_EPILOGUE, SS_CHAPTER, SS_QUEST, SS_TEMPLE, SS_CODEX };
-
-std::vector<CanonCodexEntry> gCodex;
-CanonCodexEntry gPendingCodex;
-bool gPendingCodexActive = false;
-
-void storyFinalizeCodex() {
-    if (gPendingCodexActive && !gPendingCodex.title.empty())
-        gCodex.push_back(gPendingCodex);
-    gPendingCodex = CanonCodexEntry{};
-    gPendingCodexActive = false;
-}
-
-void storyApplyValue(StorySection sec, int q, const std::string& key, const std::string& val) {
-    if (sec == SS_PROLOGUE && key == "text") gPrologueText = val;
-    else if (sec == SS_EPILOGUE && key == "text") gEpilogueText = val;
-    else if (sec == SS_CHAPTER && q >= 0) {
-        if (key == "title") gStory[q].title = val;
-        else if (key == "objective") gStory[q].objective = val;
-        else if (key == "narration") gStory[q].narration = val;
-    } else if (sec == SS_CODEX) {
-        if (key == "title") gPendingCodex.title = val;
-        else if (key == "shore") gPendingCodex.shore = val;
-        else if (key == "source") gPendingCodex.source = val;
-        else if (key == "body") gPendingCodex.body = val;
-        else if (key == "unlock") gPendingCodex.unlockQuest = questIdNamed(val);
-    }
-}
-
-void storyApplyLines(StorySection sec, int q, const std::string& key,
-                     const std::vector<std::string>& lines) {
-    if (lines.empty()) return;
-    if (sec == SS_PROLOGUE && key == "lines") gPrologueLines = lines;
-    else if (sec == SS_EPILOGUE && key == "lines") gEpilogueLines = lines;
-    else if (sec == SS_CHAPTER && q >= 0 && key == "opening") gStory[q].opening = lines;
-    else if (sec == SS_QUEST && q >= 0) {
-        if (key == "offer") gScripts[q].offer = lines;
-        else if (key == "progress") gScripts[q].progress = lines;
-        else if (key == "ready") gScripts[q].ready = lines;
-        else if (key == "done") gScripts[q].done = lines.front();
-    } else if (sec == SS_TEMPLE) {
-        if (key == "assessment_ready") gTemple.assessmentReady = lines;
-        else if (key == "sixty_ready") gTemple.sixtyReady = lines;
-        else if (key == "assessment_active") gTemple.assessmentActive = lines;
-        else if (key == "heal") gTemple.heal = lines.front();
-    }
-}
-
-bool parseStoryStream(std::istream& in) {
-    StorySection sec = SS_NONE;
-    int secQuest = -1;
-    std::string mode;                 // "", "value", "lines"
+bool parseCodexStream(std::istream& in) {
+    CanonCodexEntry pending;
+    bool active = false;
+    bool inEntry = false;
     std::string curKey, curValue;
-    std::vector<std::string> curLines;
-    auto flush = [&]() {
-        if (mode == "value") storyApplyValue(sec, secQuest, curKey, curValue);
-        else if (mode == "lines") storyApplyLines(sec, secQuest, curKey, curLines);
-        mode.clear(); curKey.clear(); curValue.clear(); curLines.clear();
+    auto flushValue = [&]() {
+        if (!active || curKey.empty()) return;
+        if (curKey == "title") pending.title = curValue;
+        else if (curKey == "shore") pending.shore = curValue;
+        else if (curKey == "source") pending.source = curValue;
+        else if (curKey == "body") pending.body = curValue;
+        else if (curKey == "unlock") pending.unlockQuest = questIdNamed(curValue);
+        curKey.clear(); curValue.clear();
     };
+    auto finalize = [&]() {
+        flushValue();
+        if (active && !pending.title.empty()) gCodex.push_back(pending);
+        pending = CanonCodexEntry{};
+        active = false; inEntry = false;
+    };
+    static const char* kKeys[] = { "title", "shore", "unlock", "source", "body" };
+    auto isKey = [](const std::string& k) {
+        return k == "title" || k == "shore" || k == "unlock" || k == "source" || k == "body";
+    };
+    (void)kKeys;
     std::string raw;
     while (std::getline(in, raw)) {
         const std::string line = trimCopy(raw);
         if (line.empty()) {
-            if (mode == "value" && !curValue.empty() &&
+            if (inEntry && !curValue.empty() &&
                 curValue.find("\n\n") == std::string::npos)
                 curValue += "\n\n";
             continue;
         }
         if (line[0] == '#') continue;
         if (line[0] == '@') {
-            flush();
-            std::string name = line.substr(1);
-            std::string arg;
-            const size_t sp = name.find_first_of(" \t");
-            if (sp != std::string::npos) { arg = trimCopy(name.substr(sp + 1)); name = name.substr(0, sp); }
-            if (sec == SS_CODEX) storyFinalizeCodex();
-            secQuest = questIdNamed(arg);
-            if (name == "prologue") sec = SS_PROLOGUE;
-            else if (name == "epilogue") sec = SS_EPILOGUE;
-            else if (name == "chapter") sec = SS_CHAPTER;
-            else if (name == "quest") sec = SS_QUEST;
-            else if (name == "temple") sec = SS_TEMPLE;
-            else if (name == "codex") { sec = SS_CODEX; gPendingCodex = CanonCodexEntry{}; gPendingCodexActive = true; }
-            else sec = SS_NONE;
+            finalize();
+            if (line == "@codex") { active = true; inEntry = true; }
             continue;
         }
-        if (line[0] == '"' && mode == "lines") { curLines.push_back(line); continue; }
-        // key=value ?
-        {
-            const size_t eq = line.find('=');
-            if (eq != std::string::npos) {
-                const std::string key = trimCopy(line.substr(0, eq));
-                if (isValueKey(key)) {
-                    flush();
-                    mode = "value"; curKey = key;
-                    curValue = trimCopy(line.substr(eq + 1));
-                    continue;
-                }
-            }
+        if (!active) continue;
+        const size_t eq = line.find('=');
+        if (eq != std::string::npos && isKey(trimCopy(line.substr(0, eq)))) {
+            flushValue();
+            curKey = trimCopy(line.substr(0, eq));
+            curValue = trimCopy(line.substr(eq + 1));
+            continue;
         }
-        // key: dialogue block?
-        if (line.back() == ':') {
-            const std::string key = trimCopy(line.substr(0, line.size() - 1));
-            if (isLinesKey(key)) {
-                flush();
-                mode = "lines"; curKey = key;
-                continue;
-            }
-        }
-        if (mode == "value") {
+        if (!curKey.empty()) {
             if (curValue.size() >= 2 && curValue.compare(curValue.size() - 2, 2, "\n\n") == 0)
                 curValue += line;
             else if (!curValue.empty())
@@ -520,26 +557,28 @@ bool parseStoryStream(std::istream& in) {
                 curValue = line;
         }
     }
-    flush();
-    storyFinalizeCodex();
-    return !gPrologueText.empty() || !gCodex.empty();
+    finalize();
+    return !gCodex.empty();
 }
 
-std::string storyFilePath() {
+std::string codexFilePath() {
     std::vector<std::string> candidates;
     if (const char* env = std::getenv("APFA_ASSETS_DIR")) {
         std::string d = env;
         if (!d.empty() && d.back() != '/') d += '/';
-        candidates.push_back(d + "story/canon_story.txt");
+        candidates.push_back(d + "story/canon_codex.txt");
     }
 #if defined(PLATFORM_WEB)
-    candidates.push_back("/assets/story/canon_story.txt");
+    candidates.push_back("/assets/story/canon_codex.txt");
 #endif
-    candidates.push_back("assets/story/canon_story.txt");
-    candidates.push_back("../assets/story/canon_story.txt");
+    candidates.push_back("assets/story/canon_codex.txt");
+    candidates.push_back("../assets/story/canon_codex.txt");
     {
         std::string app = GetApplicationDirectory();
-        if (!app.empty()) candidates.push_back(app + "assets/story/canon_story.txt");
+        if (!app.empty()) {
+            if (app.back() != '/') app += '/';
+            candidates.push_back(app + "assets/story/canon_codex.txt");
+        }
     }
     for (const std::string& c : candidates) {
         std::ifstream probe(c);
@@ -548,24 +587,14 @@ std::string storyFilePath() {
     return candidates.empty() ? std::string() : candidates.front();
 }
 
-void ensureStoryLoaded() {
-    if (gStoryTried) return;
-    gStoryTried = true;
-    const std::string path = storyFilePath();
+void ensureCodexLoaded() {
+    if (gCodexTried) return;
+    gCodexTried = true;
+    const std::string path = codexFilePath();
     if (path.empty()) return;
     std::ifstream in(path);
     if (!in.good()) return;
-    gStoryLoaded = parseStoryStream(in);
-    for (int i = 0; i < CQ_COUNT; ++i) gStory[i].quest = i;
-    // The codex of both worlds ships beside the story file.
-    {
-        std::string cpath = path;
-        const std::string tag = "canon_story.txt";
-        const size_t at = cpath.rfind(tag);
-        if (at != std::string::npos) cpath.replace(at, tag.size(), "canon_codex.txt");
-        std::ifstream cin(cpath);
-        if (cin.good()) parseStoryStream(cin);
-    }
+    gCodexLoaded = parseCodexStream(in);
 }
 
 void pushScriptLine(std::vector<CanonDialogLine>& lines, int face,
@@ -580,24 +609,16 @@ void pushScriptLine(std::vector<CanonDialogLine>& lines, int face,
     }
 }
 
-void pushHealLine(std::vector<CanonDialogLine>& lines, int face, const std::string& speaker) {
-    if (!gTemple.heal.empty())
-        lines.push_back({ face, speaker, gTemple.heal });
-    else
-        lines.push_back({ face, speaker, "\"Catch your breath and steady your hands. Let me tend your wounds.\"" });
-}
-
 } // namespace
 
 bool canonLoadStoryData() {
-    ensureStoryLoaded();
-    return gStoryLoaded;
+    ensureCodexLoaded();
+    return gCodexLoaded;
 }
 
 const CanonStoryChapter& canonStoryChapter(int questId) {
     static const CanonStoryChapter kEmpty;
-    ensureStoryLoaded();
-    return validQuest(questId) ? gStory[questId] : kEmpty;
+    return validQuest(questId) ? kStory[questId] : kEmpty;
 }
 
 int canonStoryCurrentQuest(const CanonState& s) {
@@ -609,44 +630,34 @@ int canonStoryCurrentQuest(const CanonState& s) {
 }
 
 bool canonStoryComplete(const CanonState& s) { return canonStoryCurrentQuest(s) < 0; }
-
-const char* canonStoryPrologue() {
-    ensureStoryLoaded();
-    return gPrologueText.c_str();
-}
-
-const char* canonStoryEpilogue() {
-    ensureStoryLoaded();
-    return gEpilogueText.c_str();
-}
+const char* canonStoryPrologue() { return kPrologueText; }
+const char* canonStoryEpilogue() { return kEpilogueText; }
 
 std::string canonStoryProgressLine(const CanonState& s) {
     const int cur = canonStoryCurrentQuest(s);
     if (cur < 0) return "The road is kept. The tally stands on both shores.";
-    ensureStoryLoaded();
     char buf[192];
-    std::snprintf(buf, sizeof(buf), "The road continues: %s", gStory[cur].title.c_str());
+    std::snprintf(buf, sizeof(buf), "The road continues: %s", kStory[cur].title.c_str());
     return buf;
 }
 
 std::vector<CanonDialogLine> canonStoryNextOpening(const CanonState& s, int completedQuestId,
                                                    int face, const std::string& speaker) {
     (void)s;
-    ensureStoryLoaded();
     std::vector<CanonDialogLine> lines;
     const int idx = chainIndexOf(completedQuestId);
     if (idx < 0) return lines;
     if (idx >= CQ_COUNT - 1) {
-        for (const std::string& t : gEpilogueLines) lines.push_back({ face, speaker, t });
+        for (const char* t : kEpilogueLines) lines.push_back({ face, speaker, t });
         return lines;
     }
-    const CanonStoryChapter& next = gStory[kStoryChain[idx + 1]];
+    const CanonStoryChapter& next = kStory[kStoryChain[idx + 1]];
     for (const std::string& t : next.opening) lines.push_back({ face, speaker, t });
     return lines;
 }
 
 int canonCodexTotal() {
-    ensureStoryLoaded();
+    ensureCodexLoaded();
     return (int)gCodex.size();
 }
 
@@ -656,7 +667,7 @@ static bool codexUnlocked(const CanonState& s, const CanonCodexEntry& e) {
 }
 
 int canonCodexCount(const CanonState& s) {
-    ensureStoryLoaded();
+    ensureCodexLoaded();
     int n = 0;
     for (const auto& e : gCodex) if (codexUnlocked(s, e)) ++n;
     return n;
@@ -664,7 +675,7 @@ int canonCodexCount(const CanonState& s) {
 
 const CanonCodexEntry* canonCodexEntry(const CanonState& s, int unlockedIndex) {
     if (unlockedIndex < 0) return nullptr;
-    ensureStoryLoaded();
+    ensureCodexLoaded();
     int n = 0;
     for (const auto& e : gCodex) {
         if (!codexUnlocked(s, e)) continue;
@@ -674,9 +685,10 @@ const CanonCodexEntry* canonCodexEntry(const CanonState& s, int unlockedIndex) {
 }
 
 // ------------------------------------------------------------------ dialogue
-// Speaks the giver scripts loaded from assets/story/canon_story.txt.
-// town.cpp calls this and pays out a ready turn-in; the words played are
-// exactly the words in the data file, per quest and per stage.
+// Speaks the hand-written lines above: town.cpp (giver NPCs) calls
+// canonGiverDialog and pays out a ready turn-in; room.cpp (temple
+// keepers) calls canonTempleDialog. Every word played is one of the
+// literal lines in kScripts / kStory / the temple tables in this file.
 std::vector<CanonDialogLine> canonGiverDialog(CanonState& s, int questId, int face,
                                               const std::string& speaker,
                                               const std::string& targetHint,
@@ -686,7 +698,6 @@ std::vector<CanonDialogLine> canonGiverDialog(CanonState& s, int questId, int fa
     outSealedWard = false;
     outCompleted = false;
     outAccepted = false;
-    ensureStoryLoaded();
     std::vector<CanonDialogLine> lines;
     if (!validQuest(questId)) {
         lines.push_back({ face, speaker,
@@ -694,37 +705,28 @@ std::vector<CanonDialogLine> canonGiverDialog(CanonState& s, int questId, int fa
         return lines;
     }
     const CanonQuestDef& def = kQuests[questId];
-    const QuestScript& scr = gScripts[questId];
+    const QuestScript& scr = kScripts[questId];
     const CanonQuestState st = s.quests[questId].state;
     const int progress = canonQuestProgress(s, questId);
-    auto fallback = [&](const char* stage) {
-        char buf[256];
-        std::snprintf(buf, sizeof(buf), "\"%s - %s.\"", def.title, stage);
-        lines.push_back({ face, speaker, buf });
-    };
 
     if (st == CQS_DONE) {
-        if (!scr.done.empty()) pushScriptLine(lines, face, speaker, scr.done, progress);
-        else fallback("entered in figures");
+        pushScriptLine(lines, face, speaker, scr.done, progress);
     } else if (st == CQS_READY) {
         canonQuestComplete(s, questId, outSealedWard);
         outRewardGil = def.rewardGil;
         outCompleted = true;
-        if (scr.ready.empty()) fallback("figures received");
-        for (const std::string& t : scr.ready) pushScriptLine(lines, face, speaker, t, progress);
+        for (const char* t : scr.ready) pushScriptLine(lines, face, speaker, t, progress);
         for (auto& nl : canonStoryNextOpening(s, questId, face, speaker)) lines.push_back(nl);
     } else if (st == CQS_ACTIVE) {
-        if (scr.progress.empty()) fallback("counted so far");
-        for (const std::string& t : scr.progress) pushScriptLine(lines, face, speaker, t, progress);
+        for (const char* t : scr.progress) pushScriptLine(lines, face, speaker, t, progress);
         if (!targetHint.empty())
             lines.push_back({ face, speaker, "\"" + targetHint + "\"" });
     } else if (canonQuestAcceptable(s, questId)) {
         canonQuestAccept(s, questId);
         outAccepted = (s.quests[questId].state == CQS_ACTIVE);
         if (questId == CQ_LAMP_WATCH)
-            for (const std::string& t : gPrologueLines) lines.push_back({ face, speaker, t });
-        if (scr.offer.empty()) fallback(def.road);
-        for (const std::string& t : scr.offer) pushScriptLine(lines, face, speaker, t, progress);
+            for (const char* t : kPrologueLines) lines.push_back({ face, speaker, t });
+        for (const char* t : scr.offer) pushScriptLine(lines, face, speaker, t, progress);
         if (!targetHint.empty())
             lines.push_back({ face, speaker, "\"" + targetHint + "\"" });
     } else {
@@ -741,7 +743,6 @@ std::vector<CanonDialogLine> canonTempleDialog(CanonState& s, int face,
     outRewardGil = 0;
     outCompleted = false;
     outQuestId = -1;
-    ensureStoryLoaded();
     std::vector<CanonDialogLine> lines;
 
     if (s.quests[CQ_ASSESSMENT].state == CQS_READY) {
@@ -750,8 +751,7 @@ std::vector<CanonDialogLine> canonTempleDialog(CanonState& s, int face,
         outRewardGil = kQuests[CQ_ASSESSMENT].rewardGil;
         outCompleted = true;
         outQuestId = CQ_ASSESSMENT;
-        for (const std::string& t : gTemple.assessmentReady)
-            lines.push_back({ face, speaker, t });
+        for (const char* t : kTempleAssessmentReady) lines.push_back({ face, speaker, t });
         for (auto& nl : canonStoryNextOpening(s, CQ_ASSESSMENT, face, speaker)) lines.push_back(nl);
     } else if (s.quests[CQ_SIXTY_SECOND_LAMP].state == CQS_READY) {
         bool sealed = false;
@@ -759,37 +759,29 @@ std::vector<CanonDialogLine> canonTempleDialog(CanonState& s, int face,
         outRewardGil = kQuests[CQ_SIXTY_SECOND_LAMP].rewardGil;
         outCompleted = true;
         outQuestId = CQ_SIXTY_SECOND_LAMP;
-        for (const std::string& t : gTemple.sixtyReady)
-            lines.push_back({ face, speaker, t });
+        for (const char* t : kTempleSixtyReady) lines.push_back({ face, speaker, t });
         for (auto& nl : canonStoryNextOpening(s, CQ_SIXTY_SECOND_LAMP, face, speaker)) lines.push_back(nl);
     } else if (s.quests[CQ_SIXTY_SECOND_LAMP].state == CQS_DONE) {
-        for (const std::string& t : gEpilogueLines) lines.push_back({ face, speaker, t });
-        pushHealLine(lines, face, speaker);
+        for (const char* t : kEpilogueLines) lines.push_back({ face, speaker, t });
+        lines.push_back({ face, speaker, kTempleHeal });
     } else if (s.quests[CQ_ASSESSMENT].state == CQS_ACTIVE) {
         const int prog = canonQuestProgress(s, CQ_ASSESSMENT);
-        if (gTemple.assessmentActive.empty()) {
-            char buf[256];
-            std::snprintf(buf, sizeof(buf),
-                "\"The inquiry wants figures: %d of 3 grey flames leaning west. Harbours and ruins on the west shore - figures only.\"",
-                prog);
-            lines.push_back({ face, speaker, buf });
-        }
-        for (const std::string& t : gTemple.assessmentActive)
+        for (const char* t : kTempleAssessmentActive)
             pushScriptLine(lines, face, speaker, t, prog);
-        pushHealLine(lines, face, speaker);
+        lines.push_back({ face, speaker, kTempleHeal });
     } else if (s.quests[CQ_SIXTY_SECOND_LAMP].state == CQS_OFFERED ||
                s.quests[CQ_SIXTY_SECOND_LAMP].state == CQS_LOCKED) {
         // The temple book posts the last commission itself: accept it here.
         if (!canonQuestAcceptable(s, CQ_SIXTY_SECOND_LAMP)) return lines;
         outQuestId = CQ_SIXTY_SECOND_LAMP;
         canonQuestAccept(s, CQ_SIXTY_SECOND_LAMP);
-        for (const std::string& t : gScripts[CQ_SIXTY_SECOND_LAMP].offer)
+        for (const char* t : kScripts[CQ_SIXTY_SECOND_LAMP].offer)
             pushScriptLine(lines, face, speaker, t, 0);
     } else if (s.quests[CQ_SIXTY_SECOND_LAMP].state == CQS_ACTIVE) {
         const int progress = canonQuestProgress(s, CQ_SIXTY_SECOND_LAMP);
-        for (const std::string& t : gScripts[CQ_SIXTY_SECOND_LAMP].progress)
+        for (const char* t : kScripts[CQ_SIXTY_SECOND_LAMP].progress)
             pushScriptLine(lines, face, speaker, t, progress);
-        pushHealLine(lines, face, speaker);
+        lines.push_back({ face, speaker, kTempleHeal });
     }
     return lines;
 }
