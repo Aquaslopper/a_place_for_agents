@@ -288,8 +288,8 @@ static void talkToTownNpc(LiveTownNpc& n) {
     }
 
     // ---- Canon commission givers (questId 100+CQ_*) --------------------------
-    // Mother Sella, Ansel, Kerrin, Captain Dreya, Maren, Petra Vale, Tola
-    // Renwick and Captain Sef are placed by town_gen.cpp in their named
+    // Mother Sella, Ansel, Kerrin, Captain Dreya, Maren, Petra Vale and
+    // Tola Renwick are placed by town_gen.cpp in their named
     // towns; this branch is their shared staged dialogue: offer -> active
     // progress -> ready turn-in -> done, paid here in gil and standing.
     if (n.spec.questId >= 100 && n.spec.questId < 100 + apfa::CQ_COUNT) {

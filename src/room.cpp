@@ -1261,6 +1261,9 @@ static void talkToKeeper() {
                 g.eventLog.push_back(std::string("Commission complete: ") +
                                      apfa::canonQuestDef(templeQuest).title);
                 playSoundIf(g.assets.chime);
+            } else if (templeQuest >= 0) {
+                g.eventLog.push_back(std::string("Commission taken: ") +
+                                     apfa::canonQuestDef(templeQuest).title);
             }
             act = DLG_TEMPLE;
         } else if (g.village.name == "Aurenhold") {

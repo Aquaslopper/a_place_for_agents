@@ -503,7 +503,7 @@ static void buildHarbor(TownDef& t, Rng& rng) {
         c.id = (static_cast<std::uint64_t>(t.townSeed) << 32) | 2u;
         c.archetype = TNPC_FERRYMAN;
         c.tx = mainX + 2; c.ty = 4; c.spriteVariant = 4;
-        if (t.name == "Gullhaven") { c.name = "Captain Sef"; c.questId = 100; }
+        if (t.name == "Gullhaven") { c.name = "Captain Sef"; c.questId = -1; }
         else { c.name = "Kerrin of the Quays"; c.questId = 102; c.tx = mainX - 2; }
         t.npcs.push_back(c);
     }

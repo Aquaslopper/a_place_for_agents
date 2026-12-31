@@ -157,8 +157,10 @@ distinct-site tallies, grey-flame count).
 
 - `src/canon.hpp/.cpp` — quest/faction/place tables, staged quest logic,
   visit/grey-flame recording, target search (cached queries only), economy,
-  guardian/theme hooks, CANO chunk, and every canon dialogue line
-  (`canonGiverDialog` / `canonTempleDialog`).
+  guardian/theme hooks, CANO chunk, and every canon dialogue line:
+  a hand-written per-quest script table (`kScripts`) spoken by
+  `canonGiverDialog` / `canonTempleDialog` - fixed authored lines per
+  giver and stage, never fetched or randomly assembled.
 - `src/overworld_gen.cpp` — hand-placed canon towns/dungeons in the start
   continent (Brinemere renames the colliding inner-ring hamlet).
 - `src/town_gen.cpp` — canon giver NPCs in generic, citadel and harbour
